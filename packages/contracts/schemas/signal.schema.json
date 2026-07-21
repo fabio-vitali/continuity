@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://continuity.local/schemas/signal.schema.json",
+  "title": "Continuity Signal",
+  "description": "Review-draft CloudEvents 1.0-compatible Signal envelope for Stage 0.",
+  "type": "object",
+  "required": [
+    "specversion",
+    "id",
+    "source",
+    "type",
+    "time",
+    "subject",
+    "datacontenttype",
+    "correlationid",
+    "causationid",
+    "traceparent",
+    "data"
+  ],
+  "properties": {
+    "specversion": { "const": "1.0" },
+    "id": { "type": "string", "minLength": 1 },
+    "source": { "type": "string", "format": "uri-reference" },
+    "type": { "type": "string", "pattern": "^[a-z0-9]+(?:[.-][a-z0-9]+)+$" },
+    "time": { "type": "string", "format": "date-time" },
+    "subject": { "type": "string" },
+    "datacontenttype": { "const": "application/json" },
+    "correlationid": { "type": "string", "minLength": 1 },
+    "causationid": { "type": "string", "minLength": 1 },
+    "traceparent": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$"
+    },
+    "data": {
+      "type": "object",
+      "required": ["summary", "fingerprint", "mutation_authority", "evidence_refs"],
+      "properties": {
+        "summary": { "type": "string", "minLength": 1 },
+        "fingerprint": { "type": "string", "minLength": 1 },
+        "mutation_authority": { "const": false },
+        "evidence_refs": { "type": "array", "items": { "type": "string" } }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}

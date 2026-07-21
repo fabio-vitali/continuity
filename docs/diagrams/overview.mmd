@@ -1,0 +1,92 @@
+---
+title: Continuity — one-minute overview
+---
+%%{init: {
+  "theme": "base",
+  "themeVariables": {
+    "background": "#0B1018",
+    "primaryColor": "#12304A",
+    "primaryTextColor": "#F5F7FB",
+    "primaryBorderColor": "#57C7FF",
+    "lineColor": "#7F8EA3",
+    "secondaryColor": "#1D2735",
+    "tertiaryColor": "#111A26",
+    "clusterBkg": "#101823",
+    "clusterBorder": "#334155",
+    "edgeLabelBackground": "#0B1018",
+    "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif",
+    "fontSize": "17px"
+  },
+  "flowchart": {
+    "curve": "basis",
+    "htmlLabels": true,
+    "nodeSpacing": 38,
+    "rankSpacing": 54,
+    "padding": 18
+  }
+}}%%
+flowchart LR
+  accTitle: Continuity one-minute product overview
+  accDescr: A human and an external coding agent work on a consumer project through the dominant local Continuity product. Continuity is the foundation their sessions rest on: reviewed guardrails — the Project Profile, Areas, and Context Packs — scope the context and bound each change, so work stays consistent across sessions and agents. Verified work proposes an update to those guardrails, which a human ratifies; Continuity never applies one on its own.
+
+  H["Human"]:::actor
+  A["Coding Agent<br/><small>external actor · its sessions rest on this foundation</small>"]:::actor
+
+  subgraph CL["Continuity · local-first foundation for AI-assisted work"]
+    direction TB
+
+    subgraph ENTRY["Entry and project understanding"]
+      direction LR
+      SURF["Local API + CLI + Studio UI"]:::product
+      MAP["Project Mapper + Setup Wizard"]:::product
+    end
+
+    subgraph LOOP["One state-transition authority"]
+      direction LR
+      SIG["Signal Gateway + Inbox"]:::product
+      ENG["Case Engine"]:::engine
+      RUN["Procedure + Check Runtime"]:::product
+    end
+
+    STATE["State + Evidence<br/><small>portable product truth · rebuildable local read model</small>"]:::artifact
+    GUARD["Reviewed guardrails<br/><small>Project Profile · Areas · Context Packs</small>"]:::artifact
+
+    SURF -->|application commands| ENG
+    MAP -.->|maintains reviewed guardrails| GUARD
+    SIG -->|typed Signals| ENG
+    ENG -->|authorized Runs| RUN
+    ENG -.->|events + Decisions| STATE
+    RUN -.->|Checks + Proof| STATE
+  end
+
+  C["Consumer Project<br/><small>native assets + thin .continuity/ surface</small>"]:::consumer
+
+  H <-->|intent + review| A
+  H <-->|Studio + Decisions| SURF
+  A <-->|MCP · CLI · local HTTP| SURF
+  MAP <-->|read-only scan + reviewed binding| C
+  RUN -->|approved typed effects| C
+  C -.->|Check inputs + evidence| RUN
+
+  GUARD -.->|active binding| ENG
+  GUARD -.->|scoped context + boundaries for each change| RUN
+  RUN -.->|verified work proposes an update · a human ratifies| GUARD
+
+  classDef actor fill:#1B2432,stroke:#A9B7CC,color:#F5F7FB,stroke-width:1.5px;
+  classDef product fill:#12304A,stroke:#57C7FF,color:#F5F7FB,stroke-width:1.8px;
+  classDef engine fill:#0E405D,stroke:#7DD3FC,color:#FFFFFF,stroke-width:3px;
+  classDef artifact fill:#241F42,stroke:#A78BFA,color:#F5F3FF,stroke-width:1.8px;
+  classDef consumer fill:#122B26,stroke:#48D7A6,color:#ECFDF5,stroke-width:1.8px;
+  classDef gate fill:#3B2A12,stroke:#FFB454,color:#FFF7E6,stroke-width:2.5px;
+  classDef condition fill:#182B3E,stroke:#7DD3FC,color:#F0F9FF,stroke-width:2.2px;
+  classDef complete fill:#143429,stroke:#5EE6A8,color:#ECFDF5,stroke-width:2px;
+  classDef note fill:#151C28,stroke:#64748B,color:#D8E1EC,stroke-width:1.3px,stroke-dasharray:4 4;
+  classDef observation fill:#103136,stroke:#55D6C2,color:#E6FFFB,stroke-width:1.8px;
+
+  style CL fill:#0E1723,stroke:#57C7FF,stroke-width:3px,color:#F5F7FB
+  style ENTRY fill:#101B2A,stroke:#334155,stroke-width:1px,color:#CBD5E1
+  style LOOP fill:#101B2A,stroke:#334155,stroke-width:1px,color:#CBD5E1
+
+  %% Control flow is solid cyan; artifact/data flow is dashed violet.
+  linkStyle 0,2,3,6,7,8,10 stroke:#56B9FF,stroke-width:2.2px,color:#D9F3FF
+  linkStyle 1,4,5,9,11,12,13,14 stroke:#A78BFA,stroke-width:1.9px,stroke-dasharray:8 5,color:#EDE9FE

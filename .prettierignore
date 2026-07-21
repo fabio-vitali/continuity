@@ -1,0 +1,12 @@
+.git
+.idea
+.nx
+node_modules
+dist
+coverage
+playwright-report
+test-results
+pnpm-lock.yaml
+docs/diagrams/*.svg
+docs/review/screenshots/*.png
+

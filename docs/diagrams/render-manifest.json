@@ -1,0 +1,24 @@
+{
+  "renderer": "@mermaid-js/mermaid-cli@11.16.0",
+  "background": "#0B1018",
+  "width": 1800,
+  "scale": 1,
+  "artifacts": {
+    "overview": {
+      "sourceSha256": "600c16f3c568d669557fe23a53c47c9c8e2b2270ee14417a2db3258da52edad2",
+      "svgSha256": "30f99a87abb9a39530b5cd76b2b063ec13d6bc4b9fabb192dc078f4f45b41496"
+    },
+    "onboarding": {
+      "sourceSha256": "499a2d66b68448164839e5b0ff0f5f5c4276bbff40ce33cf739184f4b436a2d7",
+      "svgSha256": "49d4e0b3aa376d305f44e3aff1f6a65d7ee9e6563d7e22ff4f919014eeb69a0a"
+    },
+    "runtime-loop": {
+      "sourceSha256": "e47d1cae6d2c22ab4bb235309180557b1f59ddc523be5500677fc493b702d806",
+      "svgSha256": "44a261160e6ba83251f63558d25f654d863fc43f51edc9030ca5b3f9d9d27f45"
+    },
+    "ownership": {
+      "sourceSha256": "fb939278f30b6c3560857be0003ef498ad0d26cf846df5cbb2e6bde6f90ba551",
+      "svgSha256": "e2eb47428275eb0b57efc5864b82d45a1df1c3f39f7530a6ca9d72b5d5cbe212"
+    }
+  }
+}

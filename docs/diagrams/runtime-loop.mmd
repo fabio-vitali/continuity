@@ -1,0 +1,159 @@
+---
+title: Continuity — universal runtime loop
+---
+%%{init: {
+  "theme": "base",
+  "themeVariables": {
+    "background": "#0B1018",
+    "primaryColor": "#12304A",
+    "primaryTextColor": "#F5F7FB",
+    "primaryBorderColor": "#57C7FF",
+    "lineColor": "#7F8EA3",
+    "secondaryColor": "#1D2735",
+    "tertiaryColor": "#111A26",
+    "clusterBkg": "#101823",
+    "clusterBorder": "#334155",
+    "edgeLabelBackground": "#0B1018",
+    "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif",
+    "fontSize": "17px"
+  },
+  "flowchart": {
+    "curve": "basis",
+    "htmlLabels": true,
+    "nodeSpacing": 16,
+    "rankSpacing": 48,
+    "padding": 8
+  }
+}}%%
+flowchart TB
+  accTitle: Continuity universal runtime lifecycle
+  accDescr: A Signal becomes a proposed Case, passes separate visible Decisions for Case acceptance and mutation approval, runs a versioned Procedure, and completes only when Checks and Proof satisfy its conditions. Feedback can retry or emit a learning Signal, and a verified completion may propose a human-reviewed promotion to the project's own reviewed configuration without applying one itself. Correlated observation spans the lifecycle without becoming another workflow.
+
+  subgraph CL["Continuity · one universal loop"]
+    direction TB
+
+    subgraph INTAKE["1 · Capture, correlate, and authorize"]
+      direction TB
+
+      subgraph CAPTURE["Automatic capture and proposal may stop here"]
+        direction LR
+        SIGNAL["Signal<br/><small>human · agent · Git · tests · CI<br/>audit · schedule · repository drift</small>"]:::product
+        INBOX["Inbox<br/><small>capture · deduplicate · correlate</small>"]:::product
+        PROPOSAL["Proposed Case<br/><small>automatic proposal is allowed<br/>mutation authority is not</small>"]:::product
+
+        SIGNAL -->|capture| INBOX
+        INBOX -->|correlate or propose| PROPOSAL
+      end
+
+      subgraph AUTHORIZE["Two declared Decisions · authority is never inherited"]
+        direction LR
+        CASE_DECISION{"Decision · accept Case?<br/><small>human review by default<br/>reject · defer · scope change → stays proposed</small>"}:::gate
+        READY["Accepted Case<br/><small>ready for an authorized Run</small>"]:::product
+        RUN_DECISION{"Decision · approve mutation?<br/><small>mutating Run: human by default · later policy opt-in<br/>unsafe actions + promotion: always human</small>"}:::gate
+
+        CASE_DECISION -->|accept outcome + scope| READY
+        READY -->|request mutation authority| RUN_DECISION
+      end
+
+      PROPOSAL -->|request Case acceptance| CASE_DECISION
+    end
+
+    subgraph EXECUTE["2 · Execute and verify"]
+      direction TB
+
+      subgraph EXEC_FLOW["Authorized control flow"]
+        direction LR
+        RUN["Run<br/><small>durable · resumable · idempotent</small>"]:::engine
+        PROCEDURE["Versioned Procedure<br/><small>typed executors</small>"]:::product
+        CHECKS["Checks<br/><small>rules + typed results</small>"]:::product
+        OUTCOME{"Completion conditions met?"}:::condition
+
+        RUN -->|execute| PROCEDURE
+        PROCEDURE -->|produce results| CHECKS
+        CHECKS -->|evaluate| OUTCOME
+      end
+
+      PROOF["Proof<br/><small>bounded evidence references<br/>effects · accepted results</small>"]:::artifact
+      CHECKS -.->|produce evidence| PROOF
+      PROOF -.->|supports, never bypasses| OUTCOME
+    end
+
+    subgraph RESULT["3 · Complete or learn"]
+      direction TB
+
+      subgraph BRANCHES["Outcome branches"]
+        direction LR
+        COMPLETE["YES · Case complete"]:::complete
+        FEEDBACK["NO · Feedback<br/><small>retry · resume · sub-case<br/>origin + depth + rate limit + circuit breaker</small>"]:::product
+      end
+
+      RETRY(["↩ Run · step 2<br/><small>retry / resume the same Case<br/>as the next durable attempt</small>"]):::engine
+      LEARNING["Learning Signal<br/><small>no automatic mutation authority</small>"]:::product
+      REENTER(["↩ Inbox · step 1<br/><small>capture · deduplicate · authorize again</small>"]):::note
+
+      FEEDBACK -->|retry path| RETRY
+      FEEDBACK -->|record learning| LEARNING
+      LEARNING -->|feedback or sub-case path| REENTER
+      COMPLETE ~~~ FEEDBACK
+    end
+
+    RUN_DECISION -->|confirm scope + effects| RUN
+    OUTCOME -->|yes| COMPLETE
+    OUTCOME -->|no| FEEDBACK
+
+    subgraph OBSERVATION["Cross-cutting correlated observation · explanation, never a competing workflow or authority"]
+      direction TB
+      CORR["Shared correlation spine on every relevant record<br/><small>signal_id · case_id · run_id · step_id · procedure_id/version · check_id<br/>decision_id · trace_id · causation + correlation</small>"]:::observation
+
+      subgraph PLANES["Three distinct planes"]
+        direction LR
+        TRUTH["Product truth<br/><small>immutable events · Decisions · transitions<br/>effects · Checks · Proof<br/><b>required write failure closes the transition</b></small>"]:::observation
+        TELEMETRY["Operational telemetry<br/><small>traces · logs · metrics · timings · retries · typed failures<br/>non-authoritative · optional remote export<br/><b>export failure cannot change the Run</b></small>"]:::observation
+        EXPLANATION["Explanation / diagnostics<br/><small>structured inputs · versions · reason codes · actions<br/>bounded outputs · evidence references<br/><b>no hidden reasoning</b></small>"]:::observation
+
+        %% Invisible layout links keep the three planes side by side; they are not workflow edges.
+        TRUTH ~~~ TELEMETRY
+        TELEMETRY ~~~ EXPLANATION
+      end
+
+      CORR ~~~ TELEMETRY
+    end
+
+    CASE_DECISION -.-|acceptance + reason code| CORR
+    RUN_DECISION -.-|mutation approval + reason code| CORR
+    RUN -.-|state + effect + timing| CORR
+    FEEDBACK -.-|result + evidence + feedback depth| CORR
+
+    COMPLETE -.->|proposes · does not reopen or mutate| CONSOLIDATION["Consolidation proposal<br/><small>authority-free learning Signal · no mutation authority<br/>bounded: dedup · rate · depth · circuit breaker</small>"]:::product
+    CONSOLIDATION -->|request promotion review| PROMO_DECISION{"Decision · approve promotion?<br/><small>human by default · never reopens the completed Case</small>"}:::gate
+    PROMO_DECISION -->|accept promotion| REVIEWED_CONFIG["Reviewed project config<br/><small>project Context Packs · Areas · Project Profile</small>"]:::artifact
+    REVIEWED_CONFIG -.->|informs future Composed Context| PROCEDURE
+    PROMO_DECISION -.-|promotion review + reason code| CORR
+  end
+
+  classDef actor fill:#1B2432,stroke:#A9B7CC,color:#F5F7FB,stroke-width:1.5px;
+  classDef product fill:#12304A,stroke:#57C7FF,color:#F5F7FB,stroke-width:1.8px;
+  classDef engine fill:#0E405D,stroke:#7DD3FC,color:#FFFFFF,stroke-width:3px;
+  classDef artifact fill:#241F42,stroke:#A78BFA,color:#F5F3FF,stroke-width:1.8px;
+  classDef consumer fill:#122B26,stroke:#48D7A6,color:#ECFDF5,stroke-width:1.8px;
+  classDef gate fill:#3B2A12,stroke:#FFB454,color:#FFF7E6,stroke-width:2.5px;
+  classDef condition fill:#182B3E,stroke:#7DD3FC,color:#F0F9FF,stroke-width:2.2px;
+  classDef complete fill:#143429,stroke:#5EE6A8,color:#ECFDF5,stroke-width:2px;
+  classDef note fill:#151C28,stroke:#64748B,color:#D8E1EC,stroke-width:1.3px,stroke-dasharray:4 4;
+  classDef observation fill:#103136,stroke:#55D6C2,color:#E6FFFB,stroke-width:1.8px;
+
+  style CL fill:#0E1723,stroke:#57C7FF,stroke-width:3px,color:#F5F7FB
+  style INTAKE fill:#101B2A,stroke:#334155,stroke-width:1px,color:#CBD5E1
+  style CAPTURE fill:#111C2A,stroke:#26374A,stroke-width:1px,color:#A9B7CC
+  style AUTHORIZE fill:#111C2A,stroke:#FFB454,stroke-width:1px,color:#FFE4B5
+  style EXECUTE fill:#101B2A,stroke:#334155,stroke-width:1px,color:#CBD5E1
+  style EXEC_FLOW fill:#111C2A,stroke:#26374A,stroke-width:1px,color:#A9B7CC
+  style RESULT fill:#101B2A,stroke:#334155,stroke-width:1px,color:#CBD5E1
+  style BRANCHES fill:#111C2A,stroke:#26374A,stroke-width:1px,color:#A9B7CC
+  style OBSERVATION fill:#0D2529,stroke:#55D6C2,stroke-width:1.5px,color:#CCFBF1
+  style PLANES fill:#0E1E23,stroke:#2A6F6A,stroke-width:1px,color:#CCFBF1
+
+  %% Control: solid cyan. Artifact/data: dashed violet. Observation: dotted teal without arrowheads.
+  linkStyle 0,1,2,3,4,5,6,7,10,11,12,14,15,16,25,26 stroke:#56B9FF,stroke-width:2.2px,color:#D9F3FF
+  linkStyle 8,9,24,27 stroke:#A78BFA,stroke-width:1.9px,stroke-dasharray:8 5,color:#EDE9FE
+  linkStyle 20,21,22,23,28 stroke:#55D6C2,stroke-width:1.8px,stroke-dasharray:2 6,color:#CCFBF1
