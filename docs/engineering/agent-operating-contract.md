@@ -38,8 +38,9 @@ transition.
 - Consumer repositories remain native projects and contain only a thin
   `.continuity/` integration surface.
 
-Communicate with Fabio in Italian. Write repository files, source, schemas,
-fixtures, diagrams, ADRs, test names, and commit subjects in English.
+Everything is written in English: replies to Fabio, repository files, source,
+schemas, fixtures, diagrams, ADRs, test names, and commit subjects. Fabio may
+write in Italian; answer in English regardless.
 
 ## Product invariants
 
