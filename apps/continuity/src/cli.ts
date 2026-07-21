@@ -1,0 +1,372 @@
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { userInfo } from 'node:os';
+
+import { toRecord } from '@continuity/contracts/runtime';
+import {
+  acceptCaseCommand,
+  acceptProfileProposal,
+  assertDecisionReasonCode,
+  ContinuityError,
+  explainRun,
+  inspectCase,
+  inspectSignal,
+  listCases,
+  listRuns,
+  listSignals,
+  openCaseCommand,
+  proposeProfile,
+  startRunCommand,
+  submitSignal,
+  UsageError,
+  type ApplicationPorts,
+  type Clock,
+  type CommandEnvelope,
+  type ExitCode,
+} from '@continuity/core';
+import { continuityPaths, initializeWorkspace, newIdempotencyKey } from '@continuity/storage';
+
+import { parseArguments, type Command, type GlobalOptions } from './args.js';
+import { compose } from './composition.js';
+import {
+  atLeast,
+  renderCases,
+  renderProposal,
+  renderRunOutcome,
+  renderRuns,
+  renderSignals,
+} from './render.js';
+
+export const CONTINUITY_VERSION = '0.1.0';
+
+const HELP = `continuity ${CONTINUITY_VERSION} — observe mode
+
+  continuity init [--format json]                  scan and print the proposed Project Profile; writes nothing
+  continuity init --accept --reason <code>         record a Decision, then write the reviewed profile and ledger
+  continuity signal submit <file|->                validate a Signal envelope, deduplicate by fingerprint, accept it
+  continuity case open --from-signal <id> --title <t> --outcome <o>
+                       --condition <text> --check <id@version> [--param key=value]
+  continuity case accept <case-id> --reason <code> record the human-floor Decision that authorises work
+  continuity run start --case <id> --procedure <id@version>
+  continuity list <signals|cases|runs>
+  continuity inspect <signal|case|run> <id>
+  continuity --version | --help
+
+Global options
+  --project <path>            project root (default: the current directory)
+  --format text|json          output format (default: text)
+  --verbosity quiet|normal|detailed|diagnostic
+  --capture minimal|standard|diagnostic
+  --actor <name>              who is recorded as acting
+  --idempotency-key <key>     makes a retried command safe to repeat
+
+Decision reason codes
+  reviewed-and-accepted, matches-observed-facts, outcome-agreed, scope-confirmed
+
+Exit codes
+  0  success
+  1  a typed domain outcome that is not success — a Check failed, a Case is blocked,
+     or the reviewed mode forbids the Procedure
+  2  usage, validation, or a fail-closed persistence failure; no state changed
+  3  the single-writer lock is held by a live writer
+
+Observe mode means Continuity writes nothing outside .continuity/. It does not
+sandbox the project's own declared test command.
+`;
+
+export interface CliDependencies {
+  readonly cwd: string;
+  readonly env: Readonly<Record<string, string | undefined>>;
+  readonly stdout: (text: string) => void;
+  readonly stderr: (text: string) => void;
+  readonly readStdin: () => Promise<string>;
+  readonly clock?: Clock;
+  readonly idempotencyKey?: string;
+  readonly actor?: string;
+}
+
+function defaultDependencies(): CliDependencies {
+  return {
+    cwd: process.cwd(),
+    env: process.env,
+    stdout: (text) => process.stdout.write(text),
+    stderr: (text) => process.stderr.write(text),
+    readStdin: async () => {
+      const chunks: Buffer[] = [];
+      for await (const chunk of process.stdin) chunks.push(Buffer.from(chunk));
+      return Buffer.concat(chunks).toString('utf8');
+    },
+  };
+}
+
+/**
+ * The CLI. It parses, composes the ports, invokes one application command, and
+ * maps the result onto the documented exit codes. It owns no business logic:
+ * every surface calls the same commands and queries.
+ */
+export async function runCli(
+  argv: readonly string[],
+  overrides: Partial<CliDependencies> = {},
+): Promise<ExitCode> {
+  const deps: CliDependencies = { ...defaultDependencies(), ...overrides };
+
+  let parsed;
+  try {
+    parsed = parseArguments(argv, deps.cwd, deps.actor ?? `human:${safeUsername()}`);
+  } catch (error) {
+    return report(error, deps, 'text');
+  }
+
+  const { options, command } = parsed;
+
+  if (command.kind === 'help') {
+    deps.stdout(HELP);
+    return 0;
+  }
+  if (command.kind === 'version') {
+    deps.stdout(
+      options.format === 'json'
+        ? `${JSON.stringify({ version: CONTINUITY_VERSION }, null, 2)}\n`
+        : `${CONTINUITY_VERSION}\n`,
+    );
+    return 0;
+  }
+
+  const projectRoot = resolve(deps.cwd, options.project);
+  const idempotencyKey = options.idempotencyKey ?? deps.idempotencyKey ?? newIdempotencyKey();
+  const warn = (message: string) => {
+    if (atLeast(options.verbosity, 'normal')) deps.stderr(`warning: ${message}\n`);
+  };
+
+  const composition = compose({
+    projectRoot,
+    capturePolicy: options.capture,
+    idempotencyKey,
+    env: deps.env,
+    warn,
+    ...(deps.clock ? { clock: deps.clock } : {}),
+  });
+
+  const envelope: CommandEnvelope = {
+    actor: options.actor,
+    correlationId: idempotencyKey,
+    causationId: idempotencyKey,
+    idempotencyKey,
+  };
+
+  try {
+    return await dispatch(command, options, envelope, composition.ports, deps, projectRoot);
+  } catch (error) {
+    return report(error, deps, options.format);
+  } finally {
+    await composition.shutdown();
+  }
+}
+
+async function dispatch(
+  command: Exclude<Command, { kind: 'help' } | { kind: 'version' }>,
+  options: GlobalOptions,
+  envelope: CommandEnvelope,
+  ports: ApplicationPorts,
+  deps: CliDependencies,
+  projectRoot: string,
+): Promise<ExitCode> {
+  const emit = (payload: unknown, text: string) => {
+    deps.stdout(options.format === 'json' ? `${JSON.stringify(payload, null, 2)}\n` : `${text}\n`);
+  };
+
+  switch (command.kind) {
+    case 'init': {
+      if (!command.accept) {
+        const proposal = await proposeProfile(ports);
+        emit(toRecord(proposal), renderProposal(proposal, options.verbosity));
+        return 0;
+      }
+      // Everything that can be rejected is rejected before anything is created,
+      // so a refused acceptance leaves no `.continuity/` behind.
+      const reasonCode = assertDecisionReasonCode(command.reason ?? '');
+      const proposal = await proposeProfile(ports);
+      // `.continuity/` appears only on acceptance: `continuity init` on its own
+      // leaves the project exactly as it found it.
+      await initializeWorkspace(continuityPaths(projectRoot));
+      const accepted = await acceptProfileProposal(ports, envelope, { proposal, reasonCode });
+      emit(
+        {
+          profile: toRecord(accepted.profile),
+          decision: toRecord(accepted.decision),
+          digest: accepted.digest,
+          already_accepted: accepted.alreadyAccepted,
+        },
+        accepted.alreadyAccepted
+          ? `Project Profile ${accepted.profile.profileId} was already accepted; nothing changed.`
+          : `Accepted Project Profile ${accepted.profile.profileId} (mode: ${accepted.profile.mode}).\n` +
+              `Decision ${accepted.decision.decisionId} recorded with reason ${accepted.decision.reasonCode}.\n` +
+              `Wrote .continuity/profile.json and .continuity/ledger/events.jsonl.`,
+      );
+      return 0;
+    }
+
+    case 'signal-submit': {
+      const raw =
+        command.source === '-'
+          ? await deps.readStdin()
+          : await readFile(resolve(projectRoot, command.source), 'utf8');
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(raw);
+      } catch (error) {
+        throw new UsageError(`The Signal envelope is not valid JSON. ${(error as Error).message}`);
+      }
+      const result = await submitSignal(ports, envelope, { envelope: parsed });
+      if (result.outcome === 'deduplicated') {
+        emit(
+          {
+            outcome: 'deduplicated',
+            fingerprint: result.fingerprint,
+            duplicate_of_signal_id: result.duplicateOfSignalId,
+          },
+          `Deduplicated: fingerprint ${result.fingerprint} already arrived as ${result.duplicateOfSignalId}. No Signal was added.`,
+        );
+        return 0;
+      }
+      emit(
+        { outcome: 'accepted', signal: toRecord(result.signal) },
+        `Accepted Signal ${result.signal.signalId} (${result.signal.type}).\n` +
+          'A Signal proposes attention. It carries no mutation authority.',
+      );
+      return 0;
+    }
+
+    case 'case-open': {
+      const opened = await openCaseCommand(ports, envelope, {
+        fromSignalId: command.fromSignal,
+        title: command.title,
+        intendedOutcome: command.outcome,
+        conditionStatement: command.condition,
+        checkId: command.check.id,
+        checkVersion: command.check.version,
+        params: command.params,
+      });
+      emit(
+        { case: toRecord(opened.case), already_open: opened.alreadyOpen },
+        `Opened Case ${opened.case.caseId} in stage "${opened.case.stage}".\n` +
+          `Accept it with: continuity case accept ${opened.case.caseId} --reason outcome-agreed`,
+      );
+      return 0;
+    }
+
+    case 'case-accept': {
+      const accepted = await acceptCaseCommand(ports, envelope, {
+        caseId: command.caseId,
+        reasonCode: command.reason,
+      });
+      emit(
+        {
+          case: toRecord(accepted.case),
+          decision: toRecord(accepted.decision),
+          already_accepted: accepted.alreadyAccepted,
+        },
+        accepted.alreadyAccepted
+          ? `Case ${accepted.case.caseId} was already accepted; nothing changed.`
+          : `Case ${accepted.case.caseId} is ready. Decision ${accepted.decision.decisionId} recorded.`,
+      );
+      return 0;
+    }
+
+    case 'run-start': {
+      const result = await startRunCommand(ports, envelope, {
+        caseId: command.caseId,
+        procedureId: command.procedure.id,
+        procedureVersion: command.procedure.version,
+      });
+      emit(
+        {
+          run: toRecord(result.run),
+          outcome: result.outcome,
+          summary: result.summary,
+          steps: result.steps.map((step) => toRecord(step)),
+          checks: result.checkResults.map((check) => toRecord(check)),
+        },
+        renderRunOutcome(result, options.verbosity),
+      );
+      return result.outcome === 'verified' || result.outcome === 'already-run' ? 0 : 1;
+    }
+
+    case 'list': {
+      if (command.what === 'signals') {
+        const signals = await listSignals(ports);
+        emit(
+          signals.map((signal) => toRecord(signal)),
+          renderSignals(signals, options.verbosity),
+        );
+        return 0;
+      }
+      if (command.what === 'cases') {
+        const cases = await listCases(ports);
+        emit(
+          cases.map((entry) => toRecord(entry)),
+          renderCases(cases, options.verbosity),
+        );
+        return 0;
+      }
+      const runs = await listRuns(ports);
+      emit(
+        runs.map((run) => toRecord(run)),
+        renderRuns(runs, options.verbosity),
+      );
+      return 0;
+    }
+
+    case 'inspect': {
+      if (command.what === 'run') {
+        const explanation = await explainRun(ports, command.id, {
+          capturePolicy: options.capture,
+          projectRoot,
+        });
+        deps.stdout(`${JSON.stringify(explanation, null, 2)}\n`);
+        return 0;
+      }
+      const record =
+        command.what === 'signal'
+          ? await inspectSignal(ports, command.id)
+          : await inspectCase(ports, command.id);
+      deps.stdout(`${JSON.stringify(record, null, 2)}\n`);
+      return 0;
+    }
+  }
+}
+
+function report(error: unknown, deps: CliDependencies, format: 'text' | 'json'): ExitCode {
+  if (error instanceof ContinuityError) {
+    if (format === 'json') {
+      deps.stderr(
+        `${JSON.stringify(
+          {
+            error: {
+              category: error.category,
+              reason_code: error.reasonCode,
+              message: error.message,
+              details: error.details,
+            },
+          },
+          null,
+          2,
+        )}\n`,
+      );
+    } else {
+      deps.stderr(`${error.message}\n`);
+    }
+    return error.exitCode;
+  }
+  const message = error instanceof Error ? error.message : String(error);
+  deps.stderr(`${message}\n`);
+  return 2;
+}
+
+function safeUsername(): string {
+  try {
+    return userInfo().username;
+  } catch {
+    return 'unknown';
+  }
+}

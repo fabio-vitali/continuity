@@ -1,0 +1,279 @@
+import type { CapturePolicy, PresentationVerbosity } from '@continuity/contracts/runtime';
+import { UsageError } from '@continuity/core';
+
+/**
+ * A hand-rolled parser, kept small on purpose. There is exactly one
+ * output-format flag (`--format`, global, defaulting to `text`); a second one
+ * would be a second way to say the same thing.
+ */
+
+export interface GlobalOptions {
+  readonly project: string;
+  readonly format: 'text' | 'json';
+  readonly verbosity: PresentationVerbosity;
+  readonly capture: CapturePolicy;
+  readonly actor: string;
+  readonly idempotencyKey: string | null;
+}
+
+export interface DefinitionRef {
+  readonly id: string;
+  readonly version: string;
+}
+
+export type Command =
+  | { readonly kind: 'help' }
+  | { readonly kind: 'version' }
+  | { readonly kind: 'init'; readonly accept: boolean; readonly reason: string | null }
+  | { readonly kind: 'signal-submit'; readonly source: string }
+  | {
+      readonly kind: 'case-open';
+      readonly fromSignal: string;
+      readonly title: string;
+      readonly outcome: string;
+      readonly condition: string;
+      readonly check: DefinitionRef;
+      readonly params: Readonly<Record<string, string>>;
+    }
+  | { readonly kind: 'case-accept'; readonly caseId: string; readonly reason: string }
+  | { readonly kind: 'run-start'; readonly caseId: string; readonly procedure: DefinitionRef }
+  | { readonly kind: 'list'; readonly what: 'signals' | 'cases' | 'runs' }
+  | {
+      readonly kind: 'inspect';
+      readonly what: 'signal' | 'case' | 'run';
+      readonly id: string;
+    };
+
+export interface ParsedInvocation {
+  readonly options: GlobalOptions;
+  readonly command: Command;
+}
+
+const FORMATS = ['text', 'json'] as const;
+const VERBOSITIES = ['quiet', 'normal', 'detailed', 'diagnostic'] as const;
+const CAPTURES = ['minimal', 'standard', 'diagnostic'] as const;
+
+function oneOf<T extends string>(name: string, value: string, allowed: readonly T[]): T {
+  if ((allowed as readonly string[]).includes(value)) return value as T;
+  throw new UsageError(`--${name} must be one of: ${allowed.join(', ')}. Received "${value}".`);
+}
+
+function parseDefinitionRef(flag: string, value: string): DefinitionRef {
+  const [id, version] = value.split('@');
+  if (!id || !version) {
+    throw new UsageError(`--${flag} expects <id>@<version>, for example official.thing@1.0.0.`);
+  }
+  return { id, version };
+}
+
+class FlagBag {
+  // `null` marks a flag written without a value. Reporting that is deferred
+  // until the flag is read, so an unknown option is reported as unknown rather
+  // than as a missing value.
+  readonly #flags = new Map<string, (string | null)[]>();
+  readonly positionals: string[] = [];
+
+  constructor(argv: readonly string[]) {
+    for (let index = 0; index < argv.length; index += 1) {
+      const token = argv[index];
+      if (token === undefined) continue;
+      if (!token.startsWith('--')) {
+        this.positionals.push(token);
+        continue;
+      }
+      const [name, inline] = splitFlag(token.slice(2));
+      if (BOOLEAN_FLAGS.has(name)) {
+        this.#push(name, inline ?? 'true');
+        continue;
+      }
+      const next = argv[index + 1];
+      const value = inline ?? (next !== undefined && !next.startsWith('--') ? next : null);
+      if (inline === undefined && value !== null) index += 1;
+      this.#push(name, value);
+    }
+  }
+
+  #push(name: string, value: string | null): void {
+    const existing = this.#flags.get(name);
+    if (existing) existing.push(value);
+    else this.#flags.set(name, [value]);
+  }
+
+  has(name: string): boolean {
+    return this.#flags.has(name);
+  }
+
+  all(name: string): string[] {
+    return (this.#flags.get(name) ?? []).map((value) => this.#value(name, value));
+  }
+
+  optional(name: string): string | null {
+    const values = this.#flags.get(name);
+    if (!values || values.length === 0) return null;
+    if (values.length > 1) throw new UsageError(`--${name} was given more than once.`);
+    return this.#value(name, values[0]);
+  }
+
+  #value(name: string, value: string | null | undefined): string {
+    if (value === null || value === undefined) throw new UsageError(`--${name} expects a value.`);
+    return value;
+  }
+
+  required(name: string): string {
+    const value = this.optional(name);
+    if (value === null) throw new UsageError(`--${name} is required.`);
+    return value;
+  }
+
+  rejectUnknown(allowed: readonly string[]): void {
+    for (const name of this.#flags.keys()) {
+      if (!allowed.includes(name)) throw new UsageError(`Unknown option --${name}.`);
+    }
+  }
+}
+
+const BOOLEAN_FLAGS = new Set(['accept', 'help', 'version']);
+
+function splitFlag(token: string): [string, string | undefined] {
+  const equals = token.indexOf('=');
+  return equals === -1 ? [token, undefined] : [token.slice(0, equals), token.slice(equals + 1)];
+}
+
+const GLOBAL_FLAGS = ['project', 'format', 'verbosity', 'capture', 'actor', 'idempotency-key'];
+
+export function parseArguments(
+  argv: readonly string[],
+  cwd: string,
+  defaultActor: string,
+): ParsedInvocation {
+  const bag = new FlagBag(argv);
+
+  // Global options are read only after the command has rejected any option it
+  // does not accept, so `--json` is reported as unknown rather than as a
+  // well-known flag missing its value.
+  const globals = (): GlobalOptions => ({
+    project: bag.optional('project') ?? cwd,
+    format: oneOf('format', bag.optional('format') ?? 'text', FORMATS),
+    verbosity: oneOf('verbosity', bag.optional('verbosity') ?? 'normal', VERBOSITIES),
+    capture: oneOf('capture', bag.optional('capture') ?? 'standard', CAPTURES),
+    actor: bag.optional('actor') ?? defaultActor,
+    idempotencyKey: bag.optional('idempotency-key'),
+  });
+
+  const [first, second, third] = bag.positionals;
+
+  // `--version` and `--help` win over everything, including an absent command.
+  if (bag.has('version') || first === 'version') {
+    return { options: globals(), command: { kind: 'version' } };
+  }
+  if (bag.has('help') || first === 'help' || first === undefined) {
+    return { options: globals(), command: { kind: 'help' } };
+  }
+
+  switch (first) {
+    case 'init': {
+      bag.rejectUnknown([...GLOBAL_FLAGS, 'accept', 'reason']);
+      const accept = bag.has('accept');
+      const reason = bag.optional('reason');
+      if (accept && !reason) {
+        throw new UsageError(
+          'Accepting a Project Profile records a Decision, so it requires --reason <code>.',
+        );
+      }
+      if (!accept && reason) {
+        throw new UsageError('--reason applies only to `continuity init --accept`.');
+      }
+      return { options: globals(), command: { kind: 'init', accept, reason } };
+    }
+
+    case 'signal': {
+      if (second !== 'submit') throw new UsageError('Usage: continuity signal submit <file|->');
+      bag.rejectUnknown(GLOBAL_FLAGS);
+      if (!third) throw new UsageError('Usage: continuity signal submit <file|->');
+      return { options: globals(), command: { kind: 'signal-submit', source: third } };
+    }
+
+    case 'case': {
+      if (second === 'open') {
+        bag.rejectUnknown([
+          ...GLOBAL_FLAGS,
+          'from-signal',
+          'title',
+          'outcome',
+          'condition',
+          'check',
+          'param',
+        ]);
+        return {
+          options: globals(),
+          command: {
+            kind: 'case-open',
+            fromSignal: bag.required('from-signal'),
+            title: bag.required('title'),
+            outcome: bag.required('outcome'),
+            condition: bag.required('condition'),
+            check: parseDefinitionRef('check', bag.required('check')),
+            params: parseParams(bag.all('param')),
+          },
+        };
+      }
+      if (second === 'accept') {
+        bag.rejectUnknown([...GLOBAL_FLAGS, 'reason']);
+        if (!third) throw new UsageError('Usage: continuity case accept <case-id> --reason <code>');
+        return {
+          options: globals(),
+          command: { kind: 'case-accept', caseId: third, reason: bag.required('reason') },
+        };
+      }
+      throw new UsageError('Usage: continuity case <open|accept> …');
+    }
+
+    case 'run': {
+      if (second !== 'start')
+        throw new UsageError('Usage: continuity run start --case <id> --procedure <id@version>');
+      bag.rejectUnknown([...GLOBAL_FLAGS, 'case', 'procedure']);
+      return {
+        options: globals(),
+        command: {
+          kind: 'run-start',
+          caseId: bag.required('case'),
+          procedure: parseDefinitionRef('procedure', bag.required('procedure')),
+        },
+      };
+    }
+
+    case 'list': {
+      bag.rejectUnknown(GLOBAL_FLAGS);
+      if (second !== 'signals' && second !== 'cases' && second !== 'runs') {
+        throw new UsageError('Usage: continuity list <signals|cases|runs>');
+      }
+      return { options: globals(), command: { kind: 'list', what: second } };
+    }
+
+    case 'inspect': {
+      bag.rejectUnknown(GLOBAL_FLAGS);
+      if (second !== 'signal' && second !== 'case' && second !== 'run') {
+        throw new UsageError('Usage: continuity inspect <signal|case|run> <id>');
+      }
+      if (!third) throw new UsageError('Usage: continuity inspect <signal|case|run> <id>');
+      return { options: globals(), command: { kind: 'inspect', what: second, id: third } };
+    }
+
+    default:
+      throw new UsageError(`Unknown command "${first}". Run \`continuity --help\`.`);
+  }
+}
+
+/**
+ * Check parameters are given in the persisted `snake_case` form, because that
+ * is what the Check definition's own parameter schema declares.
+ */
+function parseParams(entries: readonly string[]): Record<string, string> {
+  const params: Record<string, string> = {};
+  for (const entry of entries) {
+    const equals = entry.indexOf('=');
+    if (equals <= 0) throw new UsageError(`--param expects key=value, received "${entry}".`);
+    params[entry.slice(0, equals)] = entry.slice(equals + 1);
+  }
+  return params;
+}

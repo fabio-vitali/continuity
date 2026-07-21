@@ -1,0 +1,128 @@
+#!/usr/bin/env node
+// Boundary guards that a type checker cannot express.
+//
+// These are cheap, blunt, and run in `pnpm verify`. Each one corresponds to a
+// rule in the operating contract that would otherwise only be a convention.
+import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const workspaceRoot = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
+
+const SCANNED_ROOTS = ['packages', 'apps', 'tools', 'examples'];
+const SCANNED_EXTENSIONS = ['.ts', '.tsx', '.mjs', '.js', '.json', '.md'];
+const SKIPPED_DIRECTORIES = new Set(['node_modules', 'dist', 'coverage', '.git', 'schemas']);
+
+const EVIDENCE_REPOSITORIES = ['continuity-lab', 'nestfolio'];
+
+let failures = 0;
+
+function guard(description, problems) {
+  if (problems.length === 0) {
+    console.log(`  ✓ ${description}`);
+    return;
+  }
+  failures += 1;
+  console.log(`  ✗ ${description}`);
+  for (const problem of problems.slice(0, 10)) console.log(`      ${problem}`);
+  if (problems.length > 10) console.log(`      … and ${problems.length - 10} more`);
+}
+
+function sourceFiles() {
+  const files = [];
+  const walk = (directory) => {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      if (SKIPPED_DIRECTORIES.has(entry.name)) continue;
+      const path = join(directory, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else if (SCANNED_EXTENSIONS.some((extension) => entry.name.endsWith(extension)))
+        files.push(path);
+    }
+  };
+  for (const root of SCANNED_ROOTS) {
+    const path = join(workspaceRoot, root);
+    if (existsSync(path)) walk(path);
+  }
+  return files;
+}
+
+console.log('Continuity — boundary guards\n');
+
+const files = sourceFiles();
+
+// 1. The evidence repositories are read-only. Nothing may import from them or
+//    encode a path into them.
+guard(
+  'no source file reaches into an evidence repository',
+  files.flatMap((file) => {
+    const content = readFileSync(file, 'utf8');
+    return EVIDENCE_REPOSITORIES.filter((name) => content.includes(`WebstormProjects/${name}`)).map(
+      (name) => `${relative(workspaceRoot, file)} mentions ${name}`,
+    );
+  }),
+);
+
+// 2. Nothing that ships or that a consumer copies may embed this machine's
+//    absolute workspace path.
+guard(
+  'no source file embeds the absolute workspace path',
+  files
+    .filter((file) => readFileSync(file, 'utf8').includes(workspaceRoot))
+    .map((file) => relative(workspaceRoot, file)),
+);
+
+// 3. The published manifest carries no `workspace:` specifier and no private
+//    package: everything is bundled, so it declares no dependency at all.
+const publishedManifest = JSON.parse(
+  readFileSync(join(workspaceRoot, 'apps', 'continuity', 'package.json'), 'utf8'),
+);
+guard('the published manifest declares no dependencies', [
+  ...(publishedManifest.dependencies ? ['`dependencies` is present'] : []),
+  ...(publishedManifest.devDependencies ? ['`devDependencies` is present'] : []),
+  ...(JSON.stringify(publishedManifest).includes('workspace:')
+    ? ['a `workspace:` specifier is present']
+    : []),
+  ...(JSON.stringify(publishedManifest).includes('@continuity/')
+    ? ['a private package is referenced']
+    : []),
+]);
+
+// 4. `core` declares ports and imports no node builtin. ESLint enforces this
+//    too; the guard survives a lint configuration change.
+const coreFiles = files.filter((file) =>
+  relative(workspaceRoot, file).startsWith(join('packages', 'core')),
+);
+guard(
+  'core imports no node builtin',
+  coreFiles
+    .filter((file) => /from '(node:[a-z/]+)'/.test(readFileSync(file, 'utf8')))
+    .map((file) => relative(workspaceRoot, file)),
+);
+
+// 5. The untracked `.idea/` directory is preserved and stays ignored.
+const ideaPath = join(workspaceRoot, '.idea');
+const ideaProblems = [];
+if (!existsSync(ideaPath) || !statSync(ideaPath).isDirectory()) {
+  ideaProblems.push('.idea/ is missing');
+} else {
+  const tracked = spawnSync('git', ['ls-files', '--error-unmatch', '.idea'], {
+    cwd: workspaceRoot,
+    encoding: 'utf8',
+  });
+  if (tracked.status === 0) ideaProblems.push('.idea/ is tracked by git');
+}
+guard('the untracked .idea/ directory is preserved and ignored', ideaProblems);
+
+// 6. Every package but the CLI stays private.
+const privacyProblems = [];
+for (const name of readdirSync(join(workspaceRoot, 'packages'))) {
+  const manifest = join(workspaceRoot, 'packages', name, 'package.json');
+  if (!existsSync(manifest)) continue;
+  const parsed = JSON.parse(readFileSync(manifest, 'utf8'));
+  if (parsed.private !== true) privacyProblems.push(`packages/${name} is not private`);
+}
+guard('every workspace package stays private', privacyProblems);
+
+console.log(failures === 0 ? '\nAll guards passed.' : `\n${failures} guard(s) failed.`);
+process.exit(failures === 0 ? 0 : 1);

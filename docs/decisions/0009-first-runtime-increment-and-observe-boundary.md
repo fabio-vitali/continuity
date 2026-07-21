@@ -72,6 +72,14 @@ Ledger mechanics that follow from fail-closed persistence:
 - all events produced by one command are serialized into a single buffer and
   written with one append plus `fsync`, so partial application is impossible;
 - `seq` is monotonic and assigned by the ledger;
+- **atomicity is per accepted transition, not per CLI invocation.** All events of
+  one transition are serialized into a single buffer and written with one append
+  plus `fsync`, so a transition can never be partially applied. A `run start`
+  spans several transitions on purpose: `run.started` has to be durable before
+  the Run executes, or a process that dies mid-Run would leave nothing behind
+  and the interruption rule could not detect it. Writing a whole invocation as
+  one buffer would make "a Run left `running` with no live lock holder"
+  unreachable, so the two rules are reconciled at the transition boundary;
 - a single-writer exclusive lock guards every mutating command; a live holder is
   exit code 3;
 - on replay, a trailing incomplete line at end of file is treated as a

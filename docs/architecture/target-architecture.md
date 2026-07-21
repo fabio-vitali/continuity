@@ -347,6 +347,30 @@ inference, CI adapters, or Tiny Orders itself. It also excludes microservices,
 queues, distributed consensus, cloud sync, authentication, multi-user
 collaboration, arbitrary plugins, and IDE extensions.
 
+### Runtime increment 1 (implemented)
+
+The first runtime increment is implemented in Observe mode. It adds the
+deterministic project mapper, the Case Engine over an append-only JSONL ledger,
+two typed executors (`command` and `check`), one product-owned Procedure and one
+product-owned Check, the `continuity` CLI, and the ADR-0006 isolated consumer
+ladder against Tiny Orders. Studio is untouched and remains a Stage 0 fixture
+prototype.
+
+Two deviations from this document are recorded, with their rationale, in
+**ADR-0009**:
+
+- the local read model is an **in-memory projection rebuilt by replaying the
+  ledger**, not SQLite. SQLite and snapshots are deferred;
+- `run-explanation` moves to `schema_version` `0.2.0`, where `feedback_safety`
+  is optional, because this increment implements no FeedbackGuard and will not
+  report limits nothing enforces.
+
+Still not implemented, and not to be claimed: any `agent` step and therefore
+anything in ADR-0007's runtime; promotion or learning at completion (ADR-0008);
+feedback emission and its guards; Run resume; rescan and Project Profile diffs;
+semantic scan suggestions; HTTP, SSE, MCP, or Studio-on-runtime; any Signal
+adapter beyond CLI ingress; OTLP export; multi-writer concurrency.
+
 ## Open review points
 
 The following remain review decisions rather than implementation tasks:

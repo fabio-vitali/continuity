@@ -10,3 +10,4 @@ pnpm-lock.yaml
 docs/diagrams/*.svg
 docs/review/screenshots/*.png
 
+apps/continuity/schemas

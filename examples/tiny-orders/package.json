@@ -1,0 +1,13 @@
+{
+  "name": "tiny-orders",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A deliberately small external-style consumer fixture for Continuity.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test --test-reporter=tap \"src/**/*.test.ts\""
+  },
+  "engines": {
+    "node": ">=24 <25"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "continuity",
+  "version": "0.1.0",
+  "description": "Continuity — local, reviewable Case lifecycle. Observe mode.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "bin": {
+    "continuity": "dist/continuity.js"
+  },
+  "files": [
+    "dist",
+    "schemas"
+  ],
+  "engines": {
+    "node": ">=24 <25"
+  }
+}

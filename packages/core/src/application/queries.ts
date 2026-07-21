@@ -4,7 +4,7 @@ import { sanitizeText, toRecord } from '@continuity/contracts/runtime';
 import { UsageError } from '../errors.js';
 import type { ApplicationPorts } from '../ports.js';
 import type { CaseState, ProjectionState, RunState } from '../projection.js';
-import { readState } from './context.js';
+import { readState, requireAcceptedProfile } from './context.js';
 
 /**
  * Queries read projections and immutable accepted records; none of them
@@ -40,6 +40,7 @@ export interface ListedRun {
 }
 
 export async function listSignals(ports: ApplicationPorts): Promise<ListedSignal[]> {
+  await requireAcceptedProfile(ports);
   const state = await readState(ports);
   return [...state.signals.values()].map((signal) => ({
     signalId: signal.signalId,
@@ -51,6 +52,7 @@ export async function listSignals(ports: ApplicationPorts): Promise<ListedSignal
 }
 
 export async function listCases(ports: ApplicationPorts): Promise<ListedCase[]> {
+  await requireAcceptedProfile(ports);
   const state = await readState(ports);
   return [...state.cases.values()].map((entry) => ({
     caseId: entry.record.caseId,
@@ -62,6 +64,7 @@ export async function listCases(ports: ApplicationPorts): Promise<ListedCase[]> 
 }
 
 export async function listRuns(ports: ApplicationPorts): Promise<ListedRun[]> {
+  await requireAcceptedProfile(ports);
   const state = await readState(ports);
   return [...state.runs.values()].map((entry) => ({
     runId: entry.record.runId,
@@ -75,6 +78,7 @@ export async function listRuns(ports: ApplicationPorts): Promise<ListedRun[]> {
 }
 
 export async function inspectSignal(ports: ApplicationPorts, signalId: string) {
+  await requireAcceptedProfile(ports);
   const state = await readState(ports);
   const signal = state.signals.get(signalId);
   if (!signal) throw new UsageError(`Unknown Signal: ${signalId}`, 'other');
@@ -82,6 +86,7 @@ export async function inspectSignal(ports: ApplicationPorts, signalId: string) {
 }
 
 export async function inspectCase(ports: ApplicationPorts, caseId: string) {
+  await requireAcceptedProfile(ports);
   const state = await readState(ports);
   const entry = state.cases.get(caseId);
   if (!entry) throw new UsageError(`Unknown Case: ${caseId}`, 'other');
@@ -129,6 +134,7 @@ export async function explainRun(
   runId: string,
   options: RunExplanationOptions,
 ): Promise<Record<string, unknown>> {
+  await requireAcceptedProfile(ports);
   const state = await readState(ports);
   const { run, owner } = resolveRun(state, runId);
   const record = run.record;
@@ -228,8 +234,12 @@ export async function explainRun(
     });
   }
 
-  const runEvents = state.events.filter(
-    (event) => 'runId' in event.data && event.data.runId === runId,
+  // `run.started` carries its identity inside the Run record; every later event
+  // carries it at the top level. Both belong to this Run's required truth.
+  const runEvents = state.events.filter((event) =>
+    event.type === 'run.started'
+      ? event.data.run.runId === runId
+      : 'runId' in event.data && event.data.runId === runId,
   );
   const timeline = runEvents.map((event) => {
     const stepId = 'stepId' in event.data ? event.data.stepId : undefined;

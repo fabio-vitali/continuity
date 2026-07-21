@@ -1,0 +1,156 @@
+import type { PresentationVerbosity } from '@continuity/contracts/runtime';
+import type { ListedCase, ListedRun, ListedSignal, StartRunResult } from '@continuity/core';
+
+/**
+ * Rendering, and nothing else.
+ *
+ * Verbosity never reaches the application layer: it is an argument to this
+ * module alone. That is the strongest available form of "presentation verbosity
+ * never changes execution, capture, or required truth" — not a rule the code
+ * follows, but a shape that leaves it nowhere to be broken.
+ */
+
+const ORDER: readonly PresentationVerbosity[] = ['quiet', 'normal', 'detailed', 'diagnostic'];
+
+export function atLeast(actual: PresentationVerbosity, minimum: PresentationVerbosity): boolean {
+  return ORDER.indexOf(actual) >= ORDER.indexOf(minimum);
+}
+
+export function table(rows: readonly (readonly string[])[]): string {
+  const columns = Math.max(0, ...rows.map((row) => row.length));
+  if (columns === 0) return '';
+  const widths = Array.from({ length: columns }, (_, column) =>
+    Math.max(...rows.map((row) => (row[column] ?? '').length)),
+  );
+  return rows
+    .map((row) =>
+      row
+        .map((cell, column) => cell.padEnd(widths[column] ?? 0))
+        .join('  ')
+        .trimEnd(),
+    )
+    .join('\n');
+}
+
+export function renderSignals(
+  signals: readonly ListedSignal[],
+  verbosity: PresentationVerbosity,
+): string {
+  if (signals.length === 0) return 'No Signals have been accepted.';
+  const header = ['SIGNAL', 'TYPE', 'RECEIVED', 'SUMMARY'];
+  const rows = signals.map((signal) => [
+    signal.signalId,
+    signal.type,
+    signal.receivedAt,
+    signal.summary,
+  ]);
+  const body = table(atLeast(verbosity, 'normal') ? [header, ...rows] : rows);
+  return atLeast(verbosity, 'detailed')
+    ? `${body}\n\nFingerprints:\n${signals.map((signal) => `  ${signal.signalId}  ${signal.fingerprint}`).join('\n')}`
+    : body;
+}
+
+export function renderCases(
+  cases: readonly ListedCase[],
+  verbosity: PresentationVerbosity,
+): string {
+  if (cases.length === 0) return 'No Cases have been opened.';
+  const header = ['CASE', 'STAGE', 'RUNS', 'TITLE'];
+  const rows = cases.map((entry) => [
+    entry.caseId,
+    entry.stage,
+    String(entry.runIds.length),
+    entry.title,
+  ]);
+  return table(atLeast(verbosity, 'normal') ? [header, ...rows] : rows);
+}
+
+export function renderRuns(runs: readonly ListedRun[], verbosity: PresentationVerbosity): string {
+  if (runs.length === 0) return 'No Runs have started.';
+  const header = ['RUN', 'CASE', 'ATTEMPT', 'STATUS', 'CHECKS', 'PROCEDURE'];
+  const rows = runs.map((run) => [
+    run.runId,
+    run.caseId,
+    String(run.attempt),
+    run.status,
+    run.checksPassed === null ? '—' : run.checksPassed ? 'passed' : 'not passed',
+    run.procedure,
+  ]);
+  return table(atLeast(verbosity, 'normal') ? [header, ...rows] : rows);
+}
+
+export function renderRunOutcome(result: StartRunResult, verbosity: PresentationVerbosity): string {
+  const lines: string[] = [];
+  if (atLeast(verbosity, 'normal')) {
+    lines.push(`Run ${result.run.runId} — attempt ${result.run.attempt}`);
+    lines.push(`Procedure ${result.run.procedureId}@${result.run.procedureVersion}`);
+  }
+
+  if (atLeast(verbosity, 'detailed')) {
+    for (const step of result.steps) {
+      lines.push(`  step ${step.stepIndex} ${step.stepId} [${step.executor}] ${step.status}`);
+      if (step.commandResult) {
+        lines.push(
+          `    exit ${step.commandResult.exitCode ?? 'none'}` +
+            `${step.commandResult.timedOut ? ' (timed out)' : ''}`,
+        );
+      }
+    }
+  }
+
+  for (const check of result.checkResults) {
+    lines.push(
+      `  Check ${check.checkId}@${check.version}: ${check.status} (${check.reasonCode})` +
+        (atLeast(verbosity, 'normal') ? `\n    ${check.detail}` : ''),
+    );
+    if (atLeast(verbosity, 'diagnostic')) {
+      for (const proof of check.proof) {
+        lines.push(`    proof ${proof.evidenceId} ${proof.digest} ${proof.availability}`);
+      }
+    }
+  }
+
+  lines.push(
+    result.outcome === 'verified'
+      ? `\n✓ ${result.summary}`
+      : `\n✗ ${result.summary}\n  The Run executed; the Case did not complete. Completion follows the declared Checks and Proof, not the command's exit code.`,
+  );
+  return lines.join('\n');
+}
+
+export function renderProposal(
+  proposal: {
+    projectName: string;
+    mode: string;
+    facts: readonly { kind: string; value: string; source: string; confidence: number }[];
+    commands: { test: { argv: readonly string[]; timeoutMs: number; maxOutputBytes: number } };
+  },
+  verbosity: PresentationVerbosity,
+): string {
+  const lines = [
+    `Proposed Project Profile for ${proposal.projectName} (mode: ${proposal.mode})`,
+    '',
+    'Observed facts:',
+    table(
+      proposal.facts.map((fact) => [
+        `  ${fact.kind}`,
+        fact.value,
+        `from ${fact.source}`,
+        `confidence ${fact.confidence}`,
+      ]),
+    ),
+    '',
+    `Declared test command: ${proposal.commands.test.argv.join(' ')}`,
+  ];
+  if (atLeast(verbosity, 'detailed')) {
+    lines.push(
+      `  timeout ${proposal.commands.test.timeoutMs} ms, output limit ${proposal.commands.test.maxOutputBytes} bytes`,
+    );
+  }
+  lines.push(
+    '',
+    'Nothing has been written. Accept this proposal with:',
+    '  continuity init --accept --reason reviewed-and-accepted',
+  );
+  return lines.join('\n');
+}
