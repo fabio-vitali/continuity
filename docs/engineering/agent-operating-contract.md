@@ -209,61 +209,94 @@ recommended next operation.
 
 ---
 
-## Current phase: Stage 0 complete, runtime not yet started
+## Current phase: Runtime increment 1 — Observe mode, Signal to verified Case
 
 **Replaced wholesale when a human opens the next phase.**
 
-Stage 0 produced and verified the product mental model before runtime
-implementation: product and architecture review drafts, ADRs 0001–0008, four
-editable diagrams with rendered SVGs, typed fixture contracts, and the Studio
-prototype. It has been reviewed twice by Fabio and is committed as the
-repository baseline.
+Stage 0 is complete, reviewed twice, and committed as the repository baseline.
+This phase opens the first executable runtime increment. Its headline
+deliverable is a safety property, not a feature set: **Observe mode has an
+operational definition that a test can prove — Continuity writes nothing
+outside `.continuity/`**, asserted from inside an isolated consumer copy.
+
+Because no `agent` step and no model invocation exist in this increment, every
+ADR-0007 runtime concern is deferred by construction rather than by omission.
 
 ### Authorized in this phase
 
-- corrections to Stage 0 artifacts: docs, ADRs, diagrams, typed fixtures, the
-  Studio prototype, and their tests;
-- **local commits on the current branch**, which is how the baseline and any
-  follow-up correction are recorded. Pushing, tagging, and pull requests still
-  require an explicit request.
+- deterministic project mapper: scan to sourced, confidence-rated Facts, to a
+  proposed Project Profile, to human acceptance, to a reviewed
+  `.continuity/profile.json`;
+- the Case Engine as the sole transition authority, with a pure projection over
+  an append-only ledger, fail-closed persistence, and Observe-mode policy;
+- two typed executors, `command` and `check`, plus one product-owned Procedure
+  and one product-owned Check, versioned and immutable by id;
+- portable state: append-only JSONL ledger, reviewed configuration,
+  single-writer lock, content-addressed evidence store;
+- the `continuity` CLI with documented exit codes and structured explanation
+  through the existing `run-explanation` contract;
+- canonical JSON Schemas for every persisted record, with TypeScript types
+  generated from them;
+- OpenTelemetry API and Node SDK with **no exporter**, and the
+  `continuity.semconv/0.1.0` allowlist enforced in code and contract-tested;
+- `examples/tiny-orders` with one scenario overlay, and `tools/consumer-test`,
+  the ADR-0006 isolated pack/install/run harness;
+- ADR-0009, and the documentation updates it requires;
+- **local commits on the current branch**. Pushing, tagging, and opening pull
+  requests still require an explicit request from the human.
 
 ### Not authorized in this phase
 
-Runtime work has not been opened. Do not implement:
-
-- Case Engine or real lifecycle transitions;
-- ledger persistence, storage, locks, or replay;
-- OpenTelemetry instrumentation, telemetry persistence, or OTLP export;
-- MCP servers, hooks, scanners, semantic inference, CI/test adapters, or
-  external work-system adapters;
-- the Tiny Orders consumer application, Continuity self-hosting, or Nestfolio
-  integration;
-- microservices, queues, distributed consensus, cloud sync, authentication,
-  multi-user collaboration, arbitrary plugin systems, or IDE extensions.
-
-Fixture data may illustrate future behavior but must not imply that a backend,
-scan, export, mutation, or integration actually occurred.
+- any `agent` executor, model catalog resolution, context composition,
+  Execution record, or cost accounting (ADR-0007 runtime);
+- any promotion, learning Signal, or consolidation at completion (ADR-0008
+  runtime);
+- feedback Signal emission and the FeedbackGuard;
+- Run resume — an interrupted Run is detected and explained, not resumed;
+- rescan and Project Profile diffs; semantic, non-deterministic scan
+  suggestions;
+- the SQLite read model, OTLP export, metrics, or log export;
+- HTTP API, SSE, MCP server, hooks, or Git/CI/work-system adapters;
+- wiring Studio to the runtime — Studio remains a Stage 0 fixture prototype and
+  ends this increment behaving exactly as it started it;
+- Guide or Execute mode, any mutating Procedure, multi-writer concurrency,
+  authentication, self-hosting, or Nestfolio;
+- growing Tiny Orders beyond a zero-dependency fixture: no Fastify, no SQLite,
+  no UI, no CI in this increment.
 
 ### Expected verification set for a complete checkpoint
 
-1. install with the pinned package manager and verify the lockfile;
-2. formatting check;
-3. lint;
-4. TypeScript typecheck;
-5. unit/contract tests;
-6. production build;
-7. focused Playwright prototype path;
-8. render and visually inspect all four SVG diagrams and key screenshots;
-9. verify diagnostic fixtures demonstrate correlation, verbosity invariance,
-   progressive disclosure, redaction, retention/expiry, and bounded feedback;
-10. search for imports or paths reaching into evidence repositories; and
-11. report exact commands/results and `git status --short`.
+1. `pnpm install --frozen-lockfile`
+2. `pnpm format:check`
+3. `pnpm lint`, including Nx module boundaries and the rule that `core` imports
+   no `node:*` builtin
+4. `pnpm typecheck`
+5. `pnpm contracts:check` — generated types in sync with the canonical schemas
+6. `pnpm test` — unit, contract, and property-based tests across all packages
+7. `pnpm build`
+8. `pnpm test:e2e` — the Studio Playwright guided replay
+9. `pnpm test:consumer` — the ADR-0006 isolated ladder, scenarios A and B
+10. guards: no import or path reaching an evidence repository, no `workspace:`
+    specifier in the packed manifest, `.idea/` untouched
+11. report the exact commands and results plus `git status --short`, the current
+    branch, and confirmation that nothing was pushed, tagged, or opened as a
+    pull request
 
-Steps 2–7 are available as `pnpm verify`.
+Steps 2–9 plus the step-10 guards are available as `pnpm verify`.
+
+### Invariants this increment does not exercise
+
+State this plainly in every report. Increment 1 does not demonstrate the
+mutation-approval gate, the feedback loop and its guards (invariant 7), Run
+resume, rescan and Project Profile diffs (only the accept branch of invariant 8
+is exercised), semantic scan suggestions, any `agent` step, promotion or
+learning at completion, HTTP/SSE/MCP/Studio-on-runtime, any Signal adapter
+beyond CLI ingress, the SQLite read model, OTLP export, or multi-writer
+concurrency.
 
 ### Recommended next operation
 
-Open the first runtime increment: replace this phase section with the
-increment's scope and verification set, then implement it per the approved
-handoff (onboarding plus one Signal-to-verified-Case path against a Tiny Orders
-fixture, Observe mode first).
+Implement the increment in the approved order: operating contract and ADR-0009,
+then `contracts`, `storage`, `core`, `project`, `runtime`, `apps/continuity`,
+`examples/tiny-orders`, `tools/consumer-test`, boundary lint rules, docs, and
+finally the full verification chain.
