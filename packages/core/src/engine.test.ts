@@ -1,0 +1,321 @@
+import type { ProcedureDefinition } from '@continuity/contracts/runtime';
+import { describe, expect, it } from 'vitest';
+
+import {
+  acceptCase,
+  acceptProfile,
+  acceptSignal,
+  assessCompletion,
+  completeRun,
+  failRun,
+  interruptRun,
+  openCase,
+  recordCheck,
+  recordStep,
+  startRun,
+} from './engine.js';
+import { DomainOutcomeError, TransitionRejectedError, UsageError } from './errors.js';
+import { assertModeSupported } from './policy.js';
+import { project, type ProjectionState } from './projection.js';
+import {
+  CASE,
+  CASE_DECISION,
+  CONTEXT,
+  DECISION,
+  OFFICIAL_PROCEDURE,
+  PASSING_RESULT,
+  RUN,
+  SIGNAL,
+} from './test-doubles.js';
+
+/** Drive the engine through a full accepted path and project the result. */
+function stateAfter(...steps: ((state: ProjectionState) => ProjectionState)[]): ProjectionState {
+  return steps.reduce<ProjectionState>((state, step) => step(state), project([]));
+}
+
+let seq = 0;
+const applied =
+  (produce: (state: ProjectionState) => ReturnType<typeof acceptProfile>) =>
+  (state: ProjectionState): ProjectionState =>
+    project([
+      ...state.events,
+      ...produce(state).map((event) => {
+        seq += 1;
+        return {
+          ...event,
+          schemaVersion: '0.1.0' as const,
+          seq: state.events.length + 1,
+          eventId: `evt-${seq.toString(16).padStart(12, '0')}`,
+          at: CONTEXT.at,
+        };
+      }),
+    ]);
+
+const withProfile = applied((state) =>
+  acceptProfile(state, CONTEXT, {
+    profileId: 'prof-000000000001',
+    projectName: 'tiny-orders',
+    mode: 'observe',
+    profileDigest: `sha256:${'0'.repeat(64)}`,
+    decision: DECISION,
+  }),
+);
+const withSignal = applied((state) => acceptSignal(state, CONTEXT, { signal: SIGNAL }));
+const withCase = applied((state) => openCase(state, CONTEXT, { case: CASE }));
+const withAcceptedCase = applied((state) =>
+  acceptCase(state, CONTEXT, { caseId: CASE.caseId, decision: CASE_DECISION }),
+);
+const withRun = applied((state) =>
+  startRun(state, CONTEXT, { run: RUN, procedure: OFFICIAL_PROCEDURE, mode: 'observe' }),
+);
+const withPassingCheck = applied((state) =>
+  recordCheck(state, CONTEXT, {
+    runId: RUN.runId,
+    caseId: CASE.caseId,
+    stepId: 'evaluate-declared-test',
+    result: PASSING_RESULT,
+  }),
+);
+
+describe('Case Engine transitions', () => {
+  it('records a Decision before the reviewed configuration it authorises', () => {
+    const events = acceptProfile(project([]), CONTEXT, {
+      profileId: 'prof-000000000001',
+      projectName: 'tiny-orders',
+      mode: 'observe',
+      profileDigest: `sha256:${'0'.repeat(64)}`,
+      decision: DECISION,
+    });
+    expect(events.map((event) => event.type)).toEqual(['decision.recorded', 'profile.accepted']);
+  });
+
+  it('refuses to replace an accepted Project Profile, because diffs are deferred', () => {
+    const state = stateAfter(withProfile);
+    expect(() =>
+      acceptProfile(state, CONTEXT, {
+        profileId: 'prof-000000000002',
+        projectName: 'tiny-orders',
+        mode: 'observe',
+        profileDigest: `sha256:${'0'.repeat(64)}`,
+        decision: { ...DECISION, decisionId: 'dec-000000000009' },
+      }),
+    ).toThrow(TransitionRejectedError);
+  });
+
+  it('treats a retried Decision as an accepted no-op', () => {
+    const state = stateAfter(withProfile);
+    expect(
+      acceptProfile(state, CONTEXT, {
+        profileId: 'prof-000000000001',
+        projectName: 'tiny-orders',
+        mode: 'observe',
+        profileDigest: `sha256:${'0'.repeat(64)}`,
+        decision: DECISION,
+      }),
+    ).toEqual([]);
+  });
+
+  it('refuses every transition until a Project Profile has been accepted', () => {
+    const empty = project([]);
+    expect(() => acceptSignal(empty, CONTEXT, { signal: SIGNAL })).toThrow(UsageError);
+    expect(() => openCase(empty, CONTEXT, { case: CASE })).toThrow(UsageError);
+  });
+
+  it('deduplicates a Signal by fingerprint and records why nothing was added', () => {
+    const state = stateAfter(withProfile, withSignal);
+    const events = acceptSignal(state, CONTEXT, {
+      signal: { ...SIGNAL, signalId: 'sig-000000000002', envelopeId: 'SIG-1046' },
+    });
+    expect(events).toHaveLength(1);
+    expect(events[0]?.type).toBe('signal.deduplicated');
+    expect(events[0]?.data).toMatchObject({ duplicateOfSignalId: 'sig-000000000001' });
+  });
+
+  it('never accepts a Signal that claims mutation authority', () => {
+    const state = stateAfter(withProfile);
+    expect(() =>
+      acceptSignal(state, CONTEXT, {
+        signal: { ...SIGNAL, mutationAuthority: true as unknown as false },
+      }),
+    ).toThrow(/never carry mutation authority/);
+  });
+
+  it('refuses a Case built on an unknown Signal', () => {
+    const state = stateAfter(withProfile);
+    expect(() => openCase(state, CONTEXT, { case: CASE })).toThrow(UsageError);
+  });
+
+  it('refuses to start a Run on a Case that has not been accepted', () => {
+    const state = stateAfter(withProfile, withSignal, withCase);
+    expect(() =>
+      startRun(state, CONTEXT, { run: RUN, procedure: OFFICIAL_PROCEDURE, mode: 'observe' }),
+    ).toThrow(/has not been accepted/);
+  });
+
+  it('refuses to accept a Case twice', () => {
+    const state = stateAfter(withProfile, withSignal, withCase, withAcceptedCase);
+    expect(() =>
+      acceptCase(state, CONTEXT, {
+        caseId: CASE.caseId,
+        decision: { ...CASE_DECISION, decisionId: 'dec-000000000009' },
+      }),
+    ).toThrow(TransitionRejectedError);
+  });
+
+  it('refuses a step out of order', () => {
+    const state = stateAfter(withProfile, withSignal, withCase, withAcceptedCase, withRun);
+    expect(() =>
+      recordStep(state, CONTEXT, {
+        step: {
+          runId: RUN.runId,
+          caseId: CASE.caseId,
+          stepId: 'evaluate-declared-test',
+          stepIndex: 2,
+          title: 'Evaluate',
+          executor: 'check',
+          status: 'passed',
+          action: 'Evaluate',
+          startedAt: CONTEXT.at,
+          durationMs: 0,
+          effects: [],
+        },
+      }),
+    ).toThrow(/expects step 1/);
+  });
+
+  it('accepts no further step once a Run has ended', () => {
+    const ended = stateAfter(
+      withProfile,
+      withSignal,
+      withCase,
+      withAcceptedCase,
+      withRun,
+      withPassingCheck,
+      applied((state) => completeRun(state, CONTEXT, { runId: RUN.runId, durationMs: 5 })),
+    );
+    expect(() => completeRun(ended, CONTEXT, { runId: RUN.runId, durationMs: 5 })).toThrow(
+      TransitionRejectedError,
+    );
+    expect(() => interruptRun(ended, CONTEXT, { runId: RUN.runId })).toThrow(
+      TransitionRejectedError,
+    );
+  });
+});
+
+describe('Observe mode', () => {
+  const mutating: ProcedureDefinition = { ...OFFICIAL_PROCEDURE, mutating: true };
+
+  it('refuses to start a mutating Procedure while the reviewed mode is observe', () => {
+    const state = stateAfter(withProfile, withSignal, withCase, withAcceptedCase);
+    expect(() =>
+      startRun(state, CONTEXT, { run: RUN, procedure: mutating, mode: 'observe' }),
+    ).toThrow(DomainOutcomeError);
+    try {
+      startRun(state, CONTEXT, { run: RUN, procedure: mutating, mode: 'observe' });
+    } catch (error) {
+      expect(error).toMatchObject({ reasonCode: 'mode-forbids-mutation', exitCode: 1 });
+    }
+  });
+
+  it('refuses a mode it cannot honour instead of degrading silently', () => {
+    expect(() => assertModeSupported('guide')).toThrow(/not supported in this version/);
+    expect(() => assertModeSupported('execute')).toThrow(/not supported in this version/);
+    expect(() => assertModeSupported('observe')).not.toThrow();
+  });
+});
+
+describe('completion follows declared Checks, not command success', () => {
+  it('completes the Case when every declared condition is verified with Proof', () => {
+    const state = stateAfter(
+      withProfile,
+      withSignal,
+      withCase,
+      withAcceptedCase,
+      withRun,
+      withPassingCheck,
+    );
+    const events = completeRun(state, CONTEXT, { runId: RUN.runId, durationMs: 5 });
+    expect(events.map((event) => event.type)).toEqual(['run.completed', 'case.completed']);
+    expect(events[0]?.data).toMatchObject({ checksPassed: true });
+  });
+
+  it('blocks the Case when a declared Check did not pass, even though the Run finished', () => {
+    const withFailingCheck = applied((state) =>
+      recordCheck(state, CONTEXT, {
+        runId: RUN.runId,
+        caseId: CASE.caseId,
+        stepId: 'evaluate-declared-test',
+        result: {
+          ...PASSING_RESULT,
+          status: 'failed',
+          reasonCode: 'test-skipped',
+          detail: 'The declared assertion carried a # SKIP directive.',
+        },
+      }),
+    );
+    const state = stateAfter(
+      withProfile,
+      withSignal,
+      withCase,
+      withAcceptedCase,
+      withRun,
+      withFailingCheck,
+    );
+
+    const events = completeRun(state, CONTEXT, { runId: RUN.runId, durationMs: 5 });
+    expect(events.map((event) => event.type)).toEqual(['run.completed', 'case.blocked']);
+    expect(events[0]?.data).toMatchObject({ checksPassed: false });
+    expect(events[1]?.data).toMatchObject({ reasonCode: 'check-failed' });
+    expect(project([...state.events]).cases.get(CASE.caseId)?.stage).toBe('running');
+  });
+
+  it('blocks the Case when a declared condition produced no Check result at all', () => {
+    const state = stateAfter(withProfile, withSignal, withCase, withAcceptedCase, withRun);
+    const events = completeRun(state, CONTEXT, { runId: RUN.runId, durationMs: 5 });
+    expect(events.map((event) => event.type)).toEqual(['run.completed', 'case.blocked']);
+  });
+
+  it('assesses each condition against the Checks that condition declares', () => {
+    expect(assessCompletion(CASE, [PASSING_RESULT])).toMatchObject({
+      satisfied: true,
+      verifiedBy: ['res-000000000001'],
+    });
+    expect(
+      assessCompletion(CASE, [{ ...PASSING_RESULT, completionConditionIds: ['other-condition'] }]),
+    ).toMatchObject({ satisfied: false, verifiedBy: [] });
+    expect(assessCompletion(CASE, [{ ...PASSING_RESULT, version: '2.0.0' }])).toMatchObject({
+      satisfied: false,
+    });
+  });
+});
+
+describe('interruption', () => {
+  it('records an abandoned Run and returns its Case to ready', () => {
+    const state = stateAfter(withProfile, withSignal, withCase, withAcceptedCase, withRun);
+    const events = interruptRun(state, CONTEXT, { runId: RUN.runId });
+    expect(events[0]?.type).toBe('run.interrupted');
+    expect(events[0]?.data).toMatchObject({ reasonCode: 'process-exit-detected' });
+
+    const after = stateAfter(
+      withProfile,
+      withSignal,
+      withCase,
+      withAcceptedCase,
+      withRun,
+      applied((current) => interruptRun(current, CONTEXT, { runId: RUN.runId })),
+    );
+    expect(after.runs.get(RUN.runId)?.status).toBe('interrupted');
+    expect(after.cases.get(CASE.caseId)?.stage).toBe('ready');
+  });
+
+  it('blocks the Case when execution failed outright', () => {
+    const state = stateAfter(withProfile, withSignal, withCase, withAcceptedCase, withRun);
+    const events = failRun(state, CONTEXT, {
+      runId: RUN.runId,
+      reasonCode: 'step-timeout',
+      message: 'The declared command exceeded its timeout.',
+      stepId: 'run-declared-test',
+    });
+    expect(events.map((event) => event.type)).toEqual(['run.failed', 'case.blocked']);
+  });
+});

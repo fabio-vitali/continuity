@@ -1,0 +1,107 @@
+/**
+ * The domain. It declares ports, owns the Case Engine and the pure projection,
+ * and composes application commands and queries. It imports no `node:*`
+ * builtin: every filesystem, process, clock, and telemetry concern lives in a
+ * package that implements one of the ports declared here.
+ */
+export {
+  assertDecisionReasonCode,
+  DECISION_REASON_CODES,
+  engineContext,
+  readState,
+  requireAcceptedProfile,
+  withWriteSession,
+  type CommandEnvelope,
+  type MutatingSession,
+} from './application/context.js';
+export {
+  acceptCaseCommand,
+  openCaseCommand,
+  type AcceptCaseResult,
+  type OpenCaseInput,
+  type OpenCaseResult,
+} from './application/cases.js';
+export {
+  acceptProfileProposal,
+  proposeProfile,
+  type AcceptProfileResult,
+} from './application/onboarding.js';
+export {
+  explainRun,
+  inspectCase,
+  inspectSignal,
+  listCases,
+  listRuns,
+  listSignals,
+  type ListedCase,
+  type ListedRun,
+  type ListedSignal,
+  type RunExplanationOptions,
+} from './application/queries.js';
+export { startRunCommand, type StartRunInput, type StartRunResult } from './application/runs.js';
+export { submitSignal, type SubmitSignalResult } from './application/signals.js';
+export {
+  acceptCase,
+  acceptProfile,
+  acceptSignal,
+  assessCompletion,
+  completeRun,
+  failRun,
+  interruptRun,
+  openCase,
+  recordCheck,
+  recordStep,
+  startRun,
+  type CompletionAssessment,
+  type ConditionAssessment,
+  type EngineContext,
+} from './engine.js';
+export {
+  ContinuityError,
+  DomainOutcomeError,
+  LockHeldError,
+  PersistenceError,
+  TransitionRejectedError,
+  UsageError,
+  type ExitCode,
+  type FailureCategory,
+} from './errors.js';
+export { assertModeSupported, assertProcedureAllowed, SUPPORTED_MODES } from './policy.js';
+export type {
+  ApplicationPorts,
+  CheckEvaluation,
+  CheckEvaluationRequest,
+  CheckEvaluatorPort,
+  Clock,
+  CommandOutcome,
+  CommandRunnerPort,
+  DefinitionSourcePort,
+  DiagnosticsStorePort,
+  DiagnosticsSummary,
+  DigestPort,
+  EvidencePutRequest,
+  EvidenceStorePort,
+  IdGenerator,
+  IdKind,
+  LedgerPort,
+  LockHandle,
+  LockHolder,
+  LockPort,
+  ProfileStorePort,
+  ProjectScannerPort,
+  ResolvedDefinition,
+  SpanAttributes,
+  SpanHandle,
+  SpanOptions,
+  TelemetryPort,
+} from './ports.js';
+export {
+  emptyProjection,
+  project,
+  projectionFingerprint,
+  reduce,
+  type AcceptedProfile,
+  type CaseState,
+  type ProjectionState,
+  type RunState,
+} from './projection.js';

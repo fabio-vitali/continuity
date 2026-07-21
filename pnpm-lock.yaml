@@ -96,7 +96,47 @@ importers:
         specifier: 19.2.7
         version: 19.2.7(react@19.2.7)
 
-  packages/contracts: {}
+  packages/contracts:
+    dependencies:
+      ajv:
+        specifier: 8.20.0
+        version: 8.20.0
+      ajv-formats:
+        specifier: 3.0.1
+        version: 3.0.1(ajv@8.20.0)
+
+  packages/core:
+    dependencies:
+      '@continuity/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+
+  packages/project:
+    dependencies:
+      '@continuity/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@continuity/core':
+        specifier: workspace:*
+        version: link:../core
+
+  packages/runtime:
+    dependencies:
+      '@continuity/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@continuity/core':
+        specifier: workspace:*
+        version: link:../core
+
+  packages/storage:
+    dependencies:
+      '@continuity/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@continuity/core':
+        specifier: workspace:*
+        version: link:../core
 
 packages:
 

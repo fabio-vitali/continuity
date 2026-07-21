@@ -1,0 +1,195 @@
+import type {
+  CheckDefinition,
+  CommandSpec,
+  ContinuityAttributeKey,
+  DomainEvent,
+  EvidenceReference,
+  PendingEvent,
+  ProcedureDefinition,
+  ProjectProfile,
+  ProjectProfileProposal,
+} from '@continuity/contracts/runtime';
+
+/**
+ * The ports the domain declares. Every filesystem, process, clock, and
+ * telemetry concern lives behind one of these; `core` itself imports no
+ * `node:*` builtin, which the lint configuration enforces.
+ */
+
+export interface Clock {
+  /** The current instant as an RFC 3339 timestamp. */
+  now(): string;
+}
+
+/** Identity kinds. The prefix is part of the identifier and is never fabricated. */
+export type IdKind =
+  'signal' | 'case' | 'run' | 'decision' | 'event' | 'check-result' | 'effect' | 'profile';
+
+export interface IdGenerator {
+  /**
+   * Mint the next identifier of a kind. A generator seeded from a command's
+   * idempotency key produces the same sequence for a retried command, which is
+   * what makes a retry land on the engine's existing-state guards instead of
+   * creating a second record.
+   */
+  next(kind: IdKind): string;
+}
+
+export interface LedgerPort {
+  /** Replay every accepted event in `seq` order. */
+  read(): Promise<DomainEvent[]>;
+  /**
+   * Append one accepted transition. All events of a transition are serialized
+   * into a single buffer and written with one append plus `fsync`, so a
+   * transition can never be partially applied.
+   */
+  append(events: readonly PendingEvent[]): Promise<DomainEvent[]>;
+}
+
+export interface DigestPort {
+  /** Content address of a UTF-8 string, as `sha256:<hex>`. */
+  sha256(input: string): string;
+}
+
+export interface ProfileStorePort {
+  read(): Promise<ProjectProfile | null>;
+  write(profile: ProjectProfile): Promise<void>;
+  exists(): Promise<boolean>;
+}
+
+export interface EvidencePutRequest {
+  readonly kind: EvidenceReference['kind'];
+  readonly payload: string;
+  readonly truncated: boolean;
+  readonly retentionReason: string;
+}
+
+export interface EvidenceStorePort {
+  put(request: EvidencePutRequest): Promise<EvidenceReference>;
+  /** Read a retained payload, or `null` when it is absent — as in a fresh clone. */
+  read(digest: string): Promise<string | null>;
+  has(digest: string): Promise<boolean>;
+}
+
+export interface LockHolder {
+  readonly pid: number;
+  readonly startedAt: string;
+  readonly command: string;
+  readonly host: string;
+}
+
+export interface LockHandle {
+  release(): Promise<void>;
+}
+
+export interface LockPort {
+  /** Take the single-writer lock, or throw {@link LockHeldError} when a live writer holds it. */
+  acquire(command: string): Promise<LockHandle>;
+  /** The recorded holder, and whether that process is still alive. */
+  inspect(): Promise<{ holder: LockHolder; alive: boolean } | null>;
+}
+
+export interface CommandOutcome {
+  readonly exitCode: number | null;
+  readonly signal: string | null;
+  readonly timedOut: boolean;
+  readonly stdout: string;
+  readonly stderr: string;
+  readonly stdoutTruncated: boolean;
+  readonly stderrTruncated: boolean;
+  readonly durationMs: number;
+}
+
+export interface CommandRunnerPort {
+  /** Execute a declared command as an argv array, bounded by its own spec. */
+  run(spec: CommandSpec): Promise<CommandOutcome>;
+}
+
+export interface ResolvedDefinition<T> {
+  readonly definition: T;
+  readonly digest: string;
+}
+
+export interface DefinitionSourcePort {
+  loadProcedure(id: string, version: string): Promise<ResolvedDefinition<ProcedureDefinition>>;
+  loadCheck(id: string, version: string): Promise<ResolvedDefinition<CheckDefinition>>;
+}
+
+export interface CheckEvaluationRequest {
+  readonly definition: CheckDefinition;
+  readonly params: Readonly<Record<string, unknown>>;
+  /** The bounded report the Check reads, and whether it was cut short. */
+  readonly report: string;
+  readonly reportTruncated: boolean;
+}
+
+export interface CheckEvaluation {
+  readonly status: 'passed' | 'failed';
+  readonly reasonCode: string;
+  readonly detail: string;
+}
+
+export interface CheckEvaluatorPort {
+  evaluate(request: CheckEvaluationRequest): Promise<CheckEvaluation>;
+}
+
+export interface DiagnosticsSummary {
+  /** Spans retained locally for this Run under a `diagnostic` capture policy. */
+  readonly retainedSpanCount: number;
+  /** When that retained material expires, or `null` when nothing is retained. */
+  readonly expiresAt: string | null;
+}
+
+export interface DiagnosticsStorePort {
+  summarize(runId: string): Promise<DiagnosticsSummary>;
+}
+
+export interface ProjectScannerPort {
+  /** Deterministic discovery only. Semantic suggestions are deferred. */
+  scan(): Promise<ProjectProfileProposal>;
+}
+
+export type SpanAttributes = Partial<Record<ContinuityAttributeKey, string | undefined>>;
+
+export interface SpanHandle {
+  /** The W3C trace identifier this span belongs to. */
+  readonly traceId: string;
+  setAttributes(attributes: SpanAttributes): void;
+  recordFailure(reasonCode: string, message: string): void;
+  end(): void;
+}
+
+export interface SpanOptions {
+  readonly attributes?: SpanAttributes;
+  /**
+   * A W3C `traceparent` to continue. Signal ingress passes the submitted
+   * envelope's value so that an accepted Signal keeps the trace of whatever
+   * produced it, rather than starting an unrelated one.
+   */
+  readonly parentTraceparent?: string;
+}
+
+/**
+ * Operational telemetry. Retention or export failure must never change a Run
+ * outcome, so every implementation swallows its own errors.
+ */
+export interface TelemetryPort {
+  startSpan(name: string, options?: SpanOptions): SpanHandle;
+}
+
+/** Everything the application layer composes. Apps are the only composition roots. */
+export interface ApplicationPorts {
+  readonly clock: Clock;
+  readonly ids: IdGenerator;
+  readonly digest: DigestPort;
+  readonly ledger: LedgerPort;
+  readonly profiles: ProfileStorePort;
+  readonly evidence: EvidenceStorePort;
+  readonly lock: LockPort;
+  readonly telemetry: TelemetryPort;
+  readonly diagnostics: DiagnosticsStorePort;
+  readonly scanner: ProjectScannerPort;
+  readonly definitions: DefinitionSourcePort;
+  readonly commands: CommandRunnerPort;
+  readonly checks: CheckEvaluatorPort;
+}

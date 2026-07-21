@@ -1,0 +1,20 @@
+{
+  "schema_version": "0.1.0",
+  "check_id": "official.declared-test-passes",
+  "version": "1.0.0",
+  "title": "Declared test passes",
+  "provenance": "product",
+  "evidence_source": "preceding-command-stdout",
+  "params_schema": {
+    "type": "object",
+    "required": ["test_name"],
+    "properties": {
+      "test_name": {
+        "type": "string",
+        "minLength": 1,
+        "description": "The exact TAP assertion description that must be ok, without a SKIP or TODO directive."
+      }
+    },
+    "additionalProperties": false
+  }
+}

@@ -68,6 +68,18 @@ export type {
   SignalRecordJson,
 };
 
+/**
+ * Optional telemetry retention. It changes what is kept, never required truth
+ * or execution, so it is deliberately absent from every persisted record.
+ */
+export type CapturePolicy = 'minimal' | 'standard' | 'diagnostic';
+
+/**
+ * Rendering only. It never reaches the application layer, which is the
+ * strongest available form of "verbosity never changes execution or capture".
+ */
+export type PresentationVerbosity = 'quiet' | 'normal' | 'detailed' | 'diagnostic';
+
 export type Case = Camelize<CaseJson>;
 export type CaseCompletionCondition = Case['completionConditions'][number];
 export type CaseCheckReference = CaseCompletionCondition['checks'][number];

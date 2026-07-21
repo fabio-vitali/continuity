@@ -1,0 +1,48 @@
+import { join } from 'node:path';
+
+/**
+ * Every path Continuity may write is derived here, and every one of them is
+ * inside `.continuity/`. That is Observe mode's operational definition, and
+ * keeping the derivation in one place is what makes it reviewable.
+ */
+export interface ContinuityPaths {
+  readonly projectRoot: string;
+  readonly continuityDir: string;
+  readonly profileFile: string;
+  readonly ledgerDir: string;
+  readonly ledgerFile: string;
+  readonly evidenceDir: string;
+  readonly diagnosticsDir: string;
+  readonly lockFile: string;
+  readonly gitignoreFile: string;
+}
+
+export function continuityPaths(projectRoot: string): ContinuityPaths {
+  const continuityDir = join(projectRoot, '.continuity');
+  const ledgerDir = join(continuityDir, 'ledger');
+  return {
+    projectRoot,
+    continuityDir,
+    profileFile: join(continuityDir, 'profile.json'),
+    ledgerDir,
+    ledgerFile: join(ledgerDir, 'events.jsonl'),
+    evidenceDir: join(continuityDir, 'evidence'),
+    diagnosticsDir: join(continuityDir, 'diagnostics'),
+    lockFile: join(continuityDir, 'lock'),
+    gitignoreFile: join(continuityDir, '.gitignore'),
+  };
+}
+
+/**
+ * The two Git-portable categories are the reviewed profile and the ledger.
+ * Evidence payloads, the lock, and diagnostic capture are local, so Continuity
+ * ignores them on the consumer's behalf rather than leaving the consumer to
+ * discover them in a diff.
+ */
+export const CONTINUITY_GITIGNORE = `# Written by Continuity on \`continuity init --accept\`.
+# Portable truth — the reviewed Project Profile and the accepted-event ledger —
+# is committed. Everything below is local, rebuildable, or expiring.
+evidence/
+diagnostics/
+lock
+`;

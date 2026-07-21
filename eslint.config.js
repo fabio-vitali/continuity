@@ -23,6 +23,8 @@ export default tseslint.config(
       },
     },
     rules: {
+      // contracts <- core <- {project, runtime, storage} <- apps.
+      // Apps are the only composition roots; no package imports an app.
       '@nx/enforce-module-boundaries': [
         'error',
         {
@@ -30,6 +32,14 @@ export default tseslint.config(
           depConstraints: [
             {
               sourceTag: 'type:app',
+              onlyDependOnLibsWithTags: ['type:contracts', 'type:domain', 'type:infrastructure'],
+            },
+            {
+              sourceTag: 'type:infrastructure',
+              onlyDependOnLibsWithTags: ['type:contracts', 'type:domain'],
+            },
+            {
+              sourceTag: 'type:domain',
               onlyDependOnLibsWithTags: ['type:contracts'],
             },
             {
@@ -42,6 +52,27 @@ export default tseslint.config(
       ],
       '@typescript-eslint/consistent-type-imports': ['error', { fixStyle: 'inline-type-imports' }],
       '@typescript-eslint/no-floating-promises': 'error',
+    },
+  },
+  {
+    // `core` declares ports and stays pure. The rule covers its tests too: a
+    // test that reached for the filesystem would quietly weaken the boundary
+    // the rest of the architecture rests on.
+    files: ['packages/core/src/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['node:*'],
+              message:
+                'core declares ports and must not import a node builtin. Filesystem, process, ' +
+                'clock, and telemetry concerns belong in a package that implements a port.',
+            },
+          ],
+        },
+      ],
     },
   },
 );

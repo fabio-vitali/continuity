@@ -1,0 +1,23 @@
+{
+  "schema_version": "0.1.0",
+  "procedure_id": "official.verify-declared-test",
+  "version": "1.0.0",
+  "title": "Verify the declared test",
+  "provenance": "product",
+  "mutating": false,
+  "steps": [
+    {
+      "step_id": "run-declared-test",
+      "title": "Run the declared test command",
+      "executor": "command",
+      "command_ref": "test"
+    },
+    {
+      "step_id": "evaluate-declared-test",
+      "title": "Evaluate the declared-test Check",
+      "executor": "check",
+      "check_id": "official.declared-test-passes",
+      "check_version": "1.0.0"
+    }
+  ]
+}
