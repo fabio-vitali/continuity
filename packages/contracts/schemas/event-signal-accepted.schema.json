@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://continuity.local/schemas/event-signal-accepted.schema.json",
+  "title": "SignalAcceptedData",
+  "type": "object",
+  "required": ["signal"],
+  "properties": {
+    "signal": {
+      "$ref": "./signal-record.schema.json"
+    }
+  },
+  "additionalProperties": false
+}

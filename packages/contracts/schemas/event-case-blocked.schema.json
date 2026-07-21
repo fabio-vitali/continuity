@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://continuity.local/schemas/event-case-blocked.schema.json",
+  "title": "CaseBlockedData",
+  "type": "object",
+  "required": ["case_id", "run_id", "blocked_at", "reason_code", "summary"],
+  "properties": {
+    "case_id": {
+      "$ref": "./common.schema.json#/$defs/entity_id"
+    },
+    "run_id": {
+      "$ref": "./common.schema.json#/$defs/entity_id"
+    },
+    "blocked_at": {
+      "$ref": "./common.schema.json#/$defs/iso_date_time"
+    },
+    "reason_code": {
+      "$ref": "./common.schema.json#/$defs/reason_code"
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "additionalProperties": false
+}

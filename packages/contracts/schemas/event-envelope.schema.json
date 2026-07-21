@@ -1,0 +1,282 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://continuity.local/schemas/event-envelope.schema.json",
+  "title": "EventEnvelope",
+  "description": "One accepted domain event. The ledger stores exactly one envelope per line; `seq` is assigned by the ledger and is monotonic.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "seq",
+    "event_id",
+    "at",
+    "type",
+    "actor",
+    "correlation_id",
+    "causation_id",
+    "trace_id",
+    "data"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "0.1.0"
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "event_id": {
+      "$ref": "./common.schema.json#/$defs/entity_id"
+    },
+    "at": {
+      "$ref": "./common.schema.json#/$defs/iso_date_time"
+    },
+    "type": {
+      "enum": [
+        "decision.recorded",
+        "profile.accepted",
+        "signal.accepted",
+        "signal.deduplicated",
+        "case.opened",
+        "case.accepted",
+        "run.started",
+        "run.step.completed",
+        "check.evaluated",
+        "run.completed",
+        "run.failed",
+        "run.interrupted",
+        "case.completed",
+        "case.blocked"
+      ]
+    },
+    "actor": {
+      "$ref": "./common.schema.json#/$defs/actor"
+    },
+    "correlation_id": {
+      "$ref": "./common.schema.json#/$defs/correlation_id"
+    },
+    "causation_id": {
+      "$ref": "./common.schema.json#/$defs/correlation_id"
+    },
+    "trace_id": {
+      "$ref": "./common.schema.json#/$defs/trace_id"
+    },
+    "data": {
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "oneOf": [
+    {
+      "$ref": "#/$defs/envelope_decision_recorded"
+    },
+    {
+      "$ref": "#/$defs/envelope_profile_accepted"
+    },
+    {
+      "$ref": "#/$defs/envelope_signal_accepted"
+    },
+    {
+      "$ref": "#/$defs/envelope_signal_deduplicated"
+    },
+    {
+      "$ref": "#/$defs/envelope_case_opened"
+    },
+    {
+      "$ref": "#/$defs/envelope_case_accepted"
+    },
+    {
+      "$ref": "#/$defs/envelope_run_started"
+    },
+    {
+      "$ref": "#/$defs/envelope_run_step_completed"
+    },
+    {
+      "$ref": "#/$defs/envelope_check_evaluated"
+    },
+    {
+      "$ref": "#/$defs/envelope_run_completed"
+    },
+    {
+      "$ref": "#/$defs/envelope_run_failed"
+    },
+    {
+      "$ref": "#/$defs/envelope_run_interrupted"
+    },
+    {
+      "$ref": "#/$defs/envelope_case_completed"
+    },
+    {
+      "$ref": "#/$defs/envelope_case_blocked"
+    }
+  ],
+  "$defs": {
+    "envelope_decision_recorded": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "decision.recorded"
+        },
+        "data": {
+          "$ref": "./event-decision-recorded.schema.json"
+        }
+      },
+      "required": ["type", "data"]
+    },
+    "envelope_profile_accepted": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "profile.accepted"
+        },
+        "data": {
+          "$ref": "./event-profile-accepted.schema.json"
+        }
+      },
+      "required": ["type", "data"]
+    },
+    "envelope_signal_accepted": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "signal.accepted"
+        },
+        "data": {
+          "$ref": "./event-signal-accepted.schema.json"
+        }
+      },
+      "required": ["type", "data"]
+    },
+    "envelope_signal_deduplicated": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "signal.deduplicated"
+        },
+        "data": {
+          "$ref": "./event-signal-deduplicated.schema.json"
+        }
+      },
+      "required": ["type", "data"]
+    },
+    "envelope_case_opened": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "case.opened"
+        },
+        "data": {
+          "$ref": "./event-case-opened.schema.json"
+        }
+      },
+      "required": ["type", "data"]
+    },
+    "envelope_case_accepted": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "case.accepted"
+        },
+        "data": {
+          "$ref": "./event-case-accepted.schema.json"
+        }
+      },
+      "required": ["type", "data"]
+    },
+    "envelope_run_started": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "run.started"
+        },
+        "data": {
+          "$ref": "./event-run-started.schema.json"
+        }
+      },
+      "required": ["type", "data"]
+    },
+    "envelope_run_step_completed": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "run.step.completed"
+        },
+        "data": {
+          "$ref": "./event-run-step-completed.schema.json"
+        }
+      },
+      "required": ["type", "data"]
+    },
+    "envelope_check_evaluated": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "check.evaluated"
+        },
+        "data": {
+          "$ref": "./event-check-evaluated.schema.json"
+        }
+      },
+      "required": ["type", "data"]
+    },
+    "envelope_run_completed": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "run.completed"
+        },
+        "data": {
+          "$ref": "./event-run-completed.schema.json"
+        }
+      },
+      "required": ["type", "data"]
+    },
+    "envelope_run_failed": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "run.failed"
+        },
+        "data": {
+          "$ref": "./event-run-failed.schema.json"
+        }
+      },
+      "required": ["type", "data"]
+    },
+    "envelope_run_interrupted": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "run.interrupted"
+        },
+        "data": {
+          "$ref": "./event-run-interrupted.schema.json"
+        }
+      },
+      "required": ["type", "data"]
+    },
+    "envelope_case_completed": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "case.completed"
+        },
+        "data": {
+          "$ref": "./event-case-completed.schema.json"
+        }
+      },
+      "required": ["type", "data"]
+    },
+    "envelope_case_blocked": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "case.blocked"
+        },
+        "data": {
+          "$ref": "./event-case-blocked.schema.json"
+        }
+      },
+      "required": ["type", "data"]
+    }
+  }
+}

@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://continuity.local/schemas/decision.schema.json",
+  "title": "Decision",
+  "description": "A durable statement of human authority. Only approved Decisions are recorded in this version; rejection is deferred.",
+  "type": "object",
+  "required": [
+    "decision_id",
+    "kind",
+    "status",
+    "target",
+    "basis",
+    "scope",
+    "requested_by",
+    "requested_at",
+    "actor",
+    "decided_at",
+    "summary",
+    "reason_code"
+  ],
+  "properties": {
+    "decision_id": {
+      "$ref": "./common.schema.json#/$defs/entity_id"
+    },
+    "kind": {
+      "enum": ["profile-change", "case-acceptance"]
+    },
+    "status": {
+      "enum": ["approved"]
+    },
+    "target": {
+      "type": "object",
+      "required": ["type", "id"],
+      "properties": {
+        "type": {
+          "enum": ["project-profile", "case"]
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "basis": {
+      "type": "object",
+      "required": ["id", "version"],
+      "properties": {
+        "id": {
+          "enum": ["human-review"]
+        },
+        "version": {
+          "$ref": "./common.schema.json#/$defs/semantic_version"
+        }
+      },
+      "additionalProperties": false
+    },
+    "scope": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1
+    },
+    "requested_by": {
+      "$ref": "./common.schema.json#/$defs/actor"
+    },
+    "requested_at": {
+      "$ref": "./common.schema.json#/$defs/iso_date_time"
+    },
+    "actor": {
+      "$ref": "./common.schema.json#/$defs/actor"
+    },
+    "decided_at": {
+      "$ref": "./common.schema.json#/$defs/iso_date_time"
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1
+    },
+    "reason_code": {
+      "$ref": "./common.schema.json#/$defs/reason_code"
+    }
+  },
+  "additionalProperties": false
+}

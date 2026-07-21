@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://continuity.local/schemas/profile-proposal.schema.json",
+  "title": "ProjectProfileProposal",
+  "description": "The proposed binding printed by `continuity init`. It is never persisted: only an accepted proposal becomes a reviewed Project Profile.",
+  "type": "object",
+  "required": ["schema_version", "project_name", "mode", "facts", "commands"],
+  "properties": {
+    "schema_version": {
+      "const": "0.1.0"
+    },
+    "project_name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "mode": {
+      "$ref": "./common.schema.json#/$defs/project_mode"
+    },
+    "facts": {
+      "type": "array",
+      "items": {
+        "$ref": "./project-fact.schema.json"
+      },
+      "minItems": 1
+    },
+    "commands": {
+      "type": "object",
+      "required": ["test"],
+      "properties": {
+        "test": {
+          "$ref": "./command-spec.schema.json"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

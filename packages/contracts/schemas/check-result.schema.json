@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://continuity.local/schemas/check-result.schema.json",
+  "title": "CheckResult",
+  "description": "The evaluated result of one Check, with its Proof references and bounded reason code.",
+  "type": "object",
+  "required": [
+    "result_id",
+    "check_id",
+    "version",
+    "digest",
+    "name",
+    "status",
+    "completion_condition_ids",
+    "params",
+    "proof",
+    "duration_ms",
+    "reason_code",
+    "detail"
+  ],
+  "properties": {
+    "result_id": {
+      "$ref": "./common.schema.json#/$defs/entity_id"
+    },
+    "check_id": {
+      "$ref": "./common.schema.json#/$defs/definition_id"
+    },
+    "version": {
+      "$ref": "./common.schema.json#/$defs/semantic_version"
+    },
+    "digest": {
+      "$ref": "./common.schema.json#/$defs/sha256_digest"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "status": {
+      "enum": ["passed", "failed"]
+    },
+    "completion_condition_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1
+    },
+    "params": {
+      "type": "object"
+    },
+    "proof": {
+      "type": "array",
+      "items": {
+        "$ref": "./evidence-reference.schema.json"
+      },
+      "minItems": 1
+    },
+    "duration_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "reason_code": {
+      "$ref": "./common.schema.json#/$defs/reason_code"
+    },
+    "detail": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "additionalProperties": false
+}

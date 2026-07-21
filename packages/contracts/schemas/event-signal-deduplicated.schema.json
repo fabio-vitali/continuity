@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://continuity.local/schemas/event-signal-deduplicated.schema.json",
+  "title": "SignalDeduplicatedData",
+  "type": "object",
+  "required": [
+    "fingerprint",
+    "duplicate_of_signal_id",
+    "envelope_id",
+    "envelope_digest",
+    "received_at"
+  ],
+  "properties": {
+    "fingerprint": {
+      "type": "string",
+      "minLength": 1
+    },
+    "duplicate_of_signal_id": {
+      "$ref": "./common.schema.json#/$defs/entity_id"
+    },
+    "envelope_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "envelope_digest": {
+      "$ref": "./common.schema.json#/$defs/sha256_digest"
+    },
+    "received_at": {
+      "$ref": "./common.schema.json#/$defs/iso_date_time"
+    }
+  },
+  "additionalProperties": false
+}

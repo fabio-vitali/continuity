@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://continuity.local/schemas/event-decision-recorded.schema.json",
+  "title": "DecisionRecordedData",
+  "type": "object",
+  "required": ["decision"],
+  "properties": {
+    "decision": {
+      "$ref": "./decision.schema.json"
+    }
+  },
+  "additionalProperties": false
+}

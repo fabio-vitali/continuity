@@ -17,9 +17,13 @@
     "test": "nx run-many -t test",
     "setup:browsers": "playwright install chromium",
     "test:e2e": "nx e2e studio",
+    "test:consumer": "node tools/consumer-test/run-consumer-test.mjs",
+    "contracts:generate": "node packages/contracts/scripts/generate-contracts.mjs",
+    "contracts:check": "node packages/contracts/scripts/generate-contracts.mjs --check",
+    "guards": "node tools/guards/check-boundaries.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "verify": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm test:e2e"
+    "verify": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm contracts:check && pnpm test && pnpm build && pnpm test:e2e && pnpm test:consumer && pnpm guards"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
@@ -34,9 +38,12 @@
     "@vitest/coverage-v8": "4.1.10",
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1",
+    "esbuild": "0.27.1",
     "eslint": "10.7.0",
     "eslint-config-prettier": "10.1.8",
+    "fast-check": "4.5.0",
     "jsdom": "29.1.1",
+    "json-schema-to-typescript": "15.0.4",
     "nx": "23.1.0",
     "prettier": "3.9.5",
     "typescript": "6.0.3",

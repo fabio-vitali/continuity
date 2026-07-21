@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://continuity.local/schemas/procedure-definition.schema.json",
+  "title": "ProcedureDefinition",
+  "description": "A reusable, versioned way to perform work through a small set of typed executors. Immutable by id and version.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "procedure_id",
+    "version",
+    "title",
+    "provenance",
+    "mutating",
+    "steps"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "0.1.0"
+    },
+    "procedure_id": {
+      "$ref": "./common.schema.json#/$defs/definition_id"
+    },
+    "version": {
+      "$ref": "./common.schema.json#/$defs/semantic_version"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "provenance": {
+      "enum": ["product", "project"]
+    },
+    "mutating": {
+      "type": "boolean"
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "$ref": "#/$defs/command_step"
+          },
+          {
+            "$ref": "#/$defs/check_step"
+          }
+        ]
+      },
+      "minItems": 1
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "command_step": {
+      "title": "ProcedureCommandStep",
+      "type": "object",
+      "required": ["step_id", "title", "executor", "command_ref"],
+      "properties": {
+        "step_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "executor": {
+          "const": "command"
+        },
+        "command_ref": {
+          "enum": ["test"]
+        }
+      },
+      "additionalProperties": false
+    },
+    "check_step": {
+      "title": "ProcedureCheckStep",
+      "type": "object",
+      "required": ["step_id", "title", "executor", "check_id", "check_version"],
+      "properties": {
+        "step_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "executor": {
+          "const": "check"
+        },
+        "check_id": {
+          "$ref": "./common.schema.json#/$defs/definition_id"
+        },
+        "check_version": {
+          "$ref": "./common.schema.json#/$defs/semantic_version"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

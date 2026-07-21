@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://continuity.local/schemas/event-case-completed.schema.json",
+  "title": "CaseCompletedData",
+  "type": "object",
+  "required": ["case_id", "run_id", "completed_at", "verified_by"],
+  "properties": {
+    "case_id": {
+      "$ref": "./common.schema.json#/$defs/entity_id"
+    },
+    "run_id": {
+      "$ref": "./common.schema.json#/$defs/entity_id"
+    },
+    "completed_at": {
+      "$ref": "./common.schema.json#/$defs/iso_date_time"
+    },
+    "verified_by": {
+      "type": "array",
+      "items": {
+        "$ref": "./common.schema.json#/$defs/entity_id"
+      },
+      "minItems": 1
+    }
+  },
+  "additionalProperties": false
+}

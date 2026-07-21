@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://continuity.local/schemas/evidence-reference.schema.json",
+  "title": "EvidenceReference",
+  "description": "A bounded, content-addressed reference to Proof. The payload is never embedded in a portable record.",
+  "type": "object",
+  "required": [
+    "evidence_id",
+    "digest",
+    "kind",
+    "bytes",
+    "truncated",
+    "sanitized",
+    "availability",
+    "retention_reason"
+  ],
+  "properties": {
+    "evidence_id": {
+      "$ref": "./common.schema.json#/$defs/entity_id"
+    },
+    "digest": {
+      "$ref": "./common.schema.json#/$defs/sha256_digest"
+    },
+    "kind": {
+      "enum": ["command-stdout", "command-stderr"]
+    },
+    "bytes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "truncated": {
+      "type": "boolean"
+    },
+    "sanitized": {
+      "type": "boolean"
+    },
+    "availability": {
+      "enum": ["retained", "not-retained"]
+    },
+    "retention_reason": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "additionalProperties": false
+}

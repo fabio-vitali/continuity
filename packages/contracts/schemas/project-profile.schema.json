@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://continuity.local/schemas/project-profile.schema.json",
+  "title": "ProjectProfile",
+  "description": "The reviewed binding between Continuity and one consumer project.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "profile_id",
+    "project_name",
+    "mode",
+    "facts",
+    "commands",
+    "accepted_at",
+    "accepted_by",
+    "decision_id"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "0.1.0"
+    },
+    "profile_id": {
+      "$ref": "./common.schema.json#/$defs/entity_id"
+    },
+    "project_name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "mode": {
+      "$ref": "./common.schema.json#/$defs/project_mode"
+    },
+    "facts": {
+      "type": "array",
+      "items": {
+        "$ref": "./project-fact.schema.json"
+      },
+      "minItems": 1
+    },
+    "commands": {
+      "type": "object",
+      "required": ["test"],
+      "properties": {
+        "test": {
+          "$ref": "./command-spec.schema.json"
+        }
+      },
+      "additionalProperties": false
+    },
+    "accepted_at": {
+      "$ref": "./common.schema.json#/$defs/iso_date_time"
+    },
+    "accepted_by": {
+      "$ref": "./common.schema.json#/$defs/actor"
+    },
+    "decision_id": {
+      "$ref": "./common.schema.json#/$defs/entity_id"
+    }
+  },
+  "additionalProperties": false
+}

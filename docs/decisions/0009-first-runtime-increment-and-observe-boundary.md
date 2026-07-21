@@ -36,7 +36,7 @@ start a Run whose Procedure declares `mutating: true` while the reviewed profile
 mode is `observe`, with the typed failure `mode-forbids-mutation`.
 
 **Honesty note.** Continuity does **not** sandbox the consumer's own declared
-command. The guarantee is about what *Continuity* writes. The consumer test
+command. The guarantee is about what _Continuity_ writes. The consumer test
 additionally asserts that running the fixture's own test command leaves its
 working tree unchanged, but that is an observation about this fixture, not a
 containment guarantee about arbitrary consumer commands. A consumer whose test

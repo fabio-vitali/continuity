@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://continuity.local/schemas/event-run-interrupted.schema.json",
+  "title": "RunInterruptedData",
+  "type": "object",
+  "required": ["run_id", "case_id", "detected_at", "reason_code"],
+  "properties": {
+    "run_id": {
+      "$ref": "./common.schema.json#/$defs/entity_id"
+    },
+    "case_id": {
+      "$ref": "./common.schema.json#/$defs/entity_id"
+    },
+    "detected_at": {
+      "$ref": "./common.schema.json#/$defs/iso_date_time"
+    },
+    "reason_code": {
+      "enum": ["process-exit-detected"]
+    }
+  },
+  "additionalProperties": false
+}

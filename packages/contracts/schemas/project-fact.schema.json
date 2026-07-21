@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://continuity.local/schemas/project-fact.schema.json",
+  "title": "ProjectFact",
+  "description": "A sourced, confidence-rated onboarding observation. Facts are proposed, never applied.",
+  "type": "object",
+  "required": ["fact_id", "kind", "value", "source", "confidence", "method"],
+  "properties": {
+    "fact_id": {
+      "$ref": "./common.schema.json#/$defs/entity_id"
+    },
+    "kind": {
+      "enum": [
+        "project-name",
+        "package-manager",
+        "test-command",
+        "module-system",
+        "language",
+        "node-version",
+        "version-control"
+      ]
+    },
+    "value": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Where the value was observed, as a project-relative locator."
+    },
+    "confidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "method": {
+      "enum": ["deterministic"],
+      "description": "Only deterministic discovery exists in this version. Semantic suggestions are deferred and would carry their own labelled method."
+    }
+  },
+  "additionalProperties": false
+}

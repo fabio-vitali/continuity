@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://continuity.local/schemas/event-run-started.schema.json",
+  "title": "RunStartedData",
+  "type": "object",
+  "required": ["run"],
+  "properties": {
+    "run": {
+      "$ref": "./run.schema.json"
+    }
+  },
+  "additionalProperties": false
+}

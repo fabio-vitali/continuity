@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://continuity.local/schemas/signal-record.schema.json",
+  "title": "SignalRecord",
+  "description": "An accepted Signal. It carries bounded facts and a digest of its envelope; it never carries mutation authority.",
+  "type": "object",
+  "required": [
+    "signal_id",
+    "envelope_id",
+    "envelope_digest",
+    "type",
+    "source",
+    "subject",
+    "summary",
+    "fingerprint",
+    "mutation_authority",
+    "received_at",
+    "correlation_id",
+    "causation_id",
+    "trace_id",
+    "evidence_refs"
+  ],
+  "properties": {
+    "signal_id": {
+      "$ref": "./common.schema.json#/$defs/entity_id"
+    },
+    "envelope_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The id carried by the submitted envelope, kept as provenance."
+    },
+    "envelope_digest": {
+      "$ref": "./common.schema.json#/$defs/sha256_digest"
+    },
+    "type": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source": {
+      "type": "string",
+      "minLength": 1
+    },
+    "subject": {
+      "type": "string"
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1
+    },
+    "fingerprint": {
+      "type": "string",
+      "minLength": 1
+    },
+    "mutation_authority": {
+      "const": false
+    },
+    "received_at": {
+      "$ref": "./common.schema.json#/$defs/iso_date_time"
+    },
+    "correlation_id": {
+      "$ref": "./common.schema.json#/$defs/correlation_id"
+    },
+    "causation_id": {
+      "$ref": "./common.schema.json#/$defs/correlation_id"
+    },
+    "trace_id": {
+      "$ref": "./common.schema.json#/$defs/trace_id"
+    },
+    "evidence_refs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "additionalProperties": false
+}

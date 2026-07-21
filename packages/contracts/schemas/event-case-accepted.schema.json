@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://continuity.local/schemas/event-case-accepted.schema.json",
+  "title": "CaseAcceptedData",
+  "type": "object",
+  "required": ["case_id", "decision_id", "accepted_at"],
+  "properties": {
+    "case_id": {
+      "$ref": "./common.schema.json#/$defs/entity_id"
+    },
+    "decision_id": {
+      "$ref": "./common.schema.json#/$defs/entity_id"
+    },
+    "accepted_at": {
+      "$ref": "./common.schema.json#/$defs/iso_date_time"
+    }
+  },
+  "additionalProperties": false
+}

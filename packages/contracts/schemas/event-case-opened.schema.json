@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://continuity.local/schemas/event-case-opened.schema.json",
+  "title": "CaseOpenedData",
+  "type": "object",
+  "required": ["case"],
+  "properties": {
+    "case": {
+      "$ref": "./case.schema.json"
+    }
+  },
+  "additionalProperties": false
+}

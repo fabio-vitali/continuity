@@ -122,7 +122,7 @@ export function createFixtureRunExplanation(fixture: StudioFixture, runId: strin
     1 + run.timeline.length + run.checks.length + run.effects.length + run.failures.length;
 
   return {
-    schema_version: '0.1.0' as const,
+    schema_version: '0.2.0' as const,
     signal_id: run.context.signalId,
     case_id: run.context.caseId,
     run_id: run.context.runId,

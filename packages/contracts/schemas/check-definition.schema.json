@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://continuity.local/schemas/check-definition.schema.json",
+  "title": "CheckDefinition",
+  "description": "A versioned verification rule, immutable by id and version.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "check_id",
+    "version",
+    "title",
+    "provenance",
+    "evidence_source",
+    "params_schema"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "0.1.0"
+    },
+    "check_id": {
+      "$ref": "./common.schema.json#/$defs/definition_id"
+    },
+    "version": {
+      "$ref": "./common.schema.json#/$defs/semantic_version"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "provenance": {
+      "enum": ["product", "project"]
+    },
+    "evidence_source": {
+      "enum": ["preceding-command-stdout"]
+    },
+    "params_schema": {
+      "type": "object"
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://continuity.local/schemas/run.schema.json",
+  "title": "Run",
+  "description": "One durable execution attempt bound to exact Procedure and Check definition digests. Presentation verbosity and capture policy are deliberately absent: neither may enter product truth.",
+  "type": "object",
+  "required": [
+    "run_id",
+    "case_id",
+    "attempt",
+    "procedure_id",
+    "procedure_version",
+    "procedure_digest",
+    "resolved_checks",
+    "status",
+    "started_at",
+    "started_by",
+    "decision_id",
+    "signal_id",
+    "trace_id",
+    "correlation_id",
+    "causation_id"
+  ],
+  "properties": {
+    "run_id": {
+      "$ref": "./common.schema.json#/$defs/entity_id"
+    },
+    "case_id": {
+      "$ref": "./common.schema.json#/$defs/entity_id"
+    },
+    "attempt": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "procedure_id": {
+      "$ref": "./common.schema.json#/$defs/definition_id"
+    },
+    "procedure_version": {
+      "$ref": "./common.schema.json#/$defs/semantic_version"
+    },
+    "procedure_digest": {
+      "$ref": "./common.schema.json#/$defs/sha256_digest"
+    },
+    "resolved_checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["check_id", "version", "digest"],
+        "properties": {
+          "check_id": {
+            "$ref": "./common.schema.json#/$defs/definition_id"
+          },
+          "version": {
+            "$ref": "./common.schema.json#/$defs/semantic_version"
+          },
+          "digest": {
+            "$ref": "./common.schema.json#/$defs/sha256_digest"
+          }
+        },
+        "additionalProperties": false
+      },
+      "minItems": 1
+    },
+    "status": {
+      "enum": ["running", "complete", "failed", "interrupted"]
+    },
+    "started_at": {
+      "$ref": "./common.schema.json#/$defs/iso_date_time"
+    },
+    "started_by": {
+      "$ref": "./common.schema.json#/$defs/actor"
+    },
+    "decision_id": {
+      "$ref": "./common.schema.json#/$defs/entity_id"
+    },
+    "signal_id": {
+      "$ref": "./common.schema.json#/$defs/entity_id"
+    },
+    "trace_id": {
+      "$ref": "./common.schema.json#/$defs/trace_id"
+    },
+    "correlation_id": {
+      "$ref": "./common.schema.json#/$defs/correlation_id"
+    },
+    "causation_id": {
+      "$ref": "./common.schema.json#/$defs/correlation_id"
+    }
+  },
+  "additionalProperties": false
+}

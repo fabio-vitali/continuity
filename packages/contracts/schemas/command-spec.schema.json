@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://continuity.local/schemas/command-spec.schema.json",
+  "title": "CommandSpec",
+  "description": "A declared consumer command, executed as an argv array and never as a shell string.",
+  "type": "object",
+  "required": ["argv", "timeout_ms", "max_output_bytes", "env_allowlist"],
+  "properties": {
+    "argv": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1
+    },
+    "timeout_ms": {
+      "type": "integer",
+      "minimum": 1000,
+      "maximum": 3600000
+    },
+    "max_output_bytes": {
+      "type": "integer",
+      "minimum": 1024,
+      "maximum": 67108864
+    },
+    "env_allowlist": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Z][A-Z0-9_]*$"
+      }
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://continuity.local/schemas/event-run-step-completed.schema.json",
+  "title": "RunStepCompletedData",
+  "type": "object",
+  "required": [
+    "run_id",
+    "case_id",
+    "step_id",
+    "step_index",
+    "title",
+    "executor",
+    "status",
+    "action",
+    "started_at",
+    "duration_ms",
+    "effects"
+  ],
+  "properties": {
+    "run_id": {
+      "$ref": "./common.schema.json#/$defs/entity_id"
+    },
+    "case_id": {
+      "$ref": "./common.schema.json#/$defs/entity_id"
+    },
+    "step_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$"
+    },
+    "step_index": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "executor": {
+      "enum": ["command", "check"]
+    },
+    "status": {
+      "enum": ["passed", "failed"]
+    },
+    "action": {
+      "type": "string",
+      "minLength": 1
+    },
+    "started_at": {
+      "$ref": "./common.schema.json#/$defs/iso_date_time"
+    },
+    "duration_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "command_result": {
+      "type": "object",
+      "required": ["exit_code", "signal", "timed_out", "stdout", "stderr"],
+      "properties": {
+        "exit_code": {
+          "type": ["integer", "null"]
+        },
+        "signal": {
+          "type": ["string", "null"]
+        },
+        "timed_out": {
+          "type": "boolean"
+        },
+        "stdout": {
+          "$ref": "./evidence-reference.schema.json"
+        },
+        "stderr": {
+          "$ref": "./evidence-reference.schema.json"
+        }
+      },
+      "additionalProperties": false
+    },
+    "check_result_id": {
+      "$ref": "./common.schema.json#/$defs/entity_id"
+    },
+    "effects": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["effect_id", "type", "summary", "reversible"],
+        "properties": {
+          "effect_id": {
+            "$ref": "./common.schema.json#/$defs/entity_id"
+          },
+          "type": {
+            "enum": ["none"]
+          },
+          "summary": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reversible": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

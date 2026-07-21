@@ -1,0 +1,144 @@
+/**
+ * `continuity.semconv/0.1.0` — the allowlisted Continuity semantic convention.
+ *
+ * Derived from the review-draft table in `docs/architecture/target-architecture.md`
+ * and enforced here rather than merely documented: {@link continuityAttributes}
+ * throws on any attribute key outside the allowlist, so telemetry cannot grow ad
+ * hoc names. OpenTelemetry's own semantic conventions take precedence wherever
+ * they already describe a value; Continuity creates no aliases for them.
+ */
+
+export const SEMCONV_VERSION = 'continuity.semconv/0.1.0';
+
+/** Where an attribute may legitimately appear. */
+export type AttributeSurface = 'event' | 'span' | 'log' | 'metric';
+
+export interface AttributeDefinition {
+  /** `string` is opaque free-form; `string-enum` is bounded by `values`. */
+  readonly type: 'string' | 'string-enum';
+  readonly surfaces: readonly AttributeSurface[];
+  /** An opaque identity. Identifiers are never permitted as metric dimensions. */
+  readonly identifier: boolean;
+  readonly values?: readonly string[];
+}
+
+export const RUN_STATUS_VALUES = ['running', 'complete', 'failed', 'interrupted'] as const;
+export const CHECK_STATUS_VALUES = ['passed', 'failed'] as const;
+
+export const REASON_CODE_VALUES = [
+  'reviewed-and-accepted',
+  'matches-observed-facts',
+  'outcome-agreed',
+  'scope-confirmed',
+  'check-passed',
+  'test-failed',
+  'test-skipped',
+  'test-missing',
+  'report-unparseable',
+  'output-truncated',
+  'checks-passed',
+  'check-failed',
+  'command-failed',
+  'step-timeout',
+  'process-exit-detected',
+  'mode-forbids-mutation',
+  'duplicate-fingerprint',
+  'other',
+] as const;
+
+export type ReasonCode = (typeof REASON_CODE_VALUES)[number];
+
+const IDENTIFIER_SURFACES: readonly AttributeSurface[] = ['event', 'span', 'log'];
+
+const identifier = (): AttributeDefinition => ({
+  type: 'string',
+  surfaces: IDENTIFIER_SURFACES,
+  identifier: true,
+});
+
+export const continuityAttributeAllowlist = {
+  'continuity.signal.id': identifier(),
+  'continuity.case.id': identifier(),
+  'continuity.run.id': identifier(),
+  'continuity.step.id': identifier(),
+  'continuity.procedure.id': identifier(),
+  'continuity.procedure.version': identifier(),
+  'continuity.check.id': identifier(),
+  'continuity.check.version': identifier(),
+  'continuity.check.result.id': identifier(),
+  'continuity.decision.id': identifier(),
+  'continuity.correlation.id': identifier(),
+  'continuity.causation.id': identifier(),
+  'continuity.reason_code': {
+    type: 'string-enum',
+    surfaces: ['event', 'span', 'log', 'metric'],
+    identifier: false,
+    values: REASON_CODE_VALUES,
+  },
+  'continuity.run.status': {
+    type: 'string-enum',
+    surfaces: ['event', 'span', 'log', 'metric'],
+    identifier: false,
+    values: RUN_STATUS_VALUES,
+  },
+  'continuity.check.status': {
+    type: 'string-enum',
+    surfaces: ['event', 'span', 'log', 'metric'],
+    identifier: false,
+    values: CHECK_STATUS_VALUES,
+  },
+} as const satisfies Readonly<Record<string, AttributeDefinition>>;
+
+export type ContinuityAttributeKey = keyof typeof continuityAttributeAllowlist;
+
+export class SemanticConventionError extends Error {
+  constructor(message: string) {
+    super(`${SEMCONV_VERSION}: ${message}`);
+    this.name = 'SemanticConventionError';
+  }
+}
+
+/** Definition lookup that fails loudly instead of tolerating an unknown key. */
+export function attributeDefinition(key: string): AttributeDefinition {
+  const definition = (
+    continuityAttributeAllowlist as Readonly<Record<string, AttributeDefinition>>
+  )[key];
+  if (!definition) throw new SemanticConventionError(`attribute "${key}" is not allowlisted`);
+  return definition;
+}
+
+/**
+ * Build a bounded attribute record for a span, event, or structured log.
+ * Throws on a key outside the allowlist, on a non-string value, and on a value
+ * outside a bounded enum. Keys whose value is `undefined` are omitted, so a
+ * caller never has to fabricate an identifier merely to fill a field.
+ */
+export function continuityAttributes(
+  input: Partial<Record<ContinuityAttributeKey, string | undefined>>,
+  surface: AttributeSurface = 'span',
+): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const [key, value] of Object.entries(input)) {
+    if (value === undefined) continue;
+    const definition = attributeDefinition(key);
+    if (typeof value !== 'string') {
+      throw new SemanticConventionError(`attribute "${key}" must be a string`);
+    }
+    if (!definition.surfaces.includes(surface)) {
+      throw new SemanticConventionError(`attribute "${key}" is not permitted on a ${surface}`);
+    }
+    if (definition.identifier && surface === 'metric') {
+      throw new SemanticConventionError(`identifier "${key}" may never be a metric dimension`);
+    }
+    if (definition.values && !definition.values.includes(value)) {
+      throw new SemanticConventionError(`attribute "${key}" has an out-of-allowlist value`);
+    }
+    result[key] = value;
+  }
+  return result;
+}
+
+/** Map an unrecognised reason code onto the bounded allowlist, as the convention requires. */
+export function boundedReasonCode(code: string): ReasonCode {
+  return (REASON_CODE_VALUES as readonly string[]).includes(code) ? (code as ReasonCode) : 'other';
+}

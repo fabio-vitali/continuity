@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://continuity.local/schemas/event-profile-accepted.schema.json",
+  "title": "ProfileAcceptedData",
+  "type": "object",
+  "required": [
+    "profile_id",
+    "project_name",
+    "decision_id",
+    "mode",
+    "profile_digest",
+    "accepted_at"
+  ],
+  "properties": {
+    "profile_id": {
+      "$ref": "./common.schema.json#/$defs/entity_id"
+    },
+    "project_name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "decision_id": {
+      "$ref": "./common.schema.json#/$defs/entity_id"
+    },
+    "mode": {
+      "$ref": "./common.schema.json#/$defs/project_mode"
+    },
+    "profile_digest": {
+      "$ref": "./common.schema.json#/$defs/sha256_digest"
+    },
+    "accepted_at": {
+      "$ref": "./common.schema.json#/$defs/iso_date_time"
+    }
+  },
+  "additionalProperties": false
+}

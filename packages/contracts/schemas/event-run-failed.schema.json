@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://continuity.local/schemas/event-run-failed.schema.json",
+  "title": "RunFailedData",
+  "type": "object",
+  "required": ["run_id", "case_id", "failed_at", "reason_code", "message"],
+  "properties": {
+    "run_id": {
+      "$ref": "./common.schema.json#/$defs/entity_id"
+    },
+    "case_id": {
+      "$ref": "./common.schema.json#/$defs/entity_id"
+    },
+    "failed_at": {
+      "$ref": "./common.schema.json#/$defs/iso_date_time"
+    },
+    "reason_code": {
+      "$ref": "./common.schema.json#/$defs/reason_code"
+    },
+    "message": {
+      "type": "string",
+      "minLength": 1
+    },
+    "step_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$"
+    }
+  },
+  "additionalProperties": false
+}
