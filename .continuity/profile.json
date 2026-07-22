@@ -1,0 +1,84 @@
+{
+  "schema_version": "0.1.0",
+  "profile_id": "prof-26306ef50a40",
+  "project_name": "continuity",
+  "mode": "observe",
+  "facts": [
+    {
+      "fact_id": "fact-d10b2b37514e",
+      "kind": "module-system",
+      "value": "module",
+      "source": "package.json#type",
+      "confidence": 1,
+      "method": "deterministic"
+    },
+    {
+      "fact_id": "fact-b434d85372fe",
+      "kind": "node-version",
+      "value": "24.14.0",
+      "source": ".node-version",
+      "confidence": 1,
+      "method": "deterministic"
+    },
+    {
+      "fact_id": "fact-57dd615b4173",
+      "kind": "package-manager",
+      "value": "pnpm",
+      "source": "package.json#packageManager",
+      "confidence": 1,
+      "method": "deterministic"
+    },
+    {
+      "fact_id": "fact-90db4da75b0b",
+      "kind": "project-name",
+      "value": "continuity",
+      "source": "package.json#name",
+      "confidence": 1,
+      "method": "deterministic"
+    },
+    {
+      "fact_id": "fact-6f9f8b194898",
+      "kind": "test-command",
+      "value": "nx run-many -t test",
+      "source": "package.json#scripts.test",
+      "confidence": 1,
+      "method": "deterministic"
+    },
+    {
+      "fact_id": "fact-01196db5ef79",
+      "kind": "test-command",
+      "value": "vitest run --reporter=tap packages tools",
+      "source": "package.json#scripts.test:tap",
+      "confidence": 1,
+      "method": "deterministic"
+    },
+    {
+      "fact_id": "fact-08c0b6d64a5e",
+      "kind": "version-control",
+      "value": "git",
+      "source": ".git",
+      "confidence": 1,
+      "method": "deterministic"
+    }
+  ],
+  "commands": {
+    "test": {
+      "argv": [
+        "pnpm",
+        "run",
+        "--silent",
+        "test:tap"
+      ],
+      "timeout_ms": 120000,
+      "max_output_bytes": 1048576,
+      "env_allowlist": [
+        "PATH",
+        "HOME",
+        "LANG"
+      ]
+    }
+  },
+  "accepted_at": "2026-07-22T19:55:45.684Z",
+  "accepted_by": "human:fabiovitali",
+  "decision_id": "dec-1bbee7f99d85"
+}

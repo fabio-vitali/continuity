@@ -20,6 +20,7 @@
     "test:e2e": "nx e2e studio",
     "test:consumer": "node tools/consumer-test/run-consumer-test.mjs",
     "demo": "node tools/demo/run-demo.mjs",
+    "continuity": "node apps/continuity/build.mjs 1>&2 && node apps/continuity/dist/continuity.js",
     "contracts:generate": "node packages/contracts/scripts/generate-contracts.mjs",
     "contracts:check": "node packages/contracts/scripts/generate-contracts.mjs --check",
     "guards": "node tools/guards/check-boundaries.mjs",

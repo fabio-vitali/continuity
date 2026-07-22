@@ -14,6 +14,16 @@ const SCANNED_ROOTS = ['packages', 'apps', 'tools', 'examples'];
 const SCANNED_EXTENSIONS = ['.ts', '.tsx', '.mjs', '.js', '.json', '.md'];
 const SKIPPED_DIRECTORIES = new Set(['node_modules', 'dist', 'coverage', '.git', 'schemas']);
 
+/**
+ * This repository is its own consumer, so the records Continuity writes about it
+ * are committed and therefore in scope for the content guards. Only the
+ * committed categories are scanned: `evidence/`, `diagnostics/`, and the lock
+ * are git-ignored and may legitimately capture command output that contains a
+ * local absolute path.
+ */
+const COMMITTED_RECORDS = ['.continuity/profile.json', '.continuity/ledger'];
+const RECORD_EXTENSIONS = ['.json', '.jsonl'];
+
 const EVIDENCE_REPOSITORIES = ['continuity-lab', 'nestfolio'];
 
 let failures = 0;
@@ -47,14 +57,36 @@ function sourceFiles() {
   return files;
 }
 
+/** The committed `.continuity/` records, or nothing before onboarding has run. */
+function committedRecordFiles() {
+  const files = [];
+  const walk = (directory) => {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      const path = join(directory, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else if (RECORD_EXTENSIONS.some((extension) => entry.name.endsWith(extension)))
+        files.push(path);
+    }
+  };
+  for (const target of COMMITTED_RECORDS) {
+    const path = join(workspaceRoot, target);
+    if (!existsSync(path)) continue;
+    if (statSync(path).isDirectory()) walk(path);
+    else files.push(path);
+  }
+  return files;
+}
+
 console.log('Continuity — boundary guards\n');
 
-const files = sourceFiles();
+// Source files and the committed records Continuity wrote about this
+// repository are held to the same two content rules.
+const files = [...sourceFiles(), ...committedRecordFiles()];
 
 // 1. The evidence repositories are read-only. Nothing may import from them or
 //    encode a path into them.
 guard(
-  'no source file reaches into an evidence repository',
+  'no source file or committed record reaches into an evidence repository',
   files.flatMap((file) => {
     const content = readFileSync(file, 'utf8');
     return EVIDENCE_REPOSITORIES.filter((name) => content.includes(`WebstormProjects/${name}`)).map(
@@ -66,7 +98,7 @@ guard(
 // 2. Nothing that ships or that a consumer copies may embed this machine's
 //    absolute workspace path.
 guard(
-  'no source file embeds the absolute workspace path',
+  'no source file or committed record embeds the absolute workspace path',
   files
     .filter((file) => readFileSync(file, 'utf8').includes(workspaceRoot))
     .map((file) => relative(workspaceRoot, file)),
