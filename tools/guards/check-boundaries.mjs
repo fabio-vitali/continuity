@@ -26,6 +26,28 @@ const RECORD_EXTENSIONS = ['.json', '.jsonl'];
 
 const EVIDENCE_REPOSITORIES = ['continuity-lab', 'nestfolio'];
 
+/**
+ * Increment 3 invokes no model, spends nothing, and makes no network call. A
+ * usable provider credential now exists on this machine, so that is a property
+ * to enforce rather than an accident of the environment (ADR-0011, D3).
+ *
+ * The needles are assembled from fragments on purpose: written out whole, this
+ * file would match its own guard, since `tools/` is one of the scanned roots.
+ */
+const CREDENTIAL_PATTERNS = [
+  new RegExp(['sk', 'ant', '[a-z0-9-]{20,}'].join('-')),
+  new RegExp(['ctx7sk', ''].join('-')),
+];
+
+/** Modules and calls that could reach the network from the product itself. */
+const NETWORK_REACHES = [
+  { needle: "from 'node:http'", label: 'imports node:http' },
+  { needle: "from 'node:https'", label: 'imports node:https' },
+  { needle: "from 'node:net'", label: 'imports node:net' },
+  { needle: 'fetch(', label: 'calls fetch' },
+];
+const NETWORK_SCANNED_ROOTS = ['packages', 'apps'];
+
 let failures = 0;
 
 function guard(description, problems) {
@@ -155,6 +177,45 @@ for (const name of readdirSync(join(workspaceRoot, 'packages'))) {
   if (parsed.private !== true) privacyProblems.push(`packages/${name} is not private`);
 }
 guard('every workspace package stays private', privacyProblems);
+
+// 7. No environment file is tracked. A credential belongs in a git-ignored
+//    `.env`; this repository has a public remote, so "ignored" has to be a
+//    fact about the index rather than about `.gitignore`.
+const tracked = spawnSync('git', ['ls-files'], { cwd: workspaceRoot, encoding: 'utf8' });
+const trackedFiles = tracked.status === 0 ? tracked.stdout.split('\n').filter(Boolean) : [];
+guard(
+  'no environment file is tracked by git',
+  trackedFiles.filter((file) => /(^|\/)\.env(\..+)?$/.test(file) && !file.endsWith('.example')),
+);
+
+// 8. Nothing tracked, and nothing Continuity recorded about this repository,
+//    carries an API-key-shaped string.
+guard(
+  'no tracked file or committed record contains an API-key-shaped string',
+  files.flatMap((file) => {
+    const content = readFileSync(file, 'utf8');
+    return CREDENTIAL_PATTERNS.filter((pattern) => pattern.test(content)).map(
+      () => `${relative(workspaceRoot, file)} contains a credential-shaped string`,
+    );
+  }),
+);
+
+// 9. The product cannot reach the network. Increment 3 ships no provider
+//    adapter, so `pnpm verify` is hermetic and free by construction.
+guard(
+  'no product source file can reach the network',
+  files
+    .filter((file) => {
+      const path = relative(workspaceRoot, file);
+      return NETWORK_SCANNED_ROOTS.some((root) => path.startsWith(`${root}/`));
+    })
+    .flatMap((file) => {
+      const content = readFileSync(file, 'utf8');
+      return NETWORK_REACHES.filter((reach) => content.includes(reach.needle)).map(
+        (reach) => `${relative(workspaceRoot, file)} ${reach.label}`,
+      );
+    }),
+);
 
 console.log(failures === 0 ? '\nAll guards passed.' : `\n${failures} guard(s) failed.`);
 process.exit(failures === 0 ? 0 : 1);

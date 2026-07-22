@@ -149,8 +149,8 @@ sanitized preview before export.
 
 The following repositories are read-only evidence:
 
-- `/Users/fabiovitali/WebstormProjects/continuity-lab`
-- `/Users/fabiovitali/WebstormProjects/nestfolio`
+- `~/WebstormProjects/continuity-lab`
+- `~/WebstormProjects/nestfolio`
 
 Do not modify them. Do not copy their governance, migration state, Skills,
 consumer policy, or domain architecture into Continuity. Targeted fact checks
@@ -215,48 +215,65 @@ recommended next operation.
 
 ---
 
-## Current phase: Runtime increment 2 — self-hosting Observe and the one-command demo
+## Current phase: Runtime increment 3 — the first `agent` step
 
 **Replaced wholesale when a human opens the next phase.**
 
-Increment 1 is complete on its branch and ADR-0009 is Accepted. This phase
-makes the repository its own first real consumer, in Observe mode only, and
-gives the product a one-command demo. Headline deliverables: (1) this
-repository's own committed `.continuity/` records — one real Signal, a
-human-authored Case, an authorized Run, a Check, and a verified outcome —
-produced through the public CLI surface; (2) `pnpm demo`, a narrated
-scenario A / scenario B transcript over Tiny Orders for a reader who will not
-read code.
+Increment 2 is complete on its branch and ADR-0010 is Accepted. This phase
+opens the `agent` executor: the shape through which model work will later
+flow, built so that nothing it returns is believed without being checked
+against evidence. Headline deliverables: (1) a typed `agent` executor whose
+answer is a selection from the evidence it was given, recorded with the model,
+the effort, and exactly what it saw, and carrying no prompt, no response, and
+no reasoning; (2) `official.citations-are-grounded@1.0.0`, the Check that fails
+a Case when a returned string is not in the evidence; (3) this repository's own
+first agent Run and the permanent guard over what such a step records.
+
+**No model is invoked in this phase.** Answers are replayed from a committed
+file by the catalog entry `recorded.no-model-invoked`. Making a real call is
+increment 4 and needs a credential this environment does not have.
 
 ### Authorized in this phase
 
-- a `test:tap` script: the reviewed, bounded vitest TAP slice the declared-test
-  Check can read;
-- a reviewed test-script selection on `continuity init` and `init --accept`
-  (`--test-script`), refusing any script the manifest does not declare and
-  recording the true source in the profile facts — no schema change;
-- self-hosting bootstrap in this repository: `.continuity/` created by
-  `init --accept`, one hand-submitted Signal, one human-authored Case, one
-  authorized Run, a verified outcome; profile and ledger committed;
-- a `pnpm continuity` wrapper running the built public bundle in place (the
-  packed-and-installed path remains proven by the isolated consumer harness);
-- `pnpm demo`: a narrated runner reusing the isolated consumer harness over
-  Tiny Orders scenarios A and B;
-- a records-validation test asserting the committed `.continuity/` records
-  validate against the published schemas;
-- formatting and guard rules for a committed `.continuity/`: `.prettierignore`
-  covers it; guards scan its committed categories;
-- ADR-0010, the documentation updates it requires, and
-  `~/continuity-handoffs/inc3-design.md`;
-- local commits on the increment branch. Pushing, tagging, and opening pull
-  requests still require an explicit request from the human.
+- the schema evolution the executor requires, under one rule — a schema whose
+  instances are immutable accepts every version it has ever written, and
+  nothing already committed is rewritten or invalidated: `executor: "agent"`,
+  a third Procedure step kind, `evidence_source: "preceding-agent-answer"`,
+  evidence `kind: "agent-answer"`, four new reason codes, and the canonical
+  schemas for the model catalog, the step execution, the composed context, and
+  the recorded-answers file;
+- a `ModelInvocationPort` in `core` and one recorded adapter in `runtime`,
+  reading a committed `.continuity/recorded-answers.json` and failing closed
+  when an answer is absent;
+- a product-shipped, versioned Model Catalog with one entry,
+  `recorded.no-model-invoked`;
+- `official.name-verifying-tests@1.0.0` and
+  `official.citations-are-grounded@1.0.0`;
+- the composed context and step execution records, and their projection into
+  the existing `run-explanation` contract — which does **not** change;
+- demo scenarios C and D over Tiny Orders: a grounded answer that verifies a
+  Case, and an invented one that blocks it;
+- two self-hosted Cases in this repository's `.continuity/`: the first agent
+  Run, and the guard over what an agent step records;
+- ADR-0011, the documentation updates it requires, marking ADR-0010
+  **Accepted**, and `~/continuity-handoffs/inc4-design.md`;
+- local commits on the increment branch, plus **one** push of `main` and the
+  increment branch to the public GitHub remote, authorized by Fabio on
+  2026-07-22 and conditioned on the first commit having scrubbed the home
+  directory path from tracked files and on a green `pnpm verify`. That
+  authorization is spent once used: a second push, a tag, or a pull request
+  needs a fresh explicit request from the human.
 
 ### Not authorized in this phase
 
-- any JSON Schema change, new domain event type, new public noun, or new
-  Procedure/Check definition — needing one is a design conflict to surface,
-  not absorb;
-- any `agent` executor or ADR-0007 runtime concern (planned for increment 3);
+- any model provider adapter, provider SDK dependency, or network call from the
+  product, its tests, or the demo — needing one is a design conflict to
+  surface, not absorb;
+- any cost estimate, derived or actual, anywhere;
+- Context Packs, Context Recipes, Areas, or project-layer guidance;
+- escalation, retry, `prior_run_id`, or any per-run override of model or effort;
+- a new public noun, a new CLI command or flag, or any change to
+  `run-explanation.schema.json`;
 - feedback Signal emission or FeedbackGuard; promotion or learning (ADR-0008);
 - Run resume; rescan and Project Profile diffs; semantic scan suggestions;
 - the SQLite read model, OTLP export, metrics or log export;
@@ -264,7 +281,7 @@ read code.
 - wiring Studio to the runtime;
 - Guide or Execute mode, any mutating Procedure, multi-writer concurrency,
   authentication, or Nestfolio;
-- growing Tiny Orders beyond what its existing scenarios already provide.
+- growing Tiny Orders beyond the two new scenarios named above.
 
 ### Expected verification set for a complete checkpoint
 
@@ -280,31 +297,34 @@ read code.
 9. `pnpm test:e2e`
 10. `pnpm test:consumer`
 11. `pnpm guards` — including the committed `.continuity/` categories
-12. `pnpm demo` — both scenarios end as narrated
+12. `pnpm demo` — all four scenarios end as narrated
 13. report the exact commands and results plus `git status --short`, the
-    current branch, and confirmation that nothing was pushed, tagged, or
-    opened as a pull request
+    current branch, and the push state — after checkpoint 0, that the single
+    authorized push happened and nothing further was pushed; at every later
+    checkpoint, that nothing was pushed, tagged, or opened as a pull request
 
-Steps 2–12 are available as `pnpm verify`. (While the increment is under
-construction, steps that do not exist yet are skipped and said to be skipped;
-they exist by the checkpoint that introduces them.)
+Steps 2–12 are available as `pnpm verify`. The chain is unchanged from
+increment 2: no new script is added.
 
 ### Invariants this increment does not exercise
 
-State this plainly in every report. Increment 2 does not demonstrate the
-mutation-approval gate, the feedback loop and its guards (invariant 7), Run
-resume, rescan and Project Profile diffs (only the accept branch of
-invariant 8 is exercised, now including a reviewed test-script selection),
-semantic scan suggestions, any `agent` step (ADR-0007), promotion or learning
-(ADR-0008), HTTP/SSE/MCP/Studio-on-runtime, any Signal adapter beyond CLI
-ingress, the SQLite read model, OTLP export, or multi-writer concurrency.
-Self-hosting is the Observe stage only, runs the built public bundle in place
-rather than an npm-installed artifact, and claims no ADR-0006 rung-2
-promotion evidence.
+State this plainly in every report. Increment 3 invokes no model, spends no
+money, and ships no provider adapter; the answers its agent steps returned were
+written by a human and replayed. It does not demonstrate the mutation-approval
+gate, the feedback loop and its guards (invariant 7), Run resume, rescan and
+Project Profile diffs (only the accept branch of invariant 8 is exercised),
+semantic scan suggestions, Context Packs or Areas, cost of any kind, escalation
+or retry, promotion or learning (ADR-0008), HTTP/SSE/MCP/Studio-on-runtime, any
+Signal adapter beyond CLI ingress, the SQLite read model, OTLP export, or
+multi-writer concurrency. Self-hosting remains the Observe stage only, runs the
+built public bundle in place rather than an npm-installed artifact, and claims
+no ADR-0006 rung-2 promotion evidence. The grounding Check verifies that every
+returned string is in the evidence; it does not verify that the answer is
+useful, complete, or correct.
 
 ### Recommended next operation
 
 When this increment is complete and Fabio has approved its closing report, the
-next operation is the increment-3 design session, started with
-`Run ~/continuity-handoffs/inc3-design.md`. That increment's implementation
-session marks ADR-0010 Accepted in its first commit if Fabio's approval stands.
+next operation is the increment-4 design session, started with
+`Run ~/continuity-handoffs/inc4-design.md`. That increment's implementation
+session marks ADR-0011 Accepted in its first commit if Fabio's approval stands.

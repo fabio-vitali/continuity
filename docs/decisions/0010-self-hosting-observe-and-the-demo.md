@@ -1,6 +1,7 @@
 # ADR-0010: Self-Hosting Observe and the One-Command Demo
 
-- Status: **Proposed** (2026-07-22, awaiting the increment-2 completion report)
+- Status: **Accepted** (2026-07-22, by product direction after the increment-2
+  completion report and its demo evidence)
 - Date: 2026-07-22
 - Scope: increment 2 — how this repository became its own first consumer in
   Observe mode, how the declared-test Check was given a report it can read
