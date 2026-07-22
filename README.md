@@ -20,6 +20,15 @@ maturation of the project's own guardrails — with no autonomous learning and n
 > sentences. Self-hosting is the Observe stage only and runs the built public bundle in place rather
 > than an npm-installed package, so it claims no ADR-0006 rung-2 promotion evidence. See
 > [ADR-0010](docs/decisions/0010-self-hosting-observe-and-the-demo.md).
+>
+> **Runtime increment 3 — the first `agent` step.** A third typed executor is open: a step whose
+> answer comes from outside the product. It may only _select_ from the evidence it was given, and
+> `official.citations-are-grounded@1.0.0` fails the Case when a returned string is not in that
+> evidence. **No model is invoked.** Answers are replayed from a committed, hand-written
+> `.continuity/recorded-answers.json` through the catalogue entry `recorded.no-model-invoked`, so
+> nothing is spent and no network call is made. There is still no provider adapter, no cost of any
+> kind, no Context Pack, no escalation or retry, and no per-run override of model or effort. See
+> [ADR-0011](docs/decisions/0011-the-first-agent-step.md).
 
 ## The product in one minute
 
@@ -45,13 +54,22 @@ pnpm install --frozen-lockfile
 pnpm demo
 ```
 
-`pnpm demo` packs the real artefact, installs it into two throwaway copies of the Tiny Orders
+`pnpm demo` packs the real artefact, installs it into four throwaway copies of the Tiny Orders
 fixture, and narrates what happens: a Signal arrives, a human writes and accepts a Case, one
 authorized Run executes the project's own declared test command, and a Check decides the outcome.
-In the first copy the test passes and the Case is **verified**. In the second the test is skipped,
-so the command still exits 0 while the Check fails and the Case is **blocked**. Both endings close
-with `git status`, showing that nothing outside `.continuity/` was written. The demo exits non-zero
-if either ending differs from the story it tells.
+
+- **A** — the test passes and the Case is **verified**.
+- **B** — the test is skipped, so the command still exits 0 while the Check fails and the Case is
+  **blocked**.
+- **C** — a step outside the product names which assertions stand behind the outcome; every name is
+  in the report, so the Case is **verified**.
+- **D** — the same step names a test that does not exist. The name is plausible and wrong, the
+  grounding Check catches it, and the Case is **blocked**.
+
+No model is called in C or D: both answers were written by hand and replayed, which is also the only
+way to demonstrate an invention on cue. Every ending closes with `git status`, showing that nothing
+outside `.continuity/` was written. The demo exits non-zero if any ending differs from the story it
+tells.
 
 ## Run the CLI against the fixture
 
@@ -94,20 +112,53 @@ $CONTINUITY inspect run <run-id>
 git status --porcelain      # only .continuity/ paths
 ```
 
-`pnpm test:consumer` performs exactly this, twice, in a throwaway directory against the packed
-artefact: once where the declared test passes and the Case completes, and once where the declared
-test is **skipped** so the command still exits 0 while the Check fails and the Case does not
-complete. Set `CONTINUITY_KEEP_FIXTURE=1` to keep the temporary consumer for inspection. `pnpm demo`
-drives the same machinery and narrates it instead of asserting on it.
+To drive the Procedure that contains an `agent` step, write the answer first — Continuity never
+writes this file, and without it the Run fails rather than guessing:
+
+```sh
+mkdir -p .continuity && cat > .continuity/recorded-answers.json <<'JSON'
+{ "schema_version": "0.1.0",
+  "answers": {
+    "Name the assertions in the declared test report that bear on this Case's intended outcome.": {
+      "cited_assertions": ["orders outbox dispatches once"] } } }
+JSON
+
+$CONTINUITY case open --from-signal <signal-id> \
+  --title "Name the declared tests that stand behind the outbox outcome" \
+  --outcome "The assertions that stand behind the outbox behaviour are named from the report." \
+  --condition "Every assertion the agent step cited appears verbatim in the declared test report." \
+  --check official.citations-are-grounded@1.0.0
+
+$CONTINUITY case accept <case-id> --reason outcome-agreed
+$CONTINUITY run start --case <case-id> --procedure official.name-verifying-tests@1.0.0
+```
+
+Change one cited assertion to a name the report does not publish and the Check fails with
+`citation-ungrounded`, and the Case does not complete.
+
+`pnpm test:consumer` performs exactly this, four times, in a throwaway directory against the packed
+artefact — the four scenarios above — and asserts on each. Set `CONTINUITY_KEEP_FIXTURE=1` to keep
+the temporary consumer for inspection. `pnpm demo` drives the same machinery and narrates it instead
+of asserting on it.
 
 ## Continuity watching Continuity
 
 This repository is a consumer of itself, in Observe mode. `.continuity/profile.json` binds the
 reviewed test command to the `test:tap` script — a bounded vitest slice in TAP form, selected by a
 human with `continuity init --test-script test:tap` from the scripts `package.json` already declares
-— and `.continuity/ledger/events.jsonl` records one Signal, one human-authored Case, one authorized
-Run, and one Check, ending in a verified Case over
-[`tools/self-host/records.test.ts`](tools/self-host/records.test.ts).
+— and `.continuity/ledger/events.jsonl` records three Signals, three human-authored Cases, and three
+authorized Runs, each ending verified. The first is over
+[`tools/self-host/records.test.ts`](tools/self-host/records.test.ts). The second contains this
+repository's first `agent` step: it named, from this repository's own test report, five assertions
+that stand behind its committed records, and the grounding Check confirmed every one of them.
+The third is over [`tools/self-host/agent-records.test.ts`](tools/self-host/agent-records.test.ts),
+the permanent guard that no agent step ever records a prompt, a response, or model reasoning.
+
+`.continuity/recorded-answers.json` is committed and **was written by hand**. No model was invoked
+anywhere in this repository's records; the ledger names the replay as `recorded.no-model-invoked` so
+that is visible without reading any code. The ledger also carries both schema versions the product
+has written — the original twelve lines stay `0.1.0`, everything since declares `0.2.0` — because a
+schema whose instances are immutable must accept every version it has ever written.
 
 ```sh
 pnpm continuity list cases      # runs a fresh build of the public bundle, then that bundle
@@ -149,15 +200,16 @@ Each package exists because the current increment needs the working code in it:
 packages/contracts/   Canonical JSON Schemas, generated types, validators, semconv
 packages/core/        Domain: ports, Case Engine, pure projection, application commands
 packages/project/     Deterministic project mapper
-packages/runtime/     Typed executors, TAP parser, product-owned Procedure and Check
+packages/runtime/     Typed executors, TAP parser, recorded-answer adapter, product-owned
+                      Procedures, Checks, and Model Catalog
 packages/storage/     Ledger, lock, evidence, reviewed profile, diagnostic capture
 apps/continuity/      Composition root: the CLI and the single publishable artefact
 apps/studio/          Fixture-driven React/Vite product prototype (Stage 0)
-examples/tiny-orders/ Zero-dependency consumer fixture and one scenario overlay
+examples/tiny-orders/ Zero-dependency consumer fixture and three scenario overlays
 tools/harness/        The ADR-0006 pack, install, and run machinery, shared by the two runners
 tools/consumer-test/  The isolated ladder's assertions
 tools/demo/           The same ladder, narrated (`pnpm demo`)
-tools/self-host/      The declared assertion over this repository's own committed records
+tools/self-host/      The declared assertions over this repository's own committed records
 tools/guards/         Boundary guards a type checker cannot express
 ```
 
