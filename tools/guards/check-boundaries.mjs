@@ -21,7 +21,14 @@ const SKIPPED_DIRECTORIES = new Set(['node_modules', 'dist', 'coverage', '.git',
  * are git-ignored and may legitimately capture command output that contains a
  * local absolute path.
  */
-const COMMITTED_RECORDS = ['.continuity/profile.json', '.continuity/ledger'];
+const COMMITTED_RECORDS = [
+  '.continuity/profile.json',
+  '.continuity/ledger',
+  // Consumer-owned and written by hand: the answers this repository's own
+  // `agent` steps are replayed from. Continuity never writes it, and it is
+  // committed, so it is held to the same content rules as everything else.
+  '.continuity/recorded-answers.json',
+];
 const RECORD_EXTENSIONS = ['.json', '.jsonl'];
 
 const EVIDENCE_REPOSITORIES = ['continuity-lab', 'nestfolio'];

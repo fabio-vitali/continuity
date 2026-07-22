@@ -1,0 +1,14 @@
+{
+  "schema_version": "0.1.0",
+  "answers": {
+    "Name the assertions in the declared test report that bear on this Case's intended outcome.": {
+      "cited_assertions": [
+        "the committed self-hosting records validate against the published schemas",
+        "accepts both the version already committed and the version now written",
+        "refuses a version it has never written",
+        "leaves the two increment-2 definitions at 0.1.0, with the digests the ledger cites",
+        "validates a 0.2.0 envelope carrying an agent step"
+      ]
+    }
+  }
+}
