@@ -13,6 +13,13 @@ maturation of the project's own guardrails — with no autonomous learning and n
 > resume, no rescan, no HTTP/SSE/MCP surface, and no SQLite read model. Studio remains a Stage 0
 > fixture prototype and is not wired to the runtime. See
 > [ADR-0009](docs/decisions/0009-first-runtime-increment-and-observe-boundary.md).
+>
+> **Runtime increment 2 — self-hosting Observe.** This repository is now its own first consumer:
+> `.continuity/profile.json` and `.continuity/ledger/events.jsonl` are committed here and end in a
+> verified Case about this repository's own records. `pnpm demo` tells the whole story in plain
+> sentences. Self-hosting is the Observe stage only and runs the built public bundle in place rather
+> than an npm-installed package, so it claims no ADR-0006 rung-2 promotion evidence. See
+> [ADR-0010](docs/decisions/0010-self-hosting-observe-and-the-demo.md).
 
 ## The product in one minute
 
@@ -30,6 +37,21 @@ The repository name and future command are `continuity`; the product name is Con
 - [Concept model](docs/product/concept-model.md)
 - [Target architecture](docs/architecture/target-architecture.md)
 - [Review guide](docs/product/review-guide.md)
+
+## See it work
+
+```sh
+pnpm install --frozen-lockfile
+pnpm demo
+```
+
+`pnpm demo` packs the real artefact, installs it into two throwaway copies of the Tiny Orders
+fixture, and narrates what happens: a Signal arrives, a human writes and accepts a Case, one
+authorized Run executes the project's own declared test command, and a Check decides the outcome.
+In the first copy the test passes and the Case is **verified**. In the second the test is skipped,
+so the command still exits 0 while the Check fails and the Case is **blocked**. Both endings close
+with `git status`, showing that nothing outside `.continuity/` was written. The demo exits non-zero
+if either ending differs from the story it tells.
 
 ## Run the CLI against the fixture
 
@@ -75,7 +97,27 @@ git status --porcelain      # only .continuity/ paths
 `pnpm test:consumer` performs exactly this, twice, in a throwaway directory against the packed
 artefact: once where the declared test passes and the Case completes, and once where the declared
 test is **skipped** so the command still exits 0 while the Check fails and the Case does not
-complete. Set `CONTINUITY_KEEP_FIXTURE=1` to keep the temporary consumer for inspection.
+complete. Set `CONTINUITY_KEEP_FIXTURE=1` to keep the temporary consumer for inspection. `pnpm demo`
+drives the same machinery and narrates it instead of asserting on it.
+
+## Continuity watching Continuity
+
+This repository is a consumer of itself, in Observe mode. `.continuity/profile.json` binds the
+reviewed test command to the `test:tap` script — a bounded vitest slice in TAP form, selected by a
+human with `continuity init --test-script test:tap` from the scripts `package.json` already declares
+— and `.continuity/ledger/events.jsonl` records one Signal, one human-authored Case, one authorized
+Run, and one Check, ending in a verified Case over
+[`tools/self-host/records.test.ts`](tools/self-host/records.test.ts).
+
+```sh
+pnpm continuity list cases      # runs a fresh build of the public bundle, then that bundle
+pnpm continuity inspect run <run-id>
+```
+
+Two honest limits. Self-hosting runs the **built bundle in place**, not an npm-installed package:
+the packed-and-installed path is proven by the isolated consumer harness, not by self-hosting. And
+the self-hosted Case verifies one vitest slice — `pnpm verify` remains this repository's actual
+quality gate and is not what the Case verifies.
 
 ## Review the prototype
 
@@ -112,7 +154,11 @@ packages/storage/     Ledger, lock, evidence, reviewed profile, diagnostic captu
 apps/continuity/      Composition root: the CLI and the single publishable artefact
 apps/studio/          Fixture-driven React/Vite product prototype (Stage 0)
 examples/tiny-orders/ Zero-dependency consumer fixture and one scenario overlay
-tools/consumer-test/  The ADR-0006 isolated pack, install, and run harness
+tools/harness/        The ADR-0006 pack, install, and run machinery, shared by the two runners
+tools/consumer-test/  The isolated ladder's assertions
+tools/demo/           The same ladder, narrated (`pnpm demo`)
+tools/self-host/      The declared assertion over this repository's own committed records
+tools/guards/         Boundary guards a type checker cannot express
 ```
 
 Dependencies point inward — `contracts` ← `core` ← {`project`, `runtime`, `storage`} ← apps — and
@@ -126,11 +172,13 @@ pnpm lint
 pnpm typecheck
 pnpm contracts:check
 pnpm test
+pnpm test:tap
 pnpm build
 pnpm setup:browsers
 pnpm test:e2e
 pnpm test:consumer
 pnpm guards
+pnpm demo
 ```
 
 `pnpm verify` runs all of these except the install and `setup:browsers`.
