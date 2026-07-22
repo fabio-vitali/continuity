@@ -1,17 +1,33 @@
 import type {
+  AgentAnswer,
+  Case,
   CheckDefinition,
   CheckResult,
+  ComposedContext,
   EvidenceReference,
+  ProcedureAgentStep,
   ProcedureDefinition,
   ReasonCode,
   Run,
   RunStepCompletedData,
+  StepExecution,
 } from '@continuity/contracts/runtime';
-import { boundedReasonCode } from '@continuity/contracts/runtime';
+import {
+  boundedReasonCode,
+  canonicalJson,
+  SchemaValidationError,
+  toRecord,
+  validateRecord,
+} from '@continuity/contracts/runtime';
 
 import { completeRun, failRun, recordCheck, recordStep, startRun } from '../engine.js';
-import { UsageError } from '../errors.js';
-import type { ApplicationPorts, CommandOutcome, ResolvedDefinition } from '../ports.js';
+import { AgentUnavailableError, UsageError } from '../errors.js';
+import type {
+  ApplicationPorts,
+  CommandOutcome,
+  ContextSlice,
+  ResolvedDefinition,
+} from '../ports.js';
 import type { CaseState } from '../projection.js';
 import { requireAcceptedProfile, withWriteSession, type CommandEnvelope } from './context.js';
 
@@ -80,6 +96,90 @@ async function storeCommandEvidence(
     retentionReason: 'explanation-context',
   });
   return { stdout, stderr };
+}
+
+/**
+ * UTF-8 byte length, counted from the code points themselves. The domain has no
+ * `Buffer` and no `TextEncoder`, and a byte count that varied with the host
+ * would make the composed-context record depend on where a Run happened to run.
+ */
+function byteLength(text: string): number {
+  let bytes = 0;
+  for (const character of text) {
+    const code = character.codePointAt(0) ?? 0;
+    if (code < 0x80) bytes += 1;
+    else if (code < 0x800) bytes += 2;
+    else if (code < 0x10000) bytes += 3;
+    else bytes += 4;
+  }
+  return bytes;
+}
+
+/**
+ * A declared estimate, derived from the composed byte count alone and labelled
+ * an estimate wherever it is shown. It is never multiplied by anything: this
+ * version derives, displays, and persists no cost.
+ */
+const estimateTokens = (bytes: number): number => Math.ceil(bytes / 4);
+
+/**
+ * The context one `agent` step is given.
+ *
+ * Only the assertion descriptions leave the Run. The report's diagnostic blocks
+ * can carry source excerpts and local paths, and this is where the code splits
+ * the report — not a policy applied afterwards.
+ */
+function composeAgentContext(
+  step: ProcedureAgentStep,
+  caseRecord: Case,
+  assertionDescriptions: readonly string[],
+): { slices: ContextSlice[]; composed: ComposedContext } {
+  const slices: ContextSlice[] = [
+    {
+      type: 'case-outcome',
+      label: "The Case's intended outcome",
+      text: caseRecord.intendedOutcome,
+    },
+    {
+      type: 'test-report-assertions',
+      label: 'The assertion descriptions the declared test report published',
+      text: assertionDescriptions.join('\n'),
+    },
+  ];
+  const included = slices.map((slice) => ({
+    type: slice.type,
+    label: slice.label,
+    bytes: byteLength(slice.text),
+  }));
+  return {
+    slices,
+    composed: {
+      objective: step.objective,
+      // Areas and Context Packs are deferred whole, so both stay empty and the
+      // rationale says why rather than leaving a reader to infer it.
+      scopeAreaIds: [],
+      packs: [],
+      included,
+      excluded: [
+        {
+          label: "The declared test report's diagnostic blocks",
+          reason:
+            'They can contain source excerpts and local paths; source contents are excluded by ' +
+            'default.',
+        },
+        {
+          label: "The project's source files",
+          reason:
+            'Source contents are excluded by default; this version composes no Context Packs.',
+        },
+      ],
+      estTokens: estimateTokens(included.reduce((total, slice) => total + slice.bytes, 0)),
+      rationale:
+        'No Context Pack exists in this version, so nothing was selected from one. The step was ' +
+        'given the Case outcome a human wrote and the assertion descriptions the declared test ' +
+        'report published, and nothing else.',
+    },
+  };
 }
 
 /**
@@ -178,6 +278,26 @@ export async function startRunCommand(
       outcome: CommandOutcome;
       evidence: { stdout: EvidenceReference; stderr: EvidenceReference };
     } | null = null;
+    let lastAgentAnswer: { answer: AgentAnswer; evidence: EvidenceReference } | null = null;
+
+    /** Fail the Run closed with a bounded reason, and report it as the outcome. */
+    const failClosed = async (
+      reasonCode: ReasonCode,
+      message: string,
+      stepId: string,
+    ): Promise<StartRunResult> => {
+      await session.apply(
+        failRun(session.state, session.context, { runId, reasonCode, message, stepId }),
+      );
+      const finished = session.state.runs.get(runId);
+      return {
+        run,
+        outcome: 'failed',
+        checkResults: finished?.checkResults ?? [],
+        steps: finished?.steps ?? [],
+        summary: message,
+      };
+    };
 
     for (const [index, step] of procedure.definition.steps.entries()) {
       const stepSpan = ports.telemetry.startSpan(`continuity.run.step.${step.executor}`, {
@@ -251,6 +371,103 @@ export async function startRunCommand(
           continue;
         }
 
+        if (step.executor === 'agent') {
+          if (!lastCommandOutcome) {
+            throw new UsageError(
+              `Step "${step.stepId}" reads the preceding command's report, but it has no ` +
+                'preceding command step.',
+              'other',
+            );
+          }
+
+          const { slices, composed } = composeAgentContext(
+            step,
+            caseState.record,
+            ports.reports.assertionDescriptions(lastCommandOutcome.outcome.stdout),
+          );
+
+          // The adapter composes whatever it needs and drops it. Only the
+          // system-authored objective — versioned in the Procedure — is recorded.
+          let returned: unknown;
+          try {
+            const invocation = await ports.models.invoke({
+              objective: step.objective,
+              modelId: step.model.catalogId,
+              effort: step.model.effort,
+              answerRef: step.answerRef,
+              evidence: slices,
+            });
+            returned = invocation.answer;
+          } catch (error) {
+            if (!(error instanceof AgentUnavailableError)) throw error;
+            stepSpan.recordFailure('agent-unavailable', error.message);
+            return await failClosed('agent-unavailable', error.message, step.stepId);
+          }
+
+          // Validation happens before anything is recorded: an answer that does
+          // not match the closed shape is never persisted, and the failure that
+          // reports it never echoes the answer back.
+          const answerRecord = toRecord<unknown>(returned);
+          const validation = validateRecord('agent-answer.schema.json', answerRecord);
+          if (!validation.valid) {
+            const message =
+              `The answer for step "${step.stepId}" does not match the declared ` +
+              `"${step.answerRef}" shape, so it was not recorded. ` +
+              new SchemaValidationError('agent-answer.schema.json', validation.errors).message;
+            stepSpan.recordFailure('agent-answer-invalid', message);
+            return await failClosed('agent-answer-invalid', message, step.stepId);
+          }
+          const answer = returned as AgentAnswer;
+
+          const answerEvidence = await ports.evidence.put({
+            kind: 'agent-answer',
+            payload: canonicalJson(answerRecord),
+            truncated: false,
+            retentionReason: 'required-by-completion-rule',
+          });
+          lastAgentAnswer = { answer, evidence: answerEvidence };
+
+          // Model and effort come from the versioned Procedure, so the selection
+          // was made by publishing a reviewed definition, not by a per-run flag.
+          const execution: StepExecution = {
+            modelId: step.model.catalogId,
+            effort: step.model.effort,
+            selectedBy: 'policy',
+            justification: step.justification,
+            composedContext: composed,
+          };
+
+          const stepData: RunStepCompletedData = {
+            runId,
+            caseId: input.caseId,
+            stepId: step.stepId,
+            stepIndex: index + 1,
+            title: step.title,
+            executor: 'agent',
+            status: 'passed',
+            // System-authored, naming the objective. Never model text.
+            action: `Answer one objective from the evidence given: ${step.objective}`,
+            startedAt: stepStartedAt,
+            durationMs: Math.max(0, Date.parse(ports.clock.now()) - Date.parse(stepStartedAt)),
+            execution,
+            agentResult: {
+              answerRef: step.answerRef,
+              answer,
+              answerEvidence,
+            },
+            effects: [
+              {
+                effectId: ports.ids.next('effect'),
+                type: 'none',
+                summary: NO_EFFECT_SUMMARY,
+                reversible: true,
+              },
+            ],
+          };
+          await session.apply(recordStep(session.state, session.context, { step: stepData }));
+          continue;
+        }
+
         const resolved = checkDefinitions.get(`${step.checkId}@${step.checkVersion}`);
         if (!resolved) {
           throw new UsageError(
@@ -266,6 +483,14 @@ export async function startRunCommand(
             'other',
           );
         }
+        const readsAgentAnswer = resolved.definition.evidenceSource === 'preceding-agent-answer';
+        if (readsAgentAnswer && !lastAgentAnswer) {
+          throw new UsageError(
+            `Check ${resolved.definition.checkId} reads the preceding agent step's answer, but ` +
+              `step "${step.stepId}" has no preceding agent step.`,
+            'other',
+          );
+        }
 
         const { conditionIds, params } = conditionsVerifiedBy(
           caseState,
@@ -277,6 +502,9 @@ export async function startRunCommand(
           params: params ?? {},
           report: lastCommandOutcome.outcome.stdout,
           reportTruncated: lastCommandOutcome.outcome.stdoutTruncated,
+          // Grounding is a comparison, so the evaluator receives the answer and
+          // the report it was composed from.
+          ...(readsAgentAnswer && lastAgentAnswer ? { agentAnswer: lastAgentAnswer.answer } : {}),
         });
         const durationMs = Math.max(0, Date.parse(ports.clock.now()) - Date.parse(stepStartedAt));
 
@@ -289,7 +517,12 @@ export async function startRunCommand(
           status: evaluation.status,
           completionConditionIds: conditionIds,
           params: params ?? {},
-          proof: [lastCommandOutcome.evidence.stdout],
+          // The stored answer joins the command's stdout as Proof, so what the
+          // Check compared is content-addressed on both sides.
+          proof:
+            readsAgentAnswer && lastAgentAnswer
+              ? [lastCommandOutcome.evidence.stdout, lastAgentAnswer.evidence]
+              : [lastCommandOutcome.evidence.stdout],
           durationMs,
           reasonCode: boundedReasonCode(evaluation.reasonCode),
           detail: evaluation.detail,

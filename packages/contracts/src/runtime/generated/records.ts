@@ -7,7 +7,7 @@
  * One accepted domain event. The ledger stores exactly one envelope per line; `seq` is assigned by the ledger and is monotonic.
  */
 export type EventEnvelope = {
-  schema_version: '0.1.0';
+  schema_version: '0.1.0' | '0.2.0';
   seq: number;
   event_id: string;
   at: string;
@@ -62,6 +62,11 @@ export interface ContinuityRecordBundle {
   CheckDefinition: CheckDefinition;
   EvidenceReference: EvidenceReference;
   ProcedureDefinition: ProcedureDefinition;
+  AgentAnswer: AgentAnswer;
+  ComposedContext: ComposedContext;
+  StepExecution: StepExecution;
+  ModelCatalog: ModelCatalog;
+  RecordedAnswers: RecordedAnswers;
 }
 export interface EnvelopeDecisionRecorded {
   type: 'decision.recorded';
@@ -112,6 +117,10 @@ export interface Decision {
     | 'process-exit-detected'
     | 'mode-forbids-mutation'
     | 'duplicate-fingerprint'
+    | 'citations-empty'
+    | 'citation-ungrounded'
+    | 'agent-unavailable'
+    | 'agent-answer-invalid'
     | 'other';
 }
 export interface EnvelopeProfileAccepted {
@@ -304,7 +313,7 @@ export interface RunStepCompletedData {
   step_id: string;
   step_index: number;
   title: string;
-  executor: 'command' | 'check';
+  executor: 'command' | 'check' | 'agent';
   status: 'passed' | 'failed';
   action: string;
   started_at: string;
@@ -317,6 +326,15 @@ export interface RunStepCompletedData {
     stderr: EvidenceReference;
   };
   check_result_id?: string;
+  execution?: StepExecution;
+  /**
+   * What an `agent` step returned: the closed answer shape it was asked for, the answer itself, and a content-addressed reference to the stored answer. There is deliberately no prompt, no raw response, and no reasoning channel.
+   */
+  agent_result?: {
+    answer_ref: 'cited-assertions';
+    answer: AgentAnswer;
+    answer_evidence: EvidenceReference;
+  };
   effects: {
     effect_id: string;
     type: 'none';
@@ -330,12 +348,69 @@ export interface RunStepCompletedData {
 export interface EvidenceReference {
   evidence_id: string;
   digest: string;
-  kind: 'command-stdout' | 'command-stderr';
+  kind: 'command-stdout' | 'command-stderr' | 'agent-answer';
   bytes: number;
   truncated: boolean;
   sanitized: boolean;
   availability: 'retained' | 'not-retained';
   retention_reason: string;
+}
+/**
+ * What one `agent` step was executed with. The model id is opaque: the domain never branches on it. No escalation, no prior Run, and no retry exist in this version, and no cost of any kind is recorded.
+ */
+export interface StepExecution {
+  model_id: string;
+  effort: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+  selected_by: 'human' | 'policy' | 'agent-proposed';
+  justification: string;
+  composed_context: ComposedContext;
+}
+/**
+ * The immutable record of exactly what one `agent` step was given: the slices by label and byte count, the exclusions with their reasons, and a declared token estimate. It records what was composed, never the bytes themselves.
+ */
+export interface ComposedContext {
+  objective: string;
+  /**
+   * Areas are deferred, so this is always empty in this version.
+   */
+  scope_area_ids: string[];
+  /**
+   * Context Packs are deferred, so this is always empty in this version.
+   */
+  packs: {
+    id: string;
+    layer: 'core' | 'extension' | 'project';
+  }[];
+  included: {
+    type: string;
+    label: string;
+    bytes: number;
+  }[];
+  excluded: {
+    label: string;
+    reason: string;
+  }[];
+  /**
+   * A declared estimate derived from the included byte count. It is labelled an estimate wherever it is shown and is never multiplied by anything.
+   */
+  est_tokens: number;
+  rationale: string;
+}
+/**
+ * The closed, prose-free shape an `agent` step may return. There is no summary field, no explanation field, and no free text of any kind: every string here is a selection from the evidence the step was given, and the grounding Check is what verifies that. An empty selection is a valid answer and a blocking one.
+ */
+export interface AgentAnswer {
+  /**
+   * @minItems 0
+   * @maxItems 5
+   */
+  cited_assertions:
+    | []
+    | [string]
+    | [string, string]
+    | [string, string, string]
+    | [string, string, string, string]
+    | [string, string, string, string, string];
 }
 export interface EnvelopeCheckEvaluated {
   type: 'check.evaluated';
@@ -385,6 +460,10 @@ export interface CheckResult {
     | 'process-exit-detected'
     | 'mode-forbids-mutation'
     | 'duplicate-fingerprint'
+    | 'citations-empty'
+    | 'citation-ungrounded'
+    | 'agent-unavailable'
+    | 'agent-answer-invalid'
     | 'other';
   detail: string;
 }
@@ -425,6 +504,10 @@ export interface RunFailedData {
     | 'process-exit-detected'
     | 'mode-forbids-mutation'
     | 'duplicate-fingerprint'
+    | 'citations-empty'
+    | 'citation-ungrounded'
+    | 'agent-unavailable'
+    | 'agent-answer-invalid'
     | 'other';
   message: string;
   step_id?: string;
@@ -478,6 +561,10 @@ export interface CaseBlockedData {
     | 'process-exit-detected'
     | 'mode-forbids-mutation'
     | 'duplicate-fingerprint'
+    | 'citations-empty'
+    | 'citation-ungrounded'
+    | 'agent-unavailable'
+    | 'agent-answer-invalid'
     | 'other';
   summary: string;
 }
@@ -555,19 +642,19 @@ export interface ProjectProfileProposal {
  * A versioned verification rule, immutable by id and version.
  */
 export interface CheckDefinition {
-  schema_version: '0.1.0';
+  schema_version: '0.1.0' | '0.2.0';
   check_id: string;
   version: string;
   title: string;
   provenance: 'product' | 'project';
-  evidence_source: 'preceding-command-stdout';
+  evidence_source: 'preceding-command-stdout' | 'preceding-agent-answer';
   params_schema: {};
 }
 /**
  * A reusable, versioned way to perform work through a small set of typed executors. Immutable by id and version.
  */
 export interface ProcedureDefinition {
-  schema_version: '0.1.0';
+  schema_version: '0.1.0' | '0.2.0';
   procedure_id: string;
   version: string;
   title: string;
@@ -577,8 +664,8 @@ export interface ProcedureDefinition {
    * @minItems 1
    */
   steps: [
-    ProcedureCommandStep | ProcedureCheckStep,
-    ...(ProcedureCommandStep | ProcedureCheckStep)[],
+    ProcedureCommandStep | ProcedureCheckStep | ProcedureAgentStep,
+    ...(ProcedureCommandStep | ProcedureCheckStep | ProcedureAgentStep)[],
   ];
 }
 export interface ProcedureCommandStep {
@@ -593,4 +680,83 @@ export interface ProcedureCheckStep {
   executor: 'check';
   check_id: string;
   check_version: string;
+}
+/**
+ * A step answered from outside the product. Everything it may be given and everything it may return is declared here and nowhere else: the objective is system-authored and versioned with the Procedure, the model and effort come from this definition rather than from any per-run flag, and the answer shape is closed.
+ */
+export interface ProcedureAgentStep {
+  step_id: string;
+  title: string;
+  executor: 'agent';
+  /**
+   * One system-authored sentence. It is the only free text the step contributes to any record.
+   */
+  objective: string;
+  model: {
+    catalog_id: string;
+    effort: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+  };
+  /**
+   * One system-authored line satisfying ADR-0007's cheapest-adequate rule.
+   */
+  justification: string;
+  answer_ref: 'cited-assertions';
+  /**
+   * What the step reads, mirroring the Check's `evidence_source` so that the step declares its own input.
+   */
+  evidence_ref: 'preceding-command-stdout';
+}
+/**
+ * The product-shipped, versioned catalog an `agent` step's model reference resolves against. Environment resolution, catalog-version snapshots, and provider entries are deferred.
+ */
+export interface ModelCatalog {
+  schema_version: '0.1.0';
+  catalog_id: string;
+  version: string;
+  /**
+   * @minItems 1
+   */
+  models: [
+    {
+      id: string;
+      label: string;
+      /**
+       * A catalog price tag, never a charge. Nothing derives, displays, or persists a cost in this version.
+       */
+      cost_relative: number;
+      /**
+       * @minItems 1
+       */
+      supported_efforts: [
+        'low' | 'medium' | 'high' | 'xhigh' | 'max',
+        ...('low' | 'medium' | 'high' | 'xhigh' | 'max')[],
+      ];
+      capabilities: string[];
+    },
+    ...{
+      id: string;
+      label: string;
+      /**
+       * A catalog price tag, never a charge. Nothing derives, displays, or persists a cost in this version.
+       */
+      cost_relative: number;
+      /**
+       * @minItems 1
+       */
+      supported_efforts: [
+        'low' | 'medium' | 'high' | 'xhigh' | 'max',
+        ...('low' | 'medium' | 'high' | 'xhigh' | 'max')[],
+      ];
+      capabilities: string[];
+    }[],
+  ];
+}
+/**
+ * A consumer-owned file of answers replayed for `agent` steps, keyed by the step's declared objective. Continuity never writes it. In this version a human writes it by hand, which is why the catalog entry that replays it is named `recorded.no-model-invoked`.
+ */
+export interface RecordedAnswers {
+  schema_version: '0.1.0';
+  answers: {
+    [k: string]: AgentAnswer;
+  };
 }

@@ -20,6 +20,9 @@
       "type": "string",
       "pattern": "^\\d+\\.\\d+\\.\\d+$"
     },
+    "effort": {
+      "enum": ["low", "medium", "high", "xhigh", "max"]
+    },
     "trace_id": {
       "type": "string",
       "pattern": "^[0-9a-f]{32}$"
@@ -55,6 +58,10 @@
         "process-exit-detected",
         "mode-forbids-mutation",
         "duplicate-fingerprint",
+        "citations-empty",
+        "citation-ungrounded",
+        "agent-unavailable",
+        "agent-answer-invalid",
         "other"
       ]
     },

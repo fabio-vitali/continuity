@@ -1,3 +1,5 @@
+import type { TestReportPort } from '@continuity/core';
+
 /**
  * A bounded parser for the subset of TAP 13 that a Check needs: the assertion
  * lines, their descriptions, and their directives. It deliberately understands
@@ -103,4 +105,16 @@ export function parseTap(input: string): TapReport {
 /** A report with neither a version line nor a plan nor an assertion is not a report. */
 export function isParseableTap(report: TapReport): boolean {
   return report.version !== null || report.plan !== null || report.assertions.length > 0;
+}
+
+/**
+ * The domain's view of a bounded test report: the assertion descriptions it
+ * published, and nothing else. Diagnostic blocks can carry source excerpts and
+ * local paths, so this is where a report is split before any of it can reach an
+ * `agent` step.
+ */
+export class TapTestReport implements TestReportPort {
+  assertionDescriptions(report: string): readonly string[] {
+    return parseTap(report).assertions.map((assertion) => assertion.description);
+  }
 }

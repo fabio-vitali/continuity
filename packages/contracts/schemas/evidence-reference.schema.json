@@ -22,7 +22,7 @@
       "$ref": "./common.schema.json#/$defs/sha256_digest"
     },
     "kind": {
-      "enum": ["command-stdout", "command-stderr"]
+      "enum": ["command-stdout", "command-stderr", "agent-answer"]
     },
     "bytes": {
       "type": "integer",

@@ -12,6 +12,24 @@ export type JsonSchemaDocument = Readonly<Record<string, unknown>>;
  * contract; this module is what the runtime actually loads.
  */
 export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
+  'agent-answer.schema.json': {
+    $schema: 'https://json-schema.org/draft/2020-12/schema',
+    $id: 'https://continuity.local/schemas/agent-answer.schema.json',
+    title: 'AgentAnswer',
+    description:
+      'The closed, prose-free shape an `agent` step may return. There is no summary field, no explanation field, and no free text of any kind: every string here is a selection from the evidence the step was given, and the grounding Check is what verifies that. An empty selection is a valid answer and a blocking one.',
+    type: 'object',
+    required: ['cited_assertions'],
+    properties: {
+      cited_assertions: {
+        type: 'array',
+        minItems: 0,
+        maxItems: 5,
+        items: { type: 'string', minLength: 1 },
+      },
+    },
+    additionalProperties: false,
+  },
   'case.schema.json': {
     $schema: 'https://json-schema.org/draft/2020-12/schema',
     $id: 'https://continuity.local/schemas/case.schema.json',
@@ -91,12 +109,12 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       'params_schema',
     ],
     properties: {
-      schema_version: { const: '0.1.0' },
+      schema_version: { enum: ['0.1.0', '0.2.0'] },
       check_id: { $ref: './common.schema.json#/$defs/definition_id' },
       version: { $ref: './common.schema.json#/$defs/semantic_version' },
       title: { type: 'string', minLength: 1 },
       provenance: { enum: ['product', 'project'] },
-      evidence_source: { enum: ['preceding-command-stdout'] },
+      evidence_source: { enum: ['preceding-command-stdout', 'preceding-agent-answer'] },
       params_schema: { type: 'object' },
     },
     additionalProperties: false,
@@ -164,6 +182,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       entity_id: { type: 'string', pattern: '^[a-z][a-z0-9-]*-[0-9a-f]{12}$' },
       sha256_digest: { type: 'string', pattern: '^sha256:[0-9a-f]{64}$' },
       semantic_version: { type: 'string', pattern: '^\\d+\\.\\d+\\.\\d+$' },
+      effort: { enum: ['low', 'medium', 'high', 'xhigh', 'max'] },
       trace_id: { type: 'string', pattern: '^[0-9a-f]{32}$' },
       actor: { type: 'string', minLength: 1 },
       correlation_id: { type: 'string', minLength: 1 },
@@ -187,12 +206,87 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
           'process-exit-detected',
           'mode-forbids-mutation',
           'duplicate-fingerprint',
+          'citations-empty',
+          'citation-ungrounded',
+          'agent-unavailable',
+          'agent-answer-invalid',
           'other',
         ],
       },
       capture_policy: { enum: ['minimal', 'standard', 'diagnostic'] },
       project_mode: { enum: ['observe', 'guide', 'execute'] },
     },
+  },
+  'composed-context.schema.json': {
+    $schema: 'https://json-schema.org/draft/2020-12/schema',
+    $id: 'https://continuity.local/schemas/composed-context.schema.json',
+    title: 'ComposedContext',
+    description:
+      'The immutable record of exactly what one `agent` step was given: the slices by label and byte count, the exclusions with their reasons, and a declared token estimate. It records what was composed, never the bytes themselves.',
+    type: 'object',
+    required: [
+      'objective',
+      'scope_area_ids',
+      'packs',
+      'included',
+      'excluded',
+      'est_tokens',
+      'rationale',
+    ],
+    properties: {
+      objective: { type: 'string', minLength: 1 },
+      scope_area_ids: {
+        description: 'Areas are deferred, so this is always empty in this version.',
+        type: 'array',
+        items: { type: 'string', minLength: 1 },
+      },
+      packs: {
+        description: 'Context Packs are deferred, so this is always empty in this version.',
+        type: 'array',
+        items: {
+          type: 'object',
+          required: ['id', 'layer'],
+          properties: {
+            id: { type: 'string', minLength: 1 },
+            layer: { enum: ['core', 'extension', 'project'] },
+          },
+          additionalProperties: false,
+        },
+      },
+      included: {
+        type: 'array',
+        items: {
+          type: 'object',
+          required: ['type', 'label', 'bytes'],
+          properties: {
+            type: { type: 'string', minLength: 1 },
+            label: { type: 'string', minLength: 1 },
+            bytes: { type: 'integer', minimum: 0 },
+          },
+          additionalProperties: false,
+        },
+      },
+      excluded: {
+        type: 'array',
+        items: {
+          type: 'object',
+          required: ['label', 'reason'],
+          properties: {
+            label: { type: 'string', minLength: 1 },
+            reason: { type: 'string', minLength: 1 },
+          },
+          additionalProperties: false,
+        },
+      },
+      est_tokens: {
+        description:
+          'A declared estimate derived from the included byte count. It is labelled an estimate wherever it is shown and is never multiplied by anything.',
+        type: 'integer',
+        minimum: 0,
+      },
+      rationale: { type: 'string', minLength: 1 },
+    },
+    additionalProperties: false,
   },
   'decision.schema.json': {
     $schema: 'https://json-schema.org/draft/2020-12/schema',
@@ -345,7 +439,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       'data',
     ],
     properties: {
-      schema_version: { const: '0.1.0' },
+      schema_version: { enum: ['0.1.0', '0.2.0'] },
       seq: { type: 'integer', minimum: 1 },
       event_id: { $ref: './common.schema.json#/$defs/entity_id' },
       at: { $ref: './common.schema.json#/$defs/iso_date_time' },
@@ -606,7 +700,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       step_id: { type: 'string', pattern: '^[a-z][a-z0-9-]*$' },
       step_index: { type: 'integer', minimum: 1 },
       title: { type: 'string', minLength: 1 },
-      executor: { enum: ['command', 'check'] },
+      executor: { enum: ['command', 'check', 'agent'] },
       status: { enum: ['passed', 'failed'] },
       action: { type: 'string', minLength: 1 },
       started_at: { $ref: './common.schema.json#/$defs/iso_date_time' },
@@ -624,6 +718,19 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
         additionalProperties: false,
       },
       check_result_id: { $ref: './common.schema.json#/$defs/entity_id' },
+      execution: { $ref: './step-execution.schema.json' },
+      agent_result: {
+        description:
+          'What an `agent` step returned: the closed answer shape it was asked for, the answer itself, and a content-addressed reference to the stored answer. There is deliberately no prompt, no raw response, and no reasoning channel.',
+        type: 'object',
+        required: ['answer_ref', 'answer', 'answer_evidence'],
+        properties: {
+          answer_ref: { const: 'cited-assertions' },
+          answer: { $ref: './agent-answer.schema.json' },
+          answer_evidence: { $ref: './evidence-reference.schema.json' },
+        },
+        additionalProperties: false,
+      },
       effects: {
         type: 'array',
         items: {
@@ -691,12 +798,52 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
     properties: {
       evidence_id: { $ref: './common.schema.json#/$defs/entity_id' },
       digest: { $ref: './common.schema.json#/$defs/sha256_digest' },
-      kind: { enum: ['command-stdout', 'command-stderr'] },
+      kind: { enum: ['command-stdout', 'command-stderr', 'agent-answer'] },
       bytes: { type: 'integer', minimum: 0 },
       truncated: { type: 'boolean' },
       sanitized: { type: 'boolean' },
       availability: { enum: ['retained', 'not-retained'] },
       retention_reason: { type: 'string', minLength: 1 },
+    },
+    additionalProperties: false,
+  },
+  'model-catalog.schema.json': {
+    $schema: 'https://json-schema.org/draft/2020-12/schema',
+    $id: 'https://continuity.local/schemas/model-catalog.schema.json',
+    title: 'ModelCatalog',
+    description:
+      "The product-shipped, versioned catalog an `agent` step's model reference resolves against. Environment resolution, catalog-version snapshots, and provider entries are deferred.",
+    type: 'object',
+    required: ['schema_version', 'catalog_id', 'version', 'models'],
+    properties: {
+      schema_version: { const: '0.1.0' },
+      catalog_id: { $ref: './common.schema.json#/$defs/definition_id' },
+      version: { $ref: './common.schema.json#/$defs/semantic_version' },
+      models: {
+        type: 'array',
+        minItems: 1,
+        items: {
+          type: 'object',
+          required: ['id', 'label', 'cost_relative', 'supported_efforts', 'capabilities'],
+          properties: {
+            id: { $ref: './common.schema.json#/$defs/definition_id' },
+            label: { type: 'string', minLength: 1 },
+            cost_relative: {
+              description:
+                'A catalog price tag, never a charge. Nothing derives, displays, or persists a cost in this version.',
+              type: 'number',
+              minimum: 0,
+            },
+            supported_efforts: {
+              type: 'array',
+              minItems: 1,
+              items: { $ref: './common.schema.json#/$defs/effort' },
+            },
+            capabilities: { type: 'array', items: { type: 'string', minLength: 1 } },
+          },
+          additionalProperties: false,
+        },
+      },
     },
     additionalProperties: false,
   },
@@ -717,7 +864,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       'steps',
     ],
     properties: {
-      schema_version: { const: '0.1.0' },
+      schema_version: { enum: ['0.1.0', '0.2.0'] },
       procedure_id: { $ref: './common.schema.json#/$defs/definition_id' },
       version: { $ref: './common.schema.json#/$defs/semantic_version' },
       title: { type: 'string', minLength: 1 },
@@ -725,7 +872,13 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       mutating: { type: 'boolean' },
       steps: {
         type: 'array',
-        items: { oneOf: [{ $ref: '#/$defs/command_step' }, { $ref: '#/$defs/check_step' }] },
+        items: {
+          oneOf: [
+            { $ref: '#/$defs/command_step' },
+            { $ref: '#/$defs/check_step' },
+            { $ref: '#/$defs/agent_step' },
+          ],
+        },
         minItems: 1,
       },
     },
@@ -753,6 +906,54 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
           executor: { const: 'check' },
           check_id: { $ref: './common.schema.json#/$defs/definition_id' },
           check_version: { $ref: './common.schema.json#/$defs/semantic_version' },
+        },
+        additionalProperties: false,
+      },
+      agent_step: {
+        title: 'ProcedureAgentStep',
+        description:
+          'A step answered from outside the product. Everything it may be given and everything it may return is declared here and nowhere else: the objective is system-authored and versioned with the Procedure, the model and effort come from this definition rather than from any per-run flag, and the answer shape is closed.',
+        type: 'object',
+        required: [
+          'step_id',
+          'title',
+          'executor',
+          'objective',
+          'model',
+          'justification',
+          'answer_ref',
+          'evidence_ref',
+        ],
+        properties: {
+          step_id: { type: 'string', pattern: '^[a-z][a-z0-9-]*$' },
+          title: { type: 'string', minLength: 1 },
+          executor: { const: 'agent' },
+          objective: {
+            description:
+              'One system-authored sentence. It is the only free text the step contributes to any record.',
+            type: 'string',
+            minLength: 1,
+          },
+          model: {
+            type: 'object',
+            required: ['catalog_id', 'effort'],
+            properties: {
+              catalog_id: { $ref: './common.schema.json#/$defs/definition_id' },
+              effort: { $ref: './common.schema.json#/$defs/effort' },
+            },
+            additionalProperties: false,
+          },
+          justification: {
+            description: "One system-authored line satisfying ADR-0007's cheapest-adequate rule.",
+            type: 'string',
+            minLength: 1,
+          },
+          answer_ref: { const: 'cited-assertions' },
+          evidence_ref: {
+            description:
+              "What the step reads, mirroring the Check's `evidence_source` so that the step declares its own input.",
+            const: 'preceding-command-stdout',
+          },
         },
         additionalProperties: false,
       },
@@ -848,6 +1049,20 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       accepted_at: { $ref: './common.schema.json#/$defs/iso_date_time' },
       accepted_by: { $ref: './common.schema.json#/$defs/actor' },
       decision_id: { $ref: './common.schema.json#/$defs/entity_id' },
+    },
+    additionalProperties: false,
+  },
+  'recorded-answers.schema.json': {
+    $schema: 'https://json-schema.org/draft/2020-12/schema',
+    $id: 'https://continuity.local/schemas/recorded-answers.schema.json',
+    title: 'RecordedAnswers',
+    description:
+      "A consumer-owned file of answers replayed for `agent` steps, keyed by the step's declared objective. Continuity never writes it. In this version a human writes it by hand, which is why the catalog entry that replays it is named `recorded.no-model-invoked`.",
+    type: 'object',
+    required: ['schema_version', 'answers'],
+    properties: {
+      schema_version: { const: '0.1.0' },
+      answers: { type: 'object', additionalProperties: { $ref: './agent-answer.schema.json' } },
     },
     additionalProperties: false,
   },
@@ -1385,6 +1600,23 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       },
     },
     additionalProperties: true,
+  },
+  'step-execution.schema.json': {
+    $schema: 'https://json-schema.org/draft/2020-12/schema',
+    $id: 'https://continuity.local/schemas/step-execution.schema.json',
+    title: 'StepExecution',
+    description:
+      'What one `agent` step was executed with. The model id is opaque: the domain never branches on it. No escalation, no prior Run, and no retry exist in this version, and no cost of any kind is recorded.',
+    type: 'object',
+    required: ['model_id', 'effort', 'selected_by', 'justification', 'composed_context'],
+    properties: {
+      model_id: { $ref: './common.schema.json#/$defs/definition_id' },
+      effort: { $ref: './common.schema.json#/$defs/effort' },
+      selected_by: { enum: ['human', 'policy', 'agent-proposed'] },
+      justification: { type: 'string', minLength: 1 },
+      composed_context: { $ref: './composed-context.schema.json' },
+    },
+    additionalProperties: false,
   },
 };
 

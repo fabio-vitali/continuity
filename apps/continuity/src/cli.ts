@@ -53,6 +53,23 @@ const HELP = `continuity ${CONTINUITY_VERSION} — observe mode
   continuity inspect <signal|case|run> <id>
   continuity --version | --help
 
+Procedures
+  official.verify-declared-test@1.0.0   run the declared test command, then check it
+  official.name-verifying-tests@1.0.0   also ask an agent step which assertions bear on
+                                        the Case, and check every name it returns
+
+Checks
+  official.declared-test-passes@1.0.0   a named TAP assertion is ok, with no directive
+                                        (params: test_name)
+  official.citations-are-grounded@1.0.0 every string the agent step returned appears
+                                        verbatim in the report it was given (no params)
+
+Agent steps
+  No model is invoked in this version. An agent step is answered by replaying the
+  committed file .continuity/recorded-answers.json, keyed by the objective the
+  Procedure declares, through the catalogued model recorded.no-model-invoked. A
+  missing or malformed answer fails the Run; nothing is ever improvised.
+
 Global options
   --project <path>            project root (default: the current directory)
   --format text|json          output format (default: text)

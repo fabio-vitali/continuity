@@ -1,5 +1,5 @@
-import type { CapturePolicy } from '@continuity/contracts/runtime';
-import { sanitizeText, toRecord } from '@continuity/contracts/runtime';
+import type { CapturePolicy, ModelCatalog, StepExecution } from '@continuity/contracts/runtime';
+import { canonicalJson, sanitizeText, toRecord } from '@continuity/contracts/runtime';
 
 import { UsageError } from '../errors.js';
 import type { ApplicationPorts } from '../ports.js';
@@ -116,6 +116,81 @@ export interface RunExplanationOptions {
   readonly boundedOutputChars?: number;
 }
 
+/**
+ * The model as the catalog describes it **now**.
+ *
+ * A recorded id that the catalog no longer lists is said to be unknown rather
+ * than invented, mirroring the `availability: "not-retained"` pattern: the
+ * explanation reports what can be resolved today without rewriting what was
+ * recorded then.
+ */
+function describeModel(catalog: ModelCatalog, modelId: string) {
+  const model = catalog.models.find((entry) => entry.id === modelId);
+  if (!model) {
+    return {
+      id: modelId,
+      label: "Unknown model (not in this version's catalog)",
+      cost_relative: 0,
+      capabilities: [],
+    };
+  }
+  return {
+    id: model.id,
+    label: model.label,
+    // A catalog price tag, never a charge: nothing here is multiplied by
+    // anything, and no Run in this version cost money.
+    cost_relative: model.costRelative,
+    capabilities: [...model.capabilities],
+  };
+}
+
+/**
+ * Every piece of free text inside `execution` is system-authored: the objective
+ * and the justification are versioned in the Procedure, the rationale and the
+ * slice labels are written by this code.
+ *
+ * The citations are deliberately **not** listed here. They are quotations from
+ * the project's own test report, and what guarantees that is the grounding
+ * Check, not a provenance label. `contains_model_reasoning: false` is true by
+ * construction: the port has no concept of a reasoning channel, so there is
+ * nothing to strip.
+ */
+function stepExecutionExplanation(execution: StepExecution, catalog: ModelCatalog) {
+  const composed = execution.composedContext;
+  return {
+    model: describeModel(catalog, execution.modelId),
+    effort: execution.effort,
+    selected_by: execution.selectedBy,
+    justification: execution.justification,
+    composed_context: {
+      objective: composed.objective,
+      scope_area_ids: [...composed.scopeAreaIds],
+      packs: composed.packs.map((pack) => ({ id: pack.id, layer: pack.layer })),
+      included: composed.included.map((slice) => ({
+        type: slice.type,
+        label: slice.label,
+        bytes: slice.bytes,
+      })),
+      excluded: composed.excluded.map((entry) => ({ label: entry.label, reason: entry.reason })),
+      est_tokens: composed.estTokens,
+      rationale: composed.rationale,
+    },
+    redaction: {
+      sanitized: true as const,
+      contains_model_reasoning: false as const,
+      authored_text: [
+        { field: 'justification', authored_by: 'system' },
+        { field: 'composed_context.objective', authored_by: 'system' },
+        { field: 'composed_context.rationale', authored_by: 'system' },
+        ...composed.included.map((_slice, index) => ({
+          field: `composed_context.included[${index}].label`,
+          authored_by: 'system',
+        })),
+      ],
+    },
+  };
+}
+
 function resolveRun(state: ProjectionState, runId: string): { run: RunState; owner: CaseState } {
   const run = state.runs.get(runId);
   if (!run) throw new UsageError(`Unknown Run: ${runId}`, 'other');
@@ -147,6 +222,10 @@ export async function explainRun(
   const replacements = [{ literal: options.projectRoot, placeholder: '<project>' }];
   let redactionCount = 0;
 
+  // The catalog is read as it is now, so an id it no longer lists is reported
+  // as unknown rather than resolved into something plausible.
+  const catalog = (await ports.definitions.loadModelCatalog()).definition;
+
   const steps: Record<string, unknown>[] = [];
   for (const step of run.steps) {
     let boundedOutput: string | undefined;
@@ -160,6 +239,16 @@ export async function explainRun(
         redactionCount += sanitized.redactionCount;
         boundedOutput = sanitized.text;
       }
+    }
+    // The answer takes the same bounded, redacted path as command output: it
+    // came from outside the product and is treated that way.
+    if (step.agentResult) {
+      const sanitized = sanitizeText(canonicalJson(toRecord(step.agentResult.answer)), {
+        replacements,
+        maxLength: options.boundedOutputChars ?? 2000,
+      });
+      redactionCount += sanitized.redactionCount;
+      boundedOutput = sanitized.text;
     }
     const action = sanitizeText(step.action, { replacements, maxLength: 400 });
     redactionCount += action.redactionCount;
@@ -178,6 +267,7 @@ export async function explainRun(
               ?.checkId,
           }
         : {}),
+      ...(step.execution ? { execution: stepExecutionExplanation(step.execution, catalog) } : {}),
       ...(boundedOutput === undefined ? {} : { bounded_output: boundedOutput }),
     });
   }

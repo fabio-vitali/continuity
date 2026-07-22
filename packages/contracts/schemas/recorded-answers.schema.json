@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://continuity.local/schemas/recorded-answers.schema.json",
+  "title": "RecordedAnswers",
+  "description": "A consumer-owned file of answers replayed for `agent` steps, keyed by the step's declared objective. Continuity never writes it. In this version a human writes it by hand, which is why the catalog entry that replays it is named `recorded.no-model-invoked`.",
+  "type": "object",
+  "required": ["schema_version", "answers"],
+  "properties": {
+    "schema_version": {
+      "const": "0.1.0"
+    },
+    "answers": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "./agent-answer.schema.json"
+      }
+    }
+  },
+  "additionalProperties": false
+}

@@ -15,4 +15,4 @@ export { JsonlLedger, type JsonlLedgerOptions } from './ledger.js';
 export { FileLock, type FileLockOptions } from './lock.js';
 export { CONTINUITY_GITIGNORE, continuityPaths, type ContinuityPaths } from './paths.js';
 export { JsonProfileStore } from './profile.js';
-export { initializeWorkspace } from './workspace.js';
+export { initializeWorkspace, readConsumerFile } from './workspace.js';

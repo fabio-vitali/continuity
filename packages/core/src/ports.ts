@@ -3,7 +3,9 @@ import type {
   CommandSpec,
   ContinuityAttributeKey,
   DomainEvent,
+  Effort,
   EvidenceReference,
+  ModelCatalog,
   PendingEvent,
   ProcedureDefinition,
   ProjectProfile,
@@ -113,6 +115,55 @@ export interface ResolvedDefinition<T> {
 export interface DefinitionSourcePort {
   loadProcedure(id: string, version: string): Promise<ResolvedDefinition<ProcedureDefinition>>;
   loadCheck(id: string, version: string): Promise<ResolvedDefinition<CheckDefinition>>;
+  /**
+   * The product-shipped Model Catalog. It is resolved like any other versioned
+   * definition, and the domain treats every id in it as opaque: nothing here
+   * branches on which model an `agent` step names.
+   */
+  loadModelCatalog(): Promise<ResolvedDefinition<ModelCatalog>>;
+}
+
+/**
+ * A bounded test report, read as the assertions it published rather than as
+ * text. The parser lives in the package that owns the report format, so the
+ * domain can split a report into the slice an `agent` step may see without
+ * knowing how to parse one.
+ */
+export interface TestReportPort {
+  /** The assertion descriptions the report published, in order. */
+  assertionDescriptions(report: string): readonly string[];
+}
+
+/** One slice of the context composed for an `agent` step. */
+export interface ContextSlice {
+  readonly type: string;
+  readonly label: string;
+  readonly text: string;
+}
+
+export interface ModelInvocationRequest {
+  /** System-authored, taken verbatim from the versioned Procedure. */
+  readonly objective: string;
+  /** Opaque. The domain never branches on it. */
+  readonly modelId: string;
+  readonly effort: Effort;
+  readonly answerRef: 'cited-assertions';
+  readonly evidence: readonly ContextSlice[];
+}
+
+/**
+ * There is deliberately no `raw`, `text`, `prompt`, `reasoning`, or `usage`
+ * field here. A prompt, a response, and a chain of thought have nowhere to go,
+ * so keeping them out of every record is a property of the shape rather than a
+ * rule somebody has to remember.
+ */
+export interface ModelInvocationResult {
+  /** Validated by the domain against the canonical answer schema before use. */
+  readonly answer: unknown;
+}
+
+export interface ModelInvocationPort {
+  invoke(request: ModelInvocationRequest): Promise<ModelInvocationResult>;
 }
 
 export interface CheckEvaluationRequest {
@@ -121,6 +172,13 @@ export interface CheckEvaluationRequest {
   /** The bounded report the Check reads, and whether it was cut short. */
   readonly report: string;
   readonly reportTruncated: boolean;
+  /**
+   * The preceding `agent` step's validated answer, present only for a Check
+   * whose `evidence_source` is `preceding-agent-answer`. Grounding is a
+   * comparison, so such a Check receives both the answer and the report the
+   * answer was composed from; `evidence_source` names the primary subject.
+   */
+  readonly agentAnswer?: unknown;
 }
 
 export interface CheckEvaluation {
@@ -201,4 +259,6 @@ export interface ApplicationPorts {
   readonly definitions: DefinitionSourcePort;
   readonly commands: CommandRunnerPort;
   readonly checks: CheckEvaluatorPort;
+  readonly reports: TestReportPort;
+  readonly models: ModelInvocationPort;
 }

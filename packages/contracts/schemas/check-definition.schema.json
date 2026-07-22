@@ -15,7 +15,7 @@
   ],
   "properties": {
     "schema_version": {
-      "const": "0.1.0"
+      "enum": ["0.1.0", "0.2.0"]
     },
     "check_id": {
       "$ref": "./common.schema.json#/$defs/definition_id"
@@ -31,7 +31,7 @@
       "enum": ["product", "project"]
     },
     "evidence_source": {
-      "enum": ["preceding-command-stdout"]
+      "enum": ["preceding-command-stdout", "preceding-agent-answer"]
     },
     "params_schema": {
       "type": "object"

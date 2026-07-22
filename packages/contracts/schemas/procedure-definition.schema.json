@@ -15,7 +15,7 @@
   ],
   "properties": {
     "schema_version": {
-      "const": "0.1.0"
+      "enum": ["0.1.0", "0.2.0"]
     },
     "procedure_id": {
       "$ref": "./common.schema.json#/$defs/definition_id"
@@ -42,6 +42,9 @@
           },
           {
             "$ref": "#/$defs/check_step"
+          },
+          {
+            "$ref": "#/$defs/agent_step"
           }
         ]
       },
@@ -93,6 +96,65 @@
         },
         "check_version": {
           "$ref": "./common.schema.json#/$defs/semantic_version"
+        }
+      },
+      "additionalProperties": false
+    },
+    "agent_step": {
+      "title": "ProcedureAgentStep",
+      "description": "A step answered from outside the product. Everything it may be given and everything it may return is declared here and nowhere else: the objective is system-authored and versioned with the Procedure, the model and effort come from this definition rather than from any per-run flag, and the answer shape is closed.",
+      "type": "object",
+      "required": [
+        "step_id",
+        "title",
+        "executor",
+        "objective",
+        "model",
+        "justification",
+        "answer_ref",
+        "evidence_ref"
+      ],
+      "properties": {
+        "step_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "executor": {
+          "const": "agent"
+        },
+        "objective": {
+          "description": "One system-authored sentence. It is the only free text the step contributes to any record.",
+          "type": "string",
+          "minLength": 1
+        },
+        "model": {
+          "type": "object",
+          "required": ["catalog_id", "effort"],
+          "properties": {
+            "catalog_id": {
+              "$ref": "./common.schema.json#/$defs/definition_id"
+            },
+            "effort": {
+              "$ref": "./common.schema.json#/$defs/effort"
+            }
+          },
+          "additionalProperties": false
+        },
+        "justification": {
+          "description": "One system-authored line satisfying ADR-0007's cheapest-adequate rule.",
+          "type": "string",
+          "minLength": 1
+        },
+        "answer_ref": {
+          "const": "cited-assertions"
+        },
+        "evidence_ref": {
+          "description": "What the step reads, mirroring the Check's `evidence_source` so that the step declares its own input.",
+          "const": "preceding-command-stdout"
         }
       },
       "additionalProperties": false

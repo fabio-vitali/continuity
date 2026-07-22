@@ -15,20 +15,28 @@ import { submitSignal } from './application/signals.js';
 import { PersistenceError, UsageError } from './errors.js';
 import type { ApplicationPorts } from './ports.js';
 import {
+  AGENT_PROCEDURE,
   countingIds,
   createTestPorts,
   FailingLedger,
+  GROUNDING_CHECK,
   InMemoryLedger,
   InMemoryProfileStore,
   SIGNAL_ENVELOPE,
   StubCheckEvaluator,
   StubCommandRunner,
+  StubDefinitions,
+  StubModelInvocation,
   TEST_ENVELOPE,
+  UnavailableModelInvocation,
   type TestPortsOverrides,
 } from './test-doubles.js';
 
 const CHECK_ID = 'official.declared-test-passes';
+const GROUNDING_CHECK_ID = 'official.citations-are-grounded';
 const TEST_NAME = 'orders outbox dispatches once';
+const AGENT_OBJECTIVE =
+  "Name the assertions in the declared test report that bear on this Case's intended outcome.";
 
 async function acceptedProject(overrides: TestPortsOverrides = {}): Promise<ApplicationPorts> {
   const ports = createTestPorts(overrides);
@@ -143,6 +151,234 @@ describe('scenario B: the command passes and the Check does not', () => {
     const events = await ports.ledger.read();
     expect(events.at(-1)?.type).toBe('case.blocked');
     expect(events.some((event) => event.type === 'case.completed')).toBe(false);
+  });
+});
+
+describe('the first `agent` step', () => {
+  /** An accepted project whose Case declares the grounding Check. */
+  async function acceptedAgentCase(overrides: TestPortsOverrides = {}) {
+    const ports = await acceptedProject({
+      definitions: new StubDefinitions(AGENT_PROCEDURE, GROUNDING_CHECK),
+      ...overrides,
+    });
+    const submitted = await submitSignal(ports, TEST_ENVELOPE, { envelope: SIGNAL_ENVELOPE });
+    if (submitted.outcome !== 'accepted') throw new Error('expected an accepted Signal');
+    const opened = await openCaseCommand(ports, TEST_ENVELOPE, {
+      fromSignalId: submitted.signal.signalId,
+      title: 'Name the declared tests that stand behind the outcome',
+      intendedOutcome: 'The assertions that stand behind the outcome are named from the report.',
+      conditionStatement: 'Every assertion the agent step cited appears verbatim in the report.',
+      checkId: GROUNDING_CHECK_ID,
+      checkVersion: '1.0.0',
+      params: {},
+    });
+    await acceptCaseCommand(ports, TEST_ENVELOPE, {
+      caseId: opened.case.caseId,
+      reasonCode: 'outcome-agreed',
+    });
+    return { ports, caseId: opened.case.caseId };
+  }
+
+  const startAgentRun = (ports: ApplicationPorts, caseId: string) =>
+    startRunCommand(ports, TEST_ENVELOPE, {
+      caseId,
+      procedureId: 'official.name-verifying-tests',
+      procedureVersion: '1.0.0',
+    });
+
+  it('records the model, the effort, and exactly what the step was given', async () => {
+    const models = new StubModelInvocation({ citedAssertions: [TEST_NAME] });
+    const { ports, caseId } = await acceptedAgentCase({ models });
+    const result = await startAgentRun(ports, caseId);
+
+    const step = result.steps.find((entry) => entry.executor === 'agent');
+    expect(step?.status).toBe('passed');
+    expect(step?.execution).toMatchObject({
+      modelId: 'recorded.no-model-invoked',
+      effort: 'low',
+      // The choice lives in the versioned Procedure; no per-run override exists.
+      selectedBy: 'policy',
+    });
+    expect(step?.agentResult).toMatchObject({
+      answerRef: 'cited-assertions',
+      answer: { citedAssertions: [TEST_NAME] },
+    });
+    expect(step?.agentResult?.answerEvidence.kind).toBe('agent-answer');
+    expect(step?.action).toContain(AGENT_OBJECTIVE);
+  });
+
+  it('gives the step the Case outcome and the assertion names, and nothing else', async () => {
+    const models = new StubModelInvocation({ citedAssertions: [TEST_NAME] });
+    const { ports, caseId } = await acceptedAgentCase({
+      models,
+      commands: new StubCommandRunner({
+        stdout: `TAP version 13\nok 1 - ${TEST_NAME}\n# at /Users/someone/secret/orders.test.ts\n1..1\n`,
+      }),
+    });
+    await startAgentRun(ports, caseId);
+
+    const request = models.lastRequest;
+    expect(request?.objective).toBe(AGENT_OBJECTIVE);
+    expect(request?.evidence.map((slice) => slice.type)).toEqual([
+      'case-outcome',
+      'test-report-assertions',
+    ]);
+    // The report's diagnostic blocks never leave the Run.
+    const given = request?.evidence.map((slice) => slice.text).join('\n') ?? '';
+    expect(given).toContain(TEST_NAME);
+    expect(given).not.toContain('/Users/someone');
+    expect(given).not.toContain('TAP version');
+  });
+
+  it('records the composed context by label and byte count, never by content', async () => {
+    const { ports, caseId } = await acceptedAgentCase();
+    const result = await startAgentRun(ports, caseId);
+
+    const composed = result.steps.find((step) => step.executor === 'agent')?.execution
+      ?.composedContext;
+    expect(composed?.packs).toEqual([]);
+    expect(composed?.scopeAreaIds).toEqual([]);
+    expect(composed?.rationale).toContain('No Context Pack exists in this version');
+    expect(composed?.included.map((slice) => slice.type)).toEqual([
+      'case-outcome',
+      'test-report-assertions',
+    ]);
+    expect(composed?.included.every((slice) => slice.bytes > 0)).toBe(true);
+    expect(composed?.estTokens).toBeGreaterThan(0);
+    expect(composed?.excluded.map((entry) => entry.label)).toEqual([
+      "The declared test report's diagnostic blocks",
+      "The project's source files",
+    ]);
+    // The record names what was composed; it carries none of the bytes.
+    expect(JSON.stringify(composed)).not.toContain(TEST_NAME);
+  });
+
+  it('rejects an answer that violates the closed shape before anything is recorded', async () => {
+    const { ports, caseId } = await acceptedAgentCase({
+      models: new StubModelInvocation({
+        citedAssertions: [TEST_NAME],
+        summary: 'and here is what I concluded',
+      }),
+    });
+    const result = await startAgentRun(ports, caseId);
+
+    expect(result.outcome).toBe('failed');
+    // The failure names the shape, never the answer.
+    expect(result.summary).not.toContain('here is what I concluded');
+    const events = await ports.ledger.read();
+    expect(events.some((event) => event.type === 'run.failed')).toBe(true);
+    expect(
+      events.some(
+        (event) => event.type === 'run.step.completed' && event.data.executor === 'agent',
+      ),
+    ).toBe(false);
+    expect(events.at(-1)?.type).toBe('case.blocked');
+  });
+
+  it('fails the Run closed when no answer is available, rather than improvising one', async () => {
+    const { ports, caseId } = await acceptedAgentCase({ models: new UnavailableModelInvocation() });
+    const result = await startAgentRun(ports, caseId);
+
+    expect(result.outcome).toBe('failed');
+    const events = await ports.ledger.read();
+    const failure = events.find((event) => event.type === 'run.failed');
+    expect(failure?.type === 'run.failed' && failure.data.reasonCode).toBe('agent-unavailable');
+    expect(events.some((event) => event.type === 'case.completed')).toBe(false);
+  });
+
+  it('projects the execution into the unchanged explanation contract', async () => {
+    const { ports, caseId } = await acceptedAgentCase();
+    const result = await startAgentRun(ports, caseId);
+
+    const explanation = await explainRun(ports, result.run.runId, {
+      capturePolicy: 'standard',
+      projectRoot: '/tmp/consumer',
+    });
+    const validation = validateRecord('run-explanation.schema.json', explanation);
+    expect(validation, JSON.stringify(validation)).toMatchObject({ valid: true });
+
+    const steps = explanation['steps'] as Record<string, unknown>[];
+    const agentStep = steps.find((step) => step['executor'] === 'agent');
+    expect(agentStep?.['execution']).toMatchObject({
+      model: {
+        id: 'recorded.no-model-invoked',
+        label: 'Recorded answer — no model was invoked',
+        cost_relative: 0,
+        capabilities: [],
+      },
+      effort: 'low',
+      selected_by: 'policy',
+      redaction: { sanitized: true, contains_model_reasoning: false },
+    });
+    // Only system-authored free text is listed. The citations are not: they are
+    // quotations from the project's own report, and the grounding Check — not a
+    // provenance label — is what guarantees that.
+    const execution = agentStep?.['execution'] as {
+      redaction: { authored_text: { field: string; authored_by: string }[] };
+    };
+    expect(execution.redaction.authored_text.map((entry) => entry.field)).toEqual([
+      'justification',
+      'composed_context.objective',
+      'composed_context.rationale',
+      'composed_context.included[0].label',
+      'composed_context.included[1].label',
+    ]);
+    expect(execution.redaction.authored_text.every((entry) => entry.authored_by === 'system')).toBe(
+      true,
+    );
+    expect(agentStep?.['bounded_output']).toContain(TEST_NAME);
+  });
+
+  it('says a recorded model is unknown rather than inventing one for it', async () => {
+    const { ports, caseId } = await acceptedAgentCase();
+    const result = await startAgentRun(ports, caseId);
+
+    // The catalog as it is *now* no longer lists the model the Run recorded.
+    const emptied = {
+      ...ports,
+      definitions: new StubDefinitions(AGENT_PROCEDURE, GROUNDING_CHECK, {
+        schemaVersion: '0.1.0',
+        catalogId: 'official.model-catalog',
+        version: '2.0.0',
+        models: [
+          {
+            id: 'recorded.something-else',
+            label: 'A different entry',
+            costRelative: 0,
+            supportedEfforts: ['low'],
+            capabilities: [],
+          },
+        ],
+      }),
+    };
+    const explanation = await explainRun(emptied, result.run.runId, {
+      capturePolicy: 'standard',
+      projectRoot: '/tmp/consumer',
+    });
+    expect(validateRecord('run-explanation.schema.json', explanation)).toEqual({ valid: true });
+
+    const steps = explanation['steps'] as Record<string, unknown>[];
+    const model = (
+      steps.find((step) => step['executor'] === 'agent')?.['execution'] as {
+        model: { id: string; label: string };
+      }
+    ).model;
+    expect(model.id).toBe('recorded.no-model-invoked');
+    expect(model.label).toBe("Unknown model (not in this version's catalog)");
+  });
+
+  it('hands the grounding Check both the answer and the report, and Proof over both', async () => {
+    const checks = new StubCheckEvaluator();
+    const { ports, caseId } = await acceptedAgentCase({ checks });
+    const result = await startAgentRun(ports, caseId);
+
+    expect(result.outcome).toBe('verified');
+    expect(checks.lastRequest?.agentAnswer).toEqual({ citedAssertions: [TEST_NAME] });
+    expect(checks.lastRequest?.report).toContain('TAP version 13');
+    expect(result.checkResults[0]?.proof.map((proof) => proof.kind)).toEqual([
+      'command-stdout',
+      'agent-answer',
+    ]);
   });
 });
 

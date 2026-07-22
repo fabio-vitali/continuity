@@ -10,15 +10,20 @@ import type {
   Decision,
   DomainEvent,
   EvidenceReference,
+  ModelCatalog,
   PendingEvent,
   ProcedureDefinition,
   ProjectProfile,
   ProjectProfileProposal,
 } from '@continuity/contracts/runtime';
-import { decodeEvent, encodeEvent } from '@continuity/contracts/runtime';
+import {
+  CURRENT_EVENT_SCHEMA_VERSION,
+  decodeEvent,
+  encodeEvent,
+} from '@continuity/contracts/runtime';
 
 import type { EngineContext } from './engine.js';
-import { PersistenceError, UsageError } from './errors.js';
+import { AgentUnavailableError, PersistenceError, UsageError } from './errors.js';
 import type {
   ApplicationPorts,
   CheckEvaluation,
@@ -36,10 +41,14 @@ import type {
   IdKind,
   LedgerPort,
   LockPort,
+  ModelInvocationPort,
+  ModelInvocationRequest,
+  ModelInvocationResult,
   ProfileStorePort,
   ProjectScannerPort,
   SpanHandle,
   TelemetryPort,
+  TestReportPort,
 } from './ports.js';
 
 export class FixedClock implements Clock {
@@ -100,7 +109,7 @@ export class InMemoryLedger implements LedgerPort {
     const encoded = events.map((event, index) =>
       encodeEvent({
         ...event,
-        schemaVersion: '0.1.0',
+        schemaVersion: CURRENT_EVENT_SCHEMA_VERSION,
         seq: this.records.length + index + 1,
         eventId: this.ids.next('event'),
         at,
@@ -242,10 +251,74 @@ export const OFFICIAL_CHECK: CheckDefinition = {
   },
 };
 
+export const AGENT_PROCEDURE: ProcedureDefinition = {
+  schemaVersion: '0.2.0',
+  procedureId: 'official.name-verifying-tests',
+  version: '1.0.0',
+  title: 'Name the tests that verify the Case',
+  provenance: 'product',
+  mutating: false,
+  steps: [
+    {
+      stepId: 'run-declared-test',
+      title: 'Run the declared test command',
+      executor: 'command',
+      commandRef: 'test',
+    },
+    {
+      stepId: 'name-verifying-tests',
+      title: 'Name the assertions that bear on the intended outcome',
+      executor: 'agent',
+      objective:
+        "Name the assertions in the declared test report that bear on this Case's intended " +
+        'outcome.',
+      model: { catalogId: 'recorded.no-model-invoked', effort: 'low' },
+      justification:
+        'Quoting names out of a bounded report needs no more than the cheapest model at low ' +
+        'effort.',
+      answerRef: 'cited-assertions',
+      evidenceRef: 'preceding-command-stdout',
+    },
+    {
+      stepId: 'evaluate-citations',
+      title: 'Evaluate the grounding Check',
+      executor: 'check',
+      checkId: 'official.citations-are-grounded',
+      checkVersion: '1.0.0',
+    },
+  ],
+};
+
+export const GROUNDING_CHECK: CheckDefinition = {
+  schemaVersion: '0.2.0',
+  checkId: 'official.citations-are-grounded',
+  version: '1.0.0',
+  title: 'Every cited assertion is in the report the answer was composed from',
+  provenance: 'product',
+  evidenceSource: 'preceding-agent-answer',
+  paramsSchema: { type: 'object', properties: {}, additionalProperties: false },
+};
+
+export const MODEL_CATALOG: ModelCatalog = {
+  schemaVersion: '0.1.0',
+  catalogId: 'official.model-catalog',
+  version: '1.0.0',
+  models: [
+    {
+      id: 'recorded.no-model-invoked',
+      label: 'Recorded answer — no model was invoked',
+      costRelative: 0,
+      supportedEfforts: ['low'],
+      capabilities: [],
+    },
+  ],
+};
+
 export class StubDefinitions implements DefinitionSourcePort {
   constructor(
     private readonly procedure: ProcedureDefinition = OFFICIAL_PROCEDURE,
     private readonly check: CheckDefinition = OFFICIAL_CHECK,
+    private readonly catalog: ModelCatalog = MODEL_CATALOG,
   ) {}
 
   async loadProcedure(id: string, version: string) {
@@ -259,6 +332,52 @@ export class StubDefinitions implements DefinitionSourcePort {
       throw new UsageError(`Unknown Check: ${id}@${version}`);
     }
     return { definition: this.check, digest: `sha256:${'2'.repeat(64)}` };
+  }
+  async loadModelCatalog() {
+    return { definition: this.catalog, digest: `sha256:${'5'.repeat(64)}` };
+  }
+}
+
+/** The assertion descriptions of a TAP report, without depending on the parser. */
+export class StubTestReport implements TestReportPort {
+  assertionDescriptions(report: string): readonly string[] {
+    return report
+      .split('\n')
+      .map((line) => /^(?:not )?ok(?:\s+\d+)?\s*-?\s*(.*)$/.exec(line)?.[1]?.trim())
+      .filter(
+        (description): description is string => description !== undefined && description !== '',
+      )
+      .map((description) => description.split('#')[0]?.trim() ?? description);
+  }
+}
+
+/**
+ * A stand-in for whatever answers an `agent` step. It returns exactly what it
+ * was handed and records what it was asked, so a test can assert on the context
+ * the domain composed as well as on the answer.
+ */
+export class StubModelInvocation implements ModelInvocationPort {
+  lastRequest: ModelInvocationRequest | null = null;
+  constructor(
+    private readonly answer: unknown = { citedAssertions: ['orders outbox dispatches once'] },
+  ) {}
+  async invoke(request: ModelInvocationRequest): Promise<ModelInvocationResult> {
+    this.lastRequest = request;
+    if (this.answer === undefined) {
+      throw new AgentUnavailableError(
+        `No recorded answer exists for the objective "${request.objective}".`,
+      );
+    }
+    return { answer: this.answer };
+  }
+}
+
+/** Fails the way the recorded adapter fails: closed, and without improvising. */
+export class UnavailableModelInvocation implements ModelInvocationPort {
+  async invoke(request: ModelInvocationRequest): Promise<ModelInvocationResult> {
+    throw new AgentUnavailableError(
+      `No recorded answer exists for the objective "${request.objective}".`,
+    );
   }
 }
 
@@ -335,6 +454,7 @@ export interface TestPortsOverrides {
   readonly definitions?: DefinitionSourcePort;
   readonly scanner?: ProjectScannerPort;
   readonly clock?: Clock;
+  readonly models?: ModelInvocationPort;
 }
 
 export function createTestPorts(overrides: TestPortsOverrides = {}): ApplicationPorts {
@@ -355,6 +475,8 @@ export function createTestPorts(overrides: TestPortsOverrides = {}): Application
     definitions: overrides.definitions ?? new StubDefinitions(),
     commands: overrides.commands ?? new StubCommandRunner(),
     checks: overrides.checks ?? new StubCheckEvaluator(),
+    reports: new StubTestReport(),
+    models: overrides.models ?? new StubModelInvocation(),
   };
 }
 

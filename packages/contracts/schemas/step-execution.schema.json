@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://continuity.local/schemas/step-execution.schema.json",
+  "title": "StepExecution",
+  "description": "What one `agent` step was executed with. The model id is opaque: the domain never branches on it. No escalation, no prior Run, and no retry exist in this version, and no cost of any kind is recorded.",
+  "type": "object",
+  "required": ["model_id", "effort", "selected_by", "justification", "composed_context"],
+  "properties": {
+    "model_id": {
+      "$ref": "./common.schema.json#/$defs/definition_id"
+    },
+    "effort": {
+      "$ref": "./common.schema.json#/$defs/effort"
+    },
+    "selected_by": {
+      "enum": ["human", "policy", "agent-proposed"]
+    },
+    "justification": {
+      "type": "string",
+      "minLength": 1
+    },
+    "composed_context": {
+      "$ref": "./composed-context.schema.json"
+    }
+  },
+  "additionalProperties": false
+}

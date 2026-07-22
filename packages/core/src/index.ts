@@ -57,6 +57,7 @@ export {
   type EngineContext,
 } from './engine.js';
 export {
+  AgentUnavailableError,
   ContinuityError,
   DomainOutcomeError,
   LockHeldError,
@@ -75,6 +76,7 @@ export type {
   Clock,
   CommandOutcome,
   CommandRunnerPort,
+  ContextSlice,
   DefinitionSourcePort,
   DiagnosticsStorePort,
   DiagnosticsSummary,
@@ -87,6 +89,9 @@ export type {
   LockHandle,
   LockHolder,
   LockPort,
+  ModelInvocationPort,
+  ModelInvocationRequest,
+  ModelInvocationResult,
   ProfileStorePort,
   ProjectScannerPort,
   ProjectScanOptions,
@@ -95,6 +100,7 @@ export type {
   SpanHandle,
   SpanOptions,
   TelemetryPort,
+  TestReportPort,
 } from './ports.js';
 export {
   emptyProjection,

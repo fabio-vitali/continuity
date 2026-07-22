@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://continuity.local/schemas/model-catalog.schema.json",
+  "title": "ModelCatalog",
+  "description": "The product-shipped, versioned catalog an `agent` step's model reference resolves against. Environment resolution, catalog-version snapshots, and provider entries are deferred.",
+  "type": "object",
+  "required": ["schema_version", "catalog_id", "version", "models"],
+  "properties": {
+    "schema_version": {
+      "const": "0.1.0"
+    },
+    "catalog_id": {
+      "$ref": "./common.schema.json#/$defs/definition_id"
+    },
+    "version": {
+      "$ref": "./common.schema.json#/$defs/semantic_version"
+    },
+    "models": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "label", "cost_relative", "supported_efforts", "capabilities"],
+        "properties": {
+          "id": {
+            "$ref": "./common.schema.json#/$defs/definition_id"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "cost_relative": {
+            "description": "A catalog price tag, never a charge. Nothing derives, displays, or persists a cost in this version.",
+            "type": "number",
+            "minimum": 0
+          },
+          "supported_efforts": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "./common.schema.json#/$defs/effort"
+            }
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

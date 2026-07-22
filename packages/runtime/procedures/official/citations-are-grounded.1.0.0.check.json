@@ -1,0 +1,13 @@
+{
+  "schema_version": "0.2.0",
+  "check_id": "official.citations-are-grounded",
+  "version": "1.0.0",
+  "title": "Every cited assertion appears verbatim in the report the answer was composed from",
+  "provenance": "product",
+  "evidence_source": "preceding-agent-answer",
+  "params_schema": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  }
+}

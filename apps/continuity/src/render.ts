@@ -1,5 +1,6 @@
 import type { PresentationVerbosity } from '@continuity/contracts/runtime';
 import type { ListedCase, ListedRun, ListedSignal, StartRunResult } from '@continuity/core';
+import { RECORDED_MODEL_ID } from '@continuity/runtime';
 
 /**
  * Rendering, and nothing else.
@@ -86,6 +87,34 @@ export function renderRunOutcome(result: StartRunResult, verbosity: Presentation
     lines.push(`Procedure ${result.run.procedureId}@${result.run.procedureVersion}`);
   }
 
+  // An agent step is named at every verbosity above `quiet`, because "which
+  // model answered, and was one called at all" is not a detail a reader should
+  // have to ask for.
+  for (const step of result.steps) {
+    if (!step.execution) continue;
+    lines.push(
+      `  Step ${step.stepId} was answered by ${step.execution.modelId} ` +
+        `at ${step.execution.effort} effort, chosen by the versioned Procedure.`,
+    );
+    if (step.execution.modelId === RECORDED_MODEL_ID) {
+      lines.push(
+        '    No model was invoked. The answer was replayed from the committed file ' +
+          '.continuity/recorded-answers.json, which a human wrote.',
+      );
+    }
+    if (atLeast(verbosity, 'detailed')) {
+      const context = step.execution.composedContext;
+      lines.push(
+        `    it was given ${context.included
+          .map((slice) => `${slice.label.toLowerCase()} (${slice.bytes} bytes)`)
+          .join(' and ')}, about ${context.estTokens} tokens by estimate`,
+      );
+      for (const excluded of context.excluded) {
+        lines.push(`    it was not given ${excluded.label.toLowerCase()}: ${excluded.reason}`);
+      }
+    }
+  }
+
   if (atLeast(verbosity, 'detailed')) {
     for (const step of result.steps) {
       lines.push(`  step ${step.stepIndex} ${step.stepId} [${step.executor}] ${step.status}`);
@@ -93,6 +122,12 @@ export function renderRunOutcome(result: StartRunResult, verbosity: Presentation
         lines.push(
           `    exit ${step.commandResult.exitCode ?? 'none'}` +
             `${step.commandResult.timedOut ? ' (timed out)' : ''}`,
+        );
+      }
+      if (step.agentResult) {
+        lines.push(
+          `    it answered with ${step.agentResult.answer.citedAssertions.length} citation(s), ` +
+            'kept as evidence and checked against the report',
         );
       }
     }

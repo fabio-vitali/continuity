@@ -1,8 +1,14 @@
 /**
- * The Procedure and Check runtime: two typed executors, the bounded TAP-subset
- * parser they rely on, and the product-owned definitions. Executors report
- * facts and effects; they never write lifecycle state around the Case Engine.
+ * The Procedure and Check runtime: three typed executors, the bounded TAP-subset
+ * parser they rely on, the recorded-answer adapter an `agent` step is answered
+ * by, and the product-owned definitions. Executors report facts and effects;
+ * they never write lifecycle state around the Case Engine.
  */
+export { OfficialCheckEvaluators } from './check-evaluators.js';
+export {
+  CitationsAreGroundedCheck,
+  CITATIONS_ARE_GROUNDED_ID,
+} from './citations-are-grounded-check.js';
 export {
   ChildProcessCommandRunner,
   type ChildProcessCommandRunnerOptions,
@@ -10,8 +16,15 @@ export {
 export { DeclaredTestPassesCheck, DECLARED_TEST_PASSES_ID } from './declared-test-check.js';
 export { OfficialDefinitionSource, type OfficialDefinitionSourceOptions } from './definitions.js';
 export {
+  RecordedAnswerSource,
+  RECORDED_ANSWERS_FILE,
+  RECORDED_MODEL_ID,
+  type RecordedAnswerSourceOptions,
+} from './recorded-answers.js';
+export {
   isParseableTap,
   parseTap,
+  TapTestReport,
   type TapAssertion,
   type TapPlan,
   type TapReport,

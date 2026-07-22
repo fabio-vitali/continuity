@@ -3,8 +3,10 @@ import type { ApplicationPorts, Clock } from '@continuity/core';
 import { DeterministicProjectScanner } from '@continuity/project';
 import {
   ChildProcessCommandRunner,
-  DeclaredTestPassesCheck,
+  OfficialCheckEvaluators,
   OfficialDefinitionSource,
+  RecordedAnswerSource,
+  TapTestReport,
 } from '@continuity/runtime';
 import {
   ContentAddressedEvidenceStore,
@@ -14,6 +16,7 @@ import {
   FileLock,
   JsonlLedger,
   JsonProfileStore,
+  readConsumerFile,
   Sha256Digest,
   SystemClock,
   type ContinuityPaths,
@@ -72,7 +75,14 @@ export function compose(options: CompositionOptions): Composition {
     scanner: new DeterministicProjectScanner({ root: options.projectRoot }),
     definitions: new OfficialDefinitionSource({ sha256: (input) => digest.sha256(input) }),
     commands: new ChildProcessCommandRunner({ cwd: options.projectRoot, env: options.env }),
-    checks: new DeclaredTestPassesCheck(),
+    checks: new OfficialCheckEvaluators(),
+    reports: new TapTestReport(),
+    // No provider adapter exists. An `agent` step is answered by replaying a
+    // committed, consumer-written file, so this composition has no code path
+    // that could reach a network or spend money.
+    models: new RecordedAnswerSource({
+      readDocument: () => readConsumerFile(paths.recordedAnswersFile),
+    }),
   };
 
   return {

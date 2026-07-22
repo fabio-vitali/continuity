@@ -43,6 +43,10 @@ export const REASON_CODE_VALUES = [
   'process-exit-detected',
   'mode-forbids-mutation',
   'duplicate-fingerprint',
+  'citations-empty',
+  'citation-ungrounded',
+  'agent-unavailable',
+  'agent-answer-invalid',
   'other',
 ] as const;
 

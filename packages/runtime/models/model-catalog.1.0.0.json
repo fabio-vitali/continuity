@@ -1,0 +1,14 @@
+{
+  "schema_version": "0.1.0",
+  "catalog_id": "official.model-catalog",
+  "version": "1.0.0",
+  "models": [
+    {
+      "id": "recorded.no-model-invoked",
+      "label": "Recorded answer — no model was invoked",
+      "cost_relative": 0,
+      "supported_efforts": ["low"],
+      "capabilities": []
+    }
+  ]
+}

@@ -36,7 +36,7 @@
       "minLength": 1
     },
     "executor": {
-      "enum": ["command", "check"]
+      "enum": ["command", "check", "agent"]
     },
     "status": {
       "enum": ["passed", "failed"]
@@ -76,6 +76,26 @@
     },
     "check_result_id": {
       "$ref": "./common.schema.json#/$defs/entity_id"
+    },
+    "execution": {
+      "$ref": "./step-execution.schema.json"
+    },
+    "agent_result": {
+      "description": "What an `agent` step returned: the closed answer shape it was asked for, the answer itself, and a content-addressed reference to the stored answer. There is deliberately no prompt, no raw response, and no reasoning channel.",
+      "type": "object",
+      "required": ["answer_ref", "answer", "answer_evidence"],
+      "properties": {
+        "answer_ref": {
+          "const": "cited-assertions"
+        },
+        "answer": {
+          "$ref": "./agent-answer.schema.json"
+        },
+        "answer_evidence": {
+          "$ref": "./evidence-reference.schema.json"
+        }
+      },
+      "additionalProperties": false
     },
     "effects": {
       "type": "array",

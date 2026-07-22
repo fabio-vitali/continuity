@@ -1,0 +1,8 @@
+{
+  "schema_version": "0.1.0",
+  "answers": {
+    "Name the assertions in the declared test report that bear on this Case's intended outcome.": {
+      "cited_assertions": ["orders outbox dispatches once", "orders outbox retries a failed dispatch"]
+    }
+  }
+}

@@ -15,6 +15,13 @@ export interface ContinuityPaths {
   readonly diagnosticsDir: string;
   readonly lockFile: string;
   readonly gitignoreFile: string;
+  /**
+   * Consumer-owned and read-only to Continuity: the answers an `agent` step is
+   * replayed from. It is committed by the consumer and never written here,
+   * which is why it is derived beside the paths Continuity may write rather
+   * than among them.
+   */
+  readonly recordedAnswersFile: string;
 }
 
 export function continuityPaths(projectRoot: string): ContinuityPaths {
@@ -30,6 +37,7 @@ export function continuityPaths(projectRoot: string): ContinuityPaths {
     diagnosticsDir: join(continuityDir, 'diagnostics'),
     lockFile: join(continuityDir, 'lock'),
     gitignoreFile: join(continuityDir, '.gitignore'),
+    recordedAnswersFile: join(continuityDir, 'recorded-answers.json'),
   };
 }
 

@@ -12,6 +12,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
+  AGENT_CASE,
+  AGENT_OBJECTIVE,
+  CASE,
   createValidator,
   digestTree,
   disposeConsumer,
@@ -80,7 +83,7 @@ function runScenario(scenario, tarball) {
   const validate = createValidator(join(consumer, 'node_modules', 'continuity', 'schemas'));
 
   // 1–4. Onboarding, one Signal, the human-authored Case, one authorized Run.
-  const walk = walkTheCase(consumer, cli);
+  const walk = walkTheCase(consumer, cli, scenario.caseSpec ?? CASE);
 
   check('`continuity init` succeeds', walk.proposal.status === 0, walk.proposal.stderr);
   check(
@@ -153,6 +156,61 @@ function runScenario(scenario, tarball) {
     'the ledger never records a transition this scenario forbids',
     scenario.forbiddenEvents.every((type) => !ledgerLines.some((event) => event.type === type)),
   );
+
+  // 6b. What an `agent` step recorded, asserted from outside the product.
+  if (scenario.expectedCitations) {
+    const agentStep = runResult.steps.find((step) => step.executor === 'agent');
+    check('the Run contains an agent step', Boolean(agentStep));
+    check(
+      'the agent step names the recorded catalogue entry, so no reader can mistake it for a call',
+      agentStep?.execution.model_id === 'recorded.no-model-invoked',
+    );
+    check(
+      'the agent step records the effort and states that policy chose it',
+      agentStep?.execution.effort === 'low' && agentStep?.execution.selected_by === 'policy',
+    );
+    check(
+      'the composed context records slices by label and byte count, and no Context Pack',
+      agentStep?.execution.composed_context.packs.length === 0 &&
+        agentStep?.execution.composed_context.included.every(
+          (slice) => typeof slice.label === 'string' && Number.isInteger(slice.bytes),
+        ),
+    );
+    check(
+      'the answer is exactly what the committed file recorded',
+      JSON.stringify(agentStep?.agent_result.answer.cited_assertions) ===
+        JSON.stringify(scenario.expectedCitations),
+    );
+    check(
+      'the stored answer is content-addressed evidence',
+      agentStep?.agent_result.answer_evidence.kind === 'agent-answer' &&
+        /^sha256:[0-9a-f]{64}$/.test(agentStep.agent_result.answer_evidence.digest),
+    );
+    check(
+      'the Check proved itself over both the report and the answer',
+      runResult.checks[0].proof.length === 2,
+    );
+    const recorded = JSON.stringify(agentStep);
+    check(
+      'the agent step records no prompt, response, or reasoning',
+      !/"(prompt|response|raw|raw_response|messages|completion|reasoning|thinking|chain_of_thought)"/.test(
+        recorded,
+      ),
+    );
+    const composed = JSON.stringify(agentStep?.execution.composed_context);
+    check(
+      'the composed context records what was given, never the bytes it contained',
+      scenario.expectedCitations.every((citation) => !composed.includes(citation)),
+    );
+    check(
+      'the composed context states why no Context Pack was used',
+      agentStep?.execution.composed_context.rationale.includes('No Context Pack'),
+    );
+    check(
+      'the recorded objective is the one the versioned Procedure declares',
+      agentStep?.execution.composed_context.objective === AGENT_OBJECTIVE,
+    );
+  }
 
   const producedFiles = listFiles(continuityDir).map((file) => join(continuityDir, file));
   const leakingFile = producedFiles.find((file) =>
@@ -266,6 +324,55 @@ const SCENARIOS = [
       const commandStep = result.steps.find((step) => step.executor === 'command');
       assert('the command step passed', commandStep?.status === 'passed');
       assert('the declared command exited 0', commandStep?.command_result.exit_code === 0);
+    },
+  },
+  {
+    id: 'c',
+    title: 'the agent step cites real assertions, so the Case completes',
+    overlay: 'grounded-agent-answer',
+    caseSpec: AGENT_CASE,
+    expectedExit: 0,
+    expectedOutcome: 'verified',
+    expectedCitations: [
+      'orders outbox dispatches once',
+      'orders outbox rejects an unknown message',
+    ],
+    expectedEvents: ['run.started', 'run.step.completed', 'check.evaluated', 'case.completed'],
+    forbiddenEvents: ['case.blocked', 'run.failed', 'run.interrupted'],
+    assertRun(result, assert) {
+      assert('the grounding Check passed', result.checks[0].reason_code === 'check-passed');
+      assert(
+        'the Run executed a command, an agent step, and a Check, in that order',
+        JSON.stringify(result.steps.map((step) => step.executor)) ===
+          JSON.stringify(['command', 'agent', 'check']),
+      );
+    },
+  },
+  {
+    id: 'd',
+    title: 'the agent step cites a test that does not exist, so the Case is blocked',
+    overlay: 'invented-agent-answer',
+    caseSpec: AGENT_CASE,
+    expectedExit: 1,
+    expectedOutcome: 'blocked',
+    expectedCitations: ['orders outbox dispatches once', 'orders outbox retries a failed dispatch'],
+    expectedEvents: ['run.completed', 'case.blocked'],
+    forbiddenEvents: ['case.completed'],
+    assertRun(result, assert) {
+      assert(
+        'the grounding Check failed with citation-ungrounded',
+        result.checks[0].reason_code === 'citation-ungrounded',
+      );
+      // The sharpest form of the increment: everything mechanical succeeded and
+      // the Case still did not complete.
+      const commandStep = result.steps.find((step) => step.executor === 'command');
+      const agentStep = result.steps.find((step) => step.executor === 'agent');
+      assert('the declared command exited 0', commandStep?.command_result.exit_code === 0);
+      assert('the agent step itself passed', agentStep?.status === 'passed');
+      assert(
+        'the failure names the invented assertion',
+        result.checks[0].detail.includes('orders outbox retries a failed dispatch'),
+      );
     },
   },
 ];

@@ -51,9 +51,32 @@ export const CASE = {
   outcome: 'The declared outbox assertion passes with Proof.',
   condition: `The declared test "${TEST_NAME}" passes.`,
   check: 'official.declared-test-passes@1.0.0',
+  params: [`test_name=${TEST_NAME}`],
+  procedure: 'official.verify-declared-test@1.0.0',
 };
 
-export const PROCEDURE = 'official.verify-declared-test@1.0.0';
+/**
+ * The Case whose Procedure contains an `agent` step. Its completion condition
+ * is about grounding, not about any one test: the Check compares every string
+ * the step returned against the report the step was given.
+ */
+export const AGENT_CASE = {
+  title: 'Name the declared tests that stand behind the outbox outcome',
+  outcome:
+    "A Run names, from the project's own declared test report, the assertions that stand " +
+    'behind the outbox behaviour — every name checked against the report rather than taken on ' +
+    'trust.',
+  condition: 'Every assertion the agent step cited appears verbatim in the declared test report.',
+  check: 'official.citations-are-grounded@1.0.0',
+  params: [],
+  procedure: 'official.name-verifying-tests@1.0.0',
+};
+
+/** The objective the agent Procedure declares, and the key its answer is filed under. */
+export const AGENT_OBJECTIVE =
+  "Name the assertions in the declared test report that bear on this Case's intended outcome.";
+
+export const PROCEDURE = CASE.procedure;
 
 // ----------------------------------------------------------------- process --
 
@@ -195,7 +218,7 @@ export function installPackedArtifact(consumer, tarball) {
  * returns every raw result so a caller can assert on it or narrate it, and
  * asserts nothing itself.
  */
-export function walkTheCase(consumer, cli) {
+export function walkTheCase(consumer, cli, caseSpec = CASE) {
   const proposal = cli(['init', '--format', 'json']);
   const statusAfterInit = porcelain(consumer);
   const accepted = cli(['init', '--accept', '--reason', 'reviewed-and-accepted']);
@@ -211,15 +234,14 @@ export function walkTheCase(consumer, cli) {
     '--from-signal',
     signalId,
     '--title',
-    CASE.title,
+    caseSpec.title,
     '--outcome',
-    CASE.outcome,
+    caseSpec.outcome,
     '--condition',
-    CASE.condition,
+    caseSpec.condition,
     '--check',
-    CASE.check,
-    '--param',
-    `test_name=${TEST_NAME}`,
+    caseSpec.check,
+    ...caseSpec.params.flatMap((param) => ['--param', param]),
     '--format',
     'json',
   ]);
@@ -232,7 +254,7 @@ export function walkTheCase(consumer, cli) {
     '--case',
     caseId,
     '--procedure',
-    PROCEDURE,
+    caseSpec.procedure,
     '--format',
     'json',
   ]);

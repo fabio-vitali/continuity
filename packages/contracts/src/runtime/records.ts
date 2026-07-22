@@ -5,6 +5,7 @@
  */
 import type { Camelize } from './case-conversion.js';
 import type {
+  AgentAnswer as AgentAnswerJson,
   Case as CaseJson,
   CaseAcceptedData as CaseAcceptedDataJson,
   CaseBlockedData as CaseBlockedDataJson,
@@ -14,10 +15,13 @@ import type {
   CheckEvaluatedData as CheckEvaluatedDataJson,
   CheckResult as CheckResultJson,
   CommandSpec as CommandSpecJson,
+  ComposedContext as ComposedContextJson,
   Decision as DecisionJson,
   DecisionRecordedData as DecisionRecordedDataJson,
   EventEnvelope as EventEnvelopeJson,
   EvidenceReference as EvidenceReferenceJson,
+  ModelCatalog as ModelCatalogJson,
+  ProcedureAgentStep as ProcedureAgentStepJson,
   ProcedureCheckStep as ProcedureCheckStepJson,
   ProcedureCommandStep as ProcedureCommandStepJson,
   ProcedureDefinition as ProcedureDefinitionJson,
@@ -25,6 +29,7 @@ import type {
   ProjectFact as ProjectFactJson,
   ProjectProfile as ProjectProfileJson,
   ProjectProfileProposal as ProjectProfileProposalJson,
+  RecordedAnswers as RecordedAnswersJson,
   Run as RunJson,
   RunCompletedData as RunCompletedDataJson,
   RunFailedData as RunFailedDataJson,
@@ -34,9 +39,11 @@ import type {
   SignalAcceptedData as SignalAcceptedDataJson,
   SignalDeduplicatedData as SignalDeduplicatedDataJson,
   SignalRecord as SignalRecordJson,
+  StepExecution as StepExecutionJson,
 } from './generated/records.js';
 
 export type {
+  AgentAnswerJson,
   CaseJson,
   CaseAcceptedDataJson,
   CaseBlockedDataJson,
@@ -46,10 +53,13 @@ export type {
   CheckEvaluatedDataJson,
   CheckResultJson,
   CommandSpecJson,
+  ComposedContextJson,
   DecisionJson,
   DecisionRecordedDataJson,
   EventEnvelopeJson,
   EvidenceReferenceJson,
+  ModelCatalogJson,
+  ProcedureAgentStepJson,
   ProcedureCheckStepJson,
   ProcedureCommandStepJson,
   ProcedureDefinitionJson,
@@ -57,6 +67,7 @@ export type {
   ProjectFactJson,
   ProjectProfileJson,
   ProjectProfileProposalJson,
+  RecordedAnswersJson,
   RunJson,
   RunCompletedDataJson,
   RunFailedDataJson,
@@ -66,6 +77,7 @@ export type {
   SignalAcceptedDataJson,
   SignalDeduplicatedDataJson,
   SignalRecordJson,
+  StepExecutionJson,
 };
 
 /**
@@ -80,6 +92,7 @@ export type CapturePolicy = 'minimal' | 'standard' | 'diagnostic';
  */
 export type PresentationVerbosity = 'quiet' | 'normal' | 'detailed' | 'diagnostic';
 
+export type AgentAnswer = Camelize<AgentAnswerJson>;
 export type Case = Camelize<CaseJson>;
 export type CaseCompletionCondition = Case['completionConditions'][number];
 export type CaseCheckReference = CaseCompletionCondition['checks'][number];
@@ -88,20 +101,27 @@ export type CheckDefinition = Camelize<CheckDefinitionJson>;
 export type CheckResult = Camelize<CheckResultJson>;
 export type CheckStatus = CheckResult['status'];
 export type CommandSpec = Camelize<CommandSpecJson>;
+export type ComposedContext = Camelize<ComposedContextJson>;
 export type Decision = Camelize<DecisionJson>;
 export type DecisionKind = Decision['kind'];
+export type Effort = StepExecution['effort'];
 export type EvidenceReference = Camelize<EvidenceReferenceJson>;
+export type ModelCatalog = Camelize<ModelCatalogJson>;
+export type CatalogModel = ModelCatalog['models'][number];
 export type ProcedureDefinition = Camelize<ProcedureDefinitionJson>;
 export type ProcedureStep = ProcedureDefinition['steps'][number];
 export type ProcedureCommandStep = Camelize<ProcedureCommandStepJson>;
 export type ProcedureCheckStep = Camelize<ProcedureCheckStepJson>;
+export type ProcedureAgentStep = Camelize<ProcedureAgentStepJson>;
 export type ProjectFact = Camelize<ProjectFactJson>;
 export type ProjectMode = ProjectProfile['mode'];
 export type ProjectProfile = Camelize<ProjectProfileJson>;
 export type ProjectProfileProposal = Camelize<ProjectProfileProposalJson>;
+export type RecordedAnswers = Camelize<RecordedAnswersJson>;
 export type Run = Camelize<RunJson>;
 export type RunStatus = Run['status'];
 export type SignalRecord = Camelize<SignalRecordJson>;
+export type StepExecution = Camelize<StepExecutionJson>;
 
 export type CaseAcceptedData = Camelize<CaseAcceptedDataJson>;
 export type CaseBlockedData = Camelize<CaseBlockedDataJson>;
@@ -137,9 +157,23 @@ export type DomainEventPayload =
 
 export type DomainEventType = DomainEventPayload['type'];
 
+/**
+ * The event-envelope versions this product understands.
+ *
+ * A schema whose instances are immutable must accept every version it has ever
+ * written: the twelve lines increment 2 committed stay `0.1.0` and stay valid,
+ * while every event written from increment 3 onwards declares `0.2.0`. Nothing
+ * already written is rewritten or re-validated against a narrower contract
+ * (ADR-0011, D6).
+ */
+export type EventSchemaVersion = EventEnvelopeJson['schema_version'];
+
+/** The version every newly written event declares. */
+export const CURRENT_EVENT_SCHEMA_VERSION = '0.2.0' satisfies EventSchemaVersion;
+
 /** Envelope fields the ledger assigns, separated from the caller-supplied ones. */
 export interface EventEnvelopeHeader {
-  schemaVersion: '0.1.0';
+  schemaVersion: EventSchemaVersion;
   seq: number;
   eventId: string;
   at: string;

@@ -2,7 +2,11 @@ import { mkdir, open, readFile, stat, truncate } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
 import type { DomainEvent, PendingEvent } from '@continuity/contracts/runtime';
-import { decodeEvent, encodeEvent } from '@continuity/contracts/runtime';
+import {
+  CURRENT_EVENT_SCHEMA_VERSION,
+  decodeEvent,
+  encodeEvent,
+} from '@continuity/contracts/runtime';
 import { PersistenceError, type Clock, type IdGenerator, type LedgerPort } from '@continuity/core';
 
 const NEWLINE = 0x0a;
@@ -72,7 +76,7 @@ export class JsonlLedger implements LedgerPort {
       encoded = events.map((event, index) =>
         encodeEvent({
           ...event,
-          schemaVersion: '0.1.0',
+          schemaVersion: CURRENT_EVENT_SCHEMA_VERSION,
           seq: this.#nextSeq + index,
           eventId: this.#ids.next('event'),
           at,

@@ -1,4 +1,4 @@
-import { cp, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -14,6 +14,27 @@ const SKIP_OVERLAY = new URL(
   import.meta.url,
 );
 const TEST_NAME = 'orders outbox dispatches once';
+const AGENT_PROCEDURE = 'official.name-verifying-tests@1.0.0';
+const GROUNDING_CHECK = 'official.citations-are-grounded@1.0.0';
+const AGENT_OBJECTIVE =
+  "Name the assertions in the declared test report that bear on this Case's intended outcome.";
+
+/** The consumer-owned file an `agent` step is answered from. A human writes it. */
+async function recordAnswer(dir: string, citedAssertions: readonly string[]) {
+  await mkdir(join(dir, '.continuity'), { recursive: true });
+  await writeFile(
+    join(dir, '.continuity', 'recorded-answers.json'),
+    JSON.stringify(
+      {
+        schema_version: '0.1.0',
+        answers: { [AGENT_OBJECTIVE]: { cited_assertions: citedAssertions } },
+      },
+      null,
+      2,
+    ),
+    'utf8',
+  );
+}
 
 const ENVELOPE = {
   specversion: '1.0',
@@ -116,6 +137,49 @@ async function walkToAcceptedCase(idempotency = 'walk') {
     `${idempotency}-4`,
   ]);
   return { signalId, caseId };
+}
+
+async function walkToAcceptedAgentCase(idempotency = 'agent') {
+  await cli([
+    'init',
+    '--accept',
+    '--reason',
+    'reviewed-and-accepted',
+    '--idempotency-key',
+    `${idempotency}-1`,
+  ]);
+  await cli(['signal', 'submit', '-', '--format', 'json', '--idempotency-key', `${idempotency}-2`]);
+  const signalId = JSON.parse(stdout()).signal.signal_id as string;
+
+  await cli([
+    'case',
+    'open',
+    '--from-signal',
+    signalId,
+    '--title',
+    'Name the declared tests that stand behind the outbox outcome',
+    '--outcome',
+    'The assertions that stand behind the outbox behaviour are named from the report.',
+    '--condition',
+    'Every assertion the agent step cited appears verbatim in the declared test report.',
+    '--check',
+    GROUNDING_CHECK,
+    '--format',
+    'json',
+    '--idempotency-key',
+    `${idempotency}-3`,
+  ]);
+  const caseId = JSON.parse(stdout()).case.case_id as string;
+  await cli([
+    'case',
+    'accept',
+    caseId,
+    '--reason',
+    'outcome-agreed',
+    '--idempotency-key',
+    `${idempotency}-4`,
+  ]);
+  return { caseId };
 }
 
 describe('continuity init', () => {
@@ -404,9 +468,49 @@ describe('the three planes stay separate', () => {
   const CLOCK = new FixedClock('2026-07-22T09:00:00.000Z');
 
   /**
+   * Two executions of the same Run are never byte-identical, whatever the
+   * flags: the declared command takes a different number of milliseconds each
+   * time, and its TAP report embeds its own timings, so the report's content
+   * address and byte count move with it. That is execution, not presentation.
+   *
+   * The claim under test is narrower and is what the contract actually says:
+   * **verbosity and capture change no required truth**. So exactly those two
+   * execution-dependent things are elided — the measured durations, and the
+   * evidence reference to the command's own output — and everything else,
+   * including the agent step's answer and its content address, is compared
+   * byte for byte.
+   */
+  function withoutExecutionTiming(ledger: string): string {
+    const elideEvidence = (value: unknown): unknown => {
+      if (Array.isArray(value)) return value.map(elideEvidence);
+      if (value === null || typeof value !== 'object') return value;
+      const entry = value as Record<string, unknown>;
+      if (entry['kind'] === 'command-stdout' || entry['kind'] === 'command-stderr') {
+        return { ...entry, evidence_id: '<measured>', digest: '<measured>', bytes: '<measured>' };
+      }
+      return Object.fromEntries(
+        Object.entries(entry).map(([key, item]) => [
+          key,
+          key === 'duration_ms' ? '<measured>' : elideEvidence(item),
+        ]),
+      );
+    };
+    return ledger
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => JSON.stringify(elideEvidence(JSON.parse(line))))
+      .join('\n');
+  }
+
+  /**
    * Walk the same accepted transitions in an isolated copy and return the
    * ledger bytes. The clock and the idempotency keys are fixed, so the only
    * thing that varies between calls is the flag under test.
+   *
+   * The walk ends in a Run whose Procedure contains an `agent` step, so the
+   * invariance claim covers the executor whose answer comes from outside the
+   * product — the one place where a presentation setting leaking into truth
+   * would be hardest to notice.
    */
   async function ledgerFor(flags: readonly string[]): Promise<string> {
     const dir = await mkdtemp(join(tmpdir(), 'continuity-invariance-'));
@@ -432,6 +536,7 @@ describe('the three planes stay separate', () => {
         recursive: true,
         filter: (source) => !source.includes('scenarios') && !source.includes('node_modules'),
       });
+      await recordAnswer(dir, [TEST_NAME]);
 
       await invoke([
         'init',
@@ -455,11 +560,9 @@ describe('the three planes stay separate', () => {
           '--outcome',
           'The declared outbox assertion passes with Proof.',
           '--condition',
-          `The declared test "${TEST_NAME}" passes.`,
+          'Every assertion the agent step cited appears verbatim in the declared test report.',
           '--check',
-          'official.declared-test-passes@1.0.0',
-          '--param',
-          `test_name=${TEST_NAME}`,
+          GROUNDING_CHECK,
           '--format',
           'json',
           '--idempotency-key',
@@ -475,6 +578,16 @@ describe('the three planes stay separate', () => {
         '--idempotency-key',
         'k4',
       ]);
+      await invoke([
+        'run',
+        'start',
+        '--case',
+        opened.case.case_id,
+        '--procedure',
+        AGENT_PROCEDURE,
+        '--idempotency-key',
+        'k5',
+      ]);
       return await readFile(join(dir, '.continuity', 'ledger', 'events.jsonl'), 'utf8');
     } finally {
       await rm(dir, { recursive: true, force: true });
@@ -487,16 +600,21 @@ describe('the three planes stay separate', () => {
       ledgers.push(await ledgerFor(['--verbosity', verbosity]));
     }
     expect(ledgers[0]?.length ?? 0).toBeGreaterThan(0);
-    expect(new Set(ledgers).size).toBe(1);
-  }, 60000);
+    // The Run really did contain an agent step, so the claim is about that too,
+    // and the answer's own content address is compared rather than elided.
+    expect(ledgers[0]).toContain('"executor":"agent"');
+    expect(ledgers[0]).toContain('"kind":"agent-answer"');
+    expect(ledgers[0]).toContain('"schema_version":"0.2.0"');
+    expect(new Set(ledgers.map(withoutExecutionTiming)).size).toBe(1);
+  }, 120000);
 
   it('produces a byte-identical ledger across every capture policy', async () => {
     const ledgers: string[] = [];
     for (const capture of ['minimal', 'standard', 'diagnostic']) {
       ledgers.push(await ledgerFor(['--capture', capture]));
     }
-    expect(new Set(ledgers).size).toBe(1);
-  }, 60000);
+    expect(new Set(ledgers.map(withoutExecutionTiming)).size).toBe(1);
+  }, 120000);
 
   it('produces a byte-identical ledger however verbosity and capture are combined', async () => {
     const ledgers: string[] = [];
@@ -505,8 +623,24 @@ describe('the three planes stay separate', () => {
         ledgers.push(await ledgerFor(['--verbosity', verbosity, '--capture', capture]));
       }
     }
-    expect(new Set(ledgers).size).toBe(1);
-  }, 60000);
+    expect(new Set(ledgers.map(withoutExecutionTiming)).size).toBe(1);
+  }, 120000);
+
+  it('elides only what execution measures, so the comparison stays a real one', async () => {
+    const ledger = await ledgerFor(['--verbosity', 'normal']);
+    const normalized = withoutExecutionTiming(ledger);
+
+    // The agent step's answer, its content address, and every field of the
+    // composed context survive normalization untouched.
+    expect(normalized).toContain('"kind":"agent-answer"');
+    expect(normalized).toContain(`"cited_assertions":["${TEST_NAME}"]`);
+    expect(normalized).toContain('"model_id":"recorded.no-model-invoked"');
+    expect(/"kind":"agent-answer","bytes":\d+/.test(normalized)).toBe(true);
+    expect(/"digest":"sha256:[0-9a-f]{64}"/.test(normalized)).toBe(true);
+    // Only the measured fields became placeholders.
+    expect(normalized).not.toContain('"duration_ms":<measured>');
+    expect(normalized).toContain('"duration_ms":"<measured>"');
+  }, 120000);
 
   it('retains local diagnostic material only under --capture diagnostic', async () => {
     await cli(['init', '--accept', '--reason', 'reviewed-and-accepted', '--capture', 'standard']);
@@ -543,5 +677,124 @@ describe('the single-writer lock', () => {
 
     expect(await cli(['signal', 'submit', '-'])).toBe(3);
     expect(stderr()).toContain('has held this project since');
+  });
+});
+
+describe('scenario C and D: the first agent step, through the public surface', () => {
+  it('records the model, verifies a grounded answer, and names the replay in words', async () => {
+    await recordAnswer(root, [TEST_NAME, 'orders outbox rejects an unknown message']);
+    const { caseId } = await walkToAcceptedAgentCase('c');
+
+    const code = await cli([
+      'run',
+      'start',
+      '--case',
+      caseId,
+      '--procedure',
+      AGENT_PROCEDURE,
+      '--verbosity',
+      'detailed',
+    ]);
+
+    expect(code).toBe(0);
+    // The reader is told which model answered and that none was called, in words.
+    expect(stdout()).toContain('recorded.no-model-invoked');
+    expect(stdout()).toContain('No model was invoked');
+    expect(stdout()).toContain('.continuity/recorded-answers.json');
+    expect(stdout()).toContain('✓');
+  }, 30000);
+
+  it('blocks the Case when a returned string is not in the report', async () => {
+    await recordAnswer(root, [TEST_NAME, 'orders outbox retries a failed dispatch']);
+    const { caseId } = await walkToAcceptedAgentCase('d');
+
+    const code = await cli([
+      'run',
+      'start',
+      '--case',
+      caseId,
+      '--procedure',
+      AGENT_PROCEDURE,
+      '--format',
+      'json',
+    ]);
+
+    expect(code).toBe(1);
+    const result = JSON.parse(stdout());
+    expect(result.outcome).toBe('blocked');
+    expect(result.checks[0]).toMatchObject({
+      status: 'failed',
+      reason_code: 'citation-ungrounded',
+    });
+    // Everything mechanical succeeded; the Case still did not complete.
+    const agentStep = result.steps.find((step: { executor: string }) => step.executor === 'agent');
+    expect(agentStep.status).toBe('passed');
+    expect(agentStep.execution.model_id).toBe('recorded.no-model-invoked');
+  }, 30000);
+
+  it('fails the Run closed when no answer is recorded, rather than improvising one', async () => {
+    const { caseId } = await walkToAcceptedAgentCase('missing');
+
+    const code = await cli([
+      'run',
+      'start',
+      '--case',
+      caseId,
+      '--procedure',
+      AGENT_PROCEDURE,
+      '--format',
+      'json',
+    ]);
+
+    expect(code).toBe(1);
+    expect(JSON.parse(stdout()).outcome).toBe('failed');
+    const events = (await readFile(join(root, '.continuity', 'ledger', 'events.jsonl'), 'utf8'))
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => JSON.parse(line));
+    expect(events.find((event) => event.type === 'run.failed').data.reason_code).toBe(
+      'agent-unavailable',
+    );
+    expect(
+      events.some(
+        (event) => event.type === 'run.step.completed' && event.data.executor === 'agent',
+      ),
+    ).toBe(false);
+  }, 30000);
+
+  it('emits the execution in an explanation that still satisfies the unchanged contract', async () => {
+    await recordAnswer(root, [TEST_NAME]);
+    const { caseId } = await walkToAcceptedAgentCase('inspect-agent');
+    await cli([
+      'run',
+      'start',
+      '--case',
+      caseId,
+      '--procedure',
+      AGENT_PROCEDURE,
+      '--format',
+      'json',
+    ]);
+    const runId = JSON.parse(stdout()).run.run_id as string;
+
+    await cli(['inspect', 'run', runId]);
+    const explanation = JSON.parse(stdout());
+    expect(validateRecord('run-explanation.schema.json', explanation)).toEqual({ valid: true });
+
+    const agentStep = explanation.steps.find(
+      (step: { executor: string }) => step.executor === 'agent',
+    );
+    expect(agentStep.execution.model.label).toBe('Recorded answer — no model was invoked');
+    expect(agentStep.execution.composed_context.packs).toEqual([]);
+    expect(agentStep.execution.composed_context.est_tokens).toBeGreaterThan(0);
+    expect(agentStep.execution.redaction.contains_model_reasoning).toBe(false);
+    expect(stdout()).not.toContain(root);
+  }, 30000);
+
+  it('lists the new Procedure and Check in --help', async () => {
+    await cli(['--help']);
+    expect(stdout()).toContain(AGENT_PROCEDURE);
+    expect(stdout()).toContain(GROUNDING_CHECK);
+    expect(stdout()).toContain('No model is invoked in this version');
   });
 });

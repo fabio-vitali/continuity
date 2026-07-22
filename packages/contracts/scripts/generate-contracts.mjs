@@ -41,6 +41,11 @@ const RECORD_SCHEMAS = [
   'check-definition',
   'evidence-reference',
   'procedure-definition',
+  'agent-answer',
+  'composed-context',
+  'step-execution',
+  'model-catalog',
+  'recorded-answers',
 ];
 
 const typeNameOf = (slug) =>

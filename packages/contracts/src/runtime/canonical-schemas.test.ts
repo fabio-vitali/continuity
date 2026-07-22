@@ -6,7 +6,7 @@ import { canonicalJson } from './canonical-json.js';
 import { decodeEvent, encodeEvent } from './event-codec.js';
 import { canonicalSchemas } from './generated/schemas.js';
 import type { DomainEvent } from './records.js';
-import { DOMAIN_EVENT_TYPES } from './records.js';
+import { CURRENT_EVENT_SCHEMA_VERSION, DOMAIN_EVENT_TYPES } from './records.js';
 import { assertRecord, SchemaValidationError, validateRecord } from './validators.js';
 
 const schemasDir = new URL('../../schemas/', import.meta.url);
@@ -67,6 +67,107 @@ describe('canonical schemas', () => {
     };
     expect(envelope.properties.type.enum).toEqual([...DOMAIN_EVENT_TYPES]);
     expect(envelope.oneOf).toHaveLength(14);
+  });
+});
+
+/**
+ * A schema whose instances are immutable — ledger lines, versioned definitions —
+ * must accept every version it has ever written. New instances declare the new
+ * version; nothing already written is rewritten, re-validated against a narrower
+ * contract, or invalidated (ADR-0011, D6).
+ */
+describe('additive versioning over immutable instances', () => {
+  const envelopeFor = (schemaVersion: string) => ({
+    schema_version: schemaVersion,
+    seq: 1,
+    event_id: 'evt-0123456789ab',
+    at: '2026-07-21T10:00:00.000Z',
+    actor: 'human:fabio',
+    correlation_id: 'corr-1',
+    causation_id: 'corr-1',
+    trace_id: '0af7651916cd43dd8448eb211c80319c',
+    type: 'case.accepted',
+    data: {
+      case_id: 'case-0123456789ab',
+      decision_id: 'dec-0123456789ab',
+      accepted_at: '2026-07-21T10:00:00.000Z',
+    },
+  });
+
+  it('accepts both the version already committed and the version now written', () => {
+    expect(validateRecord('event-envelope.schema.json', envelopeFor('0.1.0')).valid).toBe(true);
+    expect(validateRecord('event-envelope.schema.json', envelopeFor('0.2.0')).valid).toBe(true);
+    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.2.0');
+  });
+
+  it('refuses a version it has never written', () => {
+    expect(validateRecord('event-envelope.schema.json', envelopeFor('0.3.0')).valid).toBe(false);
+  });
+
+  it('validates a 0.2.0 envelope carrying an agent step', () => {
+    const agentStep = {
+      ...envelopeFor('0.2.0'),
+      type: 'run.step.completed',
+      data: {
+        run_id: 'run-0123456789ab',
+        case_id: 'case-0123456789ab',
+        step_id: 'name-verifying-tests',
+        step_index: 2,
+        title: 'Name the assertions that bear on the intended outcome',
+        executor: 'agent',
+        status: 'passed',
+        action: 'Answer one objective from the evidence the step was given.',
+        started_at: '2026-07-21T10:00:00.000Z',
+        duration_ms: 3,
+        execution: {
+          model_id: 'recorded.no-model-invoked',
+          effort: 'low',
+          selected_by: 'policy',
+          justification: 'Quoting names out of a bounded report needs the cheapest model.',
+          composed_context: {
+            objective: 'Name the assertions that bear on this Case.',
+            scope_area_ids: [],
+            packs: [],
+            included: [{ type: 'case-outcome', label: "The Case's intended outcome", bytes: 42 }],
+            excluded: [{ label: "The project's source files", reason: 'Excluded by default.' }],
+            est_tokens: 11,
+            rationale: 'No Context Pack exists in this version.',
+          },
+        },
+        agent_result: {
+          answer_ref: 'cited-assertions',
+          answer: { cited_assertions: ['orders outbox dispatches once'] },
+          answer_evidence: {
+            evidence_id: 'ev-0123456789ab',
+            digest: `sha256:${'4'.repeat(64)}`,
+            kind: 'agent-answer',
+            bytes: 44,
+            truncated: false,
+            sanitized: false,
+            availability: 'retained',
+            retention_reason: 'required-by-completion-rule',
+          },
+        },
+        effects: [
+          {
+            effect_id: 'eff-0123456789ab',
+            type: 'none',
+            summary: 'No effect: the Procedure declares no mutation.',
+            reversible: true,
+          },
+        ],
+      },
+    };
+    const validation = validateRecord('event-envelope.schema.json', agentStep);
+    expect(validation, JSON.stringify(validation)).toEqual({ valid: true });
+  });
+
+  it('keeps the answer shape closed and prose-free', () => {
+    const valid = (answer: unknown) => validateRecord('agent-answer.schema.json', answer).valid;
+    expect(valid({ cited_assertions: [] })).toBe(true);
+    expect(valid({ cited_assertions: ['one', 'two', 'three', 'four', 'five'] })).toBe(true);
+    expect(valid({ cited_assertions: ['a', 'b', 'c', 'd', 'e', 'f'] })).toBe(false);
+    expect(valid({ cited_assertions: ['one'], summary: 'and here is what I think' })).toBe(false);
   });
 });
 

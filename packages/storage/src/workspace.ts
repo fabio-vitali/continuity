@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 
 import { CONTINUITY_GITIGNORE, type ContinuityPaths } from './paths.js';
 
@@ -11,4 +11,18 @@ import { CONTINUITY_GITIGNORE, type ContinuityPaths } from './paths.js';
 export async function initializeWorkspace(paths: ContinuityPaths): Promise<void> {
   await mkdir(paths.continuityDir, { recursive: true });
   await writeFile(paths.gitignoreFile, CONTINUITY_GITIGNORE, 'utf8');
+}
+
+/**
+ * Read a consumer-owned file Continuity only ever reads, returning `null` when
+ * it is absent. The caller decides what an absence means; here it is simply a
+ * fact, not a failure.
+ */
+export async function readConsumerFile(path: string): Promise<string | null> {
+  try {
+    return await readFile(path, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw error;
+  }
 }

@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://continuity.local/schemas/composed-context.schema.json",
+  "title": "ComposedContext",
+  "description": "The immutable record of exactly what one `agent` step was given: the slices by label and byte count, the exclusions with their reasons, and a declared token estimate. It records what was composed, never the bytes themselves.",
+  "type": "object",
+  "required": [
+    "objective",
+    "scope_area_ids",
+    "packs",
+    "included",
+    "excluded",
+    "est_tokens",
+    "rationale"
+  ],
+  "properties": {
+    "objective": {
+      "type": "string",
+      "minLength": 1
+    },
+    "scope_area_ids": {
+      "description": "Areas are deferred, so this is always empty in this version.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "packs": {
+      "description": "Context Packs are deferred, so this is always empty in this version.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "layer"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "layer": {
+            "enum": ["core", "extension", "project"]
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "included": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["type", "label", "bytes"],
+        "properties": {
+          "type": {
+            "type": "string",
+            "minLength": 1
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "excluded": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["label", "reason"],
+        "properties": {
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "est_tokens": {
+      "description": "A declared estimate derived from the included byte count. It is labelled an estimate wherever it is shown and is never multiplied by anything.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "rationale": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "additionalProperties": false
+}
