@@ -24,7 +24,12 @@ export interface DefinitionRef {
 export type Command =
   | { readonly kind: 'help' }
   | { readonly kind: 'version' }
-  | { readonly kind: 'init'; readonly accept: boolean; readonly reason: string | null }
+  | {
+      readonly kind: 'init';
+      readonly accept: boolean;
+      readonly reason: string | null;
+      readonly testScript: string | null;
+    }
   | { readonly kind: 'signal-submit'; readonly source: string }
   | {
       readonly kind: 'case-open';
@@ -172,7 +177,7 @@ export function parseArguments(
 
   switch (first) {
     case 'init': {
-      bag.rejectUnknown([...GLOBAL_FLAGS, 'accept', 'reason']);
+      bag.rejectUnknown([...GLOBAL_FLAGS, 'accept', 'reason', 'test-script']);
       const accept = bag.has('accept');
       const reason = bag.optional('reason');
       if (accept && !reason) {
@@ -183,7 +188,11 @@ export function parseArguments(
       if (!accept && reason) {
         throw new UsageError('--reason applies only to `continuity init --accept`.');
       }
-      return { options: globals(), command: { kind: 'init', accept, reason } };
+      const testScript = bag.optional('test-script');
+      if (testScript !== null && testScript.length === 0) {
+        throw new UsageError('--test-script expects the name of a script package.json declares.');
+      }
+      return { options: globals(), command: { kind: 'init', accept, reason, testScript } };
     }
 
     case 'signal': {

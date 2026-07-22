@@ -15,6 +15,7 @@
     "lint": "nx run-many -t lint",
     "typecheck": "nx run-many -t typecheck",
     "test": "nx run-many -t test",
+    "test:tap": "vitest run --reporter=tap packages tools",
     "setup:browsers": "playwright install chromium",
     "test:e2e": "nx e2e studio",
     "test:consumer": "node tools/consumer-test/run-consumer-test.mjs",
@@ -23,7 +24,7 @@
     "guards": "node tools/guards/check-boundaries.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "verify": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm contracts:check && pnpm test && pnpm build && pnpm test:e2e && pnpm test:consumer && pnpm guards"
+    "verify": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm contracts:check && pnpm test && pnpm test:tap && pnpm build && pnpm test:e2e && pnpm test:consumer && pnpm guards"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

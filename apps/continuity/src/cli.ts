@@ -43,6 +43,7 @@ const HELP = `continuity ${CONTINUITY_VERSION} — observe mode
 
   continuity init [--format json]                  scan and print the proposed Project Profile; writes nothing
   continuity init --accept --reason <code>         record a Decision, then write the reviewed profile and ledger
+       [--test-script <name>]                      verify a script package.json already declares, instead of \`test\`
   continuity signal submit <file|->                validate a Signal envelope, deduplicate by fingerprint, accept it
   continuity case open --from-signal <id> --title <t> --outcome <o>
                        --condition <text> --check <id@version> [--param key=value]
@@ -177,19 +178,29 @@ async function dispatch(
 
   switch (command.kind) {
     case 'init': {
+      // One selection value reaches both branches, so the preview shows exactly
+      // the proposal acceptance would record.
+      const scan = command.testScript === null ? {} : { testScript: command.testScript };
       if (!command.accept) {
-        const proposal = await proposeProfile(ports);
-        emit(toRecord(proposal), renderProposal(proposal, options.verbosity));
+        const proposal = await proposeProfile(ports, scan);
+        emit(
+          toRecord(proposal),
+          renderProposal(proposal, options.verbosity, command.testScript ?? undefined),
+        );
         return 0;
       }
       // Everything that can be rejected is rejected before anything is created,
       // so a refused acceptance leaves no `.continuity/` behind.
       const reasonCode = assertDecisionReasonCode(command.reason ?? '');
-      const proposal = await proposeProfile(ports);
+      const proposal = await proposeProfile(ports, scan);
       // `.continuity/` appears only on acceptance: `continuity init` on its own
       // leaves the project exactly as it found it.
       await initializeWorkspace(continuityPaths(projectRoot));
-      const accepted = await acceptProfileProposal(ports, envelope, { proposal, reasonCode });
+      const accepted = await acceptProfileProposal(ports, envelope, {
+        proposal,
+        reasonCode,
+        ...scan,
+      });
       emit(
         {
           profile: toRecord(accepted.profile),

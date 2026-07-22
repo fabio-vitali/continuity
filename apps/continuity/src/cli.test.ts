@@ -153,6 +153,103 @@ describe('continuity init', () => {
   });
 });
 
+describe('continuity init --test-script', () => {
+  const SECOND_SCRIPT = 'node --test --test-reporter=tap "src/outbox.test.ts"';
+
+  /** Declare a second script in the copied fixture, so there is one to select. */
+  async function declareSecondScript() {
+    const manifestPath = join(root, 'package.json');
+    const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as {
+      scripts: Record<string, string>;
+    };
+    manifest.scripts['test:tap'] = SECOND_SCRIPT;
+    await writeFile(manifestPath, JSON.stringify(manifest, null, 2), 'utf8');
+  }
+
+  beforeEach(declareSecondScript);
+
+  it('refuses a script package.json does not declare, and writes nothing', async () => {
+    expect(await cli(['init', '--test-script', 'tap'])).toBe(2);
+    expect(stderr()).toContain('declares no `scripts.tap`');
+    expect(
+      await cli(['init', '--accept', '--reason', 'reviewed-and-accepted', '--test-script', 'tap']),
+    ).toBe(2);
+    await expect(readdir(join(root, '.continuity'))).rejects.toThrow();
+  });
+
+  it('previews exactly the proposal that acceptance records', async () => {
+    await cli(['init', '--test-script', 'test:tap', '--format', 'json']);
+    const preview = JSON.parse(stdout()) as Record<string, unknown>;
+
+    await cli([
+      'init',
+      '--accept',
+      '--reason',
+      'reviewed-and-accepted',
+      '--test-script',
+      'test:tap',
+      '--format',
+      'json',
+    ]);
+    const accepted = JSON.parse(stdout()).profile as Record<string, unknown>;
+
+    expect(accepted['facts']).toEqual(preview['facts']);
+    expect(accepted['commands']).toEqual(preview['commands']);
+    expect(accepted['project_name']).toEqual(preview['project_name']);
+    expect(accepted['mode']).toEqual(preview['mode']);
+  });
+
+  it('binds commands.test to the selected script and keeps both facts true', async () => {
+    await cli([
+      'init',
+      '--accept',
+      '--reason',
+      'reviewed-and-accepted',
+      '--test-script',
+      'test:tap',
+    ]);
+    const profile = JSON.parse(await readFile(join(root, '.continuity', 'profile.json'), 'utf8'));
+
+    expect(validateRecord('project-profile.schema.json', profile)).toEqual({ valid: true });
+    expect(profile.commands.test.argv).toEqual(['npm', 'run', '--silent', 'test:tap']);
+    expect(
+      profile.facts
+        .filter((fact: { kind: string }) => fact.kind === 'test-command')
+        .map((fact: { value: string; source: string }) => [fact.source, fact.value]),
+    ).toEqual([
+      ['package.json#scripts.test', 'node --test --test-reporter=tap "src/**/*.test.ts"'],
+      ['package.json#scripts.test:tap', SECOND_SCRIPT],
+    ]);
+  });
+
+  it('names the selection in the accept Decision, so the review is product truth', async () => {
+    await cli([
+      'init',
+      '--accept',
+      '--reason',
+      'reviewed-and-accepted',
+      '--test-script',
+      'test:tap',
+      '--format',
+      'json',
+    ]);
+    const summary = JSON.parse(stdout()).decision.summary as string;
+    expect(summary).toContain('the declared "test:tap" script');
+    expect(summary).toContain('npm run --silent test:tap');
+  });
+
+  it('leaves plain `init --accept` bound to scripts.test with a single fact', async () => {
+    await cli(['init', '--accept', '--reason', 'reviewed-and-accepted', '--format', 'json']);
+    const payload = JSON.parse(stdout());
+
+    expect(payload.profile.commands.test.argv).toEqual(['npm', 'run', '--silent', 'test']);
+    expect(
+      payload.profile.facts.filter((fact: { kind: string }) => fact.kind === 'test-command'),
+    ).toHaveLength(1);
+    expect(payload.decision.summary).not.toContain('script');
+  });
+});
+
 describe('command surface and exit codes', () => {
   it('refuses every command but init until a profile is accepted', async () => {
     expect(await cli(['list', 'cases'])).toBe(2);

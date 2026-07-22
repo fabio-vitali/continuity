@@ -126,6 +126,7 @@ export function renderProposal(
     commands: { test: { argv: readonly string[]; timeoutMs: number; maxOutputBytes: number } };
   },
   verbosity: PresentationVerbosity,
+  testScript?: string,
 ): string {
   const lines = [
     `Proposed Project Profile for ${proposal.projectName} (mode: ${proposal.mode})`,
@@ -142,6 +143,11 @@ export function renderProposal(
     '',
     `Declared test command: ${proposal.commands.test.argv.join(' ')}`,
   ];
+  if (testScript !== undefined) {
+    lines.push(
+      `  selected from package.json#scripts.${testScript}, reviewed by you rather than detected`,
+    );
+  }
   if (atLeast(verbosity, 'detailed')) {
     lines.push(
       `  timeout ${proposal.commands.test.timeoutMs} ms, output limit ${proposal.commands.test.maxOutputBytes} bytes`,
@@ -150,7 +156,8 @@ export function renderProposal(
   lines.push(
     '',
     'Nothing has been written. Accept this proposal with:',
-    '  continuity init --accept --reason reviewed-and-accepted',
+    `  continuity init --accept --reason reviewed-and-accepted` +
+      (testScript === undefined ? '' : ` --test-script ${testScript}`),
   );
   return lines.join('\n');
 }

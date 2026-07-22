@@ -89,6 +89,7 @@ export type {
   LockPort,
   ProfileStorePort,
   ProjectScannerPort,
+  ProjectScanOptions,
   ResolvedDefinition,
   SpanAttributes,
   SpanHandle,

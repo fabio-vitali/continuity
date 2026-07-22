@@ -144,9 +144,18 @@ export interface DiagnosticsStorePort {
   summarize(runId: string): Promise<DiagnosticsSummary>;
 }
 
+export interface ProjectScanOptions {
+  /**
+   * The name of a script the manifest already declares, selected by a human as
+   * the command the declared-test Check should read. It narrows the choice to
+   * the project's own declarations: Continuity still never invents a command.
+   */
+  readonly testScript?: string;
+}
+
 export interface ProjectScannerPort {
   /** Deterministic discovery only. Semantic suggestions are deferred. */
-  scan(): Promise<ProjectProfileProposal>;
+  scan(options?: ProjectScanOptions): Promise<ProjectProfileProposal>;
 }
 
 export type SpanAttributes = Partial<Record<ContinuityAttributeKey, string | undefined>>;

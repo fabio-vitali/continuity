@@ -7,18 +7,24 @@ import { canonicalJson, toRecord } from '@continuity/contracts/runtime';
 
 import { acceptProfile } from '../engine.js';
 import { assertModeSupported } from '../policy.js';
-import type { ApplicationPorts } from '../ports.js';
+import type { ApplicationPorts, ProjectScanOptions } from '../ports.js';
 import { assertDecisionReasonCode, withWriteSession, type CommandEnvelope } from './context.js';
 
 /**
  * `continuity init` — scan and propose. It writes nothing: before acceptance
  * there is no `.continuity/` directory and therefore no ledger. The two-step
  * print/accept flow is the onboarding review.
+ *
+ * The same scan options reach `--accept`, so the preview is exactly the
+ * proposal acceptance would record.
  */
-export async function proposeProfile(ports: ApplicationPorts): Promise<ProjectProfileProposal> {
+export async function proposeProfile(
+  ports: ApplicationPorts,
+  options: ProjectScanOptions = {},
+): Promise<ProjectProfileProposal> {
   const span = ports.telemetry.startSpan('continuity.init.scan');
   try {
-    return await ports.scanner.scan();
+    return await ports.scanner.scan(options);
   } finally {
     span.end();
   }
@@ -40,7 +46,16 @@ export interface AcceptProfileResult {
 export async function acceptProfileProposal(
   ports: ApplicationPorts,
   envelope: CommandEnvelope,
-  input: { readonly proposal: ProjectProfileProposal; readonly reasonCode: string },
+  input: {
+    readonly proposal: ProjectProfileProposal;
+    readonly reasonCode: string;
+    /**
+     * The script the human selected, when they selected one. It changes nothing
+     * about what is persisted except the Decision's own summary: a review that
+     * happened is visible in product truth, not only in configuration.
+     */
+    readonly testScript?: string;
+  },
 ): Promise<AcceptProfileResult> {
   const reasonCode = assertDecisionReasonCode(input.reasonCode);
   assertModeSupported(input.proposal.mode);
@@ -83,7 +98,12 @@ export async function acceptProfileProposal(
       requestedAt: at,
       actor: envelope.actor,
       decidedAt: at,
-      summary: `Accept the proposed Project Profile for ${profile.projectName} in ${profile.mode} mode.`,
+      summary:
+        `Accept the proposed Project Profile for ${profile.projectName} in ${profile.mode} mode.` +
+        (input.testScript
+          ? ` The reviewed test command is the declared "${input.testScript}" script: ` +
+            `${profile.commands.test.argv.join(' ')}.`
+          : ''),
       reasonCode,
     };
 

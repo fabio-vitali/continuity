@@ -137,3 +137,95 @@ describe('deterministic project scan', () => {
     await expect(readdir(root)).resolves.toEqual(['package.json']);
   });
 });
+
+describe('reviewed test-script selection', () => {
+  const MANIFEST = {
+    name: 'tiny-orders',
+    packageManager: 'pnpm@10.30.3',
+    scripts: {
+      test: 'nx run-many -t test',
+      'test:tap': 'vitest run --reporter=tap packages tools',
+      build: 'nx run-many -t build',
+    },
+  };
+
+  it('binds the selected script through the detected package manager', async () => {
+    await writeManifest(MANIFEST);
+    const proposal = await new DeterministicProjectScanner({ root }).scan({
+      testScript: 'test:tap',
+    });
+    expect(proposal.commands.test.argv).toEqual(['pnpm', 'run', '--silent', 'test:tap']);
+    // The selection changes which script runs, never the bounds it runs under.
+    expect(proposal.commands.test.timeoutMs).toBe(120_000);
+    expect(proposal.commands.test.maxOutputBytes).toBe(1_048_576);
+    expect(proposal.commands.test.envAllowlist).toEqual(['PATH', 'HOME', 'LANG']);
+  });
+
+  it('records the selected script as its own fact, with its true source', async () => {
+    await writeManifest(MANIFEST);
+    const proposal = await new DeterministicProjectScanner({ root }).scan({
+      testScript: 'test:tap',
+    });
+    const testCommands = proposal.facts.filter((fact) => fact.kind === 'test-command');
+    expect(testCommands).toEqual([
+      expect.objectContaining({
+        value: 'nx run-many -t test',
+        source: 'package.json#scripts.test',
+        confidence: 1,
+        method: 'deterministic',
+      }),
+      expect.objectContaining({
+        value: 'vitest run --reporter=tap packages tools',
+        source: 'package.json#scripts.test:tap',
+        confidence: 1,
+        method: 'deterministic',
+      }),
+    ]);
+  });
+
+  it('refuses a script the manifest does not declare, and names the ones it does', async () => {
+    await writeManifest(MANIFEST);
+    const scanning = new DeterministicProjectScanner({ root }).scan({ testScript: 'tap' });
+    await expect(scanning).rejects.toThrow(UsageError);
+    await expect(scanning).rejects.toThrow(/declares no `scripts.tap`/);
+    await expect(scanning).rejects.toThrow(/build, test, test:tap/);
+  });
+
+  it('selecting `test` explicitly is the unchanged default, with no duplicated fact', async () => {
+    await writeManifest(MANIFEST);
+    const scanner = new DeterministicProjectScanner({ root });
+    const selected = await scanner.scan({ testScript: 'test' });
+    const plain = await scanner.scan();
+    expect(JSON.stringify(selected)).toBe(JSON.stringify(plain));
+  });
+
+  it('still produces a proposal that satisfies the canonical schema', async () => {
+    await writeManifest(MANIFEST);
+    const proposal = await new DeterministicProjectScanner({ root }).scan({
+      testScript: 'test:tap',
+    });
+    expect(
+      validateRecord('profile-proposal.schema.json', {
+        schema_version: proposal.schemaVersion,
+        project_name: proposal.projectName,
+        mode: proposal.mode,
+        facts: proposal.facts.map((fact) => ({
+          fact_id: fact.factId,
+          kind: fact.kind,
+          value: fact.value,
+          source: fact.source,
+          confidence: fact.confidence,
+          method: fact.method,
+        })),
+        commands: {
+          test: {
+            argv: proposal.commands.test.argv,
+            timeout_ms: proposal.commands.test.timeoutMs,
+            max_output_bytes: proposal.commands.test.maxOutputBytes,
+            env_allowlist: proposal.commands.test.envAllowlist,
+          },
+        },
+      }),
+    ).toEqual({ valid: true });
+  });
+});
