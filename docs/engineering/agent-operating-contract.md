@@ -166,6 +166,12 @@ depend on Nx, or reach into monorepo paths.
 
 ## Working method
 
+Until self-hosting can carry this work, development follows the two-session
+loop defined in `docs/engineering/development-loop.md`: design sessions
+produce implementation handoffs under `~/continuity-handoffs/`, and
+implementation sessions own every repository mutation. (Adopted 2026-07-22 by
+product decision.)
+
 Before editing:
 
 1. Read this contract and the directly relevant product/architecture drafts in
@@ -296,7 +302,7 @@ concurrency.
 
 ### Recommended next operation
 
-Implement the increment in the approved order: operating contract and ADR-0009,
-then `contracts`, `storage`, `core`, `project`, `runtime`, `apps/continuity`,
-`examples/tiny-orders`, `tools/consumer-test`, boundary lint rules, docs, and
-finally the full verification chain.
+Increment 1 is implemented and verified on this branch, and ADR-0009 is
+Accepted. Development now follows the two-session loop in
+`docs/engineering/development-loop.md`. The next operation is the increment-2
+design session, started with `Run ~/continuity-handoffs/inc2-design.md`.

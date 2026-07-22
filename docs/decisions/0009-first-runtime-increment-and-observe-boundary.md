@@ -1,13 +1,14 @@
 # ADR-0009: First Runtime Increment and the Observe Boundary
 
-- Status: **Review Draft (Proposed)**
+- Status: **Accepted** (2026-07-22, by product direction after the increment-1
+  completion report and its demo evidence)
 - Date: 2026-07-21
 - Scope: the runtime boundary of increment 1 — what Observe mode means
   operationally, how state is persisted, what is distributed, how telemetry is
   bounded, and what is deliberately not built
 
 This record documents the decisions taken while writing the first executable
-product code. It is proposed, not accepted; ratifying it is the gate before
+product code. It was ratified on 2026-07-22, which opens the gate to
 increment 2.
 
 ## Context
