@@ -215,94 +215,96 @@ recommended next operation.
 
 ---
 
-## Current phase: Runtime increment 1 — Observe mode, Signal to verified Case
+## Current phase: Runtime increment 2 — self-hosting Observe and the one-command demo
 
 **Replaced wholesale when a human opens the next phase.**
 
-Stage 0 is complete, reviewed twice, and committed as the repository baseline.
-This phase opens the first executable runtime increment. Its headline
-deliverable is a safety property, not a feature set: **Observe mode has an
-operational definition that a test can prove — Continuity writes nothing
-outside `.continuity/`**, asserted from inside an isolated consumer copy.
-
-Because no `agent` step and no model invocation exist in this increment, every
-ADR-0007 runtime concern is deferred by construction rather than by omission.
+Increment 1 is complete on its branch and ADR-0009 is Accepted. This phase
+makes the repository its own first real consumer, in Observe mode only, and
+gives the product a one-command demo. Headline deliverables: (1) this
+repository's own committed `.continuity/` records — one real Signal, a
+human-authored Case, an authorized Run, a Check, and a verified outcome —
+produced through the public CLI surface; (2) `pnpm demo`, a narrated
+scenario A / scenario B transcript over Tiny Orders for a reader who will not
+read code.
 
 ### Authorized in this phase
 
-- deterministic project mapper: scan to sourced, confidence-rated Facts, to a
-  proposed Project Profile, to human acceptance, to a reviewed
-  `.continuity/profile.json`;
-- the Case Engine as the sole transition authority, with a pure projection over
-  an append-only ledger, fail-closed persistence, and Observe-mode policy;
-- two typed executors, `command` and `check`, plus one product-owned Procedure
-  and one product-owned Check, versioned and immutable by id;
-- portable state: append-only JSONL ledger, reviewed configuration,
-  single-writer lock, content-addressed evidence store;
-- the `continuity` CLI with documented exit codes and structured explanation
-  through the existing `run-explanation` contract;
-- canonical JSON Schemas for every persisted record, with TypeScript types
-  generated from them;
-- OpenTelemetry API and Node SDK with **no exporter**, and the
-  `continuity.semconv/0.1.0` allowlist enforced in code and contract-tested;
-- `examples/tiny-orders` with one scenario overlay, and `tools/consumer-test`,
-  the ADR-0006 isolated pack/install/run harness;
-- ADR-0009, and the documentation updates it requires;
-- **local commits on the current branch**. Pushing, tagging, and opening pull
+- a `test:tap` script: the reviewed, bounded vitest TAP slice the declared-test
+  Check can read;
+- a reviewed test-script selection on `continuity init` and `init --accept`
+  (`--test-script`), refusing any script the manifest does not declare and
+  recording the true source in the profile facts — no schema change;
+- self-hosting bootstrap in this repository: `.continuity/` created by
+  `init --accept`, one hand-submitted Signal, one human-authored Case, one
+  authorized Run, a verified outcome; profile and ledger committed;
+- a `pnpm continuity` wrapper running the built public bundle in place (the
+  packed-and-installed path remains proven by the isolated consumer harness);
+- `pnpm demo`: a narrated runner reusing the isolated consumer harness over
+  Tiny Orders scenarios A and B;
+- a records-validation test asserting the committed `.continuity/` records
+  validate against the published schemas;
+- formatting and guard rules for a committed `.continuity/`: `.prettierignore`
+  covers it; guards scan its committed categories;
+- ADR-0010, the documentation updates it requires, and
+  `~/continuity-handoffs/inc3-design.md`;
+- local commits on the increment branch. Pushing, tagging, and opening pull
   requests still require an explicit request from the human.
 
 ### Not authorized in this phase
 
-- any `agent` executor, model catalog resolution, context composition,
-  Execution record, or cost accounting (ADR-0007 runtime);
-- any promotion, learning Signal, or consolidation at completion (ADR-0008
-  runtime);
-- feedback Signal emission and the FeedbackGuard;
-- Run resume — an interrupted Run is detected and explained, not resumed;
-- rescan and Project Profile diffs; semantic, non-deterministic scan
-  suggestions;
-- the SQLite read model, OTLP export, metrics, or log export;
+- any JSON Schema change, new domain event type, new public noun, or new
+  Procedure/Check definition — needing one is a design conflict to surface,
+  not absorb;
+- any `agent` executor or ADR-0007 runtime concern (planned for increment 3);
+- feedback Signal emission or FeedbackGuard; promotion or learning (ADR-0008);
+- Run resume; rescan and Project Profile diffs; semantic scan suggestions;
+- the SQLite read model, OTLP export, metrics or log export;
 - HTTP API, SSE, MCP server, hooks, or Git/CI/work-system adapters;
-- wiring Studio to the runtime — Studio remains a Stage 0 fixture prototype and
-  ends this increment behaving exactly as it started it;
+- wiring Studio to the runtime;
 - Guide or Execute mode, any mutating Procedure, multi-writer concurrency,
-  authentication, self-hosting, or Nestfolio;
-- growing Tiny Orders beyond a zero-dependency fixture: no Fastify, no SQLite,
-  no UI, no CI in this increment.
+  authentication, or Nestfolio;
+- growing Tiny Orders beyond what its existing scenarios already provide.
 
 ### Expected verification set for a complete checkpoint
 
 1. `pnpm install --frozen-lockfile`
 2. `pnpm format:check`
-3. `pnpm lint`, including Nx module boundaries and the rule that `core` imports
-   no `node:*` builtin
+3. `pnpm lint`
 4. `pnpm typecheck`
-5. `pnpm contracts:check` — generated types in sync with the canonical schemas
-6. `pnpm test` — unit, contract, and property-based tests across all packages
-7. `pnpm build`
-8. `pnpm test:e2e` — the Studio Playwright guided replay
-9. `pnpm test:consumer` — the ADR-0006 isolated ladder, scenarios A and B
-10. guards: no import or path reaching an evidence repository, no `workspace:`
-    specifier in the packed manifest, `.idea/` untouched
-11. report the exact commands and results plus `git status --short`, the current
-    branch, and confirmation that nothing was pushed, tagged, or opened as a
-    pull request
+5. `pnpm contracts:check`
+6. `pnpm test`
+7. `pnpm test:tap` — the reviewed TAP slice, within the profile's declared
+   bounds
+8. `pnpm build`
+9. `pnpm test:e2e`
+10. `pnpm test:consumer`
+11. `pnpm guards` — including the committed `.continuity/` categories
+12. `pnpm demo` — both scenarios end as narrated
+13. report the exact commands and results plus `git status --short`, the
+    current branch, and confirmation that nothing was pushed, tagged, or
+    opened as a pull request
 
-Steps 2–9 plus the step-10 guards are available as `pnpm verify`.
+Steps 2–12 are available as `pnpm verify`. (While the increment is under
+construction, steps that do not exist yet are skipped and said to be skipped;
+they exist by the checkpoint that introduces them.)
 
 ### Invariants this increment does not exercise
 
-State this plainly in every report. Increment 1 does not demonstrate the
+State this plainly in every report. Increment 2 does not demonstrate the
 mutation-approval gate, the feedback loop and its guards (invariant 7), Run
-resume, rescan and Project Profile diffs (only the accept branch of invariant 8
-is exercised), semantic scan suggestions, any `agent` step, promotion or
-learning at completion, HTTP/SSE/MCP/Studio-on-runtime, any Signal adapter
-beyond CLI ingress, the SQLite read model, OTLP export, or multi-writer
-concurrency.
+resume, rescan and Project Profile diffs (only the accept branch of
+invariant 8 is exercised, now including a reviewed test-script selection),
+semantic scan suggestions, any `agent` step (ADR-0007), promotion or learning
+(ADR-0008), HTTP/SSE/MCP/Studio-on-runtime, any Signal adapter beyond CLI
+ingress, the SQLite read model, OTLP export, or multi-writer concurrency.
+Self-hosting is the Observe stage only, runs the built public bundle in place
+rather than an npm-installed artifact, and claims no ADR-0006 rung-2
+promotion evidence.
 
 ### Recommended next operation
 
-Increment 1 is implemented and verified on this branch, and ADR-0009 is
-Accepted. Development now follows the two-session loop in
-`docs/engineering/development-loop.md`. The next operation is the increment-2
-design session, started with `Run ~/continuity-handoffs/inc2-design.md`.
+When this increment is complete and Fabio has approved its closing report, the
+next operation is the increment-3 design session, started with
+`Run ~/continuity-handoffs/inc3-design.md`. That increment's implementation
+session marks ADR-0010 Accepted in its first commit if Fabio's approval stands.

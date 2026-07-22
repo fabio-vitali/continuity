@@ -11,3 +11,7 @@ docs/diagrams/*.svg
 docs/review/screenshots/*.png
 
 apps/continuity/schemas
+
+# Records Continuity writes about this repository. They are machine-owned
+# product truth: a formatter must never rewrite them.
+.continuity
