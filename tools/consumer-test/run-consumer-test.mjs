@@ -1,56 +1,33 @@
 #!/usr/bin/env node
 // The ADR-0006 isolated consumer ladder.
 //
-// Pack the single publishable artefact, copy the fixture into a fresh temporary
-// directory, initialize a separate Git repository there, install only the
-// packed tarball, and drive the complete path through the installed
-// `continuity` binary alone. Nothing in the consumer may see a workspace
-// package, Nx, or a monorepo path.
+// The machinery — pack, copy the fixture, git init, install the tarball, drive
+// the installed binary — lives in `tools/harness/consumer-harness.mjs` and is
+// shared with `pnpm demo`. This file owns the assertions and nothing else.
 //
 // The headline assertion is one line of Git: after the whole path has run,
 // `git status --porcelain` in the consumer lists only `.continuity/` paths.
-import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import {
-  cpSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  statSync,
-} from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 
-import Ajv2020 from 'ajv/dist/2020.js';
-import addFormats from 'ajv-formats';
+import {
+  createValidator,
+  digestTree,
+  disposeConsumer,
+  fixtureRoot,
+  gitInit,
+  headRevision,
+  installPackedArtifact,
+  listFiles,
+  packArtifact,
+  porcelain,
+  prepareConsumer,
+  walkTheCase,
+  workspaceRoot,
+} from '../harness/consumer-harness.mjs';
 
-const workspaceRoot = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
-const fixtureRoot = join(workspaceRoot, 'examples', 'tiny-orders');
-const appRoot = join(workspaceRoot, 'apps', 'continuity');
 const KEEP = process.env['CONTINUITY_KEEP_FIXTURE'] === '1';
-
-const TEST_NAME = 'orders outbox dispatches once';
-const SIGNAL_ENVELOPE = {
-  specversion: '1.0',
-  id: 'SIG-1045',
-  source: '/tiny-orders/tests',
-  type: 'test.regressed',
-  time: '2026-07-22T08:59:00.000Z',
-  subject: 'orders outbox',
-  datacontenttype: 'application/json',
-  correlationid: 'corr-tiny-orders-1',
-  causationid: 'corr-tiny-orders-1',
-  traceparent: '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01',
-  data: {
-    summary: 'The outbox dispatch behaviour needs a verified Case.',
-    fingerprint: 'tiny-orders:test.regressed:outbox',
-    mutation_authority: false,
-    evidence_refs: [],
-  },
-};
 
 // ------------------------------------------------------------- assertions --
 
@@ -67,124 +44,20 @@ function check(description, condition, detail = '') {
   console.log(`  ✗ ${description}${detail ? ` — ${detail}` : ''}`);
 }
 
-// ----------------------------------------------------------------- helpers --
-
-function run(command, args, options = {}) {
-  const result = spawnSync(command, args, {
-    encoding: 'utf8',
-    ...options,
-    env: { ...process.env, ...(options.env ?? {}) },
-  });
-  if (result.error) throw result.error;
-  return result;
-}
-
-function mustRun(command, args, options = {}) {
-  const result = run(command, args, options);
-  if (result.status !== 0) {
-    throw new Error(
-      `${command} ${args.join(' ')} exited ${result.status}\n${result.stdout}\n${result.stderr}`,
-    );
-  }
-  return result;
-}
-
-function listFiles(root, prefix = '') {
-  const entries = [];
-  for (const entry of readdirSync(join(root, prefix), { withFileTypes: true }).sort((a, b) =>
-    a.name < b.name ? -1 : 1,
-  )) {
-    const relativePath = prefix ? `${prefix}/${entry.name}` : entry.name;
-    if (entry.name === 'node_modules' || entry.name === '.git') continue;
-    if (entry.isDirectory()) entries.push(...listFiles(root, relativePath));
-    else entries.push(relativePath);
-  }
-  return entries;
-}
-
-/** A digest over the whole tree, used to prove the fixture template is never mutated. */
-function digestTree(root) {
-  const hash = createHash('sha256');
-  for (const file of listFiles(root)) {
-    hash.update(file);
-    hash.update(readFileSync(join(root, file)));
-  }
-  return hash.digest('hex');
-}
-
-function createValidator(schemasDir) {
-  const ajv = new Ajv2020({ strict: true, allErrors: true });
-  addFormats(ajv);
-  for (const name of readdirSync(schemasDir).filter((file) => file.endsWith('.schema.json'))) {
-    ajv.addSchema(JSON.parse(readFileSync(join(schemasDir, name), 'utf8')));
-  }
-  return (name, value) => {
-    const validate = ajv.getSchema(`https://continuity.local/schemas/${name}`);
-    if (!validate) throw new Error(`The installed package ships no ${name}`);
-    return validate(value) ? null : JSON.stringify(validate.errors);
-  };
-}
-
 // -------------------------------------------------------------- the ladder --
-
-function packArtifact() {
-  console.log('Packing the single publishable artefact…');
-  mustRun('node', [join(appRoot, 'build.mjs')], { cwd: workspaceRoot });
-  const packDir = mkdtempSync(join(tmpdir(), 'continuity-pack-'));
-  const packed = mustRun('npm', ['pack', '--json', '--pack-destination', packDir], {
-    cwd: appRoot,
-  });
-  const [entry] = JSON.parse(packed.stdout);
-  return { tarball: join(packDir, entry.filename), packDir, version: entry.version };
-}
-
-function prepareConsumer(scenario) {
-  const consumer = mkdtempSync(join(tmpdir(), `continuity-consumer-${scenario.id}-`));
-  cpSync(fixtureRoot, consumer, {
-    recursive: true,
-    filter: (source) => {
-      const rel = relative(fixtureRoot, source);
-      return !rel.startsWith('scenarios') && !rel.split(sep).includes('node_modules');
-    },
-  });
-  if (scenario.overlay) {
-    cpSync(join(fixtureRoot, 'scenarios', scenario.overlay), consumer, {
-      recursive: true,
-      filter: (source) => !source.endsWith('README.md'),
-    });
-  }
-  return consumer;
-}
-
-function gitInit(consumer, message) {
-  mustRun('git', ['init', '--quiet', '--initial-branch=main'], { cwd: consumer });
-  mustRun('git', ['config', 'user.email', 'consumer@example.invalid'], { cwd: consumer });
-  mustRun('git', ['config', 'user.name', 'Tiny Orders'], { cwd: consumer });
-  commit(consumer, message);
-}
-
-function commit(consumer, message) {
-  mustRun('git', ['add', '-A'], { cwd: consumer });
-  mustRun('git', ['commit', '--quiet', '--no-gpg-sign', '-m', message], { cwd: consumer });
-  return mustRun('git', ['rev-parse', 'HEAD'], { cwd: consumer }).stdout.trim();
-}
 
 function runScenario(scenario, tarball) {
   console.log(`\n── Scenario ${scenario.id}: ${scenario.title}`);
-  const consumer = prepareConsumer(scenario);
+  const consumer = prepareConsumer(scenario.id, scenario.overlay);
 
   // The fixture is committed first, so the reported revision identifies exactly
   // what was exercised…
   gitInit(consumer, 'tiny-orders fixture');
-  const fixtureRevision = mustRun('git', ['rev-parse', 'HEAD'], { cwd: consumer }).stdout.trim();
+  const fixtureRevision = headRevision(consumer);
 
   // …then Continuity is installed and committed, so the Observe assertion
   // measures what Continuity wrote and not what npm did.
-  mustRun('npm', ['install', '--no-audit', '--no-fund', '--silent', tarball], { cwd: consumer });
-  commit(consumer, 'install continuity from the packed artefact');
-
-  const bin = join(consumer, 'node_modules', '.bin', 'continuity');
-  const cli = (args, options = {}) => run(bin, args, { cwd: consumer, ...options });
+  const cli = installPackedArtifact(consumer, tarball);
 
   const installedManifest = JSON.parse(
     readFileSync(join(consumer, 'node_modules', 'continuity', 'package.json'), 'utf8'),
@@ -206,74 +79,32 @@ function runScenario(scenario, tarball) {
 
   const validate = createValidator(join(consumer, 'node_modules', 'continuity', 'schemas'));
 
-  // 1. Onboarding: propose, review, accept.
-  const proposal = cli(['init', '--format', 'json']);
-  check('`continuity init` succeeds', proposal.status === 0, proposal.stderr);
+  // 1–4. Onboarding, one Signal, the human-authored Case, one authorized Run.
+  const walk = walkTheCase(consumer, cli);
+
+  check('`continuity init` succeeds', walk.proposal.status === 0, walk.proposal.stderr);
   check(
     '`continuity init` proposes a schema-valid Project Profile',
-    validate('profile-proposal.schema.json', JSON.parse(proposal.stdout)) === null,
+    validate('profile-proposal.schema.json', JSON.parse(walk.proposal.stdout)) === null,
   );
-  check(
-    '`continuity init` writes nothing',
-    run('git', ['status', '--porcelain'], { cwd: consumer }).stdout.trim() === '',
-  );
-
-  const accepted = cli(['init', '--accept', '--reason', 'reviewed-and-accepted']);
-  check('`continuity init --accept` succeeds', accepted.status === 0, accepted.stderr);
-
-  // 2. A Signal proposes attention.
-  const submitted = cli(['signal', 'submit', '-', '--format', 'json'], {
-    input: JSON.stringify(SIGNAL_ENVELOPE),
-  });
+  check('`continuity init` writes nothing', walk.statusAfterInit.length === 0);
+  check('`continuity init --accept` succeeds', walk.accepted.status === 0, walk.accepted.stderr);
   check(
     '`continuity signal submit` accepts the envelope',
-    submitted.status === 0,
-    submitted.stderr,
+    walk.submitted.status === 0,
+    walk.submitted.stderr,
   );
-  const signalId = JSON.parse(submitted.stdout).signal.signal_id;
-
-  // 3. A human authors the Case and its completion condition.
-  const opened = cli([
-    'case',
-    'open',
-    '--from-signal',
-    signalId,
-    '--title',
-    'Verify the outbox dispatches once',
-    '--outcome',
-    'The declared outbox assertion passes with Proof.',
-    '--condition',
-    `The declared test "${TEST_NAME}" passes.`,
-    '--check',
-    'official.declared-test-passes@1.0.0',
-    '--param',
-    `test_name=${TEST_NAME}`,
-    '--format',
-    'json',
-  ]);
-  check('`continuity case open` succeeds', opened.status === 0, opened.stderr);
-  const caseId = JSON.parse(opened.stdout).case.case_id;
-
-  const acceptedCase = cli(['case', 'accept', caseId, '--reason', 'outcome-agreed']);
-  check('`continuity case accept` records the human-floor Decision', acceptedCase.status === 0);
-
-  // 4. One authorized Run.
-  const started = cli([
-    'run',
-    'start',
-    '--case',
-    caseId,
-    '--procedure',
-    'official.verify-declared-test@1.0.0',
-    '--format',
-    'json',
-  ]);
+  check('`continuity case open` succeeds', walk.opened.status === 0, walk.opened.stderr);
+  check(
+    '`continuity case accept` records the human-floor Decision',
+    walk.acceptedCase.status === 0,
+  );
   check(
     `\`continuity run start\` exits ${scenario.expectedExit}`,
-    started.status === scenario.expectedExit,
-    `exited ${started.status}: ${started.stderr}`,
+    walk.started.status === scenario.expectedExit,
+    `exited ${walk.started.status}: ${walk.started.stderr}`,
   );
-  const runResult = JSON.parse(started.stdout);
+  const runResult = walk.runResult;
   check(
     `the Case outcome is "${scenario.expectedOutcome}"`,
     runResult.outcome === scenario.expectedOutcome,
@@ -281,11 +112,7 @@ function runScenario(scenario, tarball) {
   scenario.assertRun(runResult, check);
 
   // 5. The Observe boundary, asserted from outside the product.
-  const status = run('git', ['status', '--porcelain'], { cwd: consumer }).stdout;
-  const touched = status
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => line.slice(3).trim());
+  const touched = porcelain(consumer);
   check(
     'git status in the consumer lists only .continuity/ paths',
     touched.length > 0 && touched.every((path) => path.startsWith('.continuity')),
@@ -387,7 +214,7 @@ function runScenario(scenario, tarball) {
   if (KEEP) {
     console.log(`  CONTINUITY_KEEP_FIXTURE=1 — preserved at ${consumer}`);
   } else {
-    rmSync(consumer, { recursive: true, force: true });
+    disposeConsumer(consumer);
   }
   return fixtureRevision;
 }
@@ -447,6 +274,7 @@ async function main() {
   console.log('Continuity — isolated consumer test (ADR-0006)\n');
 
   const fixtureDigestBefore = digestTree(fixtureRoot);
+  console.log('Packing the single publishable artefact…');
   const { tarball, packDir, version } = packArtifact();
   console.log(`Packed continuity@${version}\n`);
 
