@@ -1,5 +1,5 @@
 {
-  "schema_version": "0.1.0",
+  "schema_version": "0.2.0",
   "answers": {
     "Name the assertions in the declared test report that bear on this Case's intended outcome.": {
       "cited_assertions": [
@@ -9,6 +9,26 @@
         "leaves the two increment-2 definitions at 0.1.0, with the digests the ledger cites",
         "validates a 0.2.0 envelope carrying an agent step"
       ]
+    }
+  },
+  "submissions": {
+    "case-d7718ddacc93": {
+      "Name the assertions in the declared test report that bear on this Case's intended outcome.": {
+        "answer": {
+          "cited_assertions": [
+            "replays the submission bound to this Case, with its provenance",
+            "never serves one Case a submission bound to another",
+            "never falls back to the objective-keyed answers of the recorded channel",
+            "fails a live entry closed when no live adapter is composed, with no fallback",
+            "records provenance and the advisory request on the execution, and inspect labels them"
+          ]
+        },
+        "provenance": {
+          "submitted_by": "agent:claude-code",
+          "reported_model_id": "claude-fable-5",
+          "submitted_at": "2026-07-23T22:59:17.073Z"
+        }
+      }
     }
   }
 }

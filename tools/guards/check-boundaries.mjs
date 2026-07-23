@@ -24,9 +24,9 @@ const SKIPPED_DIRECTORIES = new Set(['node_modules', 'dist', 'coverage', '.git',
 const COMMITTED_RECORDS = [
   '.continuity/profile.json',
   '.continuity/ledger',
-  // Consumer-owned and written by hand: the answers this repository's own
-  // `agent` steps are replayed from. Continuity never writes it, and it is
-  // committed, so it is held to the same content rules as everything else.
+  // Consumer-owned: hand-written answers for the recorded channel, plus the
+  // Case-bound submissions `continuity agent submit` writes. It is committed,
+  // so it is held to the same content rules as everything else.
   '.continuity/recorded-answers.json',
 ];
 const RECORD_EXTENSIONS = ['.json', '.jsonl'];
@@ -293,12 +293,48 @@ guard(
         }),
         ...fixtureFiles.flatMap((file) => {
           const content = readFileSync(file, 'utf8');
-          return liveEntryIds
-            .filter((id) => content.includes(id))
-            .map((id) => `${relative(workspaceRoot, file)} names live entry ${id}`);
+          const path = relative(workspaceRoot, file);
+          // Committed records may legitimately carry a live id in the advisory
+          // `requested` position the Run records. What none may carry is a
+          // record *answered* by one: the binding `model_id` and
+          // `model.catalog_id` positions, which is what the structural walk
+          // below flags while skipping the `requested` subtree.
+          if (!path.startsWith('.continuity/')) {
+            return liveEntryIds
+              .filter((id) => content.includes(id))
+              .map((id) => `${path} names live entry ${id}`);
+          }
+          const documents = path.endsWith('.jsonl')
+            ? content
+                .split('\n')
+                .filter((line) => line.trim().length > 0)
+                .map((line) => JSON.parse(line))
+            : [JSON.parse(content)];
+          return documents
+            .flatMap((document) => liveBindings(document))
+            .map((id) => `${path} is answered by live entry ${id}`);
         }),
       ],
 );
+
+/** Live ids in binding positions, with the advisory `requested` subtree skipped. */
+function liveBindings(node, found = []) {
+  if (Array.isArray(node)) {
+    for (const item of node) liveBindings(item, found);
+    return found;
+  }
+  if (node === null || typeof node !== 'object') return found;
+  if (typeof node.model_id === 'string' && liveEntryIds.includes(node.model_id)) {
+    found.push(node.model_id);
+  }
+  if (typeof node.model?.catalog_id === 'string' && liveEntryIds.includes(node.model.catalog_id)) {
+    found.push(node.model.catalog_id);
+  }
+  for (const [key, value] of Object.entries(node)) {
+    if (key !== 'requested') liveBindings(value, found);
+  }
+  return found;
+}
 
 // 11. Only the two named composition roots read the provider credential from
 //     the environment. Everything else receives it as an injected opaque value
