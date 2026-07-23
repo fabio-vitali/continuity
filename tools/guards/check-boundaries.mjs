@@ -71,7 +71,7 @@ const FETCH_ALLOWED_FILES = [join('packages', 'runtime', 'src', 'anthropic-messa
 const ENV_KEY_READ = new RegExp(`\\benv(?:\\.|\\[["'\`])${['ANTHROPIC', 'API_KEY'].join('_')}`);
 const ENV_KEY_ALLOWED_FILES = [
   join('apps', 'continuity', 'src', 'composition.ts'),
-  join('tools', 'live-test', 'run-live-test.mjs'),
+  join('tools', 'live-test', 'live-call.livetest.ts'),
 ];
 
 let failures = 0;

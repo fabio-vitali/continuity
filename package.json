@@ -16,6 +16,7 @@
     "typecheck": "nx run-many -t typecheck",
     "test": "nx run-many -t test",
     "test:tap": "vitest run --reporter=tap packages tools",
+    "test:live": "vitest run --config tools/live-test/vitest.config.ts",
     "setup:browsers": "playwright install chromium",
     "test:e2e": "nx e2e studio",
     "test:consumer": "node tools/consumer-test/run-consumer-test.mjs",

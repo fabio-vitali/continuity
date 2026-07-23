@@ -41,21 +41,25 @@ class BoundedStream {
   #bytes = 0;
   #truncated = false;
 
-  constructor(private readonly limit: number) {}
+  readonly #limit: number;
+
+  constructor(limit: number) {
+    this.#limit = limit;
+  }
 
   append(chunk: Buffer): void {
-    if (this.#bytes >= this.limit) {
+    if (this.#bytes >= this.#limit) {
       this.#truncated = true;
       return;
     }
-    const remaining = this.limit - this.#bytes;
+    const remaining = this.#limit - this.#bytes;
     if (chunk.byteLength <= remaining) {
       this.#chunks.push(chunk);
       this.#bytes += chunk.byteLength;
       return;
     }
     this.#chunks.push(chunk.subarray(0, remaining));
-    this.#bytes = this.limit;
+    this.#bytes = this.#limit;
     this.#truncated = true;
   }
 
