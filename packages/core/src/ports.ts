@@ -159,6 +159,12 @@ export interface ModelInvocationRequest {
   readonly evidence: readonly ContextSlice[];
 }
 
+/** Actual token counts of one live invocation, as the provider reported them. */
+export interface ModelInvocationUsage {
+  readonly inputTokens: number;
+  readonly outputTokens: number;
+}
+
 /**
  * There is deliberately no `raw`, `text`, `prompt`, or `reasoning` field here.
  * A prompt, a response, and a chain of thought have nowhere to go, so keeping
@@ -174,6 +180,13 @@ export interface ModelInvocationResult {
    * shows it says "reported, not verified".
    */
   readonly provenance?: AnswerProvenance;
+  /**
+   * Present only when a live call was made. Operational telemetry: it reaches
+   * span attributes under a `diagnostic` capture policy and nothing else —
+   * never the ledger, never the explanation. Adding this field is increment
+   * 4's deliberate decision; its absence was increment 3's (ADR-0011).
+   */
+  readonly usage?: ModelInvocationUsage;
 }
 
 export interface ModelInvocationPort {

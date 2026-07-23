@@ -21,7 +21,7 @@ import {
 } from '@continuity/contracts/runtime';
 
 import { completeRun, failRun, recordCheck, recordStep, startRun } from '../engine.js';
-import { AgentUnavailableError, UsageError } from '../errors.js';
+import { AgentUnavailableError, ModelMismatchError, UsageError } from '../errors.js';
 import type {
   ApplicationPorts,
   CommandOutcome,
@@ -401,7 +401,19 @@ export async function startRunCommand(
             });
             returned = invocation.answer;
             provenance = invocation.provenance;
+            // Actual usage is operational telemetry: a span attribute retained
+            // only under a diagnostic capture policy, never product truth.
+            if (invocation.usage) {
+              stepSpan.setAttributes({
+                'gen_ai.usage.input_tokens': String(invocation.usage.inputTokens),
+                'gen_ai.usage.output_tokens': String(invocation.usage.outputTokens),
+              });
+            }
           } catch (error) {
+            if (error instanceof ModelMismatchError) {
+              stepSpan.recordFailure('model-mismatch', error.message);
+              return await failClosed('model-mismatch', error.message, step.stepId);
+            }
             if (!(error instanceof AgentUnavailableError)) throw error;
             stepSpan.recordFailure('agent-unavailable', error.message);
             return await failClosed('agent-unavailable', error.message, step.stepId);

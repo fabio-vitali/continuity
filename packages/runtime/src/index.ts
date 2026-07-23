@@ -10,6 +10,11 @@ export {
   type AgentSubmissionSourceOptions,
 } from './agent-submission-source.js';
 export {
+  ANTHROPIC_MESSAGES_ENDPOINT,
+  AnthropicMessagesSource,
+  type AnthropicMessagesSourceOptions,
+} from './anthropic-messages-source.js';
+export {
   CatalogRoutedAnswerSource,
   type CatalogRoutedAnswerSourceOptions,
 } from './catalog-routed-source.js';
