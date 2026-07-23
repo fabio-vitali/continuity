@@ -29,6 +29,20 @@ maturation of the project's own guardrails — with no autonomous learning and n
 > nothing is spent and no network call is made. There is still no provider adapter, no cost of any
 > kind, no Context Pack, no escalation or retry, and no per-run override of model or effort. See
 > [ADR-0011](docs/decisions/0011-the-first-agent-step.md).
+>
+> **Runtime increment 4 — who answers, and through which door.** Each Model Catalog entry now
+> declares how it is answered, and routing follows that declaration alone — never the entry id,
+> never a fallback. The default is an external coding agent answering through
+> `continuity agent brief` and `continuity agent submit`: Case-bound submissions, provenance
+> recorded as a labeled claim ("reported, not verified"), billed to the agent's own subscription.
+> The opt-in path is one bounded live call to the Anthropic Messages API from a single allowlisted
+> adapter file, with the credential structurally confined to composition roots; per-step model and
+> effort are enforced only there, because enforcement requires being the caller. The verification
+> chain is hermetic by reviewed configuration plus guards; the only spender is the opt-in
+> `pnpm test:live`, whose one authorized call the provider refused for lack of account credits
+> (measured spend $0.00 — the fail-closed path, proven for real). This repository's own ledger now
+> carries its first externally answered Case, answered by the implementation session itself through
+> the public surface. See [ADR-0012](docs/decisions/0012-the-agent-surface-and-the-live-path.md).
 
 ## The product in one minute
 
