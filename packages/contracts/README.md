@@ -49,10 +49,12 @@ ingress is a usage error; a violation before an append is a fail-closed transiti
 
 ## Semantic convention
 
-`continuity.semconv/0.1.0` is a typed allowlist derived from the table in
+`continuity.semconv/0.2.0` is a typed allowlist derived from the table in
 `docs/architecture/target-architecture.md`. `continuityAttributes()` throws on a non-allowlisted
 key, on an out-of-enum value, and on any attempt to use an identifier as a metric dimension. A
-contract test compares the allowlist against the document itself.
+contract test compares the allowlist against the document itself. Actual token usage of a live
+model invocation is carried under OpenTelemetry's own `gen_ai.usage.*` names — Continuity creates
+no aliases for attributes OpenTelemetry already describes.
 
 ## Stage 0 fixture
 

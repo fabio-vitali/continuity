@@ -121,6 +121,7 @@ export interface Decision {
     | 'citation-ungrounded'
     | 'agent-unavailable'
     | 'agent-answer-invalid'
+    | 'model-mismatch'
     | 'other';
 }
 export interface EnvelopeProfileAccepted {
@@ -356,7 +357,7 @@ export interface EvidenceReference {
   retention_reason: string;
 }
 /**
- * What one `agent` step was executed with. The model id is opaque: the domain never branches on it. No escalation, no prior Run, and no retry exist in this version, and no cost of any kind is recorded.
+ * What one `agent` step was executed with. The model id is opaque: the domain never branches on it. No escalation, no prior Run, no retry, and no cost of any kind is recorded; actual token usage is operational telemetry and never appears here.
  */
 export interface StepExecution {
   model_id: string;
@@ -364,6 +365,8 @@ export interface StepExecution {
   selected_by: 'human' | 'policy' | 'agent-proposed';
   justification: string;
   composed_context: ComposedContext;
+  provenance?: AnswerProvenance;
+  requested?: ModelSelection;
 }
 /**
  * The immutable record of exactly what one `agent` step was given: the slices by label and byte count, the exclusions with their reasons, and a declared token estimate. It records what was composed, never the bytes themselves.
@@ -395,6 +398,21 @@ export interface ComposedContext {
    */
   est_tokens: number;
   rationale: string;
+}
+/**
+ * Present when the answer was supplied by an external agent through the submission surface. The reported model id inside is the submitter's claim, shown as 'reported, not verified' on every surface; trust in the answer comes from the grounding Check.
+ */
+export interface AnswerProvenance {
+  submitted_by: string;
+  reported_model_id: string;
+  submitted_at: string;
+}
+/**
+ * The Procedure's advisory model request for an externally answered step: recorded and shown, never enforced.
+ */
+export interface ModelSelection {
+  catalog_id: string;
+  effort: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 }
 /**
  * The closed, prose-free shape an `agent` step may return. There is no summary field, no explanation field, and no free text of any kind: every string here is a selection from the evidence the step was given, and the grounding Check is what verifies that. An empty selection is a valid answer and a blocking one.
@@ -464,6 +482,7 @@ export interface CheckResult {
     | 'citation-ungrounded'
     | 'agent-unavailable'
     | 'agent-answer-invalid'
+    | 'model-mismatch'
     | 'other';
   detail: string;
 }
@@ -508,6 +527,7 @@ export interface RunFailedData {
     | 'citation-ungrounded'
     | 'agent-unavailable'
     | 'agent-answer-invalid'
+    | 'model-mismatch'
     | 'other';
   message: string;
   step_id?: string;
@@ -565,6 +585,7 @@ export interface CaseBlockedData {
     | 'citation-ungrounded'
     | 'agent-unavailable'
     | 'agent-answer-invalid'
+    | 'model-mismatch'
     | 'other';
   summary: string;
 }
@@ -654,7 +675,7 @@ export interface CheckDefinition {
  * A reusable, versioned way to perform work through a small set of typed executors. Immutable by id and version.
  */
 export interface ProcedureDefinition {
-  schema_version: '0.1.0' | '0.2.0';
+  schema_version: '0.1.0' | '0.2.0' | '0.3.0';
   procedure_id: string;
   version: string;
   title: string;
@@ -692,10 +713,14 @@ export interface ProcedureAgentStep {
    * One system-authored sentence. It is the only free text the step contributes to any record.
    */
   objective: string;
+  /**
+   * Who answers this step: a catalog entry id and an effort. When the entry names an answer channel rather than a model, the effort is nominal and the optional `requested` field may carry the advisory request.
+   */
   model: {
     catalog_id: string;
     effort: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
   };
+  requested?: ModelSelection1;
   /**
    * One system-authored line satisfying ADR-0007's cheapest-adequate rule.
    */
@@ -707,10 +732,17 @@ export interface ProcedureAgentStep {
   evidence_ref: 'preceding-command-stdout';
 }
 /**
- * The product-shipped, versioned catalog an `agent` step's model reference resolves against. Environment resolution, catalog-version snapshots, and provider entries are deferred.
+ * An advisory model request for an externally answered step: a catalog model id and effort the answering agent sees and may honor. It is recorded and shown, never enforced — enforcing a per-step model and billing to the answering agent's own subscription are mutually exclusive — and it is labeled advisory on every surface.
+ */
+export interface ModelSelection1 {
+  catalog_id: string;
+  effort: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+}
+/**
+ * The product-shipped, versioned catalog an `agent` step's model reference resolves against. Each entry declares how it is answered; who answers a step is routed on that declaration alone, never inferred from the entry id, from key presence, or from answer absence, and nothing falls back from one channel to another. Environment resolution and catalog-version snapshots are deferred.
  */
 export interface ModelCatalog {
-  schema_version: '0.1.0';
+  schema_version: '0.1.0' | '0.2.0';
   catalog_id: string;
   version: string;
   /**
@@ -732,6 +764,17 @@ export interface ModelCatalog {
         ...('low' | 'medium' | 'high' | 'xhigh' | 'max')[],
       ];
       capabilities: string[];
+      /**
+       * How this entry is answered. `replay` reads the objective-keyed answers a human wrote into the recorded-answers file; `agent-submission` reads a Case-bound submission an external coding agent made through the Continuity CLI, and requires its provenance; `anthropic-messages` makes one live call to the Anthropic Messages API with the stated wire model id. Absent means `replay`, which is what every 0.1.0 catalog meant.
+       */
+      answered_via?:
+        | {
+            channel: 'replay' | 'agent-submission';
+          }
+        | {
+            channel: 'anthropic-messages';
+            wire_model_id: string;
+          };
     },
     ...{
       id: string;
@@ -748,15 +791,45 @@ export interface ModelCatalog {
         ...('low' | 'medium' | 'high' | 'xhigh' | 'max')[],
       ];
       capabilities: string[];
+      /**
+       * How this entry is answered. `replay` reads the objective-keyed answers a human wrote into the recorded-answers file; `agent-submission` reads a Case-bound submission an external coding agent made through the Continuity CLI, and requires its provenance; `anthropic-messages` makes one live call to the Anthropic Messages API with the stated wire model id. Absent means `replay`, which is what every 0.1.0 catalog meant.
+       */
+      answered_via?:
+        | {
+            channel: 'replay' | 'agent-submission';
+          }
+        | {
+            channel: 'anthropic-messages';
+            wire_model_id: string;
+          };
     }[],
   ];
 }
 /**
- * A consumer-owned file of answers replayed for `agent` steps, keyed by the step's declared objective. Continuity never writes it. In this version a human writes it by hand, which is why the catalog entry that replays it is named `recorded.no-model-invoked`.
+ * A consumer-owned file of answers for `agent` steps. `answers` is keyed by the step's declared objective, written by hand by a human, and replayed by the recorded channel — which is why the catalog entry that replays it is named `recorded.no-model-invoked`. `submissions` is written by `continuity agent submit`, the one Continuity-owned command that writes this file, on behalf of an external coding agent: Case-bound, carrying provenance, and never overwritten silently. A submission is consumer input, not product truth — it emits no ledger event; the Run that consumes it records what was used.
  */
 export interface RecordedAnswers {
-  schema_version: '0.1.0';
+  schema_version: '0.1.0' | '0.2.0';
   answers: {
     [k: string]: AgentAnswer;
   };
+  /**
+   * Answers submitted by an external coding agent, keyed by the Case id they are bound to and then by the step's declared objective. A Run consumes a submission only for the Case it was bound to: two Cases running the same Procedure share one objective string, and an answer selected for one must never silently serve the other.
+   */
+  submissions?: {
+    [k: string]: {
+      [k: string]: {
+        answer: AgentAnswer;
+        provenance: AnswerProvenance1;
+      };
+    };
+  };
+}
+/**
+ * Who supplied an externally answered step's answer. The reported model id is the submitter's own claim: Continuity cannot verify what model an external agent ran, and every surface that shows it says 'reported, not verified'. Trust in the answer comes from the grounding Check, not from this block.
+ */
+export interface AnswerProvenance1 {
+  submitted_by: string;
+  reported_model_id: string;
+  submitted_at: string;
 }

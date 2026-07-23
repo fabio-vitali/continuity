@@ -169,6 +169,167 @@ describe('additive versioning over immutable instances', () => {
     expect(valid({ cited_assertions: ['a', 'b', 'c', 'd', 'e', 'f'] })).toBe(false);
     expect(valid({ cited_assertions: ['one'], summary: 'and here is what I think' })).toBe(false);
   });
+
+  const catalogEntry = {
+    id: 'recorded.no-model-invoked',
+    label: 'Recorded answer — no model was invoked',
+    cost_relative: 0,
+    supported_efforts: ['low'],
+    capabilities: [],
+  };
+  const catalogFor = (schemaVersion: string, entry: Record<string, unknown> = catalogEntry) => ({
+    schema_version: schemaVersion,
+    catalog_id: 'official.model-catalog',
+    version: '1.1.0',
+    models: [entry],
+  });
+
+  it('model-catalog accepts both its versions and refuses one it has never written', () => {
+    expect(validateRecord('model-catalog.schema.json', catalogFor('0.1.0')).valid).toBe(true);
+    expect(validateRecord('model-catalog.schema.json', catalogFor('0.2.0')).valid).toBe(true);
+    expect(validateRecord('model-catalog.schema.json', catalogFor('0.3.0')).valid).toBe(false);
+  });
+
+  it('binds the wire model id to the live channel and refuses an unknown channel', () => {
+    const withChannel = (answeredVia: unknown) =>
+      catalogFor('0.2.0', { ...catalogEntry, answered_via: answeredVia });
+    const valid = (answeredVia: unknown) =>
+      validateRecord('model-catalog.schema.json', withChannel(answeredVia)).valid;
+    expect(valid({ channel: 'replay' })).toBe(true);
+    expect(valid({ channel: 'agent-submission' })).toBe(true);
+    expect(valid({ channel: 'anthropic-messages', wire_model_id: 'claude-haiku-4-5' })).toBe(true);
+    // A live entry must state its wire id; a replay entry may not carry one;
+    // a channel this product has never declared is refused, not inferred.
+    expect(valid({ channel: 'anthropic-messages' })).toBe(false);
+    expect(valid({ channel: 'replay', wire_model_id: 'claude-haiku-4-5' })).toBe(false);
+    expect(valid({ channel: 'assumed' })).toBe(false);
+  });
+
+  const agentStep = (extra: Record<string, unknown> = {}) => ({
+    step_id: 'name-verifying-tests',
+    title: 'Name the assertions that bear on the intended outcome',
+    executor: 'agent',
+    objective:
+      "Name the assertions in the declared test report that bear on this Case's intended outcome.",
+    model: { catalog_id: 'external.agent-supplied', effort: 'low' },
+    justification: 'Quoting names out of a bounded report needs the cheapest adequate answerer.',
+    answer_ref: 'cited-assertions',
+    evidence_ref: 'preceding-command-stdout',
+    ...extra,
+  });
+  const procedureFor = (schemaVersion: string, extraAgentFields: Record<string, unknown> = {}) => ({
+    schema_version: schemaVersion,
+    procedure_id: 'official.name-verifying-tests',
+    version: '1.1.0',
+    title: 'Name the declared tests that stand behind the intended outcome',
+    provenance: 'product',
+    mutating: false,
+    steps: [
+      {
+        step_id: 'run-declared-test',
+        title: 'Run the declared test command',
+        executor: 'command',
+        command_ref: 'test',
+      },
+      agentStep(extraAgentFields),
+    ],
+  });
+
+  it('procedure-definition accepts every version it has written and refuses a fourth', () => {
+    for (const schemaVersion of ['0.1.0', '0.2.0', '0.3.0']) {
+      expect(
+        validateRecord('procedure-definition.schema.json', procedureFor(schemaVersion)).valid,
+        schemaVersion,
+      ).toBe(true);
+    }
+    expect(validateRecord('procedure-definition.schema.json', procedureFor('0.4.0')).valid).toBe(
+      false,
+    );
+  });
+
+  it('keeps the advisory request optional, closed, and catalog-shaped', () => {
+    const requested = { catalog_id: 'anthropic.claude-haiku-4-5', effort: 'low' };
+    const valid = (extra: Record<string, unknown>) =>
+      validateRecord('procedure-definition.schema.json', procedureFor('0.3.0', extra)).valid;
+    expect(valid({ requested })).toBe(true);
+    expect(valid({ requested: { catalog_id: 'anthropic.claude-haiku-4-5' } })).toBe(false);
+    expect(valid({ requested: { ...requested, rationale: 'free text has nowhere to go' } })).toBe(
+      false,
+    );
+  });
+
+  const provenance = {
+    submitted_by: 'agent:claude-code',
+    reported_model_id: 'claude-fable-5',
+    submitted_at: '2026-07-23T10:00:00.000Z',
+  };
+  const recordedAnswersFor = (schemaVersion: string, extra: Record<string, unknown> = {}) => ({
+    schema_version: schemaVersion,
+    answers: { 'Name the assertions.': { cited_assertions: ['a named assertion passes'] } },
+    ...extra,
+  });
+
+  it('recorded-answers accepts both its versions and refuses one it has never written', () => {
+    expect(validateRecord('recorded-answers.schema.json', recordedAnswersFor('0.1.0')).valid).toBe(
+      true,
+    );
+    expect(validateRecord('recorded-answers.schema.json', recordedAnswersFor('0.2.0')).valid).toBe(
+      true,
+    );
+    expect(validateRecord('recorded-answers.schema.json', recordedAnswersFor('0.3.0')).valid).toBe(
+      false,
+    );
+  });
+
+  it('a submission is Case-bound and carries provenance, or the file is refused', () => {
+    const answer = { cited_assertions: ['a named assertion passes'] };
+    const valid = (submissions: unknown) =>
+      validateRecord('recorded-answers.schema.json', recordedAnswersFor('0.2.0', { submissions }))
+        .valid;
+    expect(valid({ 'case-0123456789ab': { 'Name the assertions.': { answer, provenance } } })).toBe(
+      true,
+    );
+    // Provenance is required on every submission; the key must be a Case id.
+    expect(valid({ 'case-0123456789ab': { 'Name the assertions.': { answer } } })).toBe(false);
+    expect(valid({ 'not a case id': { 'Name the assertions.': { answer, provenance } } })).toBe(
+      false,
+    );
+  });
+
+  it('step-execution records provenance and the advisory request, and nothing more', () => {
+    const execution = {
+      model_id: 'external.agent-supplied',
+      effort: 'low',
+      selected_by: 'policy',
+      justification: 'The channel is declared in the versioned Procedure.',
+      composed_context: {
+        objective: 'Name the assertions that bear on this Case.',
+        scope_area_ids: [],
+        packs: [],
+        included: [{ type: 'case-outcome', label: "The Case's intended outcome", bytes: 42 }],
+        excluded: [{ label: "The project's source files", reason: 'Excluded by default.' }],
+        est_tokens: 11,
+        rationale: 'No Context Pack exists in this version.',
+      },
+      provenance,
+      requested: { catalog_id: 'anthropic.claude-haiku-4-5', effort: 'low' },
+    };
+    expect(validateRecord('step-execution.schema.json', execution).valid).toBe(true);
+    // Actual token usage is operational telemetry: it has no field here, so it
+    // cannot become product truth.
+    expect(
+      validateRecord('step-execution.schema.json', {
+        ...execution,
+        usage: { input_tokens: 1, output_tokens: 1 },
+      }).valid,
+    ).toBe(false);
+    expect(
+      validateRecord('step-execution.schema.json', {
+        ...execution,
+        provenance: { ...provenance, prompt: 'a prompt has nowhere to go' },
+      }).valid,
+    ).toBe(false);
+  });
 });
 
 const validEvent: DomainEvent = {

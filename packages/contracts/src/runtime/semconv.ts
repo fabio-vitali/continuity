@@ -1,14 +1,17 @@
 /**
- * `continuity.semconv/0.1.0` — the allowlisted Continuity semantic convention.
+ * `continuity.semconv/0.2.0` — the allowlisted Continuity semantic convention.
  *
  * Derived from the review-draft table in `docs/architecture/target-architecture.md`
  * and enforced here rather than merely documented: {@link continuityAttributes}
  * throws on any attribute key outside the allowlist, so telemetry cannot grow ad
  * hoc names. OpenTelemetry's own semantic conventions take precedence wherever
- * they already describe a value; Continuity creates no aliases for them.
+ * they already describe a value; Continuity creates no aliases for them — which
+ * is why the token-usage attributes carry OpenTelemetry's own `gen_ai.*` names
+ * rather than a `continuity.*` synonym. 0.2.0 added those two keys and the
+ * `model-mismatch` reason code; every 0.1.0 name is unchanged.
  */
 
-export const SEMCONV_VERSION = 'continuity.semconv/0.1.0';
+export const SEMCONV_VERSION = 'continuity.semconv/0.2.0';
 
 /** Where an attribute may legitimately appear. */
 export type AttributeSurface = 'event' | 'span' | 'log' | 'metric';
@@ -47,6 +50,7 @@ export const REASON_CODE_VALUES = [
   'citation-ungrounded',
   'agent-unavailable',
   'agent-answer-invalid',
+  'model-mismatch',
   'other',
 ] as const;
 
@@ -90,6 +94,20 @@ export const continuityAttributeAllowlist = {
     surfaces: ['event', 'span', 'log', 'metric'],
     identifier: false,
     values: CHECK_STATUS_VALUES,
+  },
+  // Actual token usage of one live model invocation, under OpenTelemetry's own
+  // GenAI attribute names. Operational telemetry only: retained like any other
+  // span attribute, never part of the ledger or the explanation, and never a
+  // cost — nothing multiplies these counts by a price.
+  'gen_ai.usage.input_tokens': {
+    type: 'string',
+    surfaces: ['span'],
+    identifier: false,
+  },
+  'gen_ai.usage.output_tokens': {
+    type: 'string',
+    surfaces: ['span'],
+    identifier: false,
   },
 } as const satisfies Readonly<Record<string, AttributeDefinition>>;
 

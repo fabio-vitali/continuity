@@ -210,8 +210,32 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
           'citation-ungrounded',
           'agent-unavailable',
           'agent-answer-invalid',
+          'model-mismatch',
           'other',
         ],
+      },
+      answer_provenance: {
+        description:
+          "Who supplied an externally answered step's answer. The reported model id is the submitter's own claim: Continuity cannot verify what model an external agent ran, and every surface that shows it says 'reported, not verified'. Trust in the answer comes from the grounding Check, not from this block.",
+        type: 'object',
+        required: ['submitted_by', 'reported_model_id', 'submitted_at'],
+        properties: {
+          submitted_by: { $ref: '#/$defs/actor' },
+          reported_model_id: { type: 'string', minLength: 1 },
+          submitted_at: { $ref: '#/$defs/iso_date_time' },
+        },
+        additionalProperties: false,
+      },
+      model_selection: {
+        description:
+          "A catalog model id and an effort, as one declaration. Used both for the binding selection a Procedure's agent step declares and for the advisory request an externally answered step may carry.",
+        type: 'object',
+        required: ['catalog_id', 'effort'],
+        properties: {
+          catalog_id: { $ref: '#/$defs/definition_id' },
+          effort: { $ref: '#/$defs/effort' },
+        },
+        additionalProperties: false,
       },
       capture_policy: { enum: ['minimal', 'standard', 'diagnostic'] },
       project_mode: { enum: ['observe', 'guide', 'execute'] },
@@ -812,11 +836,11 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
     $id: 'https://continuity.local/schemas/model-catalog.schema.json',
     title: 'ModelCatalog',
     description:
-      "The product-shipped, versioned catalog an `agent` step's model reference resolves against. Environment resolution, catalog-version snapshots, and provider entries are deferred.",
+      "The product-shipped, versioned catalog an `agent` step's model reference resolves against. Each entry declares how it is answered; who answers a step is routed on that declaration alone, never inferred from the entry id, from key presence, or from answer absence, and nothing falls back from one channel to another. Environment resolution and catalog-version snapshots are deferred.",
     type: 'object',
     required: ['schema_version', 'catalog_id', 'version', 'models'],
     properties: {
-      schema_version: { const: '0.1.0' },
+      schema_version: { enum: ['0.1.0', '0.2.0'] },
       catalog_id: { $ref: './common.schema.json#/$defs/definition_id' },
       version: { $ref: './common.schema.json#/$defs/semantic_version' },
       models: {
@@ -840,6 +864,27 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
               items: { $ref: './common.schema.json#/$defs/effort' },
             },
             capabilities: { type: 'array', items: { type: 'string', minLength: 1 } },
+            answered_via: {
+              description:
+                'How this entry is answered. `replay` reads the objective-keyed answers a human wrote into the recorded-answers file; `agent-submission` reads a Case-bound submission an external coding agent made through the Continuity CLI, and requires its provenance; `anthropic-messages` makes one live call to the Anthropic Messages API with the stated wire model id. Absent means `replay`, which is what every 0.1.0 catalog meant.',
+              oneOf: [
+                {
+                  type: 'object',
+                  required: ['channel'],
+                  properties: { channel: { enum: ['replay', 'agent-submission'] } },
+                  additionalProperties: false,
+                },
+                {
+                  type: 'object',
+                  required: ['channel', 'wire_model_id'],
+                  properties: {
+                    channel: { const: 'anthropic-messages' },
+                    wire_model_id: { type: 'string', minLength: 1 },
+                  },
+                  additionalProperties: false,
+                },
+              ],
+            },
           },
           additionalProperties: false,
         },
@@ -864,7 +909,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       'steps',
     ],
     properties: {
-      schema_version: { enum: ['0.1.0', '0.2.0'] },
+      schema_version: { enum: ['0.1.0', '0.2.0', '0.3.0'] },
       procedure_id: { $ref: './common.schema.json#/$defs/definition_id' },
       version: { $ref: './common.schema.json#/$defs/semantic_version' },
       title: { type: 'string', minLength: 1 },
@@ -935,6 +980,8 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
             minLength: 1,
           },
           model: {
+            description:
+              'Who answers this step: a catalog entry id and an effort. When the entry names an answer channel rather than a model, the effort is nominal and the optional `requested` field may carry the advisory request.',
             type: 'object',
             required: ['catalog_id', 'effort'],
             properties: {
@@ -942,6 +989,11 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
               effort: { $ref: './common.schema.json#/$defs/effort' },
             },
             additionalProperties: false,
+          },
+          requested: {
+            description:
+              "An advisory model request for an externally answered step: a catalog model id and effort the answering agent sees and may honor. It is recorded and shown, never enforced — enforcing a per-step model and billing to the answering agent's own subscription are mutually exclusive — and it is labeled advisory on every surface.",
+            $ref: './common.schema.json#/$defs/model_selection',
           },
           justification: {
             description: "One system-authored line satisfying ADR-0007's cheapest-adequate rule.",
@@ -1057,12 +1109,30 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
     $id: 'https://continuity.local/schemas/recorded-answers.schema.json',
     title: 'RecordedAnswers',
     description:
-      "A consumer-owned file of answers replayed for `agent` steps, keyed by the step's declared objective. Continuity never writes it. In this version a human writes it by hand, which is why the catalog entry that replays it is named `recorded.no-model-invoked`.",
+      "A consumer-owned file of answers for `agent` steps. `answers` is keyed by the step's declared objective, written by hand by a human, and replayed by the recorded channel — which is why the catalog entry that replays it is named `recorded.no-model-invoked`. `submissions` is written by `continuity agent submit`, the one Continuity-owned command that writes this file, on behalf of an external coding agent: Case-bound, carrying provenance, and never overwritten silently. A submission is consumer input, not product truth — it emits no ledger event; the Run that consumes it records what was used.",
     type: 'object',
     required: ['schema_version', 'answers'],
     properties: {
-      schema_version: { const: '0.1.0' },
+      schema_version: { enum: ['0.1.0', '0.2.0'] },
       answers: { type: 'object', additionalProperties: { $ref: './agent-answer.schema.json' } },
+      submissions: {
+        description:
+          "Answers submitted by an external coding agent, keyed by the Case id they are bound to and then by the step's declared objective. A Run consumes a submission only for the Case it was bound to: two Cases running the same Procedure share one objective string, and an answer selected for one must never silently serve the other.",
+        type: 'object',
+        propertyNames: { $ref: './common.schema.json#/$defs/entity_id' },
+        additionalProperties: {
+          type: 'object',
+          additionalProperties: {
+            type: 'object',
+            required: ['answer', 'provenance'],
+            properties: {
+              answer: { $ref: './agent-answer.schema.json' },
+              provenance: { $ref: './common.schema.json#/$defs/answer_provenance' },
+            },
+            additionalProperties: false,
+          },
+        },
+      },
     },
     additionalProperties: false,
   },
@@ -1606,7 +1676,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
     $id: 'https://continuity.local/schemas/step-execution.schema.json',
     title: 'StepExecution',
     description:
-      'What one `agent` step was executed with. The model id is opaque: the domain never branches on it. No escalation, no prior Run, and no retry exist in this version, and no cost of any kind is recorded.',
+      'What one `agent` step was executed with. The model id is opaque: the domain never branches on it. No escalation, no prior Run, no retry, and no cost of any kind is recorded; actual token usage is operational telemetry and never appears here.',
     type: 'object',
     required: ['model_id', 'effort', 'selected_by', 'justification', 'composed_context'],
     properties: {
@@ -1615,6 +1685,16 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       selected_by: { enum: ['human', 'policy', 'agent-proposed'] },
       justification: { type: 'string', minLength: 1 },
       composed_context: { $ref: './composed-context.schema.json' },
+      provenance: {
+        description:
+          "Present when the answer was supplied by an external agent through the submission surface. The reported model id inside is the submitter's claim, shown as 'reported, not verified' on every surface; trust in the answer comes from the grounding Check.",
+        $ref: './common.schema.json#/$defs/answer_provenance',
+      },
+      requested: {
+        description:
+          "The Procedure's advisory model request for an externally answered step: recorded and shown, never enforced.",
+        $ref: './common.schema.json#/$defs/model_selection',
+      },
     },
     additionalProperties: false,
   },

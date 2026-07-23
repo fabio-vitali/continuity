@@ -15,7 +15,7 @@
   ],
   "properties": {
     "schema_version": {
-      "enum": ["0.1.0", "0.2.0"]
+      "enum": ["0.1.0", "0.2.0", "0.3.0"]
     },
     "procedure_id": {
       "$ref": "./common.schema.json#/$defs/definition_id"
@@ -132,6 +132,7 @@
           "minLength": 1
         },
         "model": {
+          "description": "Who answers this step: a catalog entry id and an effort. When the entry names an answer channel rather than a model, the effort is nominal and the optional `requested` field may carry the advisory request.",
           "type": "object",
           "required": ["catalog_id", "effort"],
           "properties": {
@@ -143,6 +144,10 @@
             }
           },
           "additionalProperties": false
+        },
+        "requested": {
+          "description": "An advisory model request for an externally answered step: a catalog model id and effort the answering agent sees and may honor. It is recorded and shown, never enforced — enforcing a per-step model and billing to the answering agent's own subscription are mutually exclusive — and it is labeled advisory on every surface.",
+          "$ref": "./common.schema.json#/$defs/model_selection"
         },
         "justification": {
           "description": "One system-authored line satisfying ADR-0007's cheapest-adequate rule.",

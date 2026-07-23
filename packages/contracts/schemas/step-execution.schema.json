@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://continuity.local/schemas/step-execution.schema.json",
   "title": "StepExecution",
-  "description": "What one `agent` step was executed with. The model id is opaque: the domain never branches on it. No escalation, no prior Run, and no retry exist in this version, and no cost of any kind is recorded.",
+  "description": "What one `agent` step was executed with. The model id is opaque: the domain never branches on it. No escalation, no prior Run, no retry, and no cost of any kind is recorded; actual token usage is operational telemetry and never appears here.",
   "type": "object",
   "required": ["model_id", "effort", "selected_by", "justification", "composed_context"],
   "properties": {
@@ -21,6 +21,14 @@
     },
     "composed_context": {
       "$ref": "./composed-context.schema.json"
+    },
+    "provenance": {
+      "description": "Present when the answer was supplied by an external agent through the submission surface. The reported model id inside is the submitter's claim, shown as 'reported, not verified' on every surface; trust in the answer comes from the grounding Check.",
+      "$ref": "./common.schema.json#/$defs/answer_provenance"
+    },
+    "requested": {
+      "description": "The Procedure's advisory model request for an externally answered step: recorded and shown, never enforced.",
+      "$ref": "./common.schema.json#/$defs/model_selection"
     }
   },
   "additionalProperties": false

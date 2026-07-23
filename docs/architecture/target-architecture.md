@@ -94,9 +94,12 @@ a Collector. OTLP export is optional, disabled by default, and sanitized.
 #### Continuity semantic convention 0.1 review draft
 
 The initial custom namespace is `continuity.*`, identified as
-`continuity.semconv/0.1.0`. OpenTelemetry semantic-convention attributes take
-precedence whenever they already describe a value; Continuity does not create
-aliases for standard trace, HTTP, process, or exception attributes.
+`continuity.semconv/0.2.0` (0.1.0 plus the two GenAI token-usage attributes
+below and the `model-mismatch` reason code). OpenTelemetry semantic-convention
+attributes take precedence whenever they already describe a value; Continuity
+does not create aliases for standard trace, HTTP, process, or exception
+attributes — which is why actual token usage is recorded under OpenTelemetry's
+own `gen_ai.*` names rather than a `continuity.*` synonym.
 
 | Attribute                                           | Type        | Allowed surfaces                          | Cardinality and handling                                                      |
 | --------------------------------------------------- | ----------- | ----------------------------------------- | ----------------------------------------------------------------------------- |
@@ -110,6 +113,8 @@ aliases for standard trace, HTTP, process, or exception attributes.
 | `continuity.correlation.id` / `.causation.id`       | string      | events, spans, structured logs            | Opaque identifiers; W3C trace context remains the trace propagation mechanism |
 | `continuity.reason_code`                            | string enum | events, spans, logs; selected metrics     | Versioned, bounded allowlist; unknown codes map to `other` in metrics         |
 | `continuity.run.status` / `continuity.check.status` | string enum | events, spans, logs, metrics              | Low-cardinality allowlists only                                               |
+| `gen_ai.usage.input_tokens`                         | string      | spans                                     | Actual usage of one live invocation; telemetry only, never ledger truth       |
+| `gen_ai.usage.output_tokens`                        | string      | spans                                     | Actual usage of one live invocation; telemetry only, never ledger truth       |
 
 Identifiers are diagnostic-safe only after local-path, user-data, and secret
 review; they remain excluded from metric dimensions. Free text, prompts,

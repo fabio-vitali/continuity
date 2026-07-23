@@ -62,8 +62,41 @@
         "citation-ungrounded",
         "agent-unavailable",
         "agent-answer-invalid",
+        "model-mismatch",
         "other"
       ]
+    },
+    "answer_provenance": {
+      "description": "Who supplied an externally answered step's answer. The reported model id is the submitter's own claim: Continuity cannot verify what model an external agent ran, and every surface that shows it says 'reported, not verified'. Trust in the answer comes from the grounding Check, not from this block.",
+      "type": "object",
+      "required": ["submitted_by", "reported_model_id", "submitted_at"],
+      "properties": {
+        "submitted_by": {
+          "$ref": "#/$defs/actor"
+        },
+        "reported_model_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "submitted_at": {
+          "$ref": "#/$defs/iso_date_time"
+        }
+      },
+      "additionalProperties": false
+    },
+    "model_selection": {
+      "description": "A catalog model id and an effort, as one declaration. Used both for the binding selection a Procedure's agent step declares and for the advisory request an externally answered step may carry.",
+      "type": "object",
+      "required": ["catalog_id", "effort"],
+      "properties": {
+        "catalog_id": {
+          "$ref": "#/$defs/definition_id"
+        },
+        "effort": {
+          "$ref": "#/$defs/effort"
+        }
+      },
+      "additionalProperties": false
     },
     "capture_policy": {
       "enum": ["minimal", "standard", "diagnostic"]

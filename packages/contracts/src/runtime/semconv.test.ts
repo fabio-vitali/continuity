@@ -27,19 +27,19 @@ function documentedAttributes(): { full: Set<string>; shorthand: Set<string> } {
   const full = new Set<string>();
   const shorthand = new Set<string>();
   for (const line of architecture.split('\n')) {
-    if (!line.startsWith('| `continuity.')) continue;
+    if (!line.startsWith('| `continuity.') && !line.startsWith('| `gen_ai.')) continue;
     for (const [, token] of line.matchAll(/`([^`]+)`/g)) {
       if (token === undefined) continue;
-      if (token.startsWith('continuity.')) full.add(token);
+      if (token.startsWith('continuity.') || token.startsWith('gen_ai.')) full.add(token);
       else if (token.startsWith('.')) shorthand.add(token);
     }
   }
   return { full, shorthand };
 }
 
-describe('continuity.semconv/0.1.0 allowlist', () => {
+describe('continuity.semconv/0.2.0 allowlist', () => {
   it('is versioned', () => {
-    expect(SEMCONV_VERSION).toBe('continuity.semconv/0.1.0');
+    expect(SEMCONV_VERSION).toBe('continuity.semconv/0.2.0');
   });
 
   it('matches the attributes documented in the target architecture', () => {
