@@ -215,73 +215,117 @@ recommended next operation.
 
 ---
 
-## Current phase: Runtime increment 3 — the first `agent` step
+## Current phase: Runtime increment 4 — the agent surface and the live path
 
 **Replaced wholesale when a human opens the next phase.**
 
-Increment 2 is complete on its branch and ADR-0010 is Accepted. This phase
-opens the `agent` executor: the shape through which model work will later
-flow, built so that nothing it returns is believed without being checked
-against evidence. Headline deliverables: (1) a typed `agent` executor whose
-answer is a selection from the evidence it was given, recorded with the model,
-the effort, and exactly what it saw, and carrying no prompt, no response, and
-no reasoning; (2) `official.citations-are-grounded@1.0.0`, the Check that fails
-a Case when a returned string is not in the evidence; (3) this repository's own
-first agent Run and the permanent guard over what such a step records.
+Increment 3 is complete on its branch and ADR-0011 is Accepted. Increment 3
+built the seam: an `agent` step whose answer arrives through
+`ModelInvocationPort`, is validated against a closed schema, and is refused by
+the grounding Check unless every returned string is in the evidence. This phase
+decides **who answers**, and makes both answers real.
 
-**No model is invoked in this phase.** Answers are replayed from a committed
-file by the catalog entry `recorded.no-model-invoked`. Making a real call is
-increment 4 and needs a credential this environment does not have.
+The decision (recorded in ADR-0012): **both callers are product paths.** The
+default is the external coding agent answering through Continuity's own CLI
+surface, billed to its own subscription; Continuity calling the Anthropic
+Messages API itself is strictly opt-in, chosen by publishing a Procedure
+version that names a live catalog entry, and is the only path on which the
+Procedure's per-step model and effort are **enforced**. Enforcing a per-step
+model and billing to a flat subscription are mutually exclusive, so under the
+external-agent path a declared model request is recorded and advisory — a
+quality lever the agent sees and may honor, never a cost lever. **No dynamic
+fallback exists in either direction, ever**: a missing answer fails the Run
+closed (`agent-unavailable`) and never triggers a live call; a missing key
+fails the Run closed and never falls back to the file.
+
+Headline deliverables: (1) the answered fork, with how an entry is answered
+declared per catalog entry (`answered_via`) and routed through the ports —
+core never parses or branches on a model id; (2) the agent CLI surface,
+`continuity agent brief` and `continuity agent submit`, with Case-bound
+submissions and provenance recorded as a labeled, unverified claim; (3) the
+live adapter for the Anthropic Messages API — one bounded `POST` through
+global `fetch` in exactly one named file, the credential structurally confined
+to the composition root and the request header; (4) demo scenario E, in which
+the demo script plays the external coding agent and narrates that it does;
+(5) the opt-in live test, the increment's only spender, run once; (6) this
+repository's own first externally answered Case; (7) ADR-0012, the
+documentation it requires, and the increment-5 design brief.
+
+**The hermeticity claim changes shape.** Through increment 3, `pnpm verify`
+was hermetic by construction: no code path could reach the network. From this
+phase the stated claim is **hermetic by reviewed configuration plus guards**:
+every Procedure and fixture the verification chain touches names a non-live
+catalog entry, a guard enforces exactly that, and the live adapter fails
+closed without a key. `pnpm test:live` is never part of `verify`, `test`, or
+`demo`.
 
 ### Authorized in this phase
 
-- the schema evolution the executor requires, under one rule — a schema whose
-  instances are immutable accepts every version it has ever written, and
-  nothing already committed is rewritten or invalidated: `executor: "agent"`,
-  a third Procedure step kind, `evidence_source: "preceding-agent-answer"`,
-  evidence `kind: "agent-answer"`, four new reason codes, and the canonical
-  schemas for the model catalog, the step execution, the composed context, and
-  the recorded-answers file;
-- a `ModelInvocationPort` in `core` and one recorded adapter in `runtime`,
-  reading a committed `.continuity/recorded-answers.json` and failing closed
-  when an answer is absent;
-- a product-shipped, versioned Model Catalog with one entry,
-  `recorded.no-model-invoked`;
-- `official.name-verifying-tests@1.0.0` and
-  `official.citations-are-grounded@1.0.0`;
-- the composed context and step execution records, and their projection into
-  the existing `run-explanation` contract — which does **not** change;
-- demo scenarios C and D over Tiny Orders: a grounded answer that verifies a
-  Case, and an invented one that blocks it;
-- two self-hosted Cases in this repository's `.continuity/`: the first agent
-  Run, and the guard over what an agent step records;
-- ADR-0011, the documentation updates it requires, marking ADR-0010
-  **Accepted**, and `~/continuity-handoffs/inc4-design.md`;
-- local commits on the increment branch, plus **one** push of `main` and the
-  increment branch to the public GitHub remote, authorized by Fabio on
-  2026-07-22 and conditioned on the first commit having scrubbed the home
-  directory path from tracked files and on a green `pnpm verify`. That
-  authorization is spent once used: a second push, a tag, or a pull request
-  needs a fresh explicit request from the human.
+- additive schema evolution, under ADR-0011's D6 rule (every committed
+  instance keeps its bytes, digest, and validity): `model-catalog` 0.2.0 with
+  a per-entry declaration of how an entry is answered; `procedure-definition`
+  0.3.0 with an optional advisory `requested` on the agent step;
+  `recorded-answers` 0.2.0 with optional per-entry provenance and Case
+  binding; optional provenance and requested-model fields on the step
+  execution record; two allowlisted semconv attribute keys for input and
+  output token usage; reason-code widening where a distinct failure deserves
+  a distinct name;
+- a catalog document with four entries — `recorded.no-model-invoked`,
+  `external.agent-supplied`, `anthropic.claude-haiku-4-5`,
+  `anthropic.claude-opus-4-8` — and routing on the declared answer path
+  through the ports;
+- one live adapter in `packages/runtime` implementing `ModelInvocationPort`
+  as a single bounded `POST` to the Anthropic Messages API through global
+  `fetch`: no SDK, no retries, no streaming, no new runtime dependency in the
+  published bundle; `ModelInvocationResult` gains one optional `usage` field
+  carrying input and output token counts;
+- the `continuity agent` command group: read-only `brief`, and `submit`,
+  which validates at submission time, stamps provenance, writes only
+  `.continuity/recorded-answers.json`, and never overwrites an existing entry
+  silently;
+- `official.name-verifying-tests@1.1.0`, declaring the external-agent channel
+  with an advisory requested model; 1.0.0 keeps its bytes and its digest;
+- the guard rework: `fetch(` permitted in exactly one named adapter file
+  while `node:http`/`node:https`/`node:net` stay banned; no tracked Procedure
+  definition or fixture under the scanned roots names a live catalog entry;
+  nothing outside the composition root reads `ANTHROPIC_API_KEY`; guards over
+  tracked environment files and key-shaped strings unchanged — each new or
+  reworked guard verified against a deliberate violation before being
+  trusted;
+- demo scenario E over Tiny Orders, hermetic and free, the demo script
+  playing the external coding agent and saying so in its narration;
+- `pnpm test:live`, opt-in behind `ANTHROPIC_API_KEY` and
+  `CONTINUITY_LIVE_TEST=1`, failing loudly when invoked without them, run
+  exactly once in this increment; actual token usage is operational telemetry
+  only, never ledger truth;
+- one new self-hosted Case in this repository's `.continuity/`, answered by
+  the implementation session — a real external coding agent — through the
+  public surface;
+- ADR-0012 (amending ADR-0007's cost story), marking ADR-0011 **Accepted**,
+  the documentation updates required, and
+  `~/continuity-handoffs/inc5-design.md`;
+- local commits on the increment branch. Nothing is pushed, tagged, or opened
+  as a pull request: the single push authorization was spent in increment 3,
+  and a new one needs Fabio's explicit request.
 
 ### Not authorized in this phase
 
-- any model provider adapter, provider SDK dependency, or network call from the
-  product, its tests, or the demo — needing one is a design conflict to
-  surface, not absorb;
-- any cost estimate, derived or actual, anywhere;
+- escalation and `prior_run_id`; retry; any per-run or CLI override of model
+  or effort — the human floor of ADR-0011 D5 holds;
+- any monetary figure in product truth, the explanation, or any CLI surface;
+  a price table inside the product; the derived-cost display of ADR-0007
+  (no mutating Run exists, so there is nothing to show it before);
+- automatic fallback between answer paths, in either direction;
 - Context Packs, Context Recipes, Areas, or project-layer guidance;
-- escalation, retry, `prior_run_id`, or any per-run override of model or effort;
-- a new public noun, a new CLI command or flag, or any change to
-  `run-explanation.schema.json`;
-- feedback Signal emission or FeedbackGuard; promotion or learning (ADR-0008);
-- Run resume; rescan and Project Profile diffs; semantic scan suggestions;
-- the SQLite read model, OTLP export, metrics or log export;
-- HTTP API, SSE, MCP server, hooks, or Git/CI/work-system adapters;
-- wiring Studio to the runtime;
-- Guide or Execute mode, any mutating Procedure, multi-writer concurrency,
-  authentication, or Nestfolio;
-- growing Tiny Orders beyond the two new scenarios named above.
+- MCP server, HTTP API, or SSE — the CLI is the agent surface this
+  increment; MCP remains the named first-class future surface;
+- Run resume; feedback Signal emission or FeedbackGuard; promotion or
+  learning (ADR-0008);
+- the SQLite read model; OTLP export; wiring Studio to the runtime;
+- any mutating Procedure, multi-writer concurrency, authentication, or
+  Nestfolio; growing Tiny Orders beyond scenario E;
+- any change to `run-explanation.schema.json`, and any change to the bytes of
+  a file whose digest the committed ledger cites.
 
 ### Expected verification set for a complete checkpoint
 
@@ -297,34 +341,36 @@ increment 4 and needs a credential this environment does not have.
 9. `pnpm test:e2e`
 10. `pnpm test:consumer`
 11. `pnpm guards` — including the committed `.continuity/` categories
-12. `pnpm demo` — all four scenarios end as narrated
+12. `pnpm demo` — all five scenarios end as narrated
 13. report the exact commands and results plus `git status --short`, the
-    current branch, and the push state — after checkpoint 0, that the single
-    authorized push happened and nothing further was pushed; at every later
-    checkpoint, that nothing was pushed, tagged, or opened as a pull request
+    current branch, and the push state — at every checkpoint of this
+    increment, that nothing was pushed, tagged, or opened as a pull request
 
-Steps 2–12 are available as `pnpm verify`. The chain is unchanged from
-increment 2: no new script is added.
+Steps 2–12 are available as `pnpm verify`. Every step in the chain uses
+replay adapters and reaches no network: the chain's hermeticity is reviewed
+configuration plus guards, per this phase's headline. `pnpm test:live` is
+never part of this chain; it is the increment's one deliberate spender, run
+once at its own checkpoint.
 
 ### Invariants this increment does not exercise
 
-State this plainly in every report. Increment 3 invokes no model, spends no
-money, and ships no provider adapter; the answers its agent steps returned were
-written by a human and replayed. It does not demonstrate the mutation-approval
-gate, the feedback loop and its guards (invariant 7), Run resume, rescan and
-Project Profile diffs (only the accept branch of invariant 8 is exercised),
-semantic scan suggestions, Context Packs or Areas, cost of any kind, escalation
-or retry, promotion or learning (ADR-0008), HTTP/SSE/MCP/Studio-on-runtime, any
-Signal adapter beyond CLI ingress, the SQLite read model, OTLP export, or
-multi-writer concurrency. Self-hosting remains the Observe stage only, runs the
-built public bundle in place rather than an npm-installed artifact, and claims
-no ADR-0006 rung-2 promotion evidence. The grounding Check verifies that every
-returned string is in the evidence; it does not verify that the answer is
-useful, complete, or correct.
+State this plainly in every report. Increment 4 makes exactly one live model
+call, inside the opt-in live test; every other path replays and spends
+nothing. It does not demonstrate the mutation-approval gate, the feedback
+loop and its guards (invariant 7), Run resume, rescan and Project Profile
+diffs, semantic scan suggestions, Context Packs or Areas, escalation or
+retry, promotion or learning (ADR-0008), HTTP/SSE/MCP/Studio-on-runtime, the
+SQLite read model, OTLP export, or multi-writer concurrency. The grounding
+Check still verifies quotation only — not relevance, selection quality, or
+correctness — and the reported model of an externally supplied answer is a
+claim Continuity cannot verify; trust in the answer comes from the grounding
+Check, not from provenance. Both limits are stated on every surface that
+shows them.
 
 ### Recommended next operation
 
-When this increment is complete and Fabio has approved its closing report, the
-next operation is the increment-4 design session, started with
-`Run ~/continuity-handoffs/inc4-design.md`. That increment's implementation
-session marks ADR-0011 Accepted in its first commit if Fabio's approval stands.
+When this increment is complete and Fabio has approved its closing report,
+the next operation is the increment-5 design session, started with
+`Run ~/continuity-handoffs/inc5-design.md`. That increment's implementation
+session marks ADR-0012 Accepted in its first commit if Fabio's approval
+stands.

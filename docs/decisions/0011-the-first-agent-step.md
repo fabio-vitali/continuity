@@ -1,6 +1,8 @@
 # ADR-0011: The First `agent` Step, and the Check That Refuses to Trust It
 
-- Status: **Proposed** (2026-07-22, awaiting the increment-3 completion report)
+- Status: **Accepted** (2026-07-23 — Fabio started increment 4, which the
+  development loop defines as approval of the increment-3 closing report; no
+  objection was recorded)
 - Date: 2026-07-22
 - Scope: increment 3 — opening the `agent` executor, the grounding Check, the
   Model Catalog and recorded-answer seam, the schema evolution all of that
