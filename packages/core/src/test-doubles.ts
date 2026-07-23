@@ -25,6 +25,7 @@ import {
 import type { EngineContext } from './engine.js';
 import { AgentUnavailableError, PersistenceError, UsageError } from './errors.js';
 import type {
+  AnswerSubmissionStorePort,
   ApplicationPorts,
   CheckEvaluation,
   CheckEvaluationRequest,
@@ -300,19 +301,75 @@ export const GROUNDING_CHECK: CheckDefinition = {
 };
 
 export const MODEL_CATALOG: ModelCatalog = {
-  schemaVersion: '0.1.0',
+  schemaVersion: '0.2.0',
   catalogId: 'official.model-catalog',
-  version: '1.0.0',
+  version: '1.1.0',
   models: [
     {
+      // Deliberately without `answeredVia`: the absent declaration means the
+      // replay channel, which is what every 0.1.0 catalog meant.
       id: 'recorded.no-model-invoked',
       label: 'Recorded answer — no model was invoked',
       costRelative: 0,
       supportedEfforts: ['low'],
       capabilities: [],
     },
+    {
+      id: 'external.agent-supplied',
+      label:
+        'Answer supplied by an external coding agent through the Continuity CLI — model ' +
+        'chosen and reported by that agent, not verified.',
+      costRelative: 0,
+      supportedEfforts: ['low'],
+      capabilities: [],
+      answeredVia: { channel: 'agent-submission' },
+    },
+    {
+      id: 'anthropic.claude-haiku-4-5',
+      label: 'Claude Haiku 4.5 — a live call to the Anthropic Messages API',
+      costRelative: 1,
+      supportedEfforts: ['low'],
+      capabilities: [],
+      answeredVia: { channel: 'anthropic-messages', wireModelId: 'claude-haiku-4-5' },
+    },
   ],
 };
+
+/**
+ * The 1.1.0 shape of the agent Procedure: the same step, answered by an
+ * external coding agent through the submission surface, with an advisory
+ * request the answerer may honor.
+ */
+export const EXTERNAL_AGENT_PROCEDURE: ProcedureDefinition = {
+  ...AGENT_PROCEDURE,
+  schemaVersion: '0.3.0',
+  version: '1.1.0',
+  steps: AGENT_PROCEDURE.steps.map((step) =>
+    step.executor === 'agent'
+      ? {
+          ...step,
+          model: { catalogId: 'external.agent-supplied', effort: 'low' as const },
+          requested: { catalogId: 'anthropic.claude-haiku-4-5', effort: 'low' as const },
+        }
+      : step,
+  ),
+};
+
+/** An in-memory consumer answers file for the submission surface. */
+export class InMemorySubmissionStore implements AnswerSubmissionStorePort {
+  content: string | null;
+  writes = 0;
+  constructor(content: string | null = null) {
+    this.content = content;
+  }
+  async read(): Promise<string | null> {
+    return this.content;
+  }
+  async write(content: string): Promise<void> {
+    this.writes += 1;
+    this.content = content;
+  }
+}
 
 export class StubDefinitions implements DefinitionSourcePort {
   constructor(
@@ -455,6 +512,8 @@ export interface TestPortsOverrides {
   readonly scanner?: ProjectScannerPort;
   readonly clock?: Clock;
   readonly models?: ModelInvocationPort;
+  readonly submissions?: AnswerSubmissionStorePort;
+  readonly telemetry?: TelemetryPort;
 }
 
 export function createTestPorts(overrides: TestPortsOverrides = {}): ApplicationPorts {
@@ -469,7 +528,7 @@ export function createTestPorts(overrides: TestPortsOverrides = {}): Application
     profiles: new InMemoryProfileStore(),
     evidence: new InMemoryEvidenceStore(),
     lock: new NoopLock(),
-    telemetry: new FakeTelemetry(),
+    telemetry: overrides.telemetry ?? new FakeTelemetry(),
     diagnostics: new NoDiagnostics(),
     scanner: overrides.scanner ?? new StubScanner(),
     definitions: overrides.definitions ?? new StubDefinitions(),
@@ -477,6 +536,7 @@ export function createTestPorts(overrides: TestPortsOverrides = {}): Application
     checks: overrides.checks ?? new StubCheckEvaluator(),
     reports: new StubTestReport(),
     models: overrides.models ?? new StubModelInvocation(),
+    submissions: overrides.submissions ?? new InMemorySubmissionStore(),
   };
 }
 

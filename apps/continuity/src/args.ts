@@ -42,6 +42,16 @@ export type Command =
     }
   | { readonly kind: 'case-accept'; readonly caseId: string; readonly reason: string }
   | { readonly kind: 'run-start'; readonly caseId: string; readonly procedure: DefinitionRef }
+  | { readonly kind: 'agent-brief'; readonly caseId: string; readonly procedure: DefinitionRef }
+  | {
+      readonly kind: 'agent-submit';
+      readonly caseId: string;
+      readonly procedure: DefinitionRef;
+      readonly stepId: string | null;
+      readonly citations: readonly string[];
+      readonly reportedModel: string;
+      readonly overwrite: boolean;
+    }
   | { readonly kind: 'list'; readonly what: 'signals' | 'cases' | 'runs' }
   | {
       readonly kind: 'inspect';
@@ -137,7 +147,7 @@ class FlagBag {
   }
 }
 
-const BOOLEAN_FLAGS = new Set(['accept', 'help', 'version']);
+const BOOLEAN_FLAGS = new Set(['accept', 'help', 'version', 'overwrite']);
 
 function splitFlag(token: string): [string, string | undefined] {
   const equals = token.indexOf('=');
@@ -249,6 +259,49 @@ export function parseArguments(
           procedure: parseDefinitionRef('procedure', bag.required('procedure')),
         },
       };
+    }
+
+    case 'agent': {
+      if (second === 'brief') {
+        bag.rejectUnknown([...GLOBAL_FLAGS, 'procedure']);
+        if (!third) {
+          throw new UsageError('Usage: continuity agent brief <case-id> --procedure <id@version>');
+        }
+        return {
+          options: globals(),
+          command: {
+            kind: 'agent-brief',
+            caseId: third,
+            procedure: parseDefinitionRef('procedure', bag.required('procedure')),
+          },
+        };
+      }
+      if (second === 'submit') {
+        bag.rejectUnknown([
+          ...GLOBAL_FLAGS,
+          'case',
+          'procedure',
+          'step',
+          'cite',
+          'reported-model',
+          'overwrite',
+        ]);
+        return {
+          options: globals(),
+          command: {
+            kind: 'agent-submit',
+            caseId: bag.required('case'),
+            procedure: parseDefinitionRef('procedure', bag.required('procedure')),
+            stepId: bag.optional('step'),
+            // Zero --cite flags is a valid, blocking submission: the agent
+            // looked and found nothing that bears on the Case.
+            citations: bag.all('cite'),
+            reportedModel: bag.required('reported-model'),
+            overwrite: bag.has('overwrite'),
+          },
+        };
+      }
+      throw new UsageError('Usage: continuity agent <brief|submit> …');
     }
 
     case 'list': {

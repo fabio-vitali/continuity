@@ -22,6 +22,7 @@ import {
   readConsumerFile,
   Sha256Digest,
   SystemClock,
+  writeConsumerFile,
   type ContinuityPaths,
 } from '@continuity/storage';
 
@@ -99,6 +100,12 @@ export function compose(options: CompositionOptions): Composition {
       submission: new AgentSubmissionSource({ readDocument: readAnswersDocument }),
       ...(apiKey ? { live: new AnthropicMessagesSource({ apiKey, definitions }) } : {}),
     }),
+    // The same consumer file the replay channels read; writing exists for the
+    // one explicit command that records an external agent's submission.
+    submissions: {
+      read: readAnswersDocument,
+      write: (content) => writeConsumerFile(paths.recordedAnswersFile, content),
+    },
   };
 
   return {

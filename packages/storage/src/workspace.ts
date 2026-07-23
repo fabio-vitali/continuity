@@ -14,9 +14,8 @@ export async function initializeWorkspace(paths: ContinuityPaths): Promise<void>
 }
 
 /**
- * Read a consumer-owned file Continuity only ever reads, returning `null` when
- * it is absent. The caller decides what an absence means; here it is simply a
- * fact, not a failure.
+ * Read a consumer-owned file, returning `null` when it is absent. The caller
+ * decides what an absence means; here it is simply a fact, not a failure.
  */
 export async function readConsumerFile(path: string): Promise<string | null> {
   try {
@@ -25,4 +24,14 @@ export async function readConsumerFile(path: string): Promise<string | null> {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
     throw error;
   }
+}
+
+/**
+ * Replace a consumer-owned file wholesale. The one caller is `continuity
+ * agent submit`, which writes the Case-bound submissions of the answers file
+ * — an explicit, consumer-invoked write inside `.continuity/`, never a
+ * side effect of anything else.
+ */
+export async function writeConsumerFile(path: string, content: string): Promise<void> {
+  await writeFile(path, content, 'utf8');
 }

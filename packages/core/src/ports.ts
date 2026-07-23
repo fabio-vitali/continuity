@@ -193,6 +193,20 @@ export interface ModelInvocationPort {
   invoke(request: ModelInvocationRequest): Promise<ModelInvocationResult>;
 }
 
+/**
+ * The consumer answers file, as text. Reading serves every replay channel;
+ * writing exists for exactly one command — `continuity agent submit` — which
+ * writes the Case-bound `submissions` section on behalf of an external coding
+ * agent. A submission is consumer input, not product truth: no ledger event
+ * accompanies a write.
+ */
+export interface AnswerSubmissionStorePort {
+  /** The file's contents, or `null` when it is absent. */
+  read(): Promise<string | null>;
+  /** Replace the file wholesale with the given serialized document. */
+  write(content: string): Promise<void>;
+}
+
 export interface CheckEvaluationRequest {
   readonly definition: CheckDefinition;
   readonly params: Readonly<Record<string, unknown>>;
@@ -288,4 +302,5 @@ export interface ApplicationPorts {
   readonly checks: CheckEvaluatorPort;
   readonly reports: TestReportPort;
   readonly models: ModelInvocationPort;
+  readonly submissions: AnswerSubmissionStorePort;
 }

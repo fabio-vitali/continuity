@@ -90,11 +90,54 @@ export async function inspectCase(ports: ApplicationPorts, caseId: string) {
   const state = await readState(ports);
   const entry = state.cases.get(caseId);
   if (!entry) throw new UsageError(`Unknown Case: ${caseId}`, 'other');
+
+  // Provenance display lives here, reading the ledger: the run-explanation
+  // contract cannot carry it and does not change. The labels travel with the
+  // data, so no surface can show a reported model as a verified one.
+  const catalog = (await ports.definitions.loadModelCatalog()).definition;
+  const agentAnswers = entry.runIds.flatMap((runId) => {
+    const run = state.runs.get(runId);
+    if (!run) return [];
+    return run.steps
+      .filter((step) => step.executor === 'agent' && step.execution)
+      .map((step) => {
+        const execution = step.execution;
+        if (!execution) return {};
+        const entryNow = catalog.models.find((model) => model.id === execution.modelId);
+        return {
+          run_id: runId,
+          step_id: step.stepId,
+          answered_by: {
+            id: execution.modelId,
+            label: entryNow?.label ?? "Unknown model (not in this version's catalog)",
+          },
+          provenance: execution.provenance
+            ? {
+                submitted_by: execution.provenance.submittedBy,
+                reported_model_id: execution.provenance.reportedModelId,
+                reported_model_note:
+                  'Reported by the submitting agent, not verified by Continuity. Trust in the ' +
+                  'answer comes from the grounding Check, not from this claim.',
+                submitted_at: execution.provenance.submittedAt,
+              }
+            : null,
+          requested: execution.requested
+            ? {
+                catalog_id: execution.requested.catalogId,
+                effort: execution.requested.effort,
+                note: 'Advisory: the answering agent sees it and may honor it; nothing enforces it.',
+              }
+            : null,
+        };
+      });
+  });
+
   return {
     ...toRecord<Record<string, unknown>>({ ...entry.record, stage: entry.stage }),
     run_ids: entry.runIds,
     decision_ids: entry.decisionIds,
     outcome: entry.outcome ? toRecord<Record<string, unknown>>(entry.outcome) : null,
+    agent_answers: agentAnswers,
   };
 }
 

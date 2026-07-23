@@ -6,6 +6,7 @@ import { toRecord } from '@continuity/contracts/runtime';
 import {
   acceptCaseCommand,
   acceptProfileProposal,
+  agentBrief,
   assertDecisionReasonCode,
   ContinuityError,
   explainRun,
@@ -17,6 +18,7 @@ import {
   openCaseCommand,
   proposeProfile,
   startRunCommand,
+  submitAgentAnswer,
   submitSignal,
   UsageError,
   type ApplicationPorts,
@@ -30,6 +32,7 @@ import { parseArguments, type Command, type GlobalOptions } from './args.js';
 import { compose } from './composition.js';
 import {
   atLeast,
+  renderAgentBrief,
   renderCases,
   renderProposal,
   renderRunOutcome,
@@ -49,6 +52,11 @@ const HELP = `continuity ${CONTINUITY_VERSION} — observe mode
                        --condition <text> --check <id@version> [--param key=value]
   continuity case accept <case-id> --reason <code> record the human-floor Decision that authorises work
   continuity run start --case <id> --procedure <id@version>
+  continuity agent brief <case-id> --procedure <id@version>
+                                                   what a pending agent step needs, and how to submit
+  continuity agent submit --case <id> --procedure <id@version> --reported-model <id>
+       [--cite <assertion>]... [--step <id>] [--overwrite]
+                                                   submit a Case-bound answer with provenance
   continuity list <signals|cases|runs>
   continuity inspect <signal|case|run> <id>
   continuity --version | --help
@@ -56,7 +64,10 @@ const HELP = `continuity ${CONTINUITY_VERSION} — observe mode
 Procedures
   official.verify-declared-test@1.0.0   run the declared test command, then check it
   official.name-verifying-tests@1.0.0   also ask an agent step which assertions bear on
-                                        the Case, and check every name it returns
+                                        the Case, and check every name it returns; the
+                                        answer replays from the committed answers file
+  official.name-verifying-tests@1.1.0   the same step, answered by an external coding
+                                        agent through \`continuity agent submit\`
 
 Checks
   official.declared-test-passes@1.0.0   a named TAP assertion is ok, with no directive
@@ -65,10 +76,15 @@ Checks
                                         verbatim in the report it was given (no params)
 
 Agent steps
-  No model is invoked in this version. An agent step is answered by replaying the
-  committed file .continuity/recorded-answers.json, keyed by the objective the
-  Procedure declares, through the catalogued model recorded.no-model-invoked. A
-  missing or malformed answer fails the Run; nothing is ever improvised.
+  Who answers an agent step is declared by the Model Catalog entry the versioned
+  Procedure names, and never inferred: recorded.no-model-invoked replays an answer
+  a human wrote into .continuity/recorded-answers.json; external.agent-supplied
+  replays a Case-bound submission a coding agent made through \`continuity agent
+  submit\` — its model is reported by that agent, not verified, and trust in the
+  answer comes from the grounding Check; the anthropic.* entries make one live
+  Messages API call and are named by no shipped Procedure. A missing answer or a
+  missing credential fails the Run closed; nothing falls back, and nothing is
+  ever improvised.
 
 Global options
   --project <path>            project root (default: the current directory)
@@ -297,6 +313,40 @@ async function dispatch(
         accepted.alreadyAccepted
           ? `Case ${accepted.case.caseId} was already accepted; nothing changed.`
           : `Case ${accepted.case.caseId} is ready. Decision ${accepted.decision.decisionId} recorded.`,
+      );
+      return 0;
+    }
+
+    case 'agent-brief': {
+      const brief = await agentBrief(ports, {
+        caseId: command.caseId,
+        procedureId: command.procedure.id,
+        procedureVersion: command.procedure.version,
+      });
+      emit(toRecord(brief), renderAgentBrief(brief));
+      return 0;
+    }
+
+    case 'agent-submit': {
+      const result = await submitAgentAnswer(ports, envelope, {
+        caseId: command.caseId,
+        procedureId: command.procedure.id,
+        procedureVersion: command.procedure.version,
+        stepId: command.stepId,
+        citedAssertions: command.citations,
+        reportedModelId: command.reportedModel,
+        overwrite: command.overwrite,
+      });
+      emit(
+        toRecord(result),
+        `${result.overwrote ? 'Replaced the submission' : 'Recorded a submission'} for Case ` +
+          `${result.caseId}, step "${result.stepId}".\n` +
+          `Reported model: ${result.provenance.reportedModelId} (reported, not verified).\n` +
+          `Submitted by ${result.provenance.submittedBy} at ${result.provenance.submittedAt}.\n` +
+          'A submission is consumer input: no ledger event was written. The Run that consumes\n' +
+          'it records what was used. Start it with:\n' +
+          `  continuity run start --case ${result.caseId} --procedure ` +
+          `${command.procedure.id}@${command.procedure.version}`,
       );
       return 0;
     }

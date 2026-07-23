@@ -1,6 +1,7 @@
 import { validateRecord } from '@continuity/contracts/runtime';
 import { describe, expect, it } from 'vitest';
 
+import { agentBrief, submitAgentAnswer } from './application/agent.js';
 import { acceptCaseCommand, openCaseCommand } from './application/cases.js';
 import { acceptProfileProposal, proposeProfile } from './application/onboarding.js';
 import {
@@ -13,15 +14,18 @@ import {
 import { startRunCommand } from './application/runs.js';
 import { submitSignal } from './application/signals.js';
 import { PersistenceError, UsageError } from './errors.js';
-import type { ApplicationPorts } from './ports.js';
+import type { ApplicationPorts, ModelInvocationPort } from './ports.js';
 import {
   AGENT_PROCEDURE,
   countingIds,
   createTestPorts,
+  EXTERNAL_AGENT_PROCEDURE,
   FailingLedger,
+  FakeTelemetry,
   GROUNDING_CHECK,
   InMemoryLedger,
   InMemoryProfileStore,
+  InMemorySubmissionStore,
   SIGNAL_ENVELOPE,
   StubCheckEvaluator,
   StubCommandRunner,
@@ -566,5 +570,246 @@ describe('the structured Run explanation', () => {
     expect(
       (explanation['diagnostics'] as { redaction_count: number }).redaction_count,
     ).toBeGreaterThan(0);
+  });
+});
+
+describe('the agent surface: brief and submit', () => {
+  /** An accepted project whose Case declares the grounding Check and whose
+   *  Procedure routes the agent step through the submission channel. */
+  async function externalAgentCase(overrides: TestPortsOverrides = {}) {
+    const ports = await acceptedProject({
+      definitions: new StubDefinitions(EXTERNAL_AGENT_PROCEDURE, GROUNDING_CHECK),
+      ...overrides,
+    });
+    const submitted = await submitSignal(ports, TEST_ENVELOPE, { envelope: SIGNAL_ENVELOPE });
+    if (submitted.outcome !== 'accepted') throw new Error('expected an accepted Signal');
+    const opened = await openCaseCommand(ports, TEST_ENVELOPE, {
+      fromSignalId: submitted.signal.signalId,
+      title: 'Name the declared tests that stand behind the outcome',
+      intendedOutcome: 'The assertions that stand behind the outcome are named from the report.',
+      conditionStatement: 'Every assertion the agent step cited appears verbatim in the report.',
+      checkId: GROUNDING_CHECK_ID,
+      checkVersion: '1.0.0',
+      params: {},
+    });
+    await acceptCaseCommand(ports, TEST_ENVELOPE, {
+      caseId: opened.case.caseId,
+      reasonCode: 'outcome-agreed',
+    });
+    return { ports, caseId: opened.case.caseId };
+  }
+
+  const PROCEDURE_REF = {
+    procedureId: 'official.name-verifying-tests',
+    procedureVersion: '1.1.0',
+  };
+
+  const submission = (caseId: string, extra: Record<string, unknown> = {}) => ({
+    caseId,
+    ...PROCEDURE_REF,
+    stepId: null,
+    citedAssertions: [TEST_NAME],
+    reportedModelId: 'claude-fable-5',
+    overwrite: false,
+    ...extra,
+  });
+
+  it('briefs the pending step: objective verbatim, channel, advisory request, evidence', async () => {
+    const { ports, caseId } = await externalAgentCase();
+    const brief = await agentBrief(ports, { caseId, ...PROCEDURE_REF });
+
+    expect(brief.caseId).toBe(caseId);
+    expect(brief.testCommand.join(' ')).toContain('npm run --silent test');
+    expect(brief.steps).toHaveLength(1);
+    const step = brief.steps[0];
+    expect(step?.objective).toBe(AGENT_OBJECTIVE);
+    expect(step?.answeredBy).toMatchObject({
+      catalogId: 'external.agent-supplied',
+      channel: 'agent-submission',
+    });
+    expect(step?.answeredBy.label).toContain('not verified');
+    expect(step?.requested).toMatchObject({
+      catalogId: 'anthropic.claude-haiku-4-5',
+      effort: 'low',
+    });
+    expect(step?.answerRef).toBe('cited-assertions');
+  });
+
+  it('refuses to brief an unknown Case or a Procedure with no agent step', async () => {
+    const { ports, caseId } = await externalAgentCase();
+    await expect(
+      agentBrief(ports, { caseId: 'case-ffffffffffff', ...PROCEDURE_REF }),
+    ).rejects.toThrow(/Unknown Case/);
+
+    const commandOnly = await acceptedProject();
+    const walked = await walkToAcceptedCase(commandOnly);
+    await expect(
+      agentBrief(commandOnly, {
+        caseId: walked.case.caseId,
+        procedureId: 'official.verify-declared-test',
+        procedureVersion: '1.0.0',
+      }),
+    ).rejects.toThrow(/declares no agent step/);
+    void caseId;
+  });
+
+  it('writes a Case-bound, provenance-stamped, schema-valid submission and no ledger event', async () => {
+    const store = new InMemorySubmissionStore();
+    const { ports, caseId } = await externalAgentCase({ submissions: store });
+    const eventsBefore = (await ports.ledger.read()).length;
+
+    const result = await submitAgentAnswer(ports, TEST_ENVELOPE, submission(caseId));
+
+    expect(result).toMatchObject({
+      caseId,
+      stepId: 'name-verifying-tests',
+      objective: AGENT_OBJECTIVE,
+      overwrote: false,
+      provenance: {
+        submittedBy: TEST_ENVELOPE.actor,
+        reportedModelId: 'claude-fable-5',
+        submittedAt: '2026-07-22T09:00:00.000Z',
+      },
+    });
+
+    const written = JSON.parse(store.content ?? 'null') as Record<string, unknown>;
+    expect(validateRecord('recorded-answers.schema.json', written)).toEqual({ valid: true });
+    expect(written['schema_version']).toBe('0.2.0');
+    const submissions = written['submissions'] as Record<string, Record<string, unknown>>;
+    expect(Object.keys(submissions)).toEqual([caseId]);
+    expect(submissions[caseId]?.[AGENT_OBJECTIVE]).toMatchObject({
+      answer: { cited_assertions: [TEST_NAME] },
+      provenance: { reported_model_id: 'claude-fable-5' },
+    });
+
+    // A submission is consumer input, not product truth.
+    expect((await ports.ledger.read()).length).toBe(eventsBefore);
+  });
+
+  it('never overwrites an existing submission silently', async () => {
+    const store = new InMemorySubmissionStore();
+    const { ports, caseId } = await externalAgentCase({ submissions: store });
+    await submitAgentAnswer(ports, TEST_ENVELOPE, submission(caseId));
+
+    await expect(submitAgentAnswer(ports, TEST_ENVELOPE, submission(caseId))).rejects.toThrow(
+      /never silent.*--overwrite/,
+    );
+
+    const replaced = await submitAgentAnswer(
+      ports,
+      TEST_ENVELOPE,
+      submission(caseId, { citedAssertions: [], overwrite: true }),
+    );
+    expect(replaced.overwrote).toBe(true);
+    const written = JSON.parse(store.content ?? 'null') as {
+      submissions: Record<string, Record<string, { answer: { cited_assertions: string[] } }>>;
+    };
+    expect(written.submissions[caseId]?.[AGENT_OBJECTIVE]?.answer.cited_assertions).toEqual([]);
+  });
+
+  it('upgrades a 0.1.0 file to 0.2.0 while preserving the recorded answers byte for byte', async () => {
+    const legacy = {
+      schema_version: '0.1.0',
+      answers: { [AGENT_OBJECTIVE]: { cited_assertions: ['a hand-written answer'] } },
+    };
+    const store = new InMemorySubmissionStore(JSON.stringify(legacy, null, 2));
+    const { ports, caseId } = await externalAgentCase({ submissions: store });
+
+    await submitAgentAnswer(ports, TEST_ENVELOPE, submission(caseId));
+
+    const written = JSON.parse(store.content ?? 'null') as Record<string, unknown>;
+    expect(written['schema_version']).toBe('0.2.0');
+    expect(written['answers']).toEqual(legacy.answers);
+    expect(validateRecord('recorded-answers.schema.json', written)).toEqual({ valid: true });
+  });
+
+  it('refuses the surface for a step not answered by agent submission', async () => {
+    const store = new InMemorySubmissionStore();
+    const ports = await acceptedProject({
+      definitions: new StubDefinitions(AGENT_PROCEDURE, GROUNDING_CHECK),
+      submissions: store,
+    });
+    const submitted = await submitSignal(ports, TEST_ENVELOPE, { envelope: SIGNAL_ENVELOPE });
+    if (submitted.outcome !== 'accepted') throw new Error('expected an accepted Signal');
+    const opened = await openCaseCommand(ports, TEST_ENVELOPE, {
+      fromSignalId: submitted.signal.signalId,
+      title: 'A Case on the recorded channel',
+      intendedOutcome: 'The recorded channel keeps its increment-3 semantics.',
+      conditionStatement: 'Every cited assertion appears verbatim in the report.',
+      checkId: GROUNDING_CHECK_ID,
+      checkVersion: '1.0.0',
+      params: {},
+    });
+
+    await expect(
+      submitAgentAnswer(ports, TEST_ENVELOPE, {
+        ...submission(opened.case.caseId),
+        procedureVersion: '1.0.0',
+      }),
+    ).rejects.toThrow(/"replay" channel/);
+    expect(store.writes).toBe(0);
+  });
+
+  it('fails fast on an answer outside the closed shape, before any write', async () => {
+    const store = new InMemorySubmissionStore();
+    const { ports, caseId } = await externalAgentCase({ submissions: store });
+    await expect(
+      submitAgentAnswer(
+        ports,
+        TEST_ENVELOPE,
+        submission(caseId, { citedAssertions: ['a', 'b', 'c', 'd', 'e', 'f'] }),
+      ),
+    ).rejects.toThrow(/does not match the declared/);
+    await expect(
+      submitAgentAnswer(ports, TEST_ENVELOPE, submission(caseId, { reportedModelId: '  ' })),
+    ).rejects.toThrow(/--reported-model/);
+    expect(store.writes).toBe(0);
+  });
+
+  it('records provenance and the advisory request on the execution, and inspect labels them', async () => {
+    const telemetry = new FakeTelemetry();
+    const provenance = {
+      submittedBy: 'agent:claude-code',
+      reportedModelId: 'claude-fable-5',
+      submittedAt: '2026-07-22T09:00:00.000Z',
+    };
+    const models: ModelInvocationPort = {
+      invoke: async () => ({
+        answer: { citedAssertions: [TEST_NAME] },
+        provenance,
+        usage: { inputTokens: 2900, outputTokens: 60 },
+      }),
+    };
+    const { ports, caseId } = await externalAgentCase({ models, telemetry });
+    const result = await startRunCommand(ports, TEST_ENVELOPE, { caseId, ...PROCEDURE_REF });
+
+    expect(result.outcome).toBe('verified');
+    const step = result.steps.find((entry) => entry.executor === 'agent');
+    expect(step?.execution?.provenance).toEqual(provenance);
+    expect(step?.execution?.requested).toEqual({
+      catalogId: 'anthropic.claude-haiku-4-5',
+      effort: 'low',
+    });
+
+    // Usage is operational telemetry: a span attribute, never ledger truth.
+    const stepSpan = telemetry.spans.find(
+      (span) => span.attributes['gen_ai.usage.input_tokens'] !== undefined,
+    );
+    expect(stepSpan?.attributes['gen_ai.usage.input_tokens']).toBe('2900');
+    expect(stepSpan?.attributes['gen_ai.usage.output_tokens']).toBe('60');
+    const ledgerText = JSON.stringify(await ports.ledger.read());
+    expect(ledgerText).not.toContain('usage');
+    expect(ledgerText).not.toContain('2900');
+
+    // Provenance display reads the ledger and carries its labels with it.
+    const inspected = await inspectCase(ports, caseId);
+    const answers = inspected['agent_answers'] as Record<string, unknown>[];
+    expect(answers).toHaveLength(1);
+    expect(answers[0]).toMatchObject({
+      step_id: 'name-verifying-tests',
+      answered_by: { id: 'external.agent-supplied' },
+    });
+    expect(JSON.stringify(answers[0])).toContain('not verified');
+    expect(JSON.stringify(answers[0])).toContain('Advisory');
   });
 });

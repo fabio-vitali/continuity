@@ -160,9 +160,13 @@ describe('official.declared-test-passes@1.0.0', () => {
 describe('product-owned definitions', () => {
   const source = new OfficialDefinitionSource({ sha256 });
 
-  it('ships two Procedures, two Checks, and four catalogued models, validated at load', () => {
+  it('ships three Procedures, two Checks, and four catalogued models, validated at load', () => {
     expect(source.catalogue()).toEqual({
-      procedures: ['official.verify-declared-test@1.0.0', 'official.name-verifying-tests@1.0.0'],
+      procedures: [
+        'official.verify-declared-test@1.0.0',
+        'official.name-verifying-tests@1.0.0',
+        'official.name-verifying-tests@1.1.0',
+      ],
       checks: ['official.declared-test-passes@1.0.0', 'official.citations-are-grounded@1.0.0'],
       models: [
         'recorded.no-model-invoked',

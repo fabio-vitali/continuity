@@ -13,6 +13,7 @@ import modelCatalog from '../models/model-catalog.1.1.0.json' with { type: 'json
 import citationsAreGroundedCheck from '../procedures/official/citations-are-grounded.1.0.0.check.json' with { type: 'json' };
 import declaredTestPassesCheck from '../procedures/official/declared-test-passes.1.0.0.check.json' with { type: 'json' };
 import nameVerifyingTestsProcedure from '../procedures/official/name-verifying-tests.1.0.0.procedure.json' with { type: 'json' };
+import nameVerifyingTestsExternalProcedure from '../procedures/official/name-verifying-tests.1.1.0.procedure.json' with { type: 'json' };
 import verifyDeclaredTestProcedure from '../procedures/official/verify-declared-test.1.0.0.procedure.json' with { type: 'json' };
 
 /**
@@ -80,9 +81,12 @@ export class OfficialDefinitionSource implements DefinitionSourcePort {
   readonly #catalog: ResolvedDefinition<ModelCatalog>;
 
   constructor(options: OfficialDefinitionSourceOptions) {
-    const procedureRecords = [verifyDeclaredTestProcedure, nameVerifyingTestsProcedure].map(
-      (document) =>
-        assertRecord<ProcedureDefinitionJson>('procedure-definition.schema.json', document),
+    const procedureRecords = [
+      verifyDeclaredTestProcedure,
+      nameVerifyingTestsProcedure,
+      nameVerifyingTestsExternalProcedure,
+    ].map((document) =>
+      assertRecord<ProcedureDefinitionJson>('procedure-definition.schema.json', document),
     );
     const checkRecords = [declaredTestPassesCheck, citationsAreGroundedCheck].map((document) =>
       assertRecord<CheckDefinitionJson>('check-definition.schema.json', document),

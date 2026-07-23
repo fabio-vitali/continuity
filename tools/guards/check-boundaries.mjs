@@ -248,10 +248,13 @@ guard(
     }),
 );
 
-// 10. No tracked Procedure definition or fixture names a catalog entry whose
-//     declared channel is live. Every Procedure the verification chain can
-//     touch replays; a consumer chooses the live path by publishing a reviewed
-//     Procedure version, and this repository publishes none.
+// 10. No tracked Procedure definition or fixture is answered by a live
+//     catalog entry. Every Procedure the verification chain can touch
+//     replays; a consumer chooses the live path by publishing a reviewed
+//     Procedure version, and this repository publishes none. A Procedure's
+//     binding `model.catalog_id` is what selects who answers; the advisory
+//     `requested` field is deliberately exempt — nothing enforces it, so it
+//     can make nothing live.
 const shippedCatalog = JSON.parse(
   readFileSync(
     join(workspaceRoot, 'packages', 'runtime', 'models', 'model-catalog.1.1.0.json'),
@@ -261,27 +264,40 @@ const shippedCatalog = JSON.parse(
 const liveEntryIds = shippedCatalog.models
   .filter((model) => model.answered_via?.channel === 'anthropic-messages')
   .map((model) => model.id);
-const definitionShapedFiles = [
+const procedureFiles = files.filter((file) => file.endsWith('.procedure.json'));
+const fixtureFiles = [
   ...files.filter((file) => {
     const path = relative(workspaceRoot, file);
     return (
-      path.endsWith('.procedure.json') ||
-      (path.startsWith('examples/') && path.endsWith('.json')) ||
-      path.endsWith('recorded-answers.json')
+      !path.endsWith('.procedure.json') &&
+      ((path.startsWith('examples/') && path.endsWith('.json')) ||
+        path.endsWith('recorded-answers.json'))
     );
   }),
   ...committedRecordFiles(),
 ];
 guard(
-  'no tracked Procedure definition or fixture names a live catalog entry',
+  'no tracked Procedure definition or fixture is answered by a live catalog entry',
   liveEntryIds.length === 0
     ? ['the shipped catalog declares no live entry, so this guard is guarding nothing']
-    : definitionShapedFiles.flatMap((file) => {
-        const content = readFileSync(file, 'utf8');
-        return liveEntryIds
-          .filter((id) => content.includes(id))
-          .map((id) => `${relative(workspaceRoot, file)} names live entry ${id}`);
-      }),
+    : [
+        ...procedureFiles.flatMap((file) => {
+          const definition = JSON.parse(readFileSync(file, 'utf8'));
+          return (definition.steps ?? [])
+            .filter((step) => liveEntryIds.includes(step.model?.catalog_id))
+            .map(
+              (step) =>
+                `${relative(workspaceRoot, file)} step "${step.step_id}" is answered by live ` +
+                `entry ${step.model.catalog_id}`,
+            );
+        }),
+        ...fixtureFiles.flatMap((file) => {
+          const content = readFileSync(file, 'utf8');
+          return liveEntryIds
+            .filter((id) => content.includes(id))
+            .map((id) => `${relative(workspaceRoot, file)} names live entry ${id}`);
+        }),
+      ],
 );
 
 // 11. Only the two named composition roots read the provider credential from

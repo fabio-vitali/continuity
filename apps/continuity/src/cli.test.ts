@@ -791,10 +791,171 @@ describe('scenario C and D: the first agent step, through the public surface', (
     expect(stdout()).not.toContain(root);
   }, 30000);
 
-  it('lists the new Procedure and Check in --help', async () => {
+  it('lists the Procedures, the Check, and the answer channels in --help', async () => {
     await cli(['--help']);
     expect(stdout()).toContain(AGENT_PROCEDURE);
+    expect(stdout()).toContain('official.name-verifying-tests@1.1.0');
     expect(stdout()).toContain(GROUNDING_CHECK);
-    expect(stdout()).toContain('No model is invoked in this version');
+    expect(stdout()).toContain('never inferred');
+    expect(stdout()).toContain('reported by that agent, not verified');
+    expect(stdout()).toContain('nothing falls back');
   });
+});
+
+describe('the agent surface: brief, submit, and the Run that consumes it', () => {
+  const EXTERNAL_PROCEDURE = 'official.name-verifying-tests@1.1.0';
+  const SECOND_TEST = 'orders outbox rejects an unknown message';
+
+  async function submitAnswer(caseId: string, citations: string[], extra: string[] = []) {
+    return cli([
+      'agent',
+      'submit',
+      '--case',
+      caseId,
+      '--procedure',
+      EXTERNAL_PROCEDURE,
+      '--reported-model',
+      'claude-fable-5',
+      ...citations.flatMap((citation) => ['--cite', citation]),
+      ...extra,
+      '--actor',
+      'agent:claude-code',
+      '--format',
+      'json',
+    ]);
+  }
+
+  it('briefs the pending step with the objective, the advisory request, and how to submit', async () => {
+    const { caseId } = await walkToAcceptedAgentCase('brief');
+    const code = await cli(['agent', 'brief', caseId, '--procedure', EXTERNAL_PROCEDURE]);
+
+    expect(code).toBe(0);
+    expect(stdout()).toContain(AGENT_OBJECTIVE);
+    expect(stdout()).toContain('external.agent-supplied');
+    expect(stdout()).toContain('channel: agent-submission');
+    expect(stdout()).toContain('anthropic.claude-haiku-4-5 @ low — advisory');
+    expect(stdout()).toContain('continuity agent submit');
+    expect(stdout()).toContain('npm run --silent test');
+    expect(stdout()).toContain('blocking answer');
+  });
+
+  it('submits a Case-bound answer with provenance, and never overwrites silently', async () => {
+    const { caseId } = await walkToAcceptedAgentCase('submit');
+    expect(await submitAnswer(caseId, [TEST_NAME])).toBe(0);
+
+    const written = JSON.parse(
+      await readFile(join(root, '.continuity', 'recorded-answers.json'), 'utf8'),
+    );
+    expect(validateRecord('recorded-answers.schema.json', written)).toEqual({ valid: true });
+    expect(written.submissions[caseId][AGENT_OBJECTIVE]).toMatchObject({
+      answer: { cited_assertions: [TEST_NAME] },
+      provenance: {
+        submitted_by: 'agent:claude-code',
+        reported_model_id: 'claude-fable-5',
+      },
+    });
+
+    expect(await submitAnswer(caseId, [TEST_NAME, SECOND_TEST])).toBe(2);
+    expect(stderr()).toContain('never silent');
+
+    expect(await submitAnswer(caseId, [TEST_NAME, SECOND_TEST], ['--overwrite'])).toBe(0);
+    const replaced = JSON.parse(
+      await readFile(join(root, '.continuity', 'recorded-answers.json'), 'utf8'),
+    );
+    expect(replaced.submissions[caseId][AGENT_OBJECTIVE].answer.cited_assertions).toEqual([
+      TEST_NAME,
+      SECOND_TEST,
+    ]);
+  });
+
+  it('runs the Procedure, replays the submission for this Case only, and labels provenance', async () => {
+    const { caseId } = await walkToAcceptedAgentCase('external-run');
+    await submitAnswer(caseId, [TEST_NAME, SECOND_TEST]);
+
+    const code = await cli([
+      'run',
+      'start',
+      '--case',
+      caseId,
+      '--procedure',
+      EXTERNAL_PROCEDURE,
+      '--format',
+      'json',
+    ]);
+    expect(code).toBe(0);
+    const result = JSON.parse(stdout());
+    expect(result.outcome).toBe('verified');
+    const agentStep = result.steps.find((step: { executor: string }) => step.executor === 'agent');
+    expect(agentStep.execution.model_id).toBe('external.agent-supplied');
+    expect(agentStep.execution.provenance).toMatchObject({
+      submitted_by: 'agent:claude-code',
+      reported_model_id: 'claude-fable-5',
+    });
+    expect(agentStep.execution.requested).toEqual({
+      catalog_id: 'anthropic.claude-haiku-4-5',
+      effort: 'low',
+    });
+
+    // The explanation contract did not change; provenance display lives on
+    // `inspect case`, which reads the ledger and carries its labels with it.
+    await cli(['inspect', 'run', result.run.run_id]);
+    const explanation = JSON.parse(stdout());
+    expect(explanation.schema_version).toBe('0.2.0');
+    expect(JSON.stringify(explanation.steps)).not.toContain('provenance');
+
+    await cli(['inspect', 'case', caseId]);
+    const inspected = JSON.parse(stdout());
+    expect(inspected.agent_answers).toHaveLength(1);
+    expect(inspected.agent_answers[0].answered_by.id).toBe('external.agent-supplied');
+    expect(inspected.agent_answers[0].provenance.reported_model_id).toBe('claude-fable-5');
+    expect(inspected.agent_answers[0].provenance.reported_model_note).toContain('not verified');
+    expect(inspected.agent_answers[0].requested.note).toContain('Advisory');
+  }, 30000);
+
+  it('fails the Run closed when the submission is bound to a different Case', async () => {
+    const { caseId } = await walkToAcceptedAgentCase('foreign');
+    // A submission exists, but for a Case id that is not this one.
+    await mkdir(join(root, '.continuity'), { recursive: true });
+    await writeFile(
+      join(root, '.continuity', 'recorded-answers.json'),
+      JSON.stringify(
+        {
+          schema_version: '0.2.0',
+          answers: { [AGENT_OBJECTIVE]: { cited_assertions: [TEST_NAME] } },
+          submissions: {
+            'case-ffffffffffff': {
+              [AGENT_OBJECTIVE]: {
+                answer: { cited_assertions: [TEST_NAME] },
+                provenance: {
+                  submitted_by: 'agent:someone-else',
+                  reported_model_id: 'claude-fable-5',
+                  submitted_at: '2026-07-23T10:00:00.000Z',
+                },
+              },
+            },
+          },
+        },
+        null,
+        2,
+      ),
+      'utf8',
+    );
+
+    const code = await cli([
+      'run',
+      'start',
+      '--case',
+      caseId,
+      '--procedure',
+      EXTERNAL_PROCEDURE,
+      '--format',
+      'json',
+    ]);
+    // The objective-keyed answer for the recorded channel is not consulted,
+    // and the foreign Case's submission never serves this one.
+    expect(code).toBe(1);
+    const result = JSON.parse(stdout());
+    expect(result.outcome).toBe('failed');
+    expect(result.summary).toContain('no submission for this Case');
+  }, 30000);
 });

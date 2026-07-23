@@ -22,6 +22,15 @@ export {
   type OpenCaseResult,
 } from './application/cases.js';
 export {
+  agentBrief,
+  submitAgentAnswer,
+  type AgentBriefInput,
+  type AgentBriefResult,
+  type AgentBriefStep,
+  type SubmitAgentAnswerInput,
+  type SubmitAgentAnswerResult,
+} from './application/agent.js';
+export {
   acceptProfileProposal,
   proposeProfile,
   type AcceptProfileResult,
@@ -70,6 +79,7 @@ export {
 } from './errors.js';
 export { assertModeSupported, assertProcedureAllowed, SUPPORTED_MODES } from './policy.js';
 export type {
+  AnswerSubmissionStorePort,
   ApplicationPorts,
   CheckEvaluation,
   CheckEvaluationRequest,

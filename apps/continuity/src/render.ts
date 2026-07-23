@@ -1,5 +1,11 @@
 import type { PresentationVerbosity } from '@continuity/contracts/runtime';
-import type { ListedCase, ListedRun, ListedSignal, StartRunResult } from '@continuity/core';
+import type {
+  AgentBriefResult,
+  ListedCase,
+  ListedRun,
+  ListedSignal,
+  StartRunResult,
+} from '@continuity/core';
 import { RECORDED_MODEL_ID } from '@continuity/runtime';
 
 /**
@@ -31,6 +37,60 @@ export function table(rows: readonly (readonly string[])[]): string {
         .trimEnd(),
     )
     .join('\n');
+}
+
+/**
+ * The brief an external coding agent reads before answering a step. Every
+ * honesty label the product owes appears here: the request is advisory, the
+ * answer shape is closed, and the grounding Check is what stands behind it.
+ */
+export function renderAgentBrief(brief: AgentBriefResult): string {
+  const lines: string[] = [
+    `Agent brief — Case ${brief.caseId}: ${brief.caseTitle}`,
+    `Intended outcome: ${brief.intendedOutcome}`,
+    `Procedure: ${brief.procedureId}@${brief.procedureVersion}`,
+  ];
+  for (const step of brief.steps) {
+    lines.push(
+      '',
+      `Step "${step.stepId}" — ${step.title}`,
+      '  Objective (answer exactly this, from the evidence):',
+      `    ${step.objective}`,
+      `  Answered by: ${step.answeredBy.catalogId} (channel: ${step.answeredBy.channel})`,
+      `    ${step.answeredBy.label}`,
+    );
+    if (step.requested) {
+      lines.push(
+        `  Requested: ${step.requested.catalogId} @ ${step.requested.effort} — advisory. You`,
+        '    may honor it; nothing enforces it, and nothing verifies what you ran.',
+      );
+    }
+    lines.push(
+      '  Evidence the Run will compose:',
+      "    - the Case's intended outcome, quoted above;",
+      '    - the assertion descriptions published by the declared test command:',
+      `        ${brief.testCommand.join(' ')}`,
+      '      Run it yourself and read the TAP report. Only assertion descriptions are',
+      "      compared; the report's diagnostic blocks and the project's sources are",
+      '      excluded.',
+      '  Answer shape (closed): {"cited_assertions": [at most 5 strings]}',
+      '    Every string must appear verbatim as an assertion description in that',
+      '    report, or the grounding Check fails the Run. An empty selection is a',
+      '    valid, blocking answer.',
+      '  Submit with:',
+      `    continuity agent submit --case ${brief.caseId} \\`,
+      `      --procedure ${brief.procedureId}@${brief.procedureVersion} \\`,
+      '      --reported-model <the model you actually ran> \\',
+      '      --cite "<assertion description>" [--cite "…"]',
+    );
+  }
+  lines.push(
+    '',
+    'Then start the Run, which replays the submission synchronously and checks it:',
+    `  continuity run start --case ${brief.caseId} --procedure ` +
+      `${brief.procedureId}@${brief.procedureVersion}`,
+  );
+  return lines.join('\n');
 }
 
 export function renderSignals(
