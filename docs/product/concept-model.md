@@ -52,7 +52,11 @@ important supporting object, but not an additional top-level workflow.
   documentation; they vary per project and are not a product-fixed set.
 - A **Model Catalog** entry is an environment-resolved, replaceable model: a
   concrete id, label, relative cost, supported efforts, and coarse capabilities.
-  The core treats the id as opaque and never branches on it.
+  Each entry also declares how it is answered — a replayed recording, an
+  external coding agent's Case-bound submission, or a live provider call — and
+  who answers a step is routed on that declaration alone, never inferred and
+  never switched by a fallback. The core treats the id as opaque and never
+  branches on it.
 - A per-step **Execution** record captures the model, effort, and a one-line
   cheapest-adequate justification actually used for an `agent` step, plus who
   selected it. A retry reuses the same Execution; escalation to more power is a

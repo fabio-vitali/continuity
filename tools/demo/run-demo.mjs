@@ -13,6 +13,7 @@ import {
   AGENT_CASE,
   AGENT_OBJECTIVE,
   CASE,
+  EXTERNAL_AGENT_CASE,
   SIGNAL_ENVELOPE,
   TEST_NAME,
   disposeConsumer,
@@ -21,6 +22,7 @@ import {
   packArtifact,
   porcelain,
   prepareConsumer,
+  run,
   walkTheCase,
 } from '../harness/consumer-harness.mjs';
 
@@ -237,6 +239,137 @@ const SCENARIOS = [
   },
 ];
 
+/** What the demo reports itself as when it submits: honest, and displayed as a claim. */
+const PLAYED_AGENT_MODEL = 'demo-script.no-model-involved';
+
+/**
+ * Scenario E: the external-agent surface, played honestly. This demo script
+ * **plays** the external coding agent — it asks for the brief, runs the
+ * declared test command itself, selects from the real TAP report, and submits
+ * through the public CLI with provenance. No model is involved anywhere, and
+ * every surface says so.
+ */
+function playScenarioE(tarball) {
+  const consumer = prepareConsumer('demo-e', null);
+  gitInit(consumer, 'tiny-orders fixture');
+  const cli = installPackedArtifact(consumer, tarball);
+
+  const walk = walkTheCase(consumer, cli, EXTERNAL_AGENT_CASE, {
+    beforeRun: ({ caseId }) => {
+      const brief = cli(['agent', 'brief', caseId, '--procedure', EXTERNAL_AGENT_CASE.procedure]);
+      const report = run('npm', ['run', '--silent', 'test'], { cwd: consumer });
+      const citations = report.stdout
+        .split('\n')
+        .map((line) => /^ok \d+ - (.+)$/.exec(line)?.[1])
+        .filter(Boolean)
+        .map((name) => (name.split('#')[0] ?? name).trim())
+        .filter((name) => name.includes('outbox'))
+        .slice(0, 5);
+      const submitted = cli([
+        'agent',
+        'submit',
+        '--case',
+        caseId,
+        '--procedure',
+        EXTERNAL_AGENT_CASE.procedure,
+        '--reported-model',
+        PLAYED_AGENT_MODEL,
+        ...citations.flatMap((citation) => ['--cite', citation]),
+        '--actor',
+        'agent:demo-script',
+      ]);
+      return { brief, citations, submitted };
+    },
+  });
+
+  const result = walk.runResult;
+  const check = result.checks[0];
+  const commandStep = result.steps.find((step) => step.executor === 'command');
+  const agentStep = result.steps.find((step) => step.executor === 'agent');
+  const inspected = JSON.parse(cli(['inspect', 'case', walk.caseId]).stdout);
+  const answer = inspected.agent_answers?.[0];
+
+  say();
+  say('── Scenario E — the answer arrives from outside, through the front door');
+  say();
+  say(
+    wrap(
+      'A fifth copy, the same Case as scenario C, and one honest difference: this demo ' +
+        'script now plays the external coding agent. No model is involved, and Continuity is ' +
+        'told exactly that. The Procedure declares that the step is answered by ' +
+        '"external.agent-supplied", and carries a request for a model the answering agent may ' +
+        'honor — advisory, never enforced.',
+      '  ',
+    ),
+  );
+  say();
+  say('  The played agent asked for its brief, ran the declared test command itself,');
+  say('  read the TAP report, and submitted its selection through the public CLI:');
+  say(`    it cited: ${walk.beforeRun.citations.join('; ')}`);
+  say(
+    wrap(
+      `it reported the model as "${PLAYED_AGENT_MODEL}" — a claim Continuity records and ` +
+        'labels, and does not verify.',
+      '    ',
+    ),
+  );
+  say();
+  say('  Only then was the Run authorised. It replayed the submission bound to this');
+  say('  Case — a submission made for another Case would never serve this one:');
+  say(`    the declared command exited ${commandStep.command_result.exit_code}.`);
+  say(`    the answer named: ${agentStep.agent_result.answer.cited_assertions.join('; ')}`);
+  say(`    then Continuity checked the claim, and the check ${check.status}:`);
+  say(wrap(check.detail, '      '));
+  say();
+  say('  `continuity inspect case` shows the provenance with its labels attached:');
+  say(`    answered by: ${answer?.answered_by?.id}`);
+  say(`    reported model: ${answer?.provenance?.reported_model_id} — reported, not verified`);
+  say(`    requested: ${answer?.requested?.catalog_id} @ ${answer?.requested?.effort} — advisory`);
+  say();
+  say(`  The Case is ${result.outcome}.`);
+  say();
+  const touched = porcelain(consumer, { expand: true });
+  say(wrap(`git status in the example project reports: ${touched.join(', ')}`, '  '));
+  say('  Only .continuity/ was written. Tiny Orders itself is untouched.');
+
+  expect('scenario e ends verified', result.outcome === 'verified');
+  expect('scenario e exits 0', walk.started.status === 0);
+  expect('scenario e check is check-passed', check.reason_code === 'check-passed');
+  expect(
+    'scenario e cites the two outbox assertions from the real report',
+    JSON.stringify(walk.beforeRun.citations) ===
+      JSON.stringify([TEST_NAME, 'orders outbox rejects an unknown message']),
+  );
+  expect(
+    'scenario e is answered by the external channel',
+    agentStep?.execution.model_id === 'external.agent-supplied',
+  );
+  expect(
+    'scenario e records the reported model as a labeled claim',
+    agentStep?.execution.provenance?.reported_model_id === PLAYED_AGENT_MODEL &&
+      typeof answer?.provenance?.reported_model_note === 'string' &&
+      answer.provenance.reported_model_note.includes('not verified'),
+  );
+  expect(
+    'scenario e records the advisory request and labels it advisory',
+    agentStep?.execution.requested?.catalog_id === 'anthropic.claude-haiku-4-5' &&
+      typeof answer?.requested?.note === 'string' &&
+      answer.requested.note.includes('Advisory'),
+  );
+  expect(
+    'scenario e records no prompt, response, or reasoning',
+    !/"(prompt|response|raw|raw_response|messages|completion|reasoning|thinking|chain_of_thought)"/.test(
+      JSON.stringify(agentStep),
+    ),
+  );
+  expect(
+    'scenario e writes only .continuity/ paths',
+    touched.length > 0 && touched.every((path) => path.startsWith('.continuity')),
+  );
+
+  disposeConsumer(consumer);
+}
+
 const { tarball, packDir, version } = packArtifact();
 try {
   say(`Continuity ${version} — a demonstration, in Observe mode.`);
@@ -252,9 +385,10 @@ try {
   );
 
   for (const scenario of SCENARIOS) playScenario(scenario, tarball);
+  playScenarioE(tarball);
 
   say();
-  say('── All four endings wrote nothing outside .continuity/.');
+  say('── All five endings wrote nothing outside .continuity/.');
   say(
     wrap(
       'A command that exits successfully is not a finished job, and neither is a confident ' +
@@ -265,9 +399,11 @@ try {
   );
   say(
     wrap(
-      'No model was invoked anywhere above. The two answers were written by a human and ' +
-        'replayed, so what scenarios C and D demonstrate is the path an answer travels and ' +
-        "the check that refuses to trust it — not a model's judgment.",
+      'No model was invoked anywhere above and nothing was spent. The answers of scenarios C ' +
+        'and D were written by a human and replayed; the answer of scenario E was submitted ' +
+        'by this demo script playing the external coding agent, labeled as exactly that. What ' +
+        'they demonstrate is the path an answer travels and the check that refuses to trust ' +
+        "it — not a model's judgment.",
       '   ',
     ),
   );

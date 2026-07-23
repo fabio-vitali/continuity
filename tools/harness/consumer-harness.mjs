@@ -72,6 +72,16 @@ export const AGENT_CASE = {
   procedure: 'official.name-verifying-tests@1.0.0',
 };
 
+/**
+ * The same Case on the external-agent channel: the 1.1.0 Procedure's agent
+ * step is answered by a Case-bound submission made through the public CLI,
+ * not by the committed answers file.
+ */
+export const EXTERNAL_AGENT_CASE = {
+  ...AGENT_CASE,
+  procedure: 'official.name-verifying-tests@1.1.0',
+};
+
 /** The objective the agent Procedure declares, and the key its answer is filed under. */
 export const AGENT_OBJECTIVE =
   "Name the assertions in the declared test report that bear on this Case's intended outcome.";
@@ -217,8 +227,12 @@ export function installPackedArtifact(consumer, tarball) {
  * Signal; a human-authored Case and its acceptance; one authorized Run. It
  * returns every raw result so a caller can assert on it or narrate it, and
  * asserts nothing itself.
+ *
+ * `hooks.beforeRun({ consumer, cli, caseId })` runs between Case acceptance
+ * and the Run — the answer-before-Run seam where an external agent submits
+ * its answer. Whatever it returns comes back as `beforeRun`.
  */
-export function walkTheCase(consumer, cli, caseSpec = CASE) {
+export function walkTheCase(consumer, cli, caseSpec = CASE, hooks = {}) {
   const proposal = cli(['init', '--format', 'json']);
   const statusAfterInit = porcelain(consumer);
   const accepted = cli(['init', '--accept', '--reason', 'reviewed-and-accepted']);
@@ -248,6 +262,7 @@ export function walkTheCase(consumer, cli, caseSpec = CASE) {
   const caseId = JSON.parse(opened.stdout).case.case_id;
 
   const acceptedCase = cli(['case', 'accept', caseId, '--reason', 'outcome-agreed']);
+  const beforeRun = hooks.beforeRun ? hooks.beforeRun({ consumer, cli, caseId }) : undefined;
   const started = cli([
     'run',
     'start',
@@ -268,6 +283,7 @@ export function walkTheCase(consumer, cli, caseSpec = CASE) {
     opened,
     caseId,
     acceptedCase,
+    beforeRun,
     started,
     runResult: JSON.parse(started.stdout),
   };

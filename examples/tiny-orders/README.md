@@ -30,6 +30,15 @@ this fixture. They are overlays, not duplicated trees.
 - `skipped-declared-test` — the declared assertion becomes `# SKIP`, so the
   suite still exits 0 while nothing verifies it. The `command` step passes, the
   Check fails, and the Case does not complete.
+- `grounded-agent-answer` — a committed `.continuity/recorded-answers.json`
+  whose citations are real assertion descriptions, replayed for the `agent`
+  step; the grounding Check passes.
+- `invented-agent-answer` — the same file, with one citation naming a test
+  that does not exist; the grounding Check blocks the Case.
+
+Demo scenario E uses no overlay: the demo script plays the external coding
+agent and submits a Case-bound answer through the public
+`continuity agent submit` surface, with provenance, before the Run starts.
 
 ## Boundaries
 
