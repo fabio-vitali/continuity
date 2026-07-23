@@ -1,9 +1,18 @@
 /**
  * The Procedure and Check runtime: three typed executors, the bounded TAP-subset
- * parser they rely on, the recorded-answer adapter an `agent` step is answered
- * by, and the product-owned definitions. Executors report facts and effects;
- * they never write lifecycle state around the Case Engine.
+ * parser they rely on, the answer channels an `agent` step is answered through
+ * — routed on the catalog's declared `answered_via`, never on a model id — and
+ * the product-owned definitions. Executors report facts and effects; they
+ * never write lifecycle state around the Case Engine.
  */
+export {
+  AgentSubmissionSource,
+  type AgentSubmissionSourceOptions,
+} from './agent-submission-source.js';
+export {
+  CatalogRoutedAnswerSource,
+  type CatalogRoutedAnswerSourceOptions,
+} from './catalog-routed-source.js';
 export { OfficialCheckEvaluators } from './check-evaluators.js';
 export {
   CitationsAreGroundedCheck,

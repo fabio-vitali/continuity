@@ -2,6 +2,8 @@ import type { CapturePolicy } from '@continuity/contracts/runtime';
 import type { ApplicationPorts, Clock } from '@continuity/core';
 import { DeterministicProjectScanner } from '@continuity/project';
 import {
+  AgentSubmissionSource,
+  CatalogRoutedAnswerSource,
   ChildProcessCommandRunner,
   OfficialCheckEvaluators,
   OfficialDefinitionSource,
@@ -62,6 +64,9 @@ export function compose(options: CompositionOptions): Composition {
 
   const ids = createIdGenerator(options.idempotencyKey);
 
+  const definitions = new OfficialDefinitionSource({ sha256: (input) => digest.sha256(input) });
+  const readAnswersDocument = () => readConsumerFile(paths.recordedAnswersFile);
+
   const ports: ApplicationPorts = {
     clock,
     ids,
@@ -73,15 +78,17 @@ export function compose(options: CompositionOptions): Composition {
     telemetry: resilientTelemetry(telemetryAdapter),
     diagnostics,
     scanner: new DeterministicProjectScanner({ root: options.projectRoot }),
-    definitions: new OfficialDefinitionSource({ sha256: (input) => digest.sha256(input) }),
+    definitions,
     commands: new ChildProcessCommandRunner({ cwd: options.projectRoot, env: options.env }),
     checks: new OfficialCheckEvaluators(),
     reports: new TapTestReport(),
-    // No provider adapter exists. An `agent` step is answered by replaying a
-    // committed, consumer-written file, so this composition has no code path
-    // that could reach a network or spend money.
-    models: new RecordedAnswerSource({
-      readDocument: () => readConsumerFile(paths.recordedAnswersFile),
+    // Who answers an `agent` step is declared per catalog entry and routed on
+    // that declaration alone. Both composed channels replay from the consumer
+    // file; no live adapter is composed here yet, so a live entry fails closed.
+    models: new CatalogRoutedAnswerSource({
+      definitions,
+      replay: new RecordedAnswerSource({ readDocument: readAnswersDocument }),
+      submission: new AgentSubmissionSource({ readDocument: readAnswersDocument }),
     }),
   };
 

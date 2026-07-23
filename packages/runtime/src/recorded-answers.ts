@@ -18,17 +18,18 @@ export const RECORDED_MODEL_ID = 'recorded.no-model-invoked';
 
 export interface RecordedAnswerSourceOptions {
   /**
-   * The consumer file's contents, or `null` when it is absent. Continuity never
-   * writes this file, so reading it is the whole of its filesystem concern and
-   * the path derivation stays in `storage`.
+   * The consumer file's contents, or `null` when it is absent. This adapter
+   * only reads; the one Continuity-owned writer of the file is `continuity
+   * agent submit`, and it writes the Case-bound `submissions` section, never
+   * the objective-keyed `answers` this adapter replays.
    */
   readonly readDocument: () => Promise<string | null>;
 }
 
 /**
- * The only adapter an `agent` step has in this version: it replays an answer a
- * human wrote into `.continuity/recorded-answers.json`, keyed by the step's
- * declared objective.
+ * The adapter behind the `replay` channel: it replays an answer a human wrote
+ * into `.continuity/recorded-answers.json`, keyed by the step's declared
+ * objective.
  *
  * **No model is invoked, no network call is made, and nothing is improvised.** A
  * missing file, a malformed file, or a missing entry is the typed failure
@@ -36,10 +37,10 @@ export interface RecordedAnswerSourceOptions {
  * even an obviously safe one — would defeat the Check that exists to refuse
  * answers nobody can trace to evidence.
  *
- * It is deliberately a seam rather than a stub. Whoever answers an `agent` step
- * later — Continuity calling a provider, or the external coding agent answering
- * through Continuity's own surface — fills this file's role without changing
- * the shape of anything around it.
+ * Increment 3 built this as a seam; increment 4 filled it twice over. The
+ * external coding agent answers through `AgentSubmissionSource`, and a live
+ * provider call answers through its own adapter — this replay path keeps its
+ * increment-3 semantics unchanged, for the recorded channel only.
  */
 export class RecordedAnswerSource implements ModelInvocationPort {
   readonly #readDocument: () => Promise<string | null>;

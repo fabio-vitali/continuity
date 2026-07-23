@@ -9,7 +9,7 @@ import type {
 import { assertRecord, canonicalJson, toDomain } from '@continuity/contracts/runtime';
 import { UsageError, type DefinitionSourcePort, type ResolvedDefinition } from '@continuity/core';
 
-import modelCatalog from '../models/model-catalog.1.0.0.json' with { type: 'json' };
+import modelCatalog from '../models/model-catalog.1.1.0.json' with { type: 'json' };
 import citationsAreGroundedCheck from '../procedures/official/citations-are-grounded.1.0.0.check.json' with { type: 'json' };
 import declaredTestPassesCheck from '../procedures/official/declared-test-passes.1.0.0.check.json' with { type: 'json' };
 import nameVerifyingTestsProcedure from '../procedures/official/name-verifying-tests.1.0.0.procedure.json' with { type: 'json' };
@@ -38,7 +38,10 @@ export interface OfficialDefinitionSourceOptions {
  * A Procedure names a model and an effort in its own definition, so both are
  * resolved when the definitions load rather than when a Run reaches the step: a
  * Procedure naming a model this build does not ship is a defect in the
- * definition, not a Run outcome a user should discover halfway through.
+ * definition, not a Run outcome a user should discover halfway through. The
+ * advisory `requested` selection is held to the same rule: advisory means the
+ * answering agent may ignore it, never that a definition may name what this
+ * build does not ship.
  */
 export function assertModelsAreCatalogued(
   procedure: ProcedureDefinition,
@@ -46,20 +49,27 @@ export function assertModelsAreCatalogued(
 ): void {
   for (const step of procedure.steps) {
     if (step.executor !== 'agent') continue;
-    const model = catalog.models.find((entry) => entry.id === step.model.catalogId);
-    if (!model) {
-      throw new UsageError(
-        `Procedure ${procedure.procedureId}@${procedure.version} step "${step.stepId}" names ` +
-          `model ${step.model.catalogId}, which this version's Model Catalog does not list. ` +
-          `Available: ${catalog.models.map((entry) => entry.id).join(', ')}.`,
-      );
-    }
-    if (!model.supportedEfforts.includes(step.model.effort)) {
-      throw new UsageError(
-        `Procedure ${procedure.procedureId}@${procedure.version} step "${step.stepId}" asks ` +
-          `${model.id} for "${step.model.effort}" effort, which the catalog does not list for ` +
-          `it. Supported: ${model.supportedEfforts.join(', ')}.`,
-      );
+    const selections = [
+      { field: 'model', selection: step.model },
+      ...(step.requested ? [{ field: 'requested', selection: step.requested }] : []),
+    ];
+    for (const { field, selection } of selections) {
+      const model = catalog.models.find((entry) => entry.id === selection.catalogId);
+      if (!model) {
+        throw new UsageError(
+          `Procedure ${procedure.procedureId}@${procedure.version} step "${step.stepId}" names ` +
+            `${field === 'requested' ? 'advisory ' : ''}model ${selection.catalogId}, which this ` +
+            `version's Model Catalog does not list. ` +
+            `Available: ${catalog.models.map((entry) => entry.id).join(', ')}.`,
+        );
+      }
+      if (!model.supportedEfforts.includes(selection.effort)) {
+        throw new UsageError(
+          `Procedure ${procedure.procedureId}@${procedure.version} step "${step.stepId}" asks ` +
+            `${model.id} for "${selection.effort}" effort, which the catalog does not list for ` +
+            `it. Supported: ${model.supportedEfforts.join(', ')}.`,
+        );
+      }
     }
   }
 }

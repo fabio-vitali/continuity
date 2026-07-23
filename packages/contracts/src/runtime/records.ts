@@ -6,6 +6,7 @@
 import type { Camelize } from './case-conversion.js';
 import type {
   AgentAnswer as AgentAnswerJson,
+  AnswerProvenance as AnswerProvenanceJson,
   Case as CaseJson,
   CaseAcceptedData as CaseAcceptedDataJson,
   CaseBlockedData as CaseBlockedDataJson,
@@ -21,6 +22,7 @@ import type {
   EventEnvelope as EventEnvelopeJson,
   EvidenceReference as EvidenceReferenceJson,
   ModelCatalog as ModelCatalogJson,
+  ModelSelection as ModelSelectionJson,
   ProcedureAgentStep as ProcedureAgentStepJson,
   ProcedureCheckStep as ProcedureCheckStepJson,
   ProcedureCommandStep as ProcedureCommandStepJson,
@@ -44,6 +46,7 @@ import type {
 
 export type {
   AgentAnswerJson,
+  AnswerProvenanceJson,
   CaseJson,
   CaseAcceptedDataJson,
   CaseBlockedDataJson,
@@ -59,6 +62,7 @@ export type {
   EventEnvelopeJson,
   EvidenceReferenceJson,
   ModelCatalogJson,
+  ModelSelectionJson,
   ProcedureAgentStepJson,
   ProcedureCheckStepJson,
   ProcedureCommandStepJson,
@@ -106,8 +110,12 @@ export type Decision = Camelize<DecisionJson>;
 export type DecisionKind = Decision['kind'];
 export type Effort = StepExecution['effort'];
 export type EvidenceReference = Camelize<EvidenceReferenceJson>;
+export type AnswerProvenance = Camelize<AnswerProvenanceJson>;
+export type ModelSelection = Camelize<ModelSelectionJson>;
 export type ModelCatalog = Camelize<ModelCatalogJson>;
 export type CatalogModel = ModelCatalog['models'][number];
+/** How a catalog entry is answered; absent on an entry means `replay`. */
+export type CatalogAnsweredVia = NonNullable<CatalogModel['answeredVia']>;
 export type ProcedureDefinition = Camelize<ProcedureDefinitionJson>;
 export type ProcedureStep = ProcedureDefinition['steps'][number];
 export type ProcedureCommandStep = Camelize<ProcedureCommandStepJson>;

@@ -9,9 +9,16 @@ import type {
   CommandSpec,
   ProcedureDefinition,
 } from '@continuity/contracts/runtime';
-import { AgentUnavailableError, UsageError, type ModelInvocationRequest } from '@continuity/core';
+import {
+  AgentUnavailableError,
+  UsageError,
+  type ModelInvocationPort,
+  type ModelInvocationRequest,
+} from '@continuity/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { AgentSubmissionSource } from './agent-submission-source.js';
+import { CatalogRoutedAnswerSource } from './catalog-routed-source.js';
 import { OfficialCheckEvaluators } from './check-evaluators.js';
 import { CitationsAreGroundedCheck } from './citations-are-grounded-check.js';
 import { ChildProcessCommandRunner } from './command-executor.js';
@@ -153,11 +160,16 @@ describe('official.declared-test-passes@1.0.0', () => {
 describe('product-owned definitions', () => {
   const source = new OfficialDefinitionSource({ sha256 });
 
-  it('ships two Procedures, two Checks, and one catalogued model, validated at load', () => {
+  it('ships two Procedures, two Checks, and four catalogued models, validated at load', () => {
     expect(source.catalogue()).toEqual({
       procedures: ['official.verify-declared-test@1.0.0', 'official.name-verifying-tests@1.0.0'],
       checks: ['official.declared-test-passes@1.0.0', 'official.citations-are-grounded@1.0.0'],
-      models: ['recorded.no-model-invoked'],
+      models: [
+        'recorded.no-model-invoked',
+        'external.agent-supplied',
+        'anthropic.claude-haiku-4-5',
+        'anthropic.claude-opus-4-8',
+      ],
     });
   });
 
@@ -215,17 +227,43 @@ describe('product-owned definitions', () => {
     expect(agentStep.evidenceRef).toBe('preceding-command-stdout');
   });
 
-  it('names the recorded catalog entry so no reader can mistake a replay for a call', async () => {
-    const catalog = await source.loadModelCatalog();
-    expect(catalog.definition.models).toEqual([
+  it('declares per entry how it is answered, so no reader can mistake a replay for a call', async () => {
+    const catalog = (await source.loadModelCatalog()).definition;
+    expect(catalog.version).toBe('1.1.0');
+    expect(
+      catalog.models.map((model) => ({ id: model.id, answeredVia: model.answeredVia })),
+    ).toEqual([
+      { id: 'recorded.no-model-invoked', answeredVia: { channel: 'replay' } },
+      { id: 'external.agent-supplied', answeredVia: { channel: 'agent-submission' } },
       {
-        id: 'recorded.no-model-invoked',
-        label: 'Recorded answer — no model was invoked',
-        costRelative: 0,
-        supportedEfforts: ['low'],
-        capabilities: [],
+        id: 'anthropic.claude-haiku-4-5',
+        answeredVia: { channel: 'anthropic-messages', wireModelId: 'claude-haiku-4-5' },
+      },
+      {
+        id: 'anthropic.claude-opus-4-8',
+        answeredVia: { channel: 'anthropic-messages', wireModelId: 'claude-opus-4-8' },
       },
     ]);
+
+    // The Messages API rejects the effort parameter on Haiku 4.5, so the
+    // catalog must not advertise efforts the adapter cannot map; Opus 4.8
+    // takes all five. Neither channel entry pretends to run at an effort.
+    const efforts = new Map(catalog.models.map((model) => [model.id, model.supportedEfforts]));
+    expect(efforts.get('anthropic.claude-haiku-4-5')).toEqual(['low']);
+    expect(efforts.get('anthropic.claude-opus-4-8')).toEqual([
+      'low',
+      'medium',
+      'high',
+      'xhigh',
+      'max',
+    ]);
+
+    // The labels carry the honesty: the external channel's reported model is a
+    // claim, and its zero relative cost means "billed elsewhere", not "free".
+    const external = catalog.models.find((model) => model.id === 'external.agent-supplied');
+    expect(external?.label).toMatch(/not verified/);
+    expect(external?.label).toMatch(/billed to the answering agent's own subscription/);
+    expect(external?.costRelative).toBe(0);
   });
 
   /**
@@ -235,11 +273,9 @@ describe('product-owned definitions', () => {
    */
   it('refuses at load a Procedure naming an uncatalogued model or an unsupported effort', async () => {
     const catalog = (await source.loadModelCatalog()).definition;
-    const withModel = (model: {
-      catalogId: string;
-      effort: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
-    }): ProcedureDefinition => ({
-      schemaVersion: '0.2.0',
+    type Selection = { catalogId: string; effort: 'low' | 'medium' | 'high' | 'xhigh' | 'max' };
+    const withModel = (model: Selection, requested?: Selection): ProcedureDefinition => ({
+      schemaVersion: '0.3.0',
       procedureId: 'project.made-up',
       version: '1.0.0',
       title: 'A Procedure naming a model this build does not ship',
@@ -252,6 +288,7 @@ describe('product-owned definitions', () => {
           executor: 'agent',
           objective: 'Name something.',
           model,
+          ...(requested ? { requested } : {}),
           justification: 'Cheapest adequate.',
           answerRef: 'cited-assertions',
           evidenceRef: 'preceding-command-stdout',
@@ -271,6 +308,29 @@ describe('product-owned definitions', () => {
         catalog,
       ),
     ).toThrow(/catalog does not list for it/);
+
+    // The advisory request is held to the same load-time rule as the binding
+    // selection: advisory means the answerer may ignore it, never that a
+    // definition may name what this build does not ship.
+    const external: Selection = { catalogId: 'external.agent-supplied', effort: 'low' };
+    expect(() =>
+      assertModelsAreCatalogued(
+        withModel(external, { catalogId: 'vendor.some-model', effort: 'low' }),
+        catalog,
+      ),
+    ).toThrow(/advisory model vendor\.some-model/);
+    expect(() =>
+      assertModelsAreCatalogued(
+        withModel(external, { catalogId: 'anthropic.claude-haiku-4-5', effort: 'max' }),
+        catalog,
+      ),
+    ).toThrow(/catalog does not list for it/);
+    expect(() =>
+      assertModelsAreCatalogued(
+        withModel(external, { catalogId: 'anthropic.claude-haiku-4-5', effort: 'low' }),
+        catalog,
+      ),
+    ).not.toThrow();
   });
 
   /**
@@ -280,7 +340,7 @@ describe('product-owned definitions', () => {
    */
   it('keeps every catalogued model id out of the domain', () => {
     const catalogued = JSON.parse(
-      readFileSync(new URL('../models/model-catalog.1.0.0.json', import.meta.url), 'utf8'),
+      readFileSync(new URL('../models/model-catalog.1.1.0.json', import.meta.url), 'utf8'),
     ) as { models: { id: string }[] };
     const coreDir = new URL('../../core/src/', import.meta.url);
 
@@ -503,6 +563,7 @@ describe('the recorded-answer adapter', () => {
     modelId: 'recorded.no-model-invoked',
     effort: 'low',
     answerRef: 'cited-assertions',
+    caseId: 'case-0123456789ab',
     evidence: [],
   };
   const sourceFor = (document: string | null) =>
@@ -546,6 +607,154 @@ describe('the recorded-answer adapter', () => {
       }),
     );
     await expect(source.invoke(request)).rejects.toThrow(/records no answer for the objective/);
+  });
+});
+
+describe('the agent-submission adapter', () => {
+  const OBJECTIVE = 'Name the assertions that bear on this Case.';
+  const CASE_ID = 'case-0123456789ab';
+  const PROVENANCE = {
+    submitted_by: 'agent:claude-code',
+    reported_model_id: 'claude-fable-5',
+    submitted_at: '2026-07-23T10:00:00.000Z',
+  };
+  const request: ModelInvocationRequest = {
+    objective: OBJECTIVE,
+    modelId: 'external.agent-supplied',
+    effort: 'low',
+    answerRef: 'cited-assertions',
+    caseId: CASE_ID,
+    evidence: [],
+  };
+  const sourceFor = (document: string | null) =>
+    new AgentSubmissionSource({ readDocument: async () => document });
+
+  it('replays the submission bound to this Case, with its provenance', async () => {
+    const source = sourceFor(
+      JSON.stringify({
+        schema_version: '0.2.0',
+        answers: {},
+        submissions: {
+          [CASE_ID]: {
+            [OBJECTIVE]: { answer: { cited_assertions: [TEST_NAME] }, provenance: PROVENANCE },
+          },
+        },
+      }),
+    );
+    await expect(source.invoke(request)).resolves.toEqual({
+      answer: { citedAssertions: [TEST_NAME] },
+      provenance: {
+        submittedBy: 'agent:claude-code',
+        reportedModelId: 'claude-fable-5',
+        submittedAt: '2026-07-23T10:00:00.000Z',
+      },
+    });
+  });
+
+  it('never serves one Case a submission bound to another', async () => {
+    const source = sourceFor(
+      JSON.stringify({
+        schema_version: '0.2.0',
+        answers: {},
+        submissions: {
+          'case-ffffffffffff': {
+            [OBJECTIVE]: { answer: { cited_assertions: [TEST_NAME] }, provenance: PROVENANCE },
+          },
+        },
+      }),
+    );
+    await expect(source.invoke(request)).rejects.toThrow(/no submission for this Case/);
+  });
+
+  it('never falls back to the objective-keyed answers of the recorded channel', async () => {
+    const source = sourceFor(
+      JSON.stringify({
+        schema_version: '0.2.0',
+        answers: { [OBJECTIVE]: { cited_assertions: [TEST_NAME] } },
+      }),
+    );
+    await expect(source.invoke(request)).rejects.toThrow(AgentUnavailableError);
+  });
+
+  it('fails closed when the file is absent', async () => {
+    await expect(sourceFor(null).invoke(request)).rejects.toThrow(AgentUnavailableError);
+  });
+
+  it('fails closed on a file that does not satisfy its published schema', async () => {
+    const source = sourceFor(
+      JSON.stringify({
+        schema_version: '0.2.0',
+        answers: {},
+        submissions: {
+          [CASE_ID]: { [OBJECTIVE]: { answer: { cited_assertions: [TEST_NAME] } } },
+        },
+      }),
+    );
+    await expect(source.invoke(request)).rejects.toThrow(/does not satisfy its published schema/);
+  });
+});
+
+describe('the catalog-routed answer source', () => {
+  const answered = (channel: string): { invoke: ModelInvocationPort['invoke']; calls: number } => {
+    const port = {
+      calls: 0,
+      invoke: async () => {
+        port.calls += 1;
+        return { answer: { citedAssertions: [channel] } };
+      },
+    };
+    return port;
+  };
+  const requestFor = (modelId: string): ModelInvocationRequest => ({
+    objective: 'Name something.',
+    modelId,
+    effort: 'low',
+    answerRef: 'cited-assertions',
+    caseId: 'case-0123456789ab',
+    evidence: [],
+  });
+  const definitions = new OfficialDefinitionSource({ sha256 });
+
+  it('routes each entry on its declared channel, never on the id', async () => {
+    const replay = answered('replay');
+    const submission = answered('agent-submission');
+    const live = answered('anthropic-messages');
+    const router = new CatalogRoutedAnswerSource({ definitions, replay, submission, live });
+
+    await expect(router.invoke(requestFor('recorded.no-model-invoked'))).resolves.toEqual({
+      answer: { citedAssertions: ['replay'] },
+    });
+    await expect(router.invoke(requestFor('external.agent-supplied'))).resolves.toEqual({
+      answer: { citedAssertions: ['agent-submission'] },
+    });
+    await expect(router.invoke(requestFor('anthropic.claude-haiku-4-5'))).resolves.toEqual({
+      answer: { citedAssertions: ['anthropic-messages'] },
+    });
+    expect([replay.calls, submission.calls, live.calls]).toEqual([1, 1, 1]);
+  });
+
+  it('fails a live entry closed when no live adapter is composed, with no fallback', async () => {
+    const replay = answered('replay');
+    const submission = answered('agent-submission');
+    const router = new CatalogRoutedAnswerSource({ definitions, replay, submission });
+
+    await expect(router.invoke(requestFor('anthropic.claude-haiku-4-5'))).rejects.toThrow(
+      AgentUnavailableError,
+    );
+    await expect(router.invoke(requestFor('anthropic.claude-opus-4-8'))).rejects.toThrow(
+      /ANTHROPIC_API_KEY/,
+    );
+    // Fail-closed means fail closed: neither replay channel was consulted.
+    expect([replay.calls, submission.calls]).toEqual([0, 0]);
+  });
+
+  it('refuses an uncatalogued id rather than inferring a channel', async () => {
+    const router = new CatalogRoutedAnswerSource({
+      definitions,
+      replay: answered('replay'),
+      submission: answered('agent-submission'),
+    });
+    await expect(router.invoke(requestFor('vendor.some-model'))).rejects.toThrow(UsageError);
   });
 });
 

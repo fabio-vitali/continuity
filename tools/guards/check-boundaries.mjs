@@ -55,6 +55,25 @@ const NETWORK_REACHES = [
 ];
 const NETWORK_SCANNED_ROOTS = ['packages', 'apps'];
 
+/**
+ * The one file that may call `fetch`: the live Anthropic Messages adapter.
+ * From increment 4 the hermeticity claim is reviewed configuration plus
+ * guards, and this allowlist is the "guards" half of the network part.
+ */
+const FETCH_ALLOWED_FILES = [join('packages', 'runtime', 'src', 'anthropic-messages-source.ts')];
+
+/**
+ * The files that may read the provider credential from the environment: the
+ * product composition root, and the opt-in live test, which is the composition
+ * root of its own isolated fixture. The needle is a regex for an actual env
+ * read — a message that merely names the variable is fine.
+ */
+const ENV_KEY_READ = new RegExp(`\\benv(?:\\.|\\[["'\`])${['ANTHROPIC', 'API_KEY'].join('_')}`);
+const ENV_KEY_ALLOWED_FILES = [
+  join('apps', 'continuity', 'src', 'composition.ts'),
+  join('tools', 'live-test', 'run-live-test.mjs'),
+];
+
 let failures = 0;
 
 function guard(description, problems) {
@@ -207,21 +226,73 @@ guard(
   }),
 );
 
-// 9. The product cannot reach the network. Increment 3 ships no provider
-//    adapter, so `pnpm verify` is hermetic and free by construction.
+// 9. The product's only network reach is the single named live adapter. The
+//    `fetch` call is permitted in exactly that file; the node network builtins
+//    stay banned everywhere under `packages/` and `apps/`. Through increment 3
+//    this guard proved hermeticity by construction; from increment 4 the claim
+//    is hermetic by reviewed configuration plus guards, and this is one of the
+//    guards.
 guard(
-  'no product source file can reach the network',
+  'the only network reach is the single named live adapter',
   files
     .filter((file) => {
       const path = relative(workspaceRoot, file);
       return NETWORK_SCANNED_ROOTS.some((root) => path.startsWith(`${root}/`));
     })
     .flatMap((file) => {
+      const path = relative(workspaceRoot, file);
       const content = readFileSync(file, 'utf8');
-      return NETWORK_REACHES.filter((reach) => content.includes(reach.needle)).map(
-        (reach) => `${relative(workspaceRoot, file)} ${reach.label}`,
-      );
+      return NETWORK_REACHES.filter((reach) => content.includes(reach.needle))
+        .filter((reach) => !(reach.needle === 'fetch(' && FETCH_ALLOWED_FILES.includes(path)))
+        .map((reach) => `${path} ${reach.label}`);
     }),
+);
+
+// 10. No tracked Procedure definition or fixture names a catalog entry whose
+//     declared channel is live. Every Procedure the verification chain can
+//     touch replays; a consumer chooses the live path by publishing a reviewed
+//     Procedure version, and this repository publishes none.
+const shippedCatalog = JSON.parse(
+  readFileSync(
+    join(workspaceRoot, 'packages', 'runtime', 'models', 'model-catalog.1.1.0.json'),
+    'utf8',
+  ),
+);
+const liveEntryIds = shippedCatalog.models
+  .filter((model) => model.answered_via?.channel === 'anthropic-messages')
+  .map((model) => model.id);
+const definitionShapedFiles = [
+  ...files.filter((file) => {
+    const path = relative(workspaceRoot, file);
+    return (
+      path.endsWith('.procedure.json') ||
+      (path.startsWith('examples/') && path.endsWith('.json')) ||
+      path.endsWith('recorded-answers.json')
+    );
+  }),
+  ...committedRecordFiles(),
+];
+guard(
+  'no tracked Procedure definition or fixture names a live catalog entry',
+  liveEntryIds.length === 0
+    ? ['the shipped catalog declares no live entry, so this guard is guarding nothing']
+    : definitionShapedFiles.flatMap((file) => {
+        const content = readFileSync(file, 'utf8');
+        return liveEntryIds
+          .filter((id) => content.includes(id))
+          .map((id) => `${relative(workspaceRoot, file)} names live entry ${id}`);
+      }),
+);
+
+// 11. Only the two named composition roots read the provider credential from
+//     the environment. Everything else receives it as an injected opaque value
+//     or does not see it at all.
+guard(
+  'nothing outside the composition roots reads the provider credential',
+  files
+    .filter((file) => !ENV_KEY_ALLOWED_FILES.includes(relative(workspaceRoot, file)))
+    .filter((file) => ENV_KEY_READ.test(readFileSync(file, 'utf8')))
+    .map((file) => `${relative(workspaceRoot, file)} reads the credential from the environment`),
 );
 
 console.log(failures === 0 ? '\nAll guards passed.' : `\n${failures} guard(s) failed.`);

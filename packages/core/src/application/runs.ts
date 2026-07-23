@@ -389,15 +389,18 @@ export async function startRunCommand(
           // The adapter composes whatever it needs and drops it. Only the
           // system-authored objective — versioned in the Procedure — is recorded.
           let returned: unknown;
+          let provenance;
           try {
             const invocation = await ports.models.invoke({
               objective: step.objective,
               modelId: step.model.catalogId,
               effort: step.model.effort,
               answerRef: step.answerRef,
+              caseId: input.caseId,
               evidence: slices,
             });
             returned = invocation.answer;
+            provenance = invocation.provenance;
           } catch (error) {
             if (!(error instanceof AgentUnavailableError)) throw error;
             stepSpan.recordFailure('agent-unavailable', error.message);
@@ -429,12 +432,16 @@ export async function startRunCommand(
 
           // Model and effort come from the versioned Procedure, so the selection
           // was made by publishing a reviewed definition, not by a per-run flag.
+          // Provenance is the submitter's claim, recorded as such; the advisory
+          // request is recorded so every surface can label it advisory.
           const execution: StepExecution = {
             modelId: step.model.catalogId,
             effort: step.model.effort,
             selectedBy: 'policy',
             justification: step.justification,
             composedContext: composed,
+            ...(provenance ? { provenance } : {}),
+            ...(step.requested ? { requested: step.requested } : {}),
           };
 
           const stepData: RunStepCompletedData = {

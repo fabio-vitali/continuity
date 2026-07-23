@@ -1,4 +1,5 @@
 import type {
+  AnswerProvenance,
   CheckDefinition,
   CommandSpec,
   ContinuityAttributeKey,
@@ -148,18 +149,31 @@ export interface ModelInvocationRequest {
   readonly modelId: string;
   readonly effort: Effort;
   readonly answerRef: 'cited-assertions';
+  /**
+   * The Case this Run verifies. An externally submitted answer is bound to one
+   * Case, so the adapter that replays submissions needs to know which one: two
+   * Cases running the same Procedure share one objective string, and an answer
+   * selected for one must never silently serve the other.
+   */
+  readonly caseId: string;
   readonly evidence: readonly ContextSlice[];
 }
 
 /**
- * There is deliberately no `raw`, `text`, `prompt`, `reasoning`, or `usage`
- * field here. A prompt, a response, and a chain of thought have nowhere to go,
- * so keeping them out of every record is a property of the shape rather than a
- * rule somebody has to remember.
+ * There is deliberately no `raw`, `text`, `prompt`, or `reasoning` field here.
+ * A prompt, a response, and a chain of thought have nowhere to go, so keeping
+ * them out of every record is a property of the shape rather than a rule
+ * somebody has to remember.
  */
 export interface ModelInvocationResult {
   /** Validated by the domain against the canonical answer schema before use. */
   readonly answer: unknown;
+  /**
+   * Present only when the answer came through the submission surface. The
+   * reported model id inside is the submitter's claim — every surface that
+   * shows it says "reported, not verified".
+   */
+  readonly provenance?: AnswerProvenance;
 }
 
 export interface ModelInvocationPort {
