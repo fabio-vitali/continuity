@@ -28,6 +28,10 @@ const COMMITTED_RECORDS = [
   // Case-bound submissions `continuity agent submit` writes. It is committed,
   // so it is held to the same content rules as everything else.
   '.continuity/recorded-answers.json',
+  // Consumer-owned: this repository's own project-provenance Procedure
+  // definitions. Continuity never writes them, but they are committed, which
+  // is what puts them in scope for the content rules and for guard 10.
+  '.continuity/procedures',
 ];
 const RECORD_EXTENSIONS = ['.json', '.jsonl'];
 
@@ -255,6 +259,10 @@ guard(
 //     binding `model.catalog_id` is what selects who answers; the advisory
 //     `requested` field is deliberately exempt — nothing enforces it, so it
 //     can make nothing live.
+//
+//     From increment 5 this covers `.continuity/procedures/` too: a project
+//     Procedure file is a Procedure definition, and this repository is its own
+//     consumer. Opening the live path to consumers does not open it here.
 const shippedCatalog = JSON.parse(
   readFileSync(
     join(workspaceRoot, 'packages', 'runtime', 'models', 'model-catalog.1.1.0.json'),
