@@ -9,7 +9,7 @@ import { CircleStop, Coins, Cpu, Pause, Play, RotateCcw, ShieldCheck, ShieldX } 
 
 import { Badge, Button, Panel } from './ui';
 import { runTone, sentenceCase } from '../lib/format';
-import { formatCostUnits, formatTokens, runCostLines } from '../lib/cost';
+import { EST_TOKENS_CAVEAT, formatCostUnits, formatTokens, runCostLines } from '../lib/cost';
 
 interface DecisionPanelProps {
   decisionStatus: DecisionStatus;
@@ -114,7 +114,9 @@ export function DecisionPanel({
                     <span className="decision-cost__title">{line.title}</span>
                     <code>{line.modelLabel}</code>
                     <span className="decision-cost__effort">{line.effort}</span>
-                    <span className="decision-cost__tokens">{formatTokens(line.estTokens)}</span>
+                    <span className="decision-cost__tokens" title={EST_TOKENS_CAVEAT}>
+                      {formatTokens(line.estTokens)}
+                    </span>
                     <strong>{formatCostUnits(line.cost)}</strong>
                   </div>
                 ))}

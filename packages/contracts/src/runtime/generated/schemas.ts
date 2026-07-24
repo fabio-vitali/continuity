@@ -304,7 +304,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       },
       est_tokens: {
         description:
-          'A declared estimate derived from the included byte count. It is labelled an estimate wherever it is shown and is never multiplied by anything.',
+          'A declared estimate derived from the included byte count. It is labelled an estimate wherever it is shown and is never multiplied by anything. It covers the composed slices only: a provider counts the whole message it receives and reports a higher input-token count.',
         type: 'integer',
         minimum: 0,
       },

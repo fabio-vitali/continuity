@@ -168,6 +168,8 @@ export function renderRunOutcome(result: StartRunResult, verbosity: Presentation
         `    it was given ${context.included
           .map((slice) => `${slice.label.toLowerCase()} (${slice.bytes} bytes)`)
           .join(' and ')}, about ${context.estTokens} tokens by estimate`,
+        '      — the estimate covers these slices only; a provider counts the whole',
+        '        message it receives and reports more',
       );
       for (const excluded of context.excluded) {
         lines.push(`    it was not given ${excluded.label.toLowerCase()}: ${excluded.reason}`);

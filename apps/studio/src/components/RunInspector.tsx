@@ -53,6 +53,7 @@ import {
 
 import { formatDateTime, formatDuration, formatTime, runTone, sentenceCase } from '../lib/format';
 import {
+  EST_TOKENS_CAVEAT,
   estimateRunCost,
   estimateStepCost,
   formatCostUnits,
@@ -154,7 +155,9 @@ function StepExecutionPanel({
           <div className="composed-context__head">
             <Layers size={12} aria-hidden="true" /> <strong>Composed context</strong>
             {composed.recipeOf ? <code>{composed.recipeOf}</code> : null}
-            <span className="composed-context__tokens">{formatTokens(composed.estTokens)}</span>
+            <span className="composed-context__tokens" title={EST_TOKENS_CAVEAT}>
+              {formatTokens(composed.estTokens)}
+            </span>
           </div>
           <p className="composed-context__objective">{composed.objective}</p>
           <div className="scope-chips" aria-label="Scope areas">

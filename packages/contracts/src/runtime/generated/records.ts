@@ -394,7 +394,7 @@ export interface ComposedContext {
     reason: string;
   }[];
   /**
-   * A declared estimate derived from the included byte count. It is labelled an estimate wherever it is shown and is never multiplied by anything.
+   * A declared estimate derived from the included byte count. It is labelled an estimate wherever it is shown and is never multiplied by anything. It covers the composed slices only: a provider counts the whole message it receives and reports a higher input-token count.
    */
   est_tokens: number;
   rationale: string;

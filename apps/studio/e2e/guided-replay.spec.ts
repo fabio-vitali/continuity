@@ -12,29 +12,53 @@ const reviewScreenshots = resolve(
   '../../../docs/review/screenshots',
 );
 
-async function prepareFullPageCapture(page: Page) {
-  await page.evaluate(() => {
-    if (document.activeElement instanceof HTMLElement) {
-      document.activeElement.blur();
-    }
-    window.scrollTo(0, 0);
-  });
-  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+/**
+ * Screenshot capture is review output, not a behavioural assertion, and it is
+ * decoupled here so that it cannot fail the verification chain. The same
+ * scroll-position poll failed transiently once per increment for three
+ * increments (ADR-0011 dev. 9, ADR-0012 dev. 11), each time turning a green
+ * product into a red chain over a PNG.
+ *
+ * Two changes end that. The scroll is made deterministic rather than waited
+ * for — smooth scrolling is disabled once at page load, and the reset is
+ * written through the document, the body, and the window — and a capture that
+ * still misbehaves records an annotation and lets the test carry on. The
+ * assertions above and below every call still hold; only the picture is
+ * optional.
+ */
+async function capture(page: Page, file: string, options: { fullPage?: boolean } = {}) {
+  try {
+    await page.evaluate(() => {
+      if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+      window.scrollTo(0, 0);
+    });
+    await expect.poll(() => page.evaluate(() => window.scrollY), { timeout: 5_000 }).toBe(0);
+    await page.screenshot({ path: resolve(reviewScreenshots, file), ...options });
+  } catch (error) {
+    test.info().annotations.push({
+      type: 'screenshot-not-captured',
+      description: `${file}: ${(error as Error).message}`,
+    });
+  }
 }
 
 test('Tiny Orders Signal-to-Run guided replay and explanation', async ({ page }) => {
   await mkdir(reviewScreenshots, { recursive: true });
   await page.goto('/');
+  // Smooth scrolling is what made the capture's scroll reset racy.
+  await page.addStyleTag({
+    content: '*, *::before, *::after { scroll-behavior: auto !important; }',
+  });
 
   await expect(page.getByText('Guided fixture replay')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Good morning, Fabio' })).toBeVisible();
   await expect(page.getByText('Execution plan')).toBeVisible();
   await expect(page.getByText('Derived Run total')).toBeVisible();
-  await prepareFullPageCapture(page);
-  await page.screenshot({
-    path: resolve(reviewScreenshots, '01-now.png'),
-    fullPage: true,
-  });
+  await capture(page, '01-now.png', { fullPage: true });
 
   await page
     .getByRole('navigation', { name: 'Primary views' })
@@ -44,11 +68,7 @@ test('Tiny Orders Signal-to-Run guided replay and explanation', async ({ page })
   await page.getByRole('button', { name: 'Deduplicate 2 matches' }).click();
   await page.getByRole('button', { name: 'Accept as Case' }).click();
   await expect(page.getByText('DEC-CASE-42 recorded', { exact: true })).toBeVisible();
-  await prepareFullPageCapture(page);
-  await page.screenshot({
-    path: resolve(reviewScreenshots, '02-inbox-case-accepted.png'),
-    fullPage: true,
-  });
+  await capture(page, '02-inbox-case-accepted.png', { fullPage: true });
 
   await page.getByRole('button', { name: 'Open CASE-42' }).click();
   await page.getByRole('button', { name: 'Review Decision' }).click();
@@ -70,12 +90,12 @@ test('Tiny Orders Signal-to-Run guided replay and explanation', async ({ page })
   await expect(inspector.getByText('Per-step execution')).toBeVisible();
   await expect(inspector.getByText('Composed context').first()).toBeVisible();
   await expect(inspector.getByText('Haiku 4.5').first()).toBeVisible();
-  await page.screenshot({ path: resolve(reviewScreenshots, '03-run-inspector.png') });
+  await capture(page, '03-run-inspector.png');
 
   await page.getByRole('combobox', { name: 'Presentation verbosity' }).selectOption('diagnostic');
   await inspector.getByRole('button', { name: /Structured records/ }).click();
   await expect(inspector.getByText('policy_basis')).toBeVisible();
-  await page.screenshot({ path: resolve(reviewScreenshots, '04-run-structured-records.png') });
+  await capture(page, '04-run-structured-records.png');
 
   await inspector.getByRole('button', { name: 'Preview diagnostic bundle' }).click();
   const bundle = page.getByRole('dialog', { name: 'Diagnostic bundle' });
@@ -83,7 +103,7 @@ test('Tiny Orders Signal-to-Run guided replay and explanation', async ({ page })
   await expect(bundle.getByText('Payload bound')).toBeVisible();
   await page.setViewportSize({ width: 1440, height: 1080 });
   await page.waitForTimeout(250);
-  await page.screenshot({ path: resolve(reviewScreenshots, '05-diagnostic-bundle.png') });
+  await capture(page, '05-diagnostic-bundle.png');
   await bundle.getByRole('button', { name: 'Close preview' }).click();
   await page.setViewportSize({ width: 1440, height: 960 });
   await inspector.getByRole('button', { name: 'Close Run Inspector' }).click();
@@ -97,11 +117,7 @@ test('Tiny Orders Signal-to-Run guided replay and explanation', async ({ page })
   await expect(page.getByRole('heading', { name: 'Project areas' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Area guidance packs' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Promotion proposals' })).toBeVisible();
-  await prepareFullPageCapture(page);
-  await page.screenshot({
-    path: resolve(reviewScreenshots, '06-project-profile-diff.png'),
-    fullPage: true,
-  });
+  await capture(page, '06-project-profile-diff.png', { fullPage: true });
 
   await page
     .getByRole('navigation', { name: 'Primary views' })

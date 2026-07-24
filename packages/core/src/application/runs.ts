@@ -119,6 +119,13 @@ function byteLength(text: string): number {
  * A declared estimate, derived from the composed byte count alone and labelled
  * an estimate wherever it is shown. It is never multiplied by anything: this
  * version derives, displays, and persists no cost.
+ *
+ * It counts the composed slices and nothing else. A provider counts the whole
+ * message it receives — the system framing, the answer-shape instruction, the
+ * envelope — so a provider's input-token count runs higher, and every surface
+ * that shows this number says so. Increment 4's one live call measured the
+ * gap; the measured ratio is dated in ADR-0012 and deliberately kept out of
+ * product text, where it would go stale like a price table.
  */
 const estimateTokens = (bytes: number): number => Math.ceil(bytes / 4);
 

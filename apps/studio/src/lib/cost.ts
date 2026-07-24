@@ -67,3 +67,14 @@ export function formatTokens(value: number): string {
   if (value < 1_000) return `${value} tok`;
   return `${(value / 1_000).toFixed(1)}k tok`;
 }
+
+/**
+ * The one sentence that travels with every token estimate the product shows.
+ * The estimate measures the composed slices; a provider measures the whole
+ * message, so its count runs higher. No second number and no ratio is stated
+ * here: a measured ratio would go stale the way a price table does, so it is
+ * dated in the ADRs instead.
+ */
+export const EST_TOKENS_CAVEAT =
+  'Estimated from the composed slices only. A provider counts the whole message it receives ' +
+  'and reports a higher input-token count.';
