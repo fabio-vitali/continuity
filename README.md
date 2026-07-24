@@ -211,19 +211,29 @@ instead of asserting on it.
 This repository is a consumer of itself, in Observe mode. `.continuity/profile.json` binds the
 reviewed test command to the `test:tap` script — a bounded vitest slice in TAP form, selected by a
 human with `continuity init --test-script test:tap` from the scripts `package.json` already declares
-— and `.continuity/ledger/events.jsonl` records three Signals, three human-authored Cases, and three
+— and `.continuity/ledger/events.jsonl` records five Signals, five human-authored Cases, and five
 authorized Runs, each ending verified. The first is over
 [`tools/self-host/records.test.ts`](tools/self-host/records.test.ts). The second contains this
 repository's first `agent` step: it named, from this repository's own test report, five assertions
 that stand behind its committed records, and the grounding Check confirmed every one of them.
 The third is over [`tools/self-host/agent-records.test.ts`](tools/self-host/agent-records.test.ts),
-the permanent guard that no agent step ever records a prompt, a response, or model reasoning.
+the permanent guard that no agent step ever records a prompt, a response, or model reasoning. The
+fourth is the first Case answered by a real external coding agent through `continuity agent submit`.
+The fifth runs on a **Procedure this repository published itself** —
+[`.continuity/procedures/project.name-verifying-tests.1.0.0.procedure.json`](.continuity/procedures/project.name-verifying-tests.1.0.0.procedure.json),
+accepted through `continuity procedure accept` and pinned to its digest — and was likewise answered
+through the public agent surface. It is demonstrative: it proves the rung carries weight, not that
+the selection is good.
 
-`.continuity/recorded-answers.json` is committed and **was written by hand**. No model was invoked
-anywhere in this repository's records; the ledger names the replay as `recorded.no-model-invoked` so
-that is visible without reading any code. The ledger also carries both schema versions the product
-has written — the original twelve lines stay `0.1.0`, everything since declares `0.2.0` — because a
-schema whose instances are immutable must accept every version it has ever written.
+`.continuity/recorded-answers.json` is committed. Its `answers` section **was written by hand**;
+its `submissions` section was written by `continuity agent submit` on behalf of external coding
+agents, whose reported model is a claim Continuity records, labels, and does not verify — trust in
+those answers comes from the grounding Check. No model has ever been invoked from this
+repository's own records: the ledger names each answer's channel, so that is visible without
+reading any code. The ledger also carries every schema version the product has written — the
+original twelve lines stay `0.1.0`, increments 3 and 4 declare `0.2.0`, and everything from
+increment 5 declares `0.3.0` — because a schema whose instances are immutable must accept every
+version it has ever written.
 
 ```sh
 pnpm continuity list cases      # runs a fresh build of the public bundle, then that bundle

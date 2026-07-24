@@ -29,6 +29,24 @@
           "submitted_at": "2026-07-23T22:59:17.073Z"
         }
       }
+    },
+    "case-e07f941d08b6": {
+      "Name the assertions in the declared test report that bear on this Case's intended outcome.": {
+        "answer": {
+          "cited_assertions": [
+            "loads an accepted definition whose bytes still match",
+            "refuses a definition that was never accepted",
+            "refuses a definition that has drifted since acceptance",
+            "refuses a mutating definition",
+            "refuses an id outside the project namespace, without ever reading a file"
+          ]
+        },
+        "provenance": {
+          "submitted_by": "agent:claude-code",
+          "reported_model_id": "claude-opus-4-8[1m]",
+          "submitted_at": "2026-07-24T12:12:18.607Z"
+        }
+      }
     }
   }
 }

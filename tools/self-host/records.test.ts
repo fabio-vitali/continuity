@@ -1,8 +1,9 @@
-import { readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { readFile, readdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { validateRecord } from '@continuity/contracts/runtime';
+import { canonicalJson, validateRecord } from '@continuity/contracts/runtime';
 import { describe, expect, it } from 'vitest';
 
 /**
@@ -63,5 +64,57 @@ describe('self-hosting records', () => {
     expect(events.map((event) => (event as { seq: number }).seq)).toEqual(
       events.map((_, index) => index + 1),
     );
+  });
+
+  /**
+   * From increment 5 this repository commits a third portable category: its own
+   * project-provenance Procedure definitions. Each is held to the rule that
+   * gives it authority in the first place — the ledger recorded the digest of
+   * the bytes a human read, and the file must still hash to it.
+   */
+  it('every committed project Procedure is valid, non-mutating, and still matches its acceptance', async () => {
+    const proceduresDir = join(continuityDir, 'procedures');
+    const names = (await readdir(proceduresDir)).filter((name) => name.endsWith('.procedure.json'));
+    expect(names.length).toBeGreaterThan(0);
+
+    const ledger = await readOrExplain(
+      join(continuityDir, 'ledger', 'events.jsonl'),
+      'The accepted-event ledger',
+    );
+    const accepted = new Map(
+      ledger
+        .split('\n')
+        .filter((line) => line.trim().length > 0)
+        .map((line) => JSON.parse(line) as { type: string; data: Record<string, string> })
+        .filter((event) => event.type === 'procedure.accepted')
+        .map((event) => [`${event.data['procedure_id']}@${event.data['version']}`, event.data]),
+    );
+
+    for (const name of names) {
+      const document: unknown = JSON.parse(
+        await readOrExplain(join(proceduresDir, name), `The project Procedure ${name}`),
+      );
+      expect(validateRecord('procedure-definition.schema.json', document)).toEqual({ valid: true });
+
+      const definition = document as {
+        procedure_id: string;
+        version: string;
+        provenance: string;
+        mutating: boolean;
+      };
+      expect(name).toBe(`${definition.procedure_id}.${definition.version}.procedure.json`);
+      expect(definition.provenance).toBe('project');
+      expect(definition.procedure_id.startsWith('project.')).toBe(true);
+      // Invariant 4 held structurally: no mutation-approval gate exists, so a
+      // mutating Procedure has nowhere to be confirmed.
+      expect(definition.mutating).toBe(false);
+
+      const record = accepted.get(`${definition.procedure_id}@${definition.version}`);
+      expect(record, `${name} has no acceptance in the ledger`).toBeDefined();
+      const digest = `sha256:${createHash('sha256').update(canonicalJson(document)).digest('hex')}`;
+      expect(record?.['procedure_digest'], `${name} has drifted since it was accepted`).toBe(
+        digest,
+      );
+    }
   });
 });
