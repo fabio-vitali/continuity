@@ -6,6 +6,7 @@ import { toRecord } from '@continuity/contracts/runtime';
 import {
   acceptCaseCommand,
   acceptProfileProposal,
+  acceptProjectProcedure,
   agentBrief,
   assertDecisionReasonCode,
   ContinuityError,
@@ -26,10 +27,15 @@ import {
   type CommandEnvelope,
   type ExitCode,
 } from '@continuity/core';
-import { continuityPaths, initializeWorkspace, newIdempotencyKey } from '@continuity/storage';
+import {
+  continuityPaths,
+  initializeWorkspace,
+  newIdempotencyKey,
+  projectProcedureFile,
+} from '@continuity/storage';
 
 import { parseArguments, type Command, type GlobalOptions } from './args.js';
-import { compose } from './composition.js';
+import { compose, type Composition } from './composition.js';
 import {
   atLeast,
   renderAgentBrief,
@@ -51,6 +57,9 @@ const HELP = `continuity ${CONTINUITY_VERSION} — observe mode
   continuity case open --from-signal <id> --title <t> --outcome <o>
                        --condition <text> --check <id@version> [--param key=value]
   continuity case accept <case-id> --reason <code> record the human-floor Decision that authorises work
+  continuity procedure accept <path> --reason <code>
+                                                   review and accept one of your own Procedure
+                                                   definitions, pinning the bytes you read
   continuity run start --case <id> --procedure <id@version>
   continuity agent brief <case-id> --procedure <id@version>
                                                    what a pending agent step needs, and how to submit
@@ -61,13 +70,27 @@ const HELP = `continuity ${CONTINUITY_VERSION} — observe mode
   continuity inspect <signal|case|run> <id>
   continuity --version | --help
 
-Procedures
+Procedures — product-shipped (provenance: product)
   official.verify-declared-test@1.0.0   run the declared test command, then check it
   official.name-verifying-tests@1.0.0   also ask an agent step which assertions bear on
                                         the Case, and check every name it returns; the
                                         answer replays from the committed answers file
   official.name-verifying-tests@1.1.0   the same step, answered by an external coding
                                         agent through \`continuity agent submit\`
+
+Procedures — your own (provenance: project)
+  A definition you commit under .continuity/procedures/ as
+  <id>.<version>.procedure.json, with an id beginning "project." — the "official."
+  namespace belongs to the product. It may run reviewed profile commands, ask an
+  agent step of any catalogue entry including a live one, and reference
+  product-shipped Checks. It may not declare "mutating": true.
+
+  A file has no authority by presence. Accept it with \`continuity procedure
+  accept\`, which validates it, resolves every model it names against the
+  catalogue, records a Decision, and pins the digest of what you read. Afterwards
+  it loads only while the file still matches; edit it and the next Run refuses,
+  naming the drift. Continuity never writes a definition file. \`inspect case\`
+  shows each Procedure a Case used with its provenance and acceptance date.
 
 Checks
   official.declared-test-passes@1.0.0   a named TAP assertion is ok, with no directive
@@ -189,7 +212,7 @@ export async function runCli(
   };
 
   try {
-    return await dispatch(command, options, envelope, composition.ports, deps, projectRoot);
+    return await dispatch(command, options, envelope, composition, deps, projectRoot);
   } catch (error) {
     return report(error, deps, options.format);
   } finally {
@@ -201,10 +224,11 @@ async function dispatch(
   command: Exclude<Command, { kind: 'help' } | { kind: 'version' }>,
   options: GlobalOptions,
   envelope: CommandEnvelope,
-  ports: ApplicationPorts,
+  composition: Composition,
   deps: CliDependencies,
   projectRoot: string,
 ): Promise<ExitCode> {
+  const ports: ApplicationPorts = composition.ports;
   const emit = (payload: unknown, text: string) => {
     deps.stdout(options.format === 'json' ? `${JSON.stringify(payload, null, 2)}\n` : `${text}\n`);
   };
@@ -313,6 +337,81 @@ async function dispatch(
         accepted.alreadyAccepted
           ? `Case ${accepted.case.caseId} was already accepted; nothing changed.`
           : `Case ${accepted.case.caseId} is ready. Decision ${accepted.decision.decisionId} recorded.`,
+      );
+      return 0;
+    }
+
+    case 'procedure-accept': {
+      const file = resolve(projectRoot, command.path);
+      let raw: string;
+      try {
+        raw = await readFile(file, 'utf8');
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+          throw new UsageError(`There is no file at ${command.path}.`);
+        }
+        throw error;
+      }
+      let document: unknown;
+      try {
+        document = JSON.parse(raw);
+      } catch (error) {
+        throw new UsageError(
+          `${command.path} is not valid JSON, so it was not accepted. ${(error as Error).message}`,
+        );
+      }
+
+      // A definition is loaded by the name its id and version imply, so a file
+      // accepted from anywhere else would be pinned and then never found. That
+      // is refused here rather than discovered at the first Run.
+      const declared = document as { procedure_id?: unknown; version?: unknown };
+      if (typeof declared.procedure_id === 'string' && typeof declared.version === 'string') {
+        const expected = projectProcedureFile(
+          composition.paths,
+          declared.procedure_id,
+          declared.version,
+        );
+        if (resolve(expected) !== file) {
+          throw new UsageError(
+            `A project Procedure definition is loaded from the path its own id and version ` +
+              `imply. ${declared.procedure_id}@${declared.version} belongs at\n  ` +
+              `.continuity/procedures/${declared.procedure_id}.${declared.version}.procedure.json\n` +
+              `and was offered from ${command.path}. Move it there, then accept it: Continuity ` +
+              'never writes a definition file on your behalf.',
+          );
+        }
+      }
+
+      const accepted = await acceptProjectProcedure(
+        ports,
+        envelope,
+        composition.validateProjectProcedure,
+        { document, location: command.path, reasonCode: command.reason },
+      );
+      emit(
+        {
+          procedure_id: accepted.procedureId,
+          version: accepted.version,
+          title: accepted.title,
+          provenance: 'project',
+          digest: accepted.digest,
+          decision: toRecord(accepted.decision),
+          accepted_at: accepted.acceptedAt,
+          already_accepted: accepted.alreadyAccepted,
+        },
+        accepted.alreadyAccepted
+          ? `${accepted.procedureId}@${accepted.version} was already accepted on ` +
+              `${accepted.acceptedAt}, with these exact contents; nothing changed.`
+          : `Accepted the consumer-owned Procedure ${accepted.procedureId}@${accepted.version} ` +
+              `— "${accepted.title}".\n` +
+              `Decision ${accepted.decision.decisionId} recorded with reason ` +
+              `${accepted.decision.reasonCode}.\n` +
+              `Its digest is pinned: ${accepted.digest}\n` +
+              'The definition file stays yours — Continuity wrote only the ledger. Edit the file\n' +
+              'and it stops loading, naming the drift; a changed definition is a new version,\n' +
+              'never a rewrite. Start a Run with:\n' +
+              `  continuity run start --case <id> --procedure ${accepted.procedureId}@` +
+              `${accepted.version}`,
       );
       return 0;
     }

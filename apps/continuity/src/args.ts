@@ -41,6 +41,7 @@ export type Command =
       readonly params: Readonly<Record<string, string>>;
     }
   | { readonly kind: 'case-accept'; readonly caseId: string; readonly reason: string }
+  | { readonly kind: 'procedure-accept'; readonly path: string; readonly reason: string }
   | { readonly kind: 'run-start'; readonly caseId: string; readonly procedure: DefinitionRef }
   | { readonly kind: 'agent-brief'; readonly caseId: string; readonly procedure: DefinitionRef }
   | {
@@ -245,6 +246,20 @@ export function parseArguments(
         };
       }
       throw new UsageError('Usage: continuity case <open|accept> …');
+    }
+
+    case 'procedure': {
+      if (second !== 'accept') {
+        throw new UsageError('Usage: continuity procedure accept <path> --reason <code>');
+      }
+      bag.rejectUnknown([...GLOBAL_FLAGS, 'reason']);
+      if (!third) {
+        throw new UsageError('Usage: continuity procedure accept <path> --reason <code>');
+      }
+      return {
+        options: globals(),
+        command: { kind: 'procedure-accept', path: third, reason: bag.required('reason') },
+      };
     }
 
     case 'run': {

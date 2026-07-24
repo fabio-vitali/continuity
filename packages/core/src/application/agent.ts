@@ -50,6 +50,14 @@ export interface AgentBriefResult {
   readonly intendedOutcome: string;
   readonly procedureId: string;
   readonly procedureVersion: string;
+  /**
+   * Who published the Procedure this brief comes from: the product, or this
+   * consumer. A consumer-owned definition names the Decision date on which a
+   * human reviewed and pinned it, because "who decided this, and when" is the
+   * first thing an answering agent should be able to see.
+   */
+  readonly procedureProvenance: 'product' | 'project';
+  readonly procedureAcceptedAt: string | null;
   /** The declared test command whose TAP report is the step's evidence. */
   readonly testCommand: readonly string[];
   readonly steps: readonly AgentBriefStep[];
@@ -98,6 +106,11 @@ export async function agentBrief(
     intendedOutcome: caseState.record.intendedOutcome,
     procedureId: procedure.definition.procedureId,
     procedureVersion: procedure.definition.version,
+    procedureProvenance: procedure.definition.provenance,
+    procedureAcceptedAt:
+      state.acceptedProcedures.get(
+        `${procedure.definition.procedureId}@${procedure.definition.version}`,
+      )?.acceptedAt ?? null,
     testCommand: profile.commands.test.argv,
     steps: pending.map((step) => {
       const entry = entryOf(step.model.catalogId);

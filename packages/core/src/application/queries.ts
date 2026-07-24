@@ -132,11 +132,44 @@ export async function inspectCase(ports: ApplicationPorts, caseId: string) {
       });
   });
 
+  // Every Procedure this Case's Runs used, with where it came from. A
+  // consumer-owned definition names the acceptance date, because a project
+  // Procedure runs on the authority of a Decision a human recorded on a day,
+  // and that is worth being able to read back.
+  const procedures = [
+    ...new Map(
+      entry.runIds.flatMap((runId) => {
+        const run = state.runs.get(runId);
+        if (!run) return [];
+        const key = `${run.record.procedureId}@${run.record.procedureVersion}`;
+        const accepted = state.acceptedProcedures.get(key);
+        return [
+          [
+            key,
+            {
+              id: run.record.procedureId,
+              version: run.record.procedureVersion,
+              digest: run.record.procedureDigest,
+              provenance: accepted ? 'project' : 'product',
+              provenance_note: accepted
+                ? 'Consumer-owned: committed in this project and accepted by a human, who pinned ' +
+                  'the digest above. It loads only while the file still matches.'
+                : 'Product-shipped: it came with this version of Continuity.',
+              accepted_at: accepted?.acceptedAt ?? null,
+              acceptance_decision_id: accepted?.decisionId ?? null,
+            },
+          ] as const,
+        ];
+      }),
+    ).values(),
+  ];
+
   return {
     ...toRecord<Record<string, unknown>>({ ...entry.record, stage: entry.stage }),
     run_ids: entry.runIds,
     decision_ids: entry.decisionIds,
     outcome: entry.outcome ? toRecord<Record<string, unknown>>(entry.outcome) : null,
+    procedures,
     agent_answers: agentAnswers,
   };
 }

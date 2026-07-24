@@ -96,6 +96,59 @@ export function acceptProfile(
   ];
 }
 
+export interface AcceptProcedureInput {
+  readonly procedureId: string;
+  readonly version: string;
+  readonly procedureDigest: string;
+  readonly decision: Decision;
+}
+
+/**
+ * Accept a consumer-owned Procedure definition.
+ *
+ * Re-accepting the same version with the same digest is a friendly no-op: the
+ * consumer already did this, and saying so is kinder than failing. Re-accepting
+ * it with a *different* digest is refused, because a changed definition is a
+ * new version and never a rewrite — invariant 8's "never silently rewrite
+ * accepted configuration", read from the definition's side.
+ */
+export function acceptProcedureDefinition(
+  state: ProjectionState,
+  context: EngineContext,
+  input: AcceptProcedureInput,
+): PendingEvent[] {
+  requireProfile(state);
+  if (state.decisions.has(input.decision.decisionId)) return [];
+
+  const key = `${input.procedureId}@${input.version}`;
+  const existing = state.acceptedProcedures.get(key);
+  if (existing) {
+    if (existing.digest === input.procedureDigest) return [];
+    throw new TransitionRejectedError(
+      `${key} was already accepted on ${existing.acceptedAt}, with different contents. A changed ` +
+        'definition is a new version, never a rewrite: publish it as the next version and accept ' +
+        'that. Restoring the accepted bytes is the other way out.',
+      'other',
+      { procedureId: input.procedureId, version: input.version, acceptedDigest: existing.digest },
+    );
+  }
+
+  return [
+    pending(context, { type: 'decision.recorded', data: { decision: input.decision } }),
+    pending(context, {
+      type: 'procedure.accepted',
+      data: {
+        procedureId: input.procedureId,
+        version: input.version,
+        provenance: 'project',
+        procedureDigest: input.procedureDigest,
+        decisionId: input.decision.decisionId,
+        acceptedAt: context.at,
+      },
+    }),
+  ];
+}
+
 // ------------------------------------------------------------------ signals --
 
 /**

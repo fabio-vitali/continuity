@@ -49,6 +49,10 @@ export function renderAgentBrief(brief: AgentBriefResult): string {
     `Agent brief — Case ${brief.caseId}: ${brief.caseTitle}`,
     `Intended outcome: ${brief.intendedOutcome}`,
     `Procedure: ${brief.procedureId}@${brief.procedureVersion}`,
+    brief.procedureProvenance === 'project'
+      ? `  Consumer-owned, accepted by a human on ${brief.procedureAcceptedAt ?? 'an unknown date'}` +
+        ' and pinned to the bytes they read.'
+      : '  Product-shipped: it came with this version of Continuity.',
   ];
   for (const step of brief.steps) {
     lines.push(
@@ -144,7 +148,10 @@ export function renderRunOutcome(result: StartRunResult, verbosity: Presentation
   const lines: string[] = [];
   if (atLeast(verbosity, 'normal')) {
     lines.push(`Run ${result.run.runId} — attempt ${result.run.attempt}`);
-    lines.push(`Procedure ${result.run.procedureId}@${result.run.procedureVersion}`);
+    lines.push(
+      `Procedure ${result.run.procedureId}@${result.run.procedureVersion} ` +
+        `(${result.procedureProvenance === 'project' ? 'consumer-owned, accepted here' : 'product-shipped'})`,
+    );
   }
 
   // An agent step is named at every verbosity above `quiet`, because "which

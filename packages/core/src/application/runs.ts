@@ -43,6 +43,12 @@ export interface StartRunResult {
   readonly checkResults: readonly CheckResult[];
   readonly steps: readonly RunStepCompletedData[];
   readonly summary: string;
+  /**
+   * Where the Procedure came from: shipped with the product, or committed and
+   * accepted by this consumer. It is rendered, never persisted — the Run record
+   * already pins the definition digest, which is the stronger statement.
+   */
+  readonly procedureProvenance: 'product' | 'project';
 }
 
 const NO_EFFECT_SUMMARY = 'No effect: the Procedure declares no mutation.';
@@ -228,6 +234,7 @@ export async function startRunCommand(
           checkResults: existing.checkResults,
           steps: existing.steps,
           summary: `Run ${runId} was already recorded; nothing was executed again.`,
+          procedureProvenance: procedure.definition.provenance,
         };
       }
     }
@@ -303,6 +310,7 @@ export async function startRunCommand(
         checkResults: finished?.checkResults ?? [],
         steps: finished?.steps ?? [],
         summary: message,
+        procedureProvenance: procedure.definition.provenance,
       };
     };
 
@@ -373,6 +381,7 @@ export async function startRunCommand(
               checkResults: finished?.checkResults ?? [],
               steps: finished?.steps ?? [],
               summary: message,
+              procedureProvenance: procedure.definition.provenance,
             };
           }
           continue;
@@ -625,6 +634,7 @@ export async function startRunCommand(
         caseAfter?.outcome?.kind === 'blocked'
           ? caseAfter.outcome.summary
           : `Case ${input.caseId} is complete: every declared Check passed with Proof.`,
+      procedureProvenance: procedure.definition.provenance,
     };
   });
 }

@@ -36,6 +36,12 @@ export {
   type AcceptProfileResult,
 } from './application/onboarding.js';
 export {
+  acceptProjectProcedure,
+  type AcceptProcedureInput,
+  type AcceptProcedureResult,
+  type ProjectProcedureValidator,
+} from './application/procedures.js';
+export {
   explainRun,
   inspectCase,
   inspectSignal,
@@ -51,6 +57,7 @@ export { startRunCommand, type StartRunInput, type StartRunResult } from './appl
 export { submitSignal, type SubmitSignalResult } from './application/signals.js';
 export {
   acceptCase,
+  acceptProcedureDefinition,
   acceptProfile,
   acceptSignal,
   assessCompletion,

@@ -959,3 +959,246 @@ describe('the agent surface: brief, submit, and the Run that consumes it', () =>
     expect(result.summary).toContain('no submission for this Case');
   }, 30000);
 });
+
+/**
+ * The consumer's own Procedure, through the public surface. A definition file
+ * has no authority by presence, so every test here goes through
+ * `continuity procedure accept` — or deliberately does not, to prove the
+ * refusal.
+ */
+describe('a project Procedure is accepted, pinned, and only then loads', () => {
+  const PROJECT_ID = 'project.name-verifying-tests';
+  const PROJECT_REF = `${PROJECT_ID}@1.0.0`;
+  const PROJECT_PATH = `.continuity/procedures/${PROJECT_ID}.1.0.0.procedure.json`;
+
+  const definition = (overrides: Record<string, unknown> = {}) => ({
+    schema_version: '0.3.0',
+    procedure_id: PROJECT_ID,
+    version: '1.0.0',
+    title: 'Name the declared tests that stand behind the intended outcome',
+    provenance: 'project',
+    mutating: false,
+    steps: [
+      {
+        step_id: 'run-declared-test',
+        title: 'Run the declared test command',
+        executor: 'command',
+        command_ref: 'test',
+      },
+      {
+        step_id: 'name-verifying-tests',
+        title: 'Name the assertions that bear on the intended outcome',
+        executor: 'agent',
+        objective: AGENT_OBJECTIVE,
+        model: { catalog_id: 'recorded.no-model-invoked', effort: 'low' },
+        justification: 'Quoting names out of a bounded report needs the cheapest model.',
+        answer_ref: 'cited-assertions',
+        evidence_ref: 'preceding-command-stdout',
+      },
+      {
+        step_id: 'evaluate-citations',
+        title: 'Evaluate the grounding Check',
+        executor: 'check',
+        check_id: 'official.citations-are-grounded',
+        check_version: '1.0.0',
+      },
+    ],
+    ...overrides,
+  });
+
+  /** Write a candidate definition where its own id and version say it belongs. */
+  async function writeDefinition(document: Record<string, unknown>, path = PROJECT_PATH) {
+    const file = join(root, path);
+    await mkdir(join(file, '..'), { recursive: true });
+    await writeFile(file, `${JSON.stringify(document, null, 2)}\n`, 'utf8');
+    return path;
+  }
+
+  it('refuses to run a definition that was never accepted', async () => {
+    const { caseId } = await walkToAcceptedAgentCase('unaccepted');
+    await writeDefinition(definition());
+    const code = await cli(['run', 'start', '--case', caseId, '--procedure', PROJECT_REF]);
+    expect(code).toBe(2);
+    expect(stderr()).toContain('has not been accepted');
+    expect(stderr()).toContain('no authority by presence');
+  });
+
+  it('accepts, records the Decision and the event, and then runs green', async () => {
+    const { caseId } = await walkToAcceptedAgentCase('accepted');
+    await recordAnswer(root, [TEST_NAME, 'orders outbox rejects an unknown message']);
+    await writeDefinition(definition());
+
+    const acceptCode = await cli([
+      'procedure',
+      'accept',
+      PROJECT_PATH,
+      '--reason',
+      'reviewed-and-accepted',
+      '--format',
+      'json',
+    ]);
+    expect(acceptCode, stderr()).toBe(0);
+    const accepted = JSON.parse(stdout());
+    expect(accepted.procedure_id).toBe(PROJECT_ID);
+    expect(accepted.provenance).toBe('project');
+    expect(accepted.digest).toMatch(/^sha256:[0-9a-f]{64}$/);
+    expect(accepted.decision.kind).toBe('procedure-acceptance');
+    expect(accepted.already_accepted).toBe(false);
+
+    // Acceptance writes the ledger and nothing else: the definition file is
+    // the consumer's, and Continuity never touches it.
+    const ledger = await readFile(join(root, '.continuity', 'ledger', 'events.jsonl'), 'utf8');
+    const events = ledger
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => JSON.parse(line) as { type: string; data: Record<string, unknown> });
+    const event = events.find((entry) => entry.type === 'procedure.accepted');
+    expect(event?.data).toMatchObject({
+      procedure_id: PROJECT_ID,
+      version: '1.0.0',
+      provenance: 'project',
+      procedure_digest: accepted.digest,
+      decision_id: accepted.decision.decision_id,
+    });
+    expect(await readFile(join(root, PROJECT_PATH), 'utf8')).toContain('"provenance": "project"');
+
+    const runCode = await cli([
+      'run',
+      'start',
+      '--case',
+      caseId,
+      '--procedure',
+      PROJECT_REF,
+      '--format',
+      'json',
+    ]);
+    expect(runCode, stderr()).toBe(0);
+    const result = JSON.parse(stdout());
+    expect(result.outcome).toBe('verified');
+    expect(result.run.procedure_id).toBe(PROJECT_ID);
+    expect(result.run.procedure_digest).toBe(accepted.digest);
+
+    // `inspect case` names where the Procedure came from and when a human said so.
+    await cli(['inspect', 'case', caseId]);
+    const inspected = JSON.parse(stdout());
+    expect(inspected.procedures).toHaveLength(1);
+    expect(inspected.procedures[0]).toMatchObject({
+      id: PROJECT_ID,
+      provenance: 'project',
+      accepted_at: accepted.accepted_at,
+      acceptance_decision_id: accepted.decision.decision_id,
+    });
+  }, 30000);
+
+  it('re-accepting identical bytes is a friendly no-op, and a changed one is refused', async () => {
+    await walkToAcceptedAgentCase('reaccept');
+    await writeDefinition(definition());
+    await cli(['procedure', 'accept', PROJECT_PATH, '--reason', 'reviewed-and-accepted']);
+
+    const again = await cli([
+      'procedure',
+      'accept',
+      PROJECT_PATH,
+      '--reason',
+      'reviewed-and-accepted',
+      '--format',
+      'json',
+    ]);
+    expect(again, stderr()).toBe(0);
+    expect(JSON.parse(stdout()).already_accepted).toBe(true);
+
+    await writeDefinition(definition({ title: 'A title nobody reviewed' }));
+    const changed = await cli([
+      'procedure',
+      'accept',
+      PROJECT_PATH,
+      '--reason',
+      'reviewed-and-accepted',
+    ]);
+    // A refused acceptance is a usage outcome: nothing was recorded, and the
+    // consumer's next move is to publish a new version or restore the bytes.
+    expect(changed).toBe(2);
+    expect(stderr()).toContain('changed definition is a new version, never a rewrite');
+  }, 30000);
+
+  it('stops loading when the accepted file is edited, and names the drift', async () => {
+    const { caseId } = await walkToAcceptedAgentCase('drift');
+    await recordAnswer(root, [TEST_NAME]);
+    await writeDefinition(definition());
+    await cli(['procedure', 'accept', PROJECT_PATH, '--reason', 'reviewed-and-accepted']);
+
+    await writeDefinition(definition({ title: 'Edited after review' }));
+    const code = await cli(['run', 'start', '--case', caseId, '--procedure', PROJECT_REF]);
+    expect(code).toBe(2);
+    expect(stderr()).toContain('has changed since it was accepted');
+  }, 30000);
+
+  it('refuses a mutating definition at acceptance time', async () => {
+    await walkToAcceptedAgentCase('mutating');
+    await writeDefinition(definition({ mutating: true }));
+    const code = await cli([
+      'procedure',
+      'accept',
+      PROJECT_PATH,
+      '--reason',
+      'reviewed-and-accepted',
+    ]);
+    expect(code).toBe(2);
+    expect(stderr()).toContain('no mutation-approval gate exists');
+    // Nothing was recorded: a refused acceptance leaves the ledger alone.
+    const ledger = await readFile(join(root, '.continuity', 'ledger', 'events.jsonl'), 'utf8');
+    expect(ledger).not.toContain('procedure.accepted');
+  });
+
+  it('refuses an id outside the project namespace', async () => {
+    await walkToAcceptedAgentCase('namespace');
+    const path = await writeDefinition(
+      definition({ procedure_id: 'official.name-verifying-tests' }),
+      '.continuity/procedures/official.name-verifying-tests.1.0.0.procedure.json',
+    );
+    const code = await cli(['procedure', 'accept', path, '--reason', 'reviewed-and-accepted']);
+    expect(code).toBe(2);
+    expect(stderr()).toContain('must begin with "project."');
+  });
+
+  it('refuses a model the shipped catalog does not list', async () => {
+    await walkToAcceptedAgentCase('catalog');
+    await writeDefinition(
+      definition({
+        steps: definition().steps.map((step) =>
+          step.executor === 'agent'
+            ? { ...step, model: { catalog_id: 'vendor.imaginary', effort: 'low' } }
+            : step,
+        ),
+      }),
+    );
+    const code = await cli([
+      'procedure',
+      'accept',
+      PROJECT_PATH,
+      '--reason',
+      'reviewed-and-accepted',
+    ]);
+    expect(code).toBe(2);
+    expect(stderr()).toContain('Model Catalog does not list');
+  });
+
+  it('refuses a definition offered from anywhere but the path its identity implies', async () => {
+    await walkToAcceptedAgentCase('misplaced');
+    await writeFile(
+      join(root, 'somewhere-else.procedure.json'),
+      `${JSON.stringify(definition(), null, 2)}\n`,
+      'utf8',
+    );
+    const code = await cli([
+      'procedure',
+      'accept',
+      'somewhere-else.procedure.json',
+      '--reason',
+      'reviewed-and-accepted',
+    ]);
+    expect(code).toBe(2);
+    expect(stderr()).toContain('belongs at');
+    expect(stderr()).toContain('never writes a definition file on your behalf');
+  });
+});

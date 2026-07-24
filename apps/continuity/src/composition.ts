@@ -1,9 +1,15 @@
 import type { CapturePolicy } from '@continuity/contracts/runtime';
-import { project, type ApplicationPorts, type Clock } from '@continuity/core';
+import {
+  project,
+  type ApplicationPorts,
+  type Clock,
+  type ProjectProcedureValidator,
+} from '@continuity/core';
 import { DeterministicProjectScanner } from '@continuity/project';
 import {
   AgentSubmissionSource,
   AnthropicMessagesSource,
+  assertAcceptableProjectProcedure,
   CatalogRoutedAnswerSource,
   ChildProcessCommandRunner,
   OfficialCheckEvaluators,
@@ -47,6 +53,12 @@ export interface CompositionOptions {
 export interface Composition {
   readonly ports: ApplicationPorts;
   readonly paths: ContinuityPaths;
+  /**
+   * The rules a consumer-owned Procedure definition must satisfy, applied at
+   * acceptance time so the consumer fails fast. The same rules run again at
+   * load time: a file can be edited after it was accepted.
+   */
+  readonly validateProjectProcedure: ProjectProcedureValidator;
   readonly shutdown: () => Promise<void>;
 }
 
@@ -128,6 +140,12 @@ export function compose(options: CompositionOptions): Composition {
   return {
     ports,
     paths,
+    validateProjectProcedure: async (document) =>
+      assertAcceptableProjectProcedure(
+        document,
+        (await official.loadModelCatalog()).definition,
+        (input) => digest.sha256(input),
+      ),
     shutdown: () => telemetryAdapter.shutdown(),
   };
 }
