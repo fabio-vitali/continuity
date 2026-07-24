@@ -15,9 +15,12 @@ import {
   AGENT_CASE,
   AGENT_OBJECTIVE,
   CASE,
+  MULTI_CASE_PROCEDURE,
+  MULTI_CASE_PROPOSAL,
   PROJECT_AGENT_CASE,
   PROJECT_PROCEDURE,
   PROJECT_PROCEDURE_REF,
+  SIGNAL_ENVELOPE,
   createValidator,
   digestTree,
   disposeConsumer,
@@ -33,6 +36,7 @@ import {
   run,
   walkTheCase,
   workspaceRoot,
+  writeCaseProposal,
   writeProjectProcedure,
 } from '../harness/consumer-harness.mjs';
 
@@ -668,6 +672,130 @@ function runProjectProcedureScenario(tarball) {
   else disposeConsumer(consumer);
 }
 
+/**
+ * The multi-condition rung, through the packed binary: a definition of done
+ * committed as a file, opened with `case open --from`, whose conditions carry
+ * different parameters. It proves the fix of increment 6's checkpoint 1 where it
+ * matters — that a second condition is genuinely evaluated on its own
+ * parameters and not handed the first condition's verdict.
+ */
+function runMultiConditionScenario(tarball) {
+  console.log('\n── Scenario f: a definition of done with several completion conditions');
+  const consumer = prepareConsumer('f-multi-condition', 'skipped-declared-test');
+  gitInit(consumer, 'tiny-orders fixture, with one test skipped');
+  const cli = installPackedArtifact(consumer, tarball);
+
+  cli(['init', '--accept', '--reason', 'reviewed-and-accepted']);
+  const signalId = JSON.parse(
+    cli(['signal', 'submit', '-', '--format', 'json'], { input: JSON.stringify(SIGNAL_ENVELOPE) })
+      .stdout,
+  ).signal.signal_id;
+
+  const proposalPath = writeCaseProposal(consumer, MULTI_CASE_PROPOSAL);
+  const opened = cli([
+    'case',
+    'open',
+    '--from-signal',
+    signalId,
+    '--from',
+    proposalPath,
+    '--format',
+    'json',
+  ]);
+  check(
+    '`continuity case open --from` opens a Case from a reviewed file',
+    opened.status === 0,
+    opened.stderr,
+  );
+  const openedCase =
+    opened.status === 0 ? JSON.parse(opened.stdout).case : { completion_conditions: [] };
+  check(
+    'the opened Case carries every completion condition the file declared',
+    openedCase.completion_conditions.length === 3,
+  );
+  const caseId = openedCase.case_id;
+  cli(['case', 'accept', caseId, '--reason', 'outcome-agreed']);
+
+  const started = cli([
+    'run',
+    'start',
+    '--case',
+    caseId,
+    '--procedure',
+    MULTI_CASE_PROCEDURE,
+    '--format',
+    'json',
+  ]);
+  check(
+    'the multi-condition Run blocks, because one condition is false',
+    started.status === 1,
+    started.stderr,
+  );
+  const result = started.stdout ? JSON.parse(started.stdout) : { checks: [] };
+  check('the Case outcome is "blocked"', result.outcome === 'blocked');
+
+  // The heart of it: one evaluation per condition, each on its own parameters.
+  check(
+    'each completion condition is evaluated once, never deduplicated to a single Check',
+    result.checks.length === 3,
+    `${result.checks.length} check results`,
+  );
+  check(
+    'each Check result is attributed to exactly one completion condition',
+    result.checks.every((entry) => entry.completion_condition_ids.length === 1),
+  );
+  check(
+    "each Check read its own condition's parameters, not the first condition's",
+    result.checks.every((entry) => {
+      const declared = MULTI_CASE_PROPOSAL.completion_conditions.find(
+        (condition) => condition.condition_id === entry.completion_condition_ids[0],
+      );
+      return entry.params.test_name === declared?.checks[0].params.test_name;
+    }),
+    JSON.stringify(result.checks.map((entry) => [entry.completion_condition_ids[0], entry.params])),
+  );
+  const byCondition = Object.fromEntries(
+    result.checks.map((entry) => [entry.completion_condition_ids[0], entry]),
+  );
+  check(
+    'the false condition failed on its own skipped test, and the two true ones passed',
+    byCondition['dispatches']?.status === 'failed' &&
+      byCondition['dispatches']?.reason_code === 'test-skipped' &&
+      byCondition['rejects']?.status === 'passed' &&
+      byCondition['sums']?.status === 'passed',
+    JSON.stringify(
+      Object.fromEntries(
+        result.checks.map((entry) => [entry.completion_condition_ids[0], entry.status]),
+      ),
+    ),
+  );
+
+  const ledger = readFileSync(join(consumer, '.continuity', 'ledger', 'events.jsonl'), 'utf8')
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => JSON.parse(line));
+  check(
+    'the ledger records one check.evaluated per condition',
+    ledger.filter((event) => event.type === 'check.evaluated').length === 3,
+  );
+  check(
+    'the block names the one false condition, not merely "a check failed"',
+    ledger.some(
+      (event) => event.type === 'case.blocked' && event.data.summary.includes('dispatches'),
+    ),
+  );
+
+  const touched = porcelain(consumer, { expand: true });
+  check(
+    'git status in the consumer lists only .continuity/ paths',
+    touched.length > 0 && touched.every((path) => path.startsWith('.continuity')),
+    touched.join(', '),
+  );
+
+  if (KEEP) console.log(`  CONTINUITY_KEEP_FIXTURE=1 — preserved at ${consumer}`);
+  else disposeConsumer(consumer);
+}
+
 async function main() {
   console.log('Continuity — isolated consumer test (ADR-0006)\n');
 
@@ -682,6 +810,7 @@ async function main() {
       fixtureRevision = runScenario(scenario, tarball);
     }
     runProjectProcedureScenario(tarball);
+    runMultiConditionScenario(tarball);
   } finally {
     rmSync(packDir, { recursive: true, force: true });
   }

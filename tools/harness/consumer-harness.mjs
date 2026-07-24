@@ -143,6 +143,68 @@ export const PROJECT_PROCEDURE = {
 /** The Case answered by the consumer's own Procedure. */
 export const PROJECT_AGENT_CASE = { ...AGENT_CASE, procedure: PROJECT_PROCEDURE_REF };
 
+/**
+ * A reviewed Case proposal with several completion conditions — a definition of
+ * done a project commits as a file and opens with `case open --from`. It names
+ * three declared assertions of the Tiny Orders suite, each decided by the
+ * declared-test Check with that condition's own `test_name`. The shipped
+ * command-and-check Procedure runs it, evaluating the Check once per condition.
+ */
+export const MULTI_CASE_PROCEDURE = 'official.verify-declared-test@1.0.0';
+
+export const MULTI_CASE_PROPOSAL = {
+  title: 'The outbox behaviour is fully verified',
+  intended_outcome: 'Three declared outbox assertions each pass with Proof.',
+  completion_conditions: [
+    {
+      condition_id: 'dispatches',
+      statement: 'The outbox dispatches once.',
+      checks: [
+        {
+          check_id: 'official.declared-test-passes',
+          version: '1.0.0',
+          params: { test_name: 'orders outbox dispatches once' },
+        },
+      ],
+    },
+    {
+      condition_id: 'rejects',
+      statement: 'The outbox rejects an unknown message.',
+      checks: [
+        {
+          check_id: 'official.declared-test-passes',
+          version: '1.0.0',
+          params: { test_name: 'orders outbox rejects an unknown message' },
+        },
+      ],
+    },
+    {
+      condition_id: 'sums',
+      statement: 'Orders sum their totals.',
+      checks: [
+        {
+          check_id: 'official.declared-test-passes',
+          version: '1.0.0',
+          params: { test_name: 'orders sum their totals' },
+        },
+      ],
+    },
+  ],
+};
+
+/**
+ * Write a reviewed Case proposal into the consumer under `.continuity/cases/`,
+ * the way a project would commit its own definition of done. Continuity reads it
+ * by the explicit path `case open --from` is given; it never writes it.
+ */
+export function writeCaseProposal(consumer, proposal, filename = 'increment.case.json') {
+  const relativePath = join('.continuity', 'cases', filename);
+  const file = join(consumer, relativePath);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, `${JSON.stringify(proposal, null, 2)}\n`, 'utf8');
+  return relativePath;
+}
+
 /** Where a project Procedure definition of a given identity must live. */
 export function projectProcedurePath(definition) {
   return join(

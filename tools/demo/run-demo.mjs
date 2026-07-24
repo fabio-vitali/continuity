@@ -6,7 +6,7 @@
 // `continuity` binary actually did, in a throwaway copy of the Tiny Orders
 // example. If either scenario ends differently from the story, the demo exits
 // non-zero, so it doubles as a smoke check.
-import { readFileSync, rmSync } from 'node:fs';
+import { cpSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
 import {
@@ -14,12 +14,16 @@ import {
   AGENT_OBJECTIVE,
   CASE,
   EXTERNAL_AGENT_CASE,
+  MULTI_CASE_PROCEDURE,
+  MULTI_CASE_PROPOSAL,
   PROJECT_AGENT_CASE,
   PROJECT_PROCEDURE,
   PROJECT_PROCEDURE_REF,
   SIGNAL_ENVELOPE,
   TEST_NAME,
+  commit,
   disposeConsumer,
+  fixtureRoot,
   gitInit,
   installPackedArtifact,
   packArtifact,
@@ -27,6 +31,7 @@ import {
   prepareConsumer,
   run,
   walkTheCase,
+  writeCaseProposal,
   writeProjectProcedure,
 } from '../harness/consumer-harness.mjs';
 
@@ -545,6 +550,133 @@ function playScenarioF(tarball) {
   disposeConsumer(consumer);
 }
 
+/**
+ * Scenario G: a definition of done with several parts. The Case is not one line
+ * on a command line but a file the project commits, naming three things that
+ * must each be true. One is not, and Continuity names which — each part judged
+ * on its own declared test, never on the first part's. The project fixes it and
+ * the same definition of done verifies.
+ */
+function playScenarioG(tarball) {
+  const consumer = prepareConsumer('demo-g', 'skipped-declared-test');
+  gitInit(consumer, 'tiny-orders fixture, with one test skipped');
+  const cli = installPackedArtifact(consumer, tarball);
+
+  cli(['init', '--accept', '--reason', 'reviewed-and-accepted']);
+  const signalId = JSON.parse(
+    cli(['signal', 'submit', '-', '--format', 'json'], { input: JSON.stringify(SIGNAL_ENVELOPE) })
+      .stdout,
+  ).signal.signal_id;
+
+  const proposalPath = writeCaseProposal(consumer, MULTI_CASE_PROPOSAL);
+  commit(consumer, 'commit the definition of done');
+
+  const openCaseFrom = () =>
+    JSON.parse(
+      cli(['case', 'open', '--from-signal', signalId, '--from', proposalPath, '--format', 'json'])
+        .stdout,
+    ).case.case_id;
+  const runCase = (caseId) =>
+    cli([
+      'run',
+      'start',
+      '--case',
+      caseId,
+      '--procedure',
+      MULTI_CASE_PROCEDURE,
+      '--format',
+      'json',
+    ]);
+
+  const caseA = openCaseFrom();
+  cli(['case', 'accept', caseA, '--reason', 'outcome-agreed']);
+  const startedA = runCase(caseA);
+  const resultA = JSON.parse(startedA.stdout);
+  const byConditionA = Object.fromEntries(
+    resultA.checks.map((check) => [check.completion_condition_ids[0], check]),
+  );
+  const failed = resultA.checks.find((check) => check.status === 'failed');
+
+  // The project fixes the skipped test and commits it, then asks for the same
+  // definition of done to be checked again.
+  cpSync(join(fixtureRoot, 'src', 'outbox.test.ts'), join(consumer, 'src', 'outbox.test.ts'));
+  commit(consumer, 'un-skip the declared test');
+  const caseB = openCaseFrom();
+  cli(['case', 'accept', caseB, '--reason', 'outcome-agreed']);
+  const startedB = runCase(caseB);
+  const resultB = JSON.parse(startedB.stdout);
+
+  say();
+  say('── Scenario G — a definition of done with several parts, one not yet true');
+  say();
+  say(
+    wrap(
+      'A seventh copy of the project, again with one test left skipped. This time the ' +
+        'definition of done is not one line but a file the project commits — three things that ' +
+        'must each be true, each naming the test that decides it:',
+      '  ',
+    ),
+  );
+  for (const condition of MULTI_CASE_PROPOSAL.completion_conditions) {
+    say(`    - ${condition.statement}  (test: "${condition.checks[0].params.test_name}")`);
+  }
+  say();
+  say('  Continuity checks the whole definition. Two parts held; one did not, and it');
+  say('  names exactly which, and why:');
+  say(wrap(`the part "${failed.completion_condition_ids[0]}" — ${failed.detail}`, '      '));
+  say(
+    wrap(
+      'It did not report "a check failed." Each part was judged on its own named test, so the ' +
+        'report is about the one part that was not true — the other two passed.',
+      '    ',
+    ),
+  );
+  say(`  The Case is ${resultA.outcome}.`);
+  say();
+  say('  The project un-skips that one test, commits the fix, and asks for the same');
+  say('  definition of done to be checked again:');
+  say('    all three parts held.');
+  say(`  The Case is ${resultB.outcome}.`);
+  say();
+  const touched = porcelain(consumer, { expand: true });
+  say(wrap(`git status in the example project reports: ${touched.join(', ')}`, '  '));
+  say('  Only .continuity/ was written. Tiny Orders itself is untouched.');
+
+  expect(
+    'scenario g evaluates each of the three conditions on its own parameters',
+    resultA.checks.length === 3 &&
+      resultA.checks.every(
+        (check) =>
+          check.completion_condition_ids.length === 1 &&
+          check.params.test_name ===
+            MULTI_CASE_PROPOSAL.completion_conditions.find(
+              (condition) => condition.condition_id === check.completion_condition_ids[0],
+            )?.checks[0].params.test_name,
+      ),
+  );
+  expect(
+    'scenario g blocks the first attempt and names the one false part',
+    resultA.outcome === 'blocked' &&
+      startedA.status === 1 &&
+      byConditionA['dispatches']?.status === 'failed' &&
+      byConditionA['rejects']?.status === 'passed' &&
+      byConditionA['sums']?.status === 'passed',
+  );
+  expect(
+    'scenario g verifies the same definition of done once the fixture is corrected',
+    resultB.outcome === 'verified' &&
+      startedB.status === 0 &&
+      resultB.checks.length === 3 &&
+      resultB.checks.every((check) => check.status === 'passed'),
+  );
+  expect(
+    'scenario g writes only .continuity/ paths',
+    touched.length > 0 && touched.every((path) => path.startsWith('.continuity')),
+  );
+
+  disposeConsumer(consumer);
+}
+
 const { tarball, packDir, version } = packArtifact();
 try {
   say(`Continuity ${version} — a demonstration, in Observe mode.`);
@@ -562,9 +694,10 @@ try {
   for (const scenario of SCENARIOS) playScenario(scenario, tarball);
   playScenarioE(tarball);
   playScenarioF(tarball);
+  playScenarioG(tarball);
 
   say();
-  say('── All six endings wrote nothing outside .continuity/.');
+  say('── All seven endings wrote nothing outside .continuity/.');
   say(
     wrap(
       'A command that exits successfully is not a finished job, and neither is a confident ' +
@@ -585,11 +718,22 @@ try {
   );
   say(
     wrap(
-      'Scenario F is the new one: a project may now write its own recipe, and it takes effect ' +
-        'only when a person accepts it — pinned to the exact words they read. That is also how ' +
-        'a project would choose to have a real model answer a step: by writing a recipe that ' +
-        'names one, and accepting it. This repository has never written such a recipe, and a ' +
-        'guard checks that at every run.',
+      'Scenario F showed a project writing its own recipe, taking effect only when a person ' +
+        'accepts it — pinned to the exact words they read. That is also how a project would ' +
+        'choose to have a real model answer a step: by writing a recipe that names one, and ' +
+        'accepting it. This repository has never written such a recipe, and a guard checks that ' +
+        'at every run.',
+      '   ',
+    ),
+  );
+  say(
+    wrap(
+      'Scenario G is the new one: a definition of done can be a file with several parts, and ' +
+        'Continuity decides each part on its own declared test rather than on the first. When ' +
+        'one part is not true it says which, so a blocked Case is a to-do list, not a mystery. ' +
+        'That is the shape an increment now takes: the definition of done becomes a Case this ' +
+        'repository commits, and the product — not the person reporting the work — decides the ' +
+        'facts it can decide and blocks by name when one is false.',
       '   ',
     ),
   );
