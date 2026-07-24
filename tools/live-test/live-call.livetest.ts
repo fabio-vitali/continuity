@@ -378,23 +378,28 @@ describe('the one deliberate live call', () => {
       const usd =
         (inputTokens / 1e6) * PRICE.inputPerMTok + (outputTokens / 1e6) * PRICE.outputPerMTok;
       const estTokens = agentStep?.execution?.composedContext.estTokens ?? 0;
-      console.log(
-        [
-          '',
-          '── the one live call, measured',
-          `   model: claude-haiku-4-5 (catalog anthropic.claude-haiku-4-5 @ low)`,
-          `   outcome: ${result.outcome}; grounding verdict: ${verdict?.status} (${verdict?.reasonCode})`,
-          `   cited: ${JSON.stringify(toRecord(agentStep?.agentResult?.answer))}`,
-          `   usage: input_tokens=${inputTokens} output_tokens=${outputTokens}`,
-          `   derived cost: $${usd.toFixed(6)} at $${PRICE.inputPerMTok}/MTok in, ` +
-            `$${PRICE.outputPerMTok}/MTok out (Anthropic first-party API pricing for ` +
-            'Claude Haiku 4.5, checked 2026-07-23)',
-          `   est_tokens (composed context): ${estTokens}; provider input_tokens: ` +
-            `${inputTokens}; ratio est/actual: ${(estTokens / Math.max(1, inputTokens)).toFixed(2)} ` +
-            '(a label-honesty check, not a gate)',
-          '',
-        ].join('\n'),
-      );
+      const measured = [
+        '',
+        '── the one live call, measured',
+        `   model: claude-haiku-4-5 (catalog anthropic.claude-haiku-4-5 @ low)`,
+        `   outcome: ${result.outcome}; grounding verdict: ${verdict?.status} (${verdict?.reasonCode})`,
+        `   cited: ${JSON.stringify(toRecord(agentStep?.agentResult?.answer))}`,
+        `   usage: input_tokens=${inputTokens} output_tokens=${outputTokens}`,
+        `   derived cost: $${usd.toFixed(6)} at $${PRICE.inputPerMTok}/MTok in, ` +
+          `$${PRICE.outputPerMTok}/MTok out (Anthropic first-party API pricing for ` +
+          'Claude Haiku 4.5, checked 2026-07-23)',
+        `   est_tokens (composed context): ${estTokens}; provider input_tokens: ` +
+          `${inputTokens}; ratio est/actual: ${(estTokens / Math.max(1, inputTokens)).toFixed(2)} ` +
+          '(a label-honesty check, not a gate)',
+        '',
+      ].join('\n');
+      console.log(measured);
+      // The measurement is this test's whole deliverable and reporters have
+      // been seen to swallow console output; when a report path is given,
+      // write it there too. Never a tracked file, never a record.
+      if (process.env.CONTINUITY_LIVE_REPORT) {
+        await writeFile(process.env.CONTINUITY_LIVE_REPORT, `${measured}\n`);
+      }
 
       if (usd > SPEND_CEILING_USD) {
         throw new Error(

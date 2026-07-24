@@ -42,7 +42,11 @@ const ERROR_DETAIL_LIMIT = 300;
 
 /**
  * A provider-side mirror of `agent-answer.schema.json`, stated as a plain
- * literal because the wire format wants a bare schema without `$id` keys.
+ * literal because the wire format wants a bare schema without `$id` keys, and
+ * without the size constraints of the canonical shape: the Messages API
+ * rejects `maxItems` on arrays outright (HTTP 400, observed 2026-07-24).
+ * This mirror is a convenience; core's own validation of the answer against
+ * the canonical schema — before anything is recorded — is the real gate.
  */
 const ANSWER_FORMAT = {
   type: 'json_schema',
@@ -52,9 +56,7 @@ const ANSWER_FORMAT = {
     properties: {
       cited_assertions: {
         type: 'array',
-        minItems: 0,
-        maxItems: 5,
-        items: { type: 'string', minLength: 1 },
+        items: { type: 'string' },
       },
     },
     additionalProperties: false,
@@ -174,14 +176,19 @@ export class AnthropicMessagesSource implements ModelInvocationPort {
       usage?: { input_tokens?: unknown; output_tokens?: unknown };
     };
 
-    // The response's model must echo the wire id the reviewed Procedure
-    // declares. A substitution fails closed with its own name, and the answer
-    // is discarded unread.
-    if (record.model !== wireModelId) {
+    // The response's model must echo the model the reviewed Procedure
+    // declares. The declared wire id is an alias, and the API echoes the
+    // dated snapshot the alias resolved to (observed 2026-07-24:
+    // `claude-haiku-4-5` answers as `claude-haiku-4-5-20251001`), so the echo
+    // is accepted when it names the declared id or a dated snapshot of it. A
+    // different model fails closed with its own name, and the answer is
+    // discarded unread.
+    const echoed = typeof record.model === 'string' ? record.model : '';
+    if (echoed !== wireModelId && !echoed.startsWith(`${wireModelId}-`)) {
       throw new ModelMismatchError(
-        `The Anthropic Messages API answered as "${bounded(String(record.model))}" while the ` +
-          `Procedure declares ${entry.id} (wire id ${wireModelId}). The answer was discarded ` +
-          'unread and the Run fails closed.',
+        `The Anthropic Messages API answered as "${bounded(String(record.model))}", which is ` +
+          `neither the wire id the Procedure declares for ${entry.id} (${wireModelId}) nor a ` +
+          'dated snapshot of it. The answer was discarded unread and the Run fails closed.',
         { expected_wire_model_id: wireModelId },
       );
     }

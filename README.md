@@ -39,10 +39,12 @@ maturation of the project's own guardrails — with no autonomous learning and n
 > adapter file, with the credential structurally confined to composition roots; per-step model and
 > effort are enforced only there, because enforcement requires being the caller. The verification
 > chain is hermetic by reviewed configuration plus guards; the only spender is the opt-in
-> `pnpm test:live`, whose one authorized call the provider refused for lack of account credits
-> (measured spend $0.00 — the fail-closed path, proven for real). This repository's own ledger now
-> carries its first externally answered Case, answered by the implementation session itself through
-> the public surface. See [ADR-0012](docs/decisions/0012-the-agent-surface-and-the-live-path.md).
+> `pnpm test:live`, which verified a Case end to end against the real API — Claude Haiku 4.5 at
+> low effort, 271 tokens in, 27 out, $0.000406 — after first proving the fail-closed paths for
+> real (an unfunded account and a model-echo discard both failed the Run closed with nothing
+> leaked and no fallback). This repository's own ledger also carries its first externally answered
+> Case, answered by the implementation session itself through the public surface. See
+> [ADR-0012](docs/decisions/0012-the-agent-surface-and-the-live-path.md).
 
 ## The product in one minute
 

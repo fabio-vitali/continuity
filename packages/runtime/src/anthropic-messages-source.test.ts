@@ -140,8 +140,17 @@ describe('the Anthropic Messages adapter', () => {
     expect(JSON.stringify(result)).not.toContain('reason about');
   });
 
-  it('fails closed with its own name when the provider answers as a different model', async () => {
+  it('accepts the echo of a dated snapshot of the declared wire id', async () => {
+    // The declared wire id is an alias; the API echoes the snapshot it
+    // resolved to. That is the declared model, named precisely — not a
+    // substitution.
     const { impl } = respondingWith({ ...OK_PAYLOAD, model: 'claude-haiku-4-5-20251001' });
+    const result = await sourceWith(impl).invoke(requestFor('anthropic.claude-haiku-4-5'));
+    expect(result.answer).toEqual({ citedAssertions: [TEST_NAME] });
+  });
+
+  it('fails closed with its own name when the provider answers as a different model', async () => {
+    const { impl } = respondingWith({ ...OK_PAYLOAD, model: 'claude-opus-4-8' });
     await expect(sourceWith(impl).invoke(requestFor('anthropic.claude-haiku-4-5'))).rejects.toThrow(
       ModelMismatchError,
     );

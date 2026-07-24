@@ -273,24 +273,55 @@ Whether grounding needs a relevance Check beside it before agent steps carry
 more weight is a named open question for the increment-5 brief, not something
 this increment solves.
 
-## What actually happened with the one live call
+## What actually happened with the live calls
 
-The live test was invoked once, deliberately, with the credential and the
-acknowledgment set, on 2026-07-24. The Anthropic API refused the call before
-processing any token: HTTP 400, `invalid_request_error`, _"Your credit
-balance is too low to access the Anthropic API."_ **Measured usage: none.
-Measured spend: $0.00.** The key is valid; the API account holds no credits —
-a fact only the account owner can change.
+The live test was first invoked on 2026-07-24 with an unfunded API account,
+and the Anthropic API refused the call before processing any token: HTTP
+400, _"Your credit balance is too low to access the Anthropic API."_ That
+refusal exercised the fail-closed path against the real provider: a
+sanitized bounded reason, a Run failed closed with `agent-unavailable`, no
+fallback, no key anywhere. Fabio then funded the account with $5 and asked
+for the needed runs, which is the fresh reason the resume rule requires.
+The funded attempts taught two facts the design session's checks had not
+surfaced, each fixed mechanically and re-proven:
 
-The refusal exercised the fail-closed path against the real provider: the
-adapter produced a sanitized, bounded reason; the Run failed closed with
-`agent-unavailable`; nothing fell back to a recorded answer; and the key
-appeared in no record, log, or output. The pipeline-integrity assertions the
-test exists for — a real answer validated, usage captured, a live verdict —
-remain unexercised until the account is funded; `pnpm test:live` is ready to
-run the moment it is. Running it then is a fresh reason under the resume
-rule, and the expected spend is unchanged: roughly $0.004 on Haiku 4.5,
-under half a cent, against the $0.10 abort ceiling.
+1. **The Messages API rejects `maxItems` in `output_config` schemas**
+   (HTTP 400, unbilled). The provider-side mirror of the answer shape lost
+   its size constraints; core's canonical validation before recording was
+   always the real gate, exactly as D4 states.
+2. **The API echoes the dated snapshot the requested alias resolved to**:
+   requesting `claude-haiku-4-5` answers as `claude-haiku-4-5-20251001`.
+   The strict-equality echo rule discarded that answer unread and failed the
+   Run closed with `model-mismatch` — proving the check against the real
+   provider, on a completion that was billed and thrown away. The rule's
+   honest form accepts the declared wire id or a dated snapshot of it, and
+   still fails closed on any other model; the unit test that previously used
+   the dated echo as its mismatch case now uses a genuinely different model.
+
+With both facts absorbed, `pnpm test:live` **passed end to end**, twice (the
+second run only to persist the measurement a reporter had swallowed; the
+test now also writes its report to a file when asked):
+
+- outcome **verified**; grounding verdict **passed** (`check-passed`);
+- the live model's own selection cited exactly the fixture's two real
+  assertions — `orders outbox dispatches once`, `orders outbox rejects an
+unknown message`;
+- execution recorded `anthropic.claude-haiku-4-5` at `low`,
+  `selected_by: "policy"`; usage captured to the result and mapped onto the
+  `gen_ai.usage.*` span attributes; no record, log, or output contained the
+  key.
+
+**Measured usage per green call: 271 input tokens, 27 output tokens.
+Derived cost: $0.000406** at $1/MTok in, $5/MTok out (Anthropic first-party
+API pricing for Claude Haiku 4.5, checked 2026-07-23). Total spend across
+every attempt of the increment — one unbilled 400, one billed-and-discarded
+completion, two green runs — is roughly **$0.0012**, against the $0.10
+abort ceiling. The `est_tokens` label-honesty comparison met ground truth:
+the composed context estimated 38 tokens where the provider counted 271
+(ratio 0.14) — the estimate covers only the composed slices, while the
+provider counts the whole message including instructions and the schema
+constraint. The label "an estimate, never multiplied by anything" is doing
+exactly the work it was written for.
 
 ## Mechanical deviations from the implementation handoff
 
@@ -358,6 +389,17 @@ All were taken during implementation; none changes scope.
     succeeded but its output was consumed by a broken JSON filter, so the
     command was repeated and correctly deduplicated by fingerprint. Both
     facts are in the ledger, which is the point of having one.
+13. **Two live-path facts arrived only from the real provider** (see "What
+    actually happened"): the provider-side answer mirror carries no size
+    constraints because the API rejects `maxItems`, and the model-echo rule
+    accepts a dated snapshot of the declared wire id because that is what
+    the API echoes for an alias. Both changes shipped with updated unit
+    tests; the canonical answer validation and the substitution refusal are
+    unchanged in meaning.
+14. **The live test can persist its measurement.** Reporters were observed
+    swallowing the console line that carries the measured usage, so the test
+    also writes its report to the file named by `CONTINUITY_LIVE_REPORT`
+    when set — never a tracked file, never a record.
 
 ## Consequences
 
@@ -378,10 +420,10 @@ All were taken during implementation; none changes scope.
 
 - **The product has no spend ceiling** (D5). Bounded per call is not a
   budget; unattended live deployment is not real until one exists.
-- The live pipeline's happy path remains unexercised against the real
-  provider: the one authorized call was refused for lack of account credits.
-  The fail-closed path is proven; the verified-live-answer path waits on
-  funding.
+- `est_tokens` under-counts real provider input by design (it measures the
+  composed slices, not the whole message); on the tiny live fixture the
+  ratio was 0.14. The label is honest, but any future reader tempted to
+  derive cost from it now has a measured reason not to.
 - The reported model is a claim and will stay one: the surface can label it,
   never verify it.
 - The grounding Check's quotation-only guarantee is now load-bearing for an
@@ -400,10 +442,11 @@ All were taken during implementation; none changes scope.
 
 ## What this increment does not demonstrate
 
-Increment 4 attempted exactly one live model call, which the provider
-refused before processing a token; every other path replays, and total
-measured spend is $0.00. It does not demonstrate: a verified live answer
-end to end against the provider; escalation, retry, or `prior_run_id` (a
+Increment 4 made its live model calls only inside the opt-in live test —
+one refused unbilled, one discarded by the echo check, two verified end to
+end — for a total measured spend of roughly $0.0012; every other path
+replays and spends nothing. It does not demonstrate: escalation, retry, or
+`prior_run_id` (a
 second catalogued model now exists, so the vocabulary is ready, but nothing
 exercises escalation until a step exists whose failure warrants it); any
 per-run or CLI override of model or effort — ADR-0011's D5 human floor
