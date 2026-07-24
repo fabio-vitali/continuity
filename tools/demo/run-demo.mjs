@@ -16,6 +16,9 @@ import {
   EXTERNAL_AGENT_CASE,
   MULTI_CASE_PROCEDURE,
   MULTI_CASE_PROPOSAL,
+  NESTFOLIO_ONBOARDING_PROCEDURE,
+  NESTFOLIO_ONBOARDING_PROPOSAL,
+  NESTFOLIO_TEST_SCRIPT,
   PROJECT_AGENT_CASE,
   PROJECT_PROCEDURE,
   PROJECT_PROCEDURE_REF,
@@ -26,6 +29,7 @@ import {
   fixtureRoot,
   gitInit,
   installPackedArtifact,
+  nestfolioFixtureRoot,
   packArtifact,
   porcelain,
   prepareConsumer,
@@ -677,6 +681,154 @@ function playScenarioG(tarball) {
   disposeConsumer(consumer);
 }
 
+/**
+ * Scenario H: onboarding the first real-world consumer declaration. A project
+ * whose package.json mirrors Nestfolio's multi-script shape is met for the first
+ * time: Continuity reads the declaration, proposes one bound test command, a
+ * person selects the hermetic check and accepts, and the project's first
+ * definition of done verifies green. The honest ceiling, said plainly:
+ * onboarding a declaration is not running a suite.
+ */
+function playScenarioH(tarball) {
+  const consumer = prepareConsumer('demo-h', null, nestfolioFixtureRoot);
+  gitInit(consumer, 'nestfolio-shaped consumer fixture');
+  const cli = installPackedArtifact(consumer, tarball);
+
+  // Continuity reads the declaration and proposes; a person previews the choice.
+  const proposal = JSON.parse(
+    cli(['init', '--test-script', NESTFOLIO_TEST_SCRIPT, '--format', 'json']).stdout,
+  );
+  const statusAfterInit = porcelain(consumer);
+  const declaredScripts = Object.keys(
+    JSON.parse(readFileSync(join(consumer, 'package.json'), 'utf8')).scripts,
+  );
+  const testPrefixed = declaredScripts.filter(
+    (name) => name === 'test' || name.startsWith('test:'),
+  );
+
+  // The person selects the hermetic check from the project's own scripts, accepts.
+  cli([
+    'init',
+    '--accept',
+    '--reason',
+    'reviewed-and-accepted',
+    '--test-script',
+    NESTFOLIO_TEST_SCRIPT,
+  ]);
+  const profile = JSON.parse(readFileSync(join(consumer, '.continuity', 'profile.json'), 'utf8'));
+
+  const signalId = JSON.parse(
+    cli(['signal', 'submit', '-', '--format', 'json'], { input: JSON.stringify(SIGNAL_ENVELOPE) })
+      .stdout,
+  ).signal.signal_id;
+
+  // The project's first definition of done, a file it commits.
+  const proposalPath = writeCaseProposal(
+    consumer,
+    NESTFOLIO_ONBOARDING_PROPOSAL,
+    'onboarding.case.json',
+  );
+  commit(consumer, 'commit the first definition of done');
+  const caseId = JSON.parse(
+    cli(['case', 'open', '--from-signal', signalId, '--from', proposalPath, '--format', 'json'])
+      .stdout,
+  ).case.case_id;
+  cli(['case', 'accept', caseId, '--reason', 'outcome-agreed']);
+  const started = cli([
+    'run',
+    'start',
+    '--case',
+    caseId,
+    '--procedure',
+    NESTFOLIO_ONBOARDING_PROCEDURE,
+    '--format',
+    'json',
+  ]);
+  const result = JSON.parse(started.stdout);
+  const commandStep = result.steps.find((step) => step.executor === 'command');
+  const touched = porcelain(consumer, { expand: true });
+
+  say();
+  say('── Scenario H — onboarding the first real-world consumer declaration');
+  say();
+  say(
+    wrap(
+      `An eighth copy — this one shaped like a real project we mean to onboard next, Nestfolio. ` +
+        `Its package.json declares ${declaredScripts.length} scripts (${declaredScripts.join(', ')}), ` +
+        `most of them — build, lint, deploy, and the rest — nothing Continuity should run.`,
+      '  ',
+    ),
+  );
+  say();
+  say(
+    wrap(
+      'Continuity read the declaration and proposed exactly one bound test command. It discovers ' +
+        'and proposes what the project declares; it never invents. A person chose, from the ' +
+        `project's own ${testPrefixed.length} test scripts (${testPrefixed.join(', ')}), the small ` +
+        `hermetic check "${NESTFOLIO_TEST_SCRIPT}", and accepted the profile:`,
+      '  ',
+    ),
+  );
+  say(`    bound test command: ${profile.commands.test.argv.join(' ')}`);
+  say();
+  say(
+    wrap(
+      'Then the project committed its first definition of done — three things that must each be true, each naming the test that decides it:',
+      '  ',
+    ),
+  );
+  for (const condition of NESTFOLIO_ONBOARDING_PROPOSAL.completion_conditions) {
+    say(`    - ${condition.statement}  (test: "${condition.checks[0].params.test_name}")`);
+  }
+  say();
+  say('  Continuity ran that one hermetic check and judged each part on its own named');
+  say(`  test: all three held. The Case is ${result.outcome}.`);
+  say();
+  say(
+    wrap(
+      "What ran was this project's small hermetic check, not Nestfolio's real suite: Nestfolio's " +
+        'own "nx run-many -t test" fan-out and its cloud tests were never installed or run. ' +
+        "Onboarding a project's declaration is not running its suite. Continuity discovered and " +
+        'proposed what the declaration said; a person accepted it; nothing was invented.',
+      '  ',
+    ),
+  );
+  say();
+  say(wrap(`git status in the example project reports: ${touched.join(', ')}`, '  '));
+  say('  Only .continuity/ was written. The project itself is untouched.');
+
+  expect('scenario h init writes nothing before acceptance', statusAfterInit.length === 0);
+  expect(
+    'scenario h proposes one bound command, the selected hermetic stub',
+    proposal.commands.test.argv.at(-1) === NESTFOLIO_TEST_SCRIPT &&
+      profile.commands.test.argv.at(-1) === NESTFOLIO_TEST_SCRIPT,
+  );
+  expect(
+    'scenario h keeps the declared scripts.test as a fact and never invents a command',
+    proposal.facts.some(
+      (fact) => fact.kind === 'test-command' && fact.source === 'package.json#scripts.test',
+    ),
+  );
+  expect(
+    'scenario h verifies the definition of done, each condition on its own test',
+    started.status === 0 &&
+      result.outcome === 'verified' &&
+      result.checks.length === 3 &&
+      result.checks.every((check) => check.status === 'passed'),
+  );
+  expect(
+    'scenario h ran the hermetic stub, never the declared Nx suite',
+    commandStep?.command_result.exit_code === 0 &&
+      !JSON.stringify(commandStep).includes('nx run-many'),
+  );
+  expect(
+    'scenario h writes only .continuity/ paths',
+    touched.length > 0 && touched.every((path) => path.startsWith('.continuity')),
+  );
+
+  disposeConsumer(consumer);
+}
+
 const { tarball, packDir, version } = packArtifact();
 try {
   say(`Continuity ${version} — a demonstration, in Observe mode.`);
@@ -695,9 +847,10 @@ try {
   playScenarioE(tarball);
   playScenarioF(tarball);
   playScenarioG(tarball);
+  playScenarioH(tarball);
 
   say();
-  say('── All seven endings wrote nothing outside .continuity/.');
+  say('── All eight endings wrote nothing outside .continuity/.');
   say(
     wrap(
       'A command that exits successfully is not a finished job, and neither is a confident ' +
@@ -734,6 +887,18 @@ try {
         'That is the shape an increment now takes: the definition of done becomes a Case this ' +
         'repository commits, and the product — not the person reporting the work — decides the ' +
         'facts it can decide and blocks by name when one is false.',
+      '   ',
+    ),
+  );
+  say(
+    wrap(
+      'Scenario H is the first real-world step: a project shaped like Nestfolio, the next one we ' +
+        'mean to onboard, met for the first time. Continuity read its declaration, proposed one ' +
+        'bound test command from many scripts, a person selected the hermetic check and accepted, ' +
+        "and the project's first definition of done verified. The honest ceiling is stated in the " +
+        "scenario and bears repeating: onboarding a project's declaration is not running its " +
+        "suite. Nestfolio's real suite was never installed or run; Continuity discovered and " +
+        'proposed what the declaration said, and a person accepted it — nothing was invented.',
       '   ',
     ),
   );
