@@ -13,6 +13,11 @@ export { ContentAddressedEvidenceStore, Sha256Digest } from './evidence.js';
 export { createIdGenerator, FixedClock, newIdempotencyKey, SystemClock } from './identity.js';
 export { JsonlLedger, type JsonlLedgerOptions } from './ledger.js';
 export { FileLock, type FileLockOptions } from './lock.js';
-export { CONTINUITY_GITIGNORE, continuityPaths, type ContinuityPaths } from './paths.js';
+export {
+  CONTINUITY_GITIGNORE,
+  continuityPaths,
+  projectProcedureFile,
+  type ContinuityPaths,
+} from './paths.js';
 export { JsonProfileStore } from './profile.js';
 export { initializeWorkspace, readConsumerFile, writeConsumerFile } from './workspace.js';

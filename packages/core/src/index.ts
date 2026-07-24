@@ -119,6 +119,7 @@ export {
   project,
   projectionFingerprint,
   reduce,
+  type AcceptedProcedure,
   type AcceptedProfile,
   type CaseState,
   type ProjectionState,

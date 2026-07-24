@@ -1,5 +1,5 @@
 import type { CapturePolicy } from '@continuity/contracts/runtime';
-import type { ApplicationPorts, Clock } from '@continuity/core';
+import { project, type ApplicationPorts, type Clock } from '@continuity/core';
 import { DeterministicProjectScanner } from '@continuity/project';
 import {
   AgentSubmissionSource,
@@ -8,6 +8,7 @@ import {
   ChildProcessCommandRunner,
   OfficialCheckEvaluators,
   OfficialDefinitionSource,
+  ProjectDefinitionSource,
   RecordedAnswerSource,
   TapTestReport,
 } from '@continuity/runtime';
@@ -19,6 +20,7 @@ import {
   FileLock,
   JsonlLedger,
   JsonProfileStore,
+  projectProcedureFile,
   readConsumerFile,
   Sha256Digest,
   SystemClock,
@@ -66,7 +68,22 @@ export function compose(options: CompositionOptions): Composition {
 
   const ids = createIdGenerator(options.idempotencyKey);
 
-  const definitions = new OfficialDefinitionSource({ sha256: (input) => digest.sha256(input) });
+  const ledger = new JsonlLedger({ file: paths.ledgerFile, clock, ids, warn: options.warn });
+
+  // Product and project definitions resolve through one port. A project
+  // definition is the consumer's committed file, and it loads only while its
+  // digest still equals the digest their acceptance Decision recorded — which
+  // is why the source needs the ledger, and why nothing here writes one.
+  const official = new OfficialDefinitionSource({ sha256: (input) => digest.sha256(input) });
+  const definitions = new ProjectDefinitionSource({
+    official,
+    sha256: (input) => digest.sha256(input),
+    readDefinitionFile: (procedureId, version) =>
+      readConsumerFile(projectProcedureFile(paths, procedureId, version)),
+    describeLocation: (procedureId, version) =>
+      `.continuity/procedures/${procedureId}.${version}.procedure.json`,
+    acceptedProcedures: async () => project(await ledger.read()).acceptedProcedures,
+  });
   const readAnswersDocument = () => readConsumerFile(paths.recordedAnswersFile);
 
   // The one place the product reads the provider credential. It is handed to
@@ -79,7 +96,7 @@ export function compose(options: CompositionOptions): Composition {
     clock,
     ids,
     digest,
-    ledger: new JsonlLedger({ file: paths.ledgerFile, clock, ids, warn: options.warn }),
+    ledger,
     profiles: new JsonProfileStore({ file: paths.profileFile }),
     evidence: new ContentAddressedEvidenceStore({ dir: paths.evidenceDir, digest }),
     lock: new FileLock({ file: paths.lockFile, clock, warn: options.warn }),

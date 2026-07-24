@@ -22,6 +22,22 @@ export interface ContinuityPaths {
    * than among them.
    */
   readonly recordedAnswersFile: string;
+  /**
+   * Consumer-owned and read-only to Continuity: the directory holding the
+   * project's own Procedure definitions. Continuity never writes a definition
+   * file — not on acceptance, not ever. The only thing acceptance writes is
+   * the ledger, which is what gives a file in here any authority at all.
+   */
+  readonly proceduresDir: string;
+}
+
+/** Where a project Procedure definition of a given id and version must live. */
+export function projectProcedureFile(
+  paths: ContinuityPaths,
+  procedureId: string,
+  version: string,
+): string {
+  return join(paths.proceduresDir, `${procedureId}.${version}.procedure.json`);
 }
 
 export function continuityPaths(projectRoot: string): ContinuityPaths {
@@ -38,6 +54,7 @@ export function continuityPaths(projectRoot: string): ContinuityPaths {
     lockFile: join(continuityDir, 'lock'),
     gitignoreFile: join(continuityDir, '.gitignore'),
     recordedAnswersFile: join(continuityDir, 'recorded-answers.json'),
+    proceduresDir: join(continuityDir, 'procedures'),
   };
 }
 

@@ -28,7 +28,18 @@ export {
   type ChildProcessCommandRunnerOptions,
 } from './command-executor.js';
 export { DeclaredTestPassesCheck, DECLARED_TEST_PASSES_ID } from './declared-test-check.js';
-export { OfficialDefinitionSource, type OfficialDefinitionSourceOptions } from './definitions.js';
+export {
+  assertModelsAreCatalogued,
+  OfficialDefinitionSource,
+  type OfficialDefinitionSourceOptions,
+} from './definitions.js';
+export {
+  assertAcceptableProjectProcedure,
+  ProjectDefinitionSource,
+  PROJECT_PROCEDURE_NAMESPACE,
+  type AcceptedProcedureRecord,
+  type ProjectDefinitionSourceOptions,
+} from './project-definitions.js';
 export {
   RecordedAnswerSource,
   RECORDED_ANSWERS_FILE,
