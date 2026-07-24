@@ -1,6 +1,6 @@
 # ADR-0013: The Consumer's Own Procedure — Project Provenance, the Acceptance Decision, and the Rung to the Live Path
 
-- Status: **Proposed** (2026-07-24, awaiting the increment-5 completion report)
+- Status: **Accepted** (2026-07-24, Fabio approved the increment-5 completion report)
 - Date: 2026-07-24
 - Scope: increment 5 — project-provenance Procedure definitions, the
   `continuity procedure accept` review gate, the digest-pinned load rule, the
