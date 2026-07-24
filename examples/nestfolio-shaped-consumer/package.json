@@ -1,0 +1,20 @@
+{
+  "name": "nestfolio-shaped-consumer",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A fixture consumer whose package.json mirrors Nestfolio's multi-script shape. Its bound test is a deterministic hermetic stub; the non-test scripts and the Nx-based `test` are declarations only and are never run.",
+  "type": "module",
+  "scripts": {
+    "build": "nx run-many -t build",
+    "lint": "nx run-many -t lint",
+    "deploy": "bash infrastructure/scripts/deploy.sh",
+    "cf-smoke": "node tools/probes/cf-smoke.mjs",
+    "check:typed-fixtures": "node tools/check-typed-fixtures.mjs",
+    "test": "nx run-many -t test",
+    "test:e2e": "nx run-many -t e2e",
+    "test:continuity-level1": "node --test --test-reporter=tap \"continuity-suite/**/*.test.mjs\""
+  },
+  "engines": {
+    "node": ">=24 <25"
+  }
+}

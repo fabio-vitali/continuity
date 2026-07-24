@@ -192,6 +192,70 @@ export const MULTI_CASE_PROPOSAL = {
   ],
 };
 
+// --------------------------------------------- the Nestfolio-shape onboarding --
+
+/**
+ * A fixture consumer whose `package.json` mirrors Nestfolio's multi-script shape.
+ * Its bound test is a deterministic hermetic stub: Nestfolio's real
+ * `nx run-many -t test` fan-out and its AWS/Angular suite are never installed or
+ * run. Onboarding a project's *declaration* is not running its *suite*.
+ */
+export const NESTFOLIO_FIXTURE_NAME = 'nestfolio-shaped-consumer';
+export const nestfolioFixtureRoot = join(workspaceRoot, 'examples', NESTFOLIO_FIXTURE_NAME);
+
+/** The `test`-prefixed script a human selects as the bound command at onboarding. */
+export const NESTFOLIO_TEST_SCRIPT = 'test:continuity-level1';
+
+/** The shipped command-and-check Procedure the onboarding Case runs on. */
+export const NESTFOLIO_ONBOARDING_PROCEDURE = 'official.verify-declared-test@1.0.0';
+
+/**
+ * The reviewed rung-1 Case a human writes as this consumer's first definition of
+ * done. Three completion conditions, each naming one assertion the hermetic stub
+ * emits, each decided on its own `test_name`.
+ */
+export const NESTFOLIO_ONBOARDING_PROPOSAL = {
+  title: 'The onboarding portfolio behaviour is verified',
+  intended_outcome:
+    'The three declared assertions of the hermetic stub suite each pass with Proof. Nestfolio’s ' +
+    'real suite is out of scope and is never run.',
+  completion_conditions: [
+    {
+      condition_id: 'empty-is-zero',
+      statement: 'An empty portfolio is worth zero.',
+      checks: [
+        {
+          check_id: 'official.declared-test-passes',
+          version: '1.0.0',
+          params: { test_name: 'an empty portfolio is worth zero' },
+        },
+      ],
+    },
+    {
+      condition_id: 'sums-holdings',
+      statement: 'A portfolio sums its holdings.',
+      checks: [
+        {
+          check_id: 'official.declared-test-passes',
+          version: '1.0.0',
+          params: { test_name: 'a portfolio sums its holdings' },
+        },
+      ],
+    },
+    {
+      condition_id: 'rejects-negative',
+      statement: 'A portfolio rejects a negative holding.',
+      checks: [
+        {
+          check_id: 'official.declared-test-passes',
+          version: '1.0.0',
+          params: { test_name: 'a portfolio rejects a negative holding' },
+        },
+      ],
+    },
+  ],
+};
+
 /**
  * Write a reviewed Case proposal into the consumer under `.continuity/cases/`,
  * the way a project would commit its own definition of done. Continuity reads it
@@ -302,18 +366,23 @@ export function packArtifact() {
   return { tarball: join(packDir, entry.filename), packDir, version: entry.version };
 }
 
-/** Copy the fixture into a fresh temporary directory, optionally over an overlay. */
-export function prepareConsumer(scenarioId, overlay = null) {
+/**
+ * Copy a fixture into a fresh temporary directory, optionally over an overlay.
+ * `fixture` defaults to Tiny Orders; the Nestfolio-shape onboarding scenario
+ * passes `nestfolioFixtureRoot` instead. The story stays identical: a throwaway
+ * copy, a separate Git repository, and only the packed binary driving it.
+ */
+export function prepareConsumer(scenarioId, overlay = null, fixture = fixtureRoot) {
   const consumer = mkdtempSync(join(tmpdir(), `continuity-consumer-${scenarioId}-`));
-  cpSync(fixtureRoot, consumer, {
+  cpSync(fixture, consumer, {
     recursive: true,
     filter: (source) => {
-      const rel = relative(fixtureRoot, source);
+      const rel = relative(fixture, source);
       return !rel.startsWith('scenarios') && !rel.split(sep).includes('node_modules');
     },
   });
   if (overlay) {
-    cpSync(join(fixtureRoot, 'scenarios', overlay), consumer, {
+    cpSync(join(fixture, 'scenarios', overlay), consumer, {
       recursive: true,
       filter: (source) => !source.endsWith('README.md'),
     });

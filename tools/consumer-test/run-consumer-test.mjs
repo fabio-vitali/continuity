@@ -17,6 +17,9 @@ import {
   CASE,
   MULTI_CASE_PROCEDURE,
   MULTI_CASE_PROPOSAL,
+  NESTFOLIO_ONBOARDING_PROCEDURE,
+  NESTFOLIO_ONBOARDING_PROPOSAL,
+  NESTFOLIO_TEST_SCRIPT,
   PROJECT_AGENT_CASE,
   PROJECT_PROCEDURE,
   PROJECT_PROCEDURE_REF,
@@ -29,6 +32,7 @@ import {
   headRevision,
   installPackedArtifact,
   listFiles,
+  nestfolioFixtureRoot,
   packArtifact,
   porcelain,
   prepareConsumer,
@@ -796,10 +800,170 @@ function runMultiConditionScenario(tarball) {
   else disposeConsumer(consumer);
 }
 
+/**
+ * The first real-world consumer declaration, through the packed binary: a
+ * consumer whose `package.json` mirrors Nestfolio's multi-script shape is
+ * onboarded end to end. `init` proposes and writes nothing; a human selects the
+ * hermetic stub test with `--test-script`; `init --accept` writes the profile and
+ * records the Decision; a rung-1 Case is opened from a reviewed proposal; and a
+ * Run on the shipped command-and-check Procedure verifies it green.
+ *
+ * The honest ceiling, asserted rather than asserted-about: the bound command the
+ * Run executes is the selected hermetic stub, never the declared
+ * `nx run-many -t test`. Onboarding the *declaration* is not running the *suite*.
+ */
+function runNestfolioOnboardingScenario(tarball) {
+  console.log("\n── Scenario g: onboarding a consumer in Nestfolio's declared shape");
+  const consumer = prepareConsumer('g-nestfolio-shape', null, nestfolioFixtureRoot);
+  gitInit(consumer, 'nestfolio-shaped consumer fixture');
+  const cli = installPackedArtifact(consumer, tarball);
+  const validate = createValidator(join(consumer, 'node_modules', 'continuity', 'schemas'));
+
+  // 1. `init` proposes, with the human's selection previewed, and writes nothing.
+  const proposal = cli(['init', '--test-script', NESTFOLIO_TEST_SCRIPT, '--format', 'json']);
+  check('`continuity init` succeeds against the multi-script declaration', proposal.status === 0);
+  check(
+    '`continuity init` proposes a schema-valid Project Profile',
+    validate('profile-proposal.schema.json', JSON.parse(proposal.stdout)) === null,
+  );
+  check('`continuity init` writes nothing', porcelain(consumer).length === 0);
+  const proposed = JSON.parse(proposal.stdout);
+  const testFacts = proposed.facts.filter((fact) => fact.kind === 'test-command');
+  check(
+    'the declared `scripts.test` is kept as a true fact, and the selection is a second fact',
+    testFacts.some(
+      (fact) => fact.value === 'nx run-many -t test' && fact.source === 'package.json#scripts.test',
+    ) && testFacts.some((fact) => fact.source === `package.json#scripts.${NESTFOLIO_TEST_SCRIPT}`),
+    JSON.stringify(testFacts.map((fact) => fact.source)),
+  );
+  check(
+    'the proposed bound command is the selected hermetic stub, not the declared Nx test',
+    proposed.commands.test.argv.at(-1) === NESTFOLIO_TEST_SCRIPT,
+    JSON.stringify(proposed.commands.test.argv),
+  );
+
+  // 2. The human accepts, selecting the hermetic test. Now the profile is written.
+  const accepted = cli([
+    'init',
+    '--accept',
+    '--reason',
+    'reviewed-and-accepted',
+    '--test-script',
+    NESTFOLIO_TEST_SCRIPT,
+    '--format',
+    'json',
+  ]);
+  check('`continuity init --accept` succeeds', accepted.status === 0, accepted.stderr);
+  const profile = JSON.parse(readFileSync(join(consumer, '.continuity', 'profile.json'), 'utf8'));
+  check(
+    '.continuity/profile.json satisfies the published schema',
+    validate('project-profile.schema.json', profile) === null,
+    String(validate('project-profile.schema.json', profile)),
+  );
+  check(
+    'the accepted profile binds the selected hermetic stub as its one test command',
+    profile.commands.test.argv.at(-1) === NESTFOLIO_TEST_SCRIPT,
+    JSON.stringify(profile.commands.test.argv),
+  );
+
+  // 3. A Signal, then a rung-1 Case opened from a reviewed proposal file.
+  const signalId = JSON.parse(
+    cli(['signal', 'submit', '-', '--format', 'json'], { input: JSON.stringify(SIGNAL_ENVELOPE) })
+      .stdout,
+  ).signal.signal_id;
+  const proposalPath = writeCaseProposal(
+    consumer,
+    NESTFOLIO_ONBOARDING_PROPOSAL,
+    'onboarding.case.json',
+  );
+  const opened = cli([
+    'case',
+    'open',
+    '--from-signal',
+    signalId,
+    '--from',
+    proposalPath,
+    '--format',
+    'json',
+  ]);
+  check(
+    '`continuity case open --from` opens the rung-1 Case from the reviewed file',
+    opened.status === 0,
+    opened.stderr,
+  );
+  const openedCase =
+    opened.status === 0 ? JSON.parse(opened.stdout).case : { completion_conditions: [] };
+  check(
+    'the opened Case carries every completion condition the file declared',
+    openedCase.completion_conditions.length === 3,
+  );
+  const caseId = openedCase.case_id;
+  cli(['case', 'accept', caseId, '--reason', 'outcome-agreed']);
+
+  // 4. The Run, on the shipped command-and-check Procedure, verifies green.
+  const started = cli([
+    'run',
+    'start',
+    '--case',
+    caseId,
+    '--procedure',
+    NESTFOLIO_ONBOARDING_PROCEDURE,
+    '--format',
+    'json',
+  ]);
+  check('the onboarding Run verifies green', started.status === 0, started.stderr);
+  const result = started.stdout ? JSON.parse(started.stdout) : { checks: [] };
+  check('the Case outcome is "verified"', result.outcome === 'verified');
+  check(
+    'each completion condition is evaluated once, on its own parameters',
+    result.checks.length === 3 &&
+      result.checks.every((entry) => entry.completion_condition_ids.length === 1) &&
+      result.checks.every((entry) => {
+        const declared = NESTFOLIO_ONBOARDING_PROPOSAL.completion_conditions.find(
+          (condition) => condition.condition_id === entry.completion_condition_ids[0],
+        );
+        return entry.params.test_name === declared?.checks[0].params.test_name;
+      }),
+    JSON.stringify(result.checks.map((entry) => [entry.completion_condition_ids[0], entry.params])),
+  );
+  check(
+    'every condition passed with Proof',
+    result.checks.every((entry) => entry.status === 'passed'),
+  );
+
+  // The honest ceiling, proven: the command the Run executed is the hermetic
+  // stub, never the declared `nx run-many -t test`.
+  const commandStep = result.steps.find((step) => step.executor === 'command');
+  check(
+    'the Run executed the selected hermetic stub, never the declared Nx test',
+    commandStep?.command_result.exit_code === 0 &&
+      !JSON.stringify(commandStep).includes('nx run-many'),
+  );
+
+  // 5. The Observe boundary: only .continuity/ was written.
+  const touched = porcelain(consumer, { expand: true });
+  check(
+    'git status in the consumer lists only .continuity/ paths',
+    touched.length > 0 && touched.every((path) => path.startsWith('.continuity')),
+    touched.join(', '),
+  );
+  const producedFiles = listFiles(join(consumer, '.continuity')).map((file) =>
+    join(consumer, '.continuity', file),
+  );
+  check(
+    'no produced file contains a monorepo path',
+    !producedFiles.find((file) => readFileSync(file, 'utf8').includes(workspaceRoot)),
+  );
+
+  if (KEEP) console.log(`  CONTINUITY_KEEP_FIXTURE=1 — preserved at ${consumer}`);
+  else disposeConsumer(consumer);
+}
+
 async function main() {
   console.log('Continuity — isolated consumer test (ADR-0006)\n');
 
   const fixtureDigestBefore = digestTree(fixtureRoot);
+  const nestfolioDigestBefore = digestTree(nestfolioFixtureRoot);
   console.log('Packing the single publishable artefact…');
   const { tarball, packDir, version } = packArtifact();
   console.log(`Packed continuity@${version}\n`);
@@ -811,16 +975,23 @@ async function main() {
     }
     runProjectProcedureScenario(tarball);
     runMultiConditionScenario(tarball);
+    runNestfolioOnboardingScenario(tarball);
   } finally {
     rmSync(packDir, { recursive: true, force: true });
   }
 
   const fixtureDigestAfter = digestTree(fixtureRoot);
+  const nestfolioDigestAfter = digestTree(nestfolioFixtureRoot);
   console.log('\n── Isolation');
   check(
     'examples/tiny-orders is byte-identical before and after',
     fixtureDigestBefore === fixtureDigestAfter,
     `${fixtureDigestBefore.slice(0, 12)} → ${fixtureDigestAfter.slice(0, 12)}`,
+  );
+  check(
+    'examples/nestfolio-shaped-consumer is byte-identical before and after',
+    nestfolioDigestBefore === nestfolioDigestAfter,
+    `${nestfolioDigestBefore.slice(0, 12)} → ${nestfolioDigestAfter.slice(0, 12)}`,
   );
 
   console.log(
