@@ -3,9 +3,10 @@
 // sentences for someone who will not read code.
 //
 // It is not a mock-up: every line below reports something the installed
-// `continuity` binary actually did, in a throwaway copy of the Tiny Orders
-// example. If either scenario ends differently from the story, the demo exits
-// non-zero, so it doubles as a smoke check.
+// `continuity` binary actually did, in throwaway copies of the example fixtures
+// (Tiny Orders, and one shaped like Nestfolio's real declaration for scenario
+// H). If any scenario ends differently from the story, the demo exits non-zero,
+// so it doubles as a smoke check.
 import { cpSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 

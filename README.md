@@ -70,9 +70,10 @@ pnpm install --frozen-lockfile
 pnpm demo
 ```
 
-`pnpm demo` packs the real artefact, installs it into seven throwaway copies of the Tiny Orders
-fixture, and narrates what happens: a Signal arrives, a human writes and accepts a Case, one
-authorized Run executes the project's own declared test command, and a Check decides the outcome.
+`pnpm demo` packs the real artefact, installs it into eight throwaway copies of example fixtures —
+seven of Tiny Orders and one shaped like Nestfolio's real declaration — and narrates what happens: a
+Signal arrives, a human writes and accepts a Case, one authorized Run executes the project's own
+declared test command, and a Check decides the outcome.
 
 - **A** — the test passes and the Case is **verified**.
 - **B** — the test is skipped, so the command still exits 0 while the Check fails and the Case is
@@ -90,11 +91,24 @@ authorized Run executes the project's own declared test command, and a Check dec
   true. One is not, and Continuity **blocks** the Case naming exactly which part and why — each part
   judged on its own declared test, not on the first. The project fixes it, and the same definition
   of done is **verified**.
+- **H** — a project **shaped like Nestfolio's real declaration** (many scripts, several
+  `test`-prefixed) is onboarded for the first time: Continuity proposes exactly one bound test
+  command, a person selects the hermetic check with `--test-script` and accepts, and the project's
+  first definition of done is **verified**, each condition judged on its own test.
 
 No model is called anywhere: the answers of C and D were written by hand and replayed, and those of
 E and F were submitted by the demo script playing the external coding agent, labeled as exactly
 that. Every ending closes with `git status`, showing that nothing outside `.continuity/` was
 written. The demo exits non-zero if any ending differs from the story it tells.
+
+Scenario H is the first real-world step, and it has an honest ceiling stated wherever it appears.
+**Onboarding a project's declaration is not running its suite.** Continuity reads what a project's
+`package.json` declares, **discovers and proposes** one bound test command and the facts it can see,
+and a **human accepts** — nothing is invented. A rung-1 Case then verifies only the facts Continuity
+can decide from that bound command; it does not decide that the project's real suite passes, that the
+code is good, or that the work is done — those remain a person's word — and **the coding agent still
+writes the assertions that judge the coding agent** (ADR-0014, D7). Nestfolio's real
+`nx run-many -t test` fan-out and its cloud tests are never installed or run here.
 
 ## Run the CLI against the fixture
 
@@ -308,6 +322,9 @@ packages/storage/     Ledger, lock, evidence, reviewed profile, diagnostic captu
 apps/continuity/      Composition root: the CLI and the single publishable artefact
 apps/studio/          Fixture-driven React/Vite product prototype (Stage 0)
 examples/tiny-orders/ Zero-dependency consumer fixture and three scenario overlays
+examples/nestfolio-shaped-consumer/
+                      Fixture mirroring Nestfolio's multi-script declaration; bound test is a
+                      hermetic stub (its real suite is never run)
 tools/harness/        The ADR-0006 pack, install, and run machinery, shared by the two runners
 tools/consumer-test/  The isolated ladder's assertions
 tools/demo/           The same ladder, narrated (`pnpm demo`)
