@@ -7,13 +7,14 @@
  * One accepted domain event. The ledger stores exactly one envelope per line; `seq` is assigned by the ledger and is monotonic.
  */
 export type EventEnvelope = {
-  schema_version: '0.1.0' | '0.2.0';
+  schema_version: '0.1.0' | '0.2.0' | '0.3.0';
   seq: number;
   event_id: string;
   at: string;
   type:
     | 'decision.recorded'
     | 'profile.accepted'
+    | 'procedure.accepted'
     | 'signal.accepted'
     | 'signal.deduplicated'
     | 'case.opened'
@@ -34,6 +35,7 @@ export type EventEnvelope = {
 } & (
   | EnvelopeDecisionRecorded
   | EnvelopeProfileAccepted
+  | EnvelopeProcedureAccepted
   | EnvelopeSignalAccepted
   | EnvelopeSignalDeduplicated
   | EnvelopeCaseOpened
@@ -80,10 +82,10 @@ export interface DecisionRecordedData {
  */
 export interface Decision {
   decision_id: string;
-  kind: 'profile-change' | 'case-acceptance';
+  kind: 'profile-change' | 'case-acceptance' | 'procedure-acceptance';
   status: 'approved';
   target: {
-    type: 'project-profile' | 'case';
+    type: 'project-profile' | 'case' | 'procedure-definition';
     id: string;
   };
   basis: {
@@ -134,6 +136,24 @@ export interface ProfileAcceptedData {
   decision_id: string;
   mode: 'observe' | 'guide' | 'execute';
   profile_digest: string;
+  accepted_at: string;
+}
+export interface EnvelopeProcedureAccepted {
+  type: 'procedure.accepted';
+  data: ProcedureAcceptedData;
+}
+/**
+ * A consumer-owned Procedure definition reviewed and accepted by a human. The digest pins the exact bytes that were reviewed: the definition loads afterwards only while the file still hashes to it. Continuity never writes the definition file — acceptance writes this record and nothing else.
+ */
+export interface ProcedureAcceptedData {
+  procedure_id: string;
+  version: string;
+  /**
+   * Only `project` is accepted through this path: product definitions ship with the build and are not accepted by a consumer.
+   */
+  provenance: 'project';
+  procedure_digest: string;
+  decision_id: string;
   accepted_at: string;
 }
 export interface EnvelopeSignalAccepted {

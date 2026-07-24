@@ -26,6 +26,7 @@ import type {
   ProcedureAgentStep as ProcedureAgentStepJson,
   ProcedureCheckStep as ProcedureCheckStepJson,
   ProcedureCommandStep as ProcedureCommandStepJson,
+  ProcedureAcceptedData as ProcedureAcceptedDataJson,
   ProcedureDefinition as ProcedureDefinitionJson,
   ProfileAcceptedData as ProfileAcceptedDataJson,
   ProjectFact as ProjectFactJson,
@@ -66,6 +67,7 @@ export type {
   ProcedureAgentStepJson,
   ProcedureCheckStepJson,
   ProcedureCommandStepJson,
+  ProcedureAcceptedDataJson,
   ProcedureDefinitionJson,
   ProfileAcceptedDataJson,
   ProjectFactJson,
@@ -137,6 +139,7 @@ export type CaseCompletedData = Camelize<CaseCompletedDataJson>;
 export type CaseOpenedData = Camelize<CaseOpenedDataJson>;
 export type CheckEvaluatedData = Camelize<CheckEvaluatedDataJson>;
 export type DecisionRecordedData = Camelize<DecisionRecordedDataJson>;
+export type ProcedureAcceptedData = Camelize<ProcedureAcceptedDataJson>;
 export type ProfileAcceptedData = Camelize<ProfileAcceptedDataJson>;
 export type RunCompletedData = Camelize<RunCompletedDataJson>;
 export type RunFailedData = Camelize<RunFailedDataJson>;
@@ -146,10 +149,15 @@ export type RunStepCompletedData = Camelize<RunStepCompletedDataJson>;
 export type SignalAcceptedData = Camelize<SignalAcceptedDataJson>;
 export type SignalDeduplicatedData = Camelize<SignalDeduplicatedDataJson>;
 
-/** The complete increment-1 domain event set. A fifteenth type is a scope signal. */
+/**
+ * The domain event set. Increment 1 closed at fourteen; increment 5 adds the
+ * fifteenth — `procedure.accepted`, the product truth behind a consumer-owned
+ * Procedure definition. A sixteenth type is a scope signal.
+ */
 export type DomainEventPayload =
   | { type: 'decision.recorded'; data: DecisionRecordedData }
   | { type: 'profile.accepted'; data: ProfileAcceptedData }
+  | { type: 'procedure.accepted'; data: ProcedureAcceptedData }
   | { type: 'signal.accepted'; data: SignalAcceptedData }
   | { type: 'signal.deduplicated'; data: SignalDeduplicatedData }
   | { type: 'case.opened'; data: CaseOpenedData }
@@ -170,14 +178,15 @@ export type DomainEventType = DomainEventPayload['type'];
  *
  * A schema whose instances are immutable must accept every version it has ever
  * written: the twelve lines increment 2 committed stay `0.1.0` and stay valid,
- * while every event written from increment 3 onwards declares `0.2.0`. Nothing
- * already written is rewritten or re-validated against a narrower contract
- * (ADR-0011, D6).
+ * the lines increments 3 and 4 wrote stay `0.2.0`, and every event written from
+ * increment 5 onwards declares `0.3.0` — the version whose envelope admits
+ * `procedure.accepted`. Nothing already written is rewritten or re-validated
+ * against a narrower contract (ADR-0011, D6).
  */
 export type EventSchemaVersion = EventEnvelopeJson['schema_version'];
 
 /** The version every newly written event declares. */
-export const CURRENT_EVENT_SCHEMA_VERSION = '0.2.0' satisfies EventSchemaVersion;
+export const CURRENT_EVENT_SCHEMA_VERSION = '0.3.0' satisfies EventSchemaVersion;
 
 /** Envelope fields the ledger assigns, separated from the caller-supplied ones. */
 export interface EventEnvelopeHeader {
@@ -205,6 +214,7 @@ export type PendingEvent = DomainEventPayload & {
 export const DOMAIN_EVENT_TYPES: readonly DomainEventType[] = [
   'decision.recorded',
   'profile.accepted',
+  'procedure.accepted',
   'signal.accepted',
   'signal.deduplicated',
   'case.opened',

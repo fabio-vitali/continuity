@@ -18,7 +18,7 @@
   ],
   "properties": {
     "schema_version": {
-      "enum": ["0.1.0", "0.2.0"]
+      "enum": ["0.1.0", "0.2.0", "0.3.0"]
     },
     "seq": {
       "type": "integer",
@@ -34,6 +34,7 @@
       "enum": [
         "decision.recorded",
         "profile.accepted",
+        "procedure.accepted",
         "signal.accepted",
         "signal.deduplicated",
         "case.opened",
@@ -71,6 +72,9 @@
     },
     {
       "$ref": "#/$defs/envelope_profile_accepted"
+    },
+    {
+      "$ref": "#/$defs/envelope_procedure_accepted"
     },
     {
       "$ref": "#/$defs/envelope_signal_accepted"
@@ -130,6 +134,18 @@
         },
         "data": {
           "$ref": "./event-profile-accepted.schema.json"
+        }
+      },
+      "required": ["type", "data"]
+    },
+    "envelope_procedure_accepted": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "procedure.accepted"
+        },
+        "data": {
+          "$ref": "./event-procedure-accepted.schema.json"
         }
       },
       "required": ["type", "data"]

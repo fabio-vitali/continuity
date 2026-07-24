@@ -60,13 +60,13 @@ describe('canonical schemas', () => {
     }
   });
 
-  it('covers every increment-1 domain event type and no fifteenth', () => {
+  it('covers every domain event type and no sixteenth', () => {
     const envelope = canonicalSchemas['event-envelope.schema.json'] as {
       properties: { type: { enum: string[] } };
       oneOf: unknown[];
     };
     expect(envelope.properties.type.enum).toEqual([...DOMAIN_EVENT_TYPES]);
-    expect(envelope.oneOf).toHaveLength(14);
+    expect(envelope.oneOf).toHaveLength(15);
   });
 });
 
@@ -94,14 +94,73 @@ describe('additive versioning over immutable instances', () => {
     },
   });
 
-  it('accepts both the version already committed and the version now written', () => {
+  it('accepts every version already committed and the version now written', () => {
     expect(validateRecord('event-envelope.schema.json', envelopeFor('0.1.0')).valid).toBe(true);
     expect(validateRecord('event-envelope.schema.json', envelopeFor('0.2.0')).valid).toBe(true);
-    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.2.0');
+    expect(validateRecord('event-envelope.schema.json', envelopeFor('0.3.0')).valid).toBe(true);
+    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.3.0');
   });
 
   it('refuses a version it has never written', () => {
-    expect(validateRecord('event-envelope.schema.json', envelopeFor('0.3.0')).valid).toBe(false);
+    expect(validateRecord('event-envelope.schema.json', envelopeFor('0.4.0')).valid).toBe(false);
+  });
+
+  it('validates the acceptance of a consumer-owned Procedure definition', () => {
+    const accepted = {
+      ...envelopeFor('0.3.0'),
+      type: 'procedure.accepted',
+      data: {
+        procedure_id: 'project.name-verifying-tests',
+        version: '1.0.0',
+        provenance: 'project',
+        procedure_digest: `sha256:${'7'.repeat(64)}`,
+        decision_id: 'dec-0123456789ab',
+        accepted_at: '2026-07-24T10:00:00.000Z',
+      },
+    };
+    expect(validateRecord('event-envelope.schema.json', accepted)).toEqual({ valid: true });
+  });
+
+  it('refuses an acceptance record claiming product provenance', () => {
+    const accepted = {
+      ...envelopeFor('0.3.0'),
+      type: 'procedure.accepted',
+      data: {
+        procedure_id: 'official.name-verifying-tests',
+        version: '1.0.0',
+        provenance: 'product',
+        procedure_digest: `sha256:${'7'.repeat(64)}`,
+        decision_id: 'dec-0123456789ab',
+        accepted_at: '2026-07-24T10:00:00.000Z',
+      },
+    };
+    expect(validateRecord('event-envelope.schema.json', accepted).valid).toBe(false);
+  });
+
+  it('admits the Decision kind that authorises a Procedure definition', () => {
+    const decision = {
+      decision_id: 'dec-0123456789ab',
+      kind: 'procedure-acceptance',
+      status: 'approved',
+      target: { type: 'procedure-definition', id: 'project.name-verifying-tests@1.0.0' },
+      basis: { id: 'human-review', version: '1.0.0' },
+      scope: ['procedure-definition'],
+      requested_by: 'human:fabio',
+      requested_at: '2026-07-24T10:00:00.000Z',
+      actor: 'human:fabio',
+      decided_at: '2026-07-24T10:00:00.000Z',
+      summary: 'Accept the consumer-owned Procedure project.name-verifying-tests@1.0.0.',
+      reason_code: 'reviewed-and-accepted',
+    };
+    expect(validateRecord('decision.schema.json', decision)).toEqual({ valid: true });
+    // The two kinds already committed keep their meaning and their validity.
+    expect(
+      validateRecord('decision.schema.json', {
+        ...decision,
+        kind: 'profile-change',
+        target: { type: 'project-profile', id: 'prof-0123456789ab' },
+      }).valid,
+    ).toBe(true);
   });
 
   it('validates a 0.2.0 envelope carrying an agent step', () => {

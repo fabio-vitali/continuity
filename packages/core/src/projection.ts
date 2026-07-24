@@ -26,6 +26,23 @@ export interface AcceptedProfile {
   readonly acceptedAt: string;
 }
 
+/**
+ * One consumer-owned Procedure definition a human accepted, as the ledger
+ * recorded it. The digest is the whole point: it pins the exact bytes that
+ * were reviewed, so a definition file that has changed since acceptance no
+ * longer loads. Continuity holds no copy of the definition — the file is the
+ * consumer's, committed in their repository, and this record is what gives it
+ * authority.
+ */
+export interface AcceptedProcedure {
+  readonly procedureId: string;
+  readonly version: string;
+  readonly provenance: 'project';
+  readonly digest: string;
+  readonly decisionId: string;
+  readonly acceptedAt: string;
+}
+
 export interface CaseState {
   readonly record: Case;
   readonly stage: CaseStage;
@@ -59,6 +76,8 @@ export interface RunState {
 export interface ProjectionState {
   readonly lastSeq: number;
   readonly profile: AcceptedProfile | null;
+  /** Keyed `id@version`: a Procedure version is accepted, never a Procedure. */
+  readonly acceptedProcedures: ReadonlyMap<string, AcceptedProcedure>;
   readonly signals: ReadonlyMap<string, SignalRecord>;
   readonly signalIdByFingerprint: ReadonlyMap<string, string>;
   readonly cases: ReadonlyMap<string, CaseState>;
@@ -70,6 +89,7 @@ export interface ProjectionState {
 export const emptyProjection: ProjectionState = {
   lastSeq: 0,
   profile: null,
+  acceptedProcedures: new Map(),
   signals: new Map(),
   signalIdByFingerprint: new Map(),
   cases: new Map(),
@@ -147,6 +167,25 @@ export function reduce(state: ProjectionState, event: DomainEvent): ProjectionSt
           decisionId: event.data.decisionId,
           acceptedAt: event.data.acceptedAt,
         },
+      };
+
+    // Acceptance is per version and is never replaced: a changed definition is
+    // a new version, so the map only ever grows.
+    case 'procedure.accepted':
+      return {
+        ...base,
+        acceptedProcedures: withEntry(
+          state.acceptedProcedures,
+          `${event.data.procedureId}@${event.data.version}`,
+          {
+            procedureId: event.data.procedureId,
+            version: event.data.version,
+            provenance: event.data.provenance,
+            digest: event.data.procedureDigest,
+            decisionId: event.data.decisionId,
+            acceptedAt: event.data.acceptedAt,
+          },
+        ),
       };
 
     case 'signal.accepted': {
@@ -314,6 +353,7 @@ export function projectionFingerprint(state: ProjectionState): string {
   return JSON.stringify({
     lastSeq: state.lastSeq,
     profile: state.profile,
+    acceptedProcedures: sortedEntries(state.acceptedProcedures),
     signals: sortedEntries(state.signals),
     signalIdByFingerprint: sortedEntries(state.signalIdByFingerprint),
     cases: sortedEntries(state.cases),

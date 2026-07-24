@@ -335,13 +335,13 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
     ],
     properties: {
       decision_id: { $ref: './common.schema.json#/$defs/entity_id' },
-      kind: { enum: ['profile-change', 'case-acceptance'] },
+      kind: { enum: ['profile-change', 'case-acceptance', 'procedure-acceptance'] },
       status: { enum: ['approved'] },
       target: {
         type: 'object',
         required: ['type', 'id'],
         properties: {
-          type: { enum: ['project-profile', 'case'] },
+          type: { enum: ['project-profile', 'case', 'procedure-definition'] },
           id: { type: 'string', minLength: 1 },
         },
         additionalProperties: false,
@@ -463,7 +463,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       'data',
     ],
     properties: {
-      schema_version: { enum: ['0.1.0', '0.2.0'] },
+      schema_version: { enum: ['0.1.0', '0.2.0', '0.3.0'] },
       seq: { type: 'integer', minimum: 1 },
       event_id: { $ref: './common.schema.json#/$defs/entity_id' },
       at: { $ref: './common.schema.json#/$defs/iso_date_time' },
@@ -471,6 +471,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
         enum: [
           'decision.recorded',
           'profile.accepted',
+          'procedure.accepted',
           'signal.accepted',
           'signal.deduplicated',
           'case.opened',
@@ -495,6 +496,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
     oneOf: [
       { $ref: '#/$defs/envelope_decision_recorded' },
       { $ref: '#/$defs/envelope_profile_accepted' },
+      { $ref: '#/$defs/envelope_procedure_accepted' },
       { $ref: '#/$defs/envelope_signal_accepted' },
       { $ref: '#/$defs/envelope_signal_deduplicated' },
       { $ref: '#/$defs/envelope_case_opened' },
@@ -522,6 +524,14 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
         properties: {
           type: { const: 'profile.accepted' },
           data: { $ref: './event-profile-accepted.schema.json' },
+        },
+        required: ['type', 'data'],
+      },
+      envelope_procedure_accepted: {
+        type: 'object',
+        properties: {
+          type: { const: 'procedure.accepted' },
+          data: { $ref: './event-procedure-accepted.schema.json' },
         },
         required: ['type', 'data'],
       },
@@ -622,6 +632,35 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
         required: ['type', 'data'],
       },
     },
+  },
+  'event-procedure-accepted.schema.json': {
+    $schema: 'https://json-schema.org/draft/2020-12/schema',
+    $id: 'https://continuity.local/schemas/event-procedure-accepted.schema.json',
+    title: 'ProcedureAcceptedData',
+    description:
+      'A consumer-owned Procedure definition reviewed and accepted by a human. The digest pins the exact bytes that were reviewed: the definition loads afterwards only while the file still hashes to it. Continuity never writes the definition file — acceptance writes this record and nothing else.',
+    type: 'object',
+    required: [
+      'procedure_id',
+      'version',
+      'provenance',
+      'procedure_digest',
+      'decision_id',
+      'accepted_at',
+    ],
+    properties: {
+      procedure_id: { $ref: './common.schema.json#/$defs/definition_id' },
+      version: { $ref: './common.schema.json#/$defs/semantic_version' },
+      provenance: {
+        description:
+          'Only `project` is accepted through this path: product definitions ship with the build and are not accepted by a consumer.',
+        enum: ['project'],
+      },
+      procedure_digest: { $ref: './common.schema.json#/$defs/sha256_digest' },
+      decision_id: { $ref: './common.schema.json#/$defs/entity_id' },
+      accepted_at: { $ref: './common.schema.json#/$defs/iso_date_time' },
+    },
+    additionalProperties: false,
   },
   'event-profile-accepted.schema.json': {
     $schema: 'https://json-schema.org/draft/2020-12/schema',
