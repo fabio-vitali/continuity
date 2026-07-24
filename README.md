@@ -252,7 +252,7 @@ instead of asserting on it.
 This repository is a consumer of itself, in Observe mode. `.continuity/profile.json` binds the
 reviewed test command to the `test:tap` script — a bounded vitest slice in TAP form, selected by a
 human with `continuity init --test-script test:tap` from the scripts `package.json` already declares
-— and `.continuity/ledger/events.jsonl` records five Signals, five human-authored Cases, and five
+— and `.continuity/ledger/events.jsonl` records seven Signals, seven human-authored Cases, and seven
 authorized Runs, each ending verified. The first is over
 [`tools/self-host/records.test.ts`](tools/self-host/records.test.ts). The second contains this
 repository's first `agent` step: it named, from this repository's own test report, five assertions
@@ -265,6 +265,16 @@ The fifth runs on a **Procedure this repository published itself** —
 accepted through `continuity procedure accept` and pinned to its digest — and was likewise answered
 through the public agent surface. It is demonstrative: it proves the rung carries weight, not that
 the selection is good.
+
+The sixth and seventh are each increment's **own definition of done** — the rung-1 Case ADR-0014
+built. Increment 6's and increment 7's completion conditions each name a fact Continuity can decide
+about the increment (the records validate, the guards pass, the ADR is present at its expected
+status, nothing outside `.continuity/` is uncommitted, and so on), run on the project Procedure
+[`project.increment-is-complete@1.0.0`](.continuity/procedures/project.increment-is-complete.1.0.0.procedure.json)
+and verified. What they decide is those facts and nothing more; that the chain is green, the code is
+good, and the summary is honest stays the session's word and Fabio's go. See
+[ADR-0014](docs/decisions/0014-the-increments-own-definition-of-done.md) and
+[ADR-0015](docs/decisions/0015-the-first-real-consumer-declaration.md).
 
 `.continuity/recorded-answers.json` is committed. Its `answers` section **was written by hand**;
 its `submissions` section was written by `continuity agent submit` on behalf of external coding
