@@ -70,7 +70,7 @@ pnpm install --frozen-lockfile
 pnpm demo
 ```
 
-`pnpm demo` packs the real artefact, installs it into four throwaway copies of the Tiny Orders
+`pnpm demo` packs the real artefact, installs it into six throwaway copies of the Tiny Orders
 fixture, and narrates what happens: a Signal arrives, a human writes and accepts a Case, one
 authorized Run executes the project's own declared test command, and a Check decides the outcome.
 
@@ -81,11 +81,16 @@ authorized Run executes the project's own declared test command, and a Check dec
   in the report, so the Case is **verified**.
 - **D** — the same step names a test that does not exist. The name is plausible and wrong, the
   grounding Check catches it, and the Case is **blocked**.
+- **E** — the answer arrives through the public agent surface: the demo script plays an external
+  coding agent, submits with provenance, and the Case is **verified**.
+- **F** — the project writes a **Procedure of its own**, commits it, and a person accepts it. The
+  Run before acceptance is refused; after acceptance the Case is **verified**; and editing the
+  accepted file makes the next Run refuse, naming the drift.
 
-No model is called in C or D: both answers were written by hand and replayed, which is also the only
-way to demonstrate an invention on cue. Every ending closes with `git status`, showing that nothing
-outside `.continuity/` was written. The demo exits non-zero if any ending differs from the story it
-tells.
+No model is called anywhere: the answers of C and D were written by hand and replayed, and those of
+E and F were submitted by the demo script playing the external coding agent, labeled as exactly
+that. Every ending closes with `git status`, showing that nothing outside `.continuity/` was
+written. The demo exits non-zero if any ending differs from the story it tells.
 
 ## Run the CLI against the fixture
 
@@ -152,10 +157,54 @@ $CONTINUITY run start --case <case-id> --procedure official.name-verifying-tests
 Change one cited assertion to a name the report does not publish and the Check fails with
 `citation-ungrounded`, and the Case does not complete.
 
-`pnpm test:consumer` performs exactly this, four times, in a throwaway directory against the packed
-artefact — the four scenarios above — and asserts on each. Set `CONTINUITY_KEEP_FIXTURE=1` to keep
-the temporary consumer for inspection. `pnpm demo` drives the same machinery and narrates it instead
-of asserting on it.
+### Publishing a Procedure of your own
+
+Only Continuity ships `official.*` Procedures. A project publishes its own by committing a
+definition under `.continuity/procedures/`, named after the definition it contains, with an id in
+the `project.` namespace:
+
+```sh
+mkdir -p .continuity/procedures
+cat > .continuity/procedures/project.name-verifying-tests.1.0.0.procedure.json <<'JSON'
+{ "schema_version": "0.3.0",
+  "procedure_id": "project.name-verifying-tests", "version": "1.0.0",
+  "title": "Name the declared tests that stand behind the intended outcome",
+  "provenance": "project", "mutating": false,
+  "steps": [
+    { "step_id": "run-declared-test", "title": "Run the declared test command",
+      "executor": "command", "command_ref": "test" },
+    { "step_id": "name-verifying-tests", "title": "Name the assertions that bear on the outcome",
+      "executor": "agent",
+      "objective": "Name the assertions in the declared test report that bear on this Case's intended outcome.",
+      "model": { "catalog_id": "external.agent-supplied", "effort": "low" },
+      "justification": "Quoting names out of a bounded report needs the cheapest model.",
+      "answer_ref": "cited-assertions", "evidence_ref": "preceding-command-stdout" },
+    { "step_id": "evaluate-citations", "title": "Evaluate the grounding Check",
+      "executor": "check", "check_id": "official.citations-are-grounded",
+      "check_version": "1.0.0" } ] }
+JSON
+
+$CONTINUITY procedure accept \
+  .continuity/procedures/project.name-verifying-tests.1.0.0.procedure.json \
+  --reason reviewed-and-accepted
+```
+
+The file has no authority until that command records the Decision — a file arriving is like a
+Signal arriving. Acceptance validates the definition, resolves every model it names against the
+shipped catalogue, and pins the digest of the exact bytes you read. Afterwards the definition loads
+only while the file still matches: edit it and the next Run refuses, naming the drift, because a
+changed definition is a new version and never a rewrite. Continuity never writes a definition file.
+
+A project Procedure may run reviewed profile commands, ask an agent step of any catalogue entry —
+including a live one, which is how a project chooses the live path — and reference product-shipped
+Checks. It may not declare `"mutating": true`: no mutation-approval gate exists in this version, so
+a mutating Procedure is refused rather than silently treated as safe.
+
+`pnpm test:consumer` performs exactly this, in a throwaway directory against the packed artefact —
+the scenarios above plus the whole project-Procedure rung, including a live-bound definition whose
+Run without a credential must fail closed — and asserts on each. Set `CONTINUITY_KEEP_FIXTURE=1` to
+keep the temporary consumer for inspection. `pnpm demo` drives the same machinery and narrates it
+instead of asserting on it.
 
 ## Continuity watching Continuity
 

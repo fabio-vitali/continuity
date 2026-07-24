@@ -11,7 +11,15 @@
 // place is what lets the demo tell exactly the story the test proves.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -85,6 +93,77 @@ export const EXTERNAL_AGENT_CASE = {
 /** The objective the agent Procedure declares, and the key its answer is filed under. */
 export const AGENT_OBJECTIVE =
   "Name the assertions in the declared test report that bear on this Case's intended outcome.";
+
+/**
+ * The consumer's own Procedure — hand-authored, exactly as a consumer would
+ * write it, and written into the temporary project at test time. It names the
+ * external-agent channel, so it spends nothing; the live-bound variant used by
+ * the fail-closed proof is generated from it, never tracked (guard 10).
+ */
+export const PROJECT_PROCEDURE_ID = 'project.name-verifying-tests';
+export const PROJECT_PROCEDURE_VERSION = '1.0.0';
+export const PROJECT_PROCEDURE_REF = `${PROJECT_PROCEDURE_ID}@${PROJECT_PROCEDURE_VERSION}`;
+
+export const PROJECT_PROCEDURE = {
+  schema_version: '0.3.0',
+  procedure_id: PROJECT_PROCEDURE_ID,
+  version: PROJECT_PROCEDURE_VERSION,
+  title: 'Name the declared tests that stand behind the intended outcome (this project)',
+  provenance: 'project',
+  mutating: false,
+  steps: [
+    {
+      step_id: 'run-declared-test',
+      title: 'Run the declared test command',
+      executor: 'command',
+      command_ref: 'test',
+    },
+    {
+      step_id: 'name-verifying-tests',
+      title: 'Name the assertions that bear on the intended outcome',
+      executor: 'agent',
+      objective: AGENT_OBJECTIVE,
+      model: { catalog_id: 'external.agent-supplied', effort: 'low' },
+      justification:
+        'Quoting names out of a bounded report needs no more than the cheapest model at low ' +
+        'effort.',
+      answer_ref: 'cited-assertions',
+      evidence_ref: 'preceding-command-stdout',
+    },
+    {
+      step_id: 'evaluate-citations',
+      title: 'Evaluate the grounding Check',
+      executor: 'check',
+      check_id: 'official.citations-are-grounded',
+      check_version: '1.0.0',
+    },
+  ],
+};
+
+/** The Case answered by the consumer's own Procedure. */
+export const PROJECT_AGENT_CASE = { ...AGENT_CASE, procedure: PROJECT_PROCEDURE_REF };
+
+/** Where a project Procedure definition of a given identity must live. */
+export function projectProcedurePath(definition) {
+  return join(
+    '.continuity',
+    'procedures',
+    `${definition.procedure_id}.${definition.version}.procedure.json`,
+  );
+}
+
+/**
+ * Write a candidate definition into the consumer, the way a person would
+ * commit one. Continuity never writes a definition file, so every test that
+ * needs one puts it there itself.
+ */
+export function writeProjectProcedure(consumer, definition) {
+  const relative = projectProcedurePath(definition);
+  const file = join(consumer, relative);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, `${JSON.stringify(definition, null, 2)}\n`, 'utf8');
+  return relative;
+}
 
 export const PROCEDURE = CASE.procedure;
 

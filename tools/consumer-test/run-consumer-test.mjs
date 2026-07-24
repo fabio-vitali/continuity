@@ -15,6 +15,9 @@ import {
   AGENT_CASE,
   AGENT_OBJECTIVE,
   CASE,
+  PROJECT_AGENT_CASE,
+  PROJECT_PROCEDURE,
+  PROJECT_PROCEDURE_REF,
   createValidator,
   digestTree,
   disposeConsumer,
@@ -26,8 +29,11 @@ import {
   packArtifact,
   porcelain,
   prepareConsumer,
+  projectProcedurePath,
+  run,
   walkTheCase,
   workspaceRoot,
+  writeProjectProcedure,
 } from '../harness/consumer-harness.mjs';
 
 const KEEP = process.env['CONTINUITY_KEEP_FIXTURE'] === '1';
@@ -377,6 +383,291 @@ const SCENARIOS = [
   },
 ];
 
+/**
+ * The consumer's own Procedure, end to end, in an isolated project: the rung
+ * increment 5 builds. Everything here goes through the installed binary, and
+ * nothing here spends anything.
+ *
+ * The live fail-closed proof lives here too. Its Procedure is **generated at
+ * test time** and exists only inside the temporary project, because a tracked
+ * file of this repository may never name a live catalog entry in a binding
+ * position — guard 10 enforces exactly that.
+ */
+function runProjectProcedureScenario(tarball) {
+  console.log('\n── Scenario e: the consumer publishes and accepts a Procedure of its own');
+  const consumer = prepareConsumer('e-project-procedure', 'grounded-agent-answer');
+  gitInit(consumer, 'tiny-orders fixture');
+  const cli = installPackedArtifact(consumer, tarball);
+
+  const definitionPath = writeProjectProcedure(consumer, PROJECT_PROCEDURE);
+
+  /**
+   * Author a variant of the definition and offer it for acceptance. The
+   * canonical file is restored afterwards, so a refused variant leaves the
+   * accepted definition exactly as the consumer wrote it.
+   */
+  const acceptVariant = (overrides) => {
+    const variant = { ...PROJECT_PROCEDURE, ...overrides };
+    const path = writeProjectProcedure(consumer, variant);
+    const result = cli(['procedure', 'accept', path, '--reason', 'reviewed-and-accepted']);
+    writeProjectProcedure(consumer, PROJECT_PROCEDURE);
+    return { path, result };
+  };
+
+  const walk = walkTheCase(consumer, cli, PROJECT_AGENT_CASE, {
+    beforeRun: ({ caseId }) => {
+      // A definition file has no authority by presence.
+      const beforeAcceptance = cli([
+        'run',
+        'start',
+        '--case',
+        caseId,
+        '--procedure',
+        PROJECT_PROCEDURE_REF,
+      ]);
+      check(
+        'a project Procedure does not run before it is accepted',
+        beforeAcceptance.status === 2 && beforeAcceptance.stderr.includes('has not been accepted'),
+        beforeAcceptance.stderr.trim(),
+      );
+
+      const accepted = cli([
+        'procedure',
+        'accept',
+        definitionPath,
+        '--reason',
+        'reviewed-and-accepted',
+        '--format',
+        'json',
+      ]);
+      check('`continuity procedure accept` succeeds', accepted.status === 0, accepted.stderr);
+      const acceptance = accepted.status === 0 ? JSON.parse(accepted.stdout) : {};
+      check(
+        'acceptance pins a digest and records a procedure-acceptance Decision',
+        /^sha256:[0-9a-f]{64}$/.test(acceptance.digest ?? '') &&
+          acceptance.decision?.kind === 'procedure-acceptance' &&
+          acceptance.provenance === 'project',
+      );
+      check(
+        'accepting the same bytes again changes nothing',
+        JSON.parse(
+          cli([
+            'procedure',
+            'accept',
+            definitionPath,
+            '--reason',
+            'reviewed-and-accepted',
+            '--format',
+            'json',
+          ]).stdout,
+        ).already_accepted === true,
+      );
+
+      // The brief works against the consumer's own Procedure, and says whose
+      // it is.
+      const brief = cli(['agent', 'brief', caseId, '--procedure', PROJECT_PROCEDURE_REF]);
+      check('`continuity agent brief` succeeds for a project Procedure', brief.status === 0);
+      check(
+        'the brief names the definition as consumer-owned, with its acceptance date',
+        brief.stdout.includes('Consumer-owned, accepted by a human on'),
+        brief.stdout,
+      );
+
+      const report = run('npm', ['run', '--silent', 'test'], { cwd: consumer });
+      const citations = report.stdout
+        .split('\n')
+        .map((line) => /^ok \d+ - (.+)$/.exec(line)?.[1])
+        .filter(Boolean)
+        .map((name) => (name.split('#')[0] ?? name).trim())
+        .filter((name) => name.includes('outbox'))
+        .slice(0, 5);
+      const submitted = cli([
+        'agent',
+        'submit',
+        '--case',
+        caseId,
+        '--procedure',
+        PROJECT_PROCEDURE_REF,
+        '--reported-model',
+        'consumer-test.no-model-involved',
+        ...citations.flatMap((citation) => ['--cite', citation]),
+        '--actor',
+        'agent:consumer-test',
+      ]);
+      check('an answer can be submitted against a project Procedure', submitted.status === 0);
+      return { acceptance, citations };
+    },
+  });
+
+  check(
+    '`continuity run start` verifies the Case through the consumer’s own Procedure',
+    walk.started.status === 0,
+    walk.started.stderr,
+  );
+  const result = walk.runResult;
+  check('the Case outcome is "verified"', result.outcome === 'verified');
+  check(
+    'the Run pins the digest acceptance recorded',
+    result.run.procedure_digest === walk.beforeRun.acceptance.digest,
+  );
+  check(
+    'the Run executed the command, the agent step, and the Check, in that order',
+    JSON.stringify(result.steps.map((step) => step.executor)) ===
+      JSON.stringify(['command', 'agent', 'check']),
+  );
+
+  // `inspect case` names where the Procedure came from and when it was accepted.
+  const inspected = JSON.parse(cli(['inspect', 'case', walk.caseId]).stdout);
+  check(
+    '`inspect case` labels the Procedure consumer-owned, with its acceptance Decision',
+    inspected.procedures?.[0]?.provenance === 'project' &&
+      inspected.procedures[0].accepted_at === walk.beforeRun.acceptance.accepted_at &&
+      inspected.procedures[0].acceptance_decision_id ===
+        walk.beforeRun.acceptance.decision.decision_id,
+    JSON.stringify(inspected.procedures),
+  );
+
+  // Editing the accepted file stops it loading, and the refusal names why.
+  writeProjectProcedure(consumer, { ...PROJECT_PROCEDURE, title: 'Edited after it was reviewed' });
+  const afterEdit = cli([
+    'run',
+    'start',
+    '--case',
+    walk.caseId,
+    '--procedure',
+    PROJECT_PROCEDURE_REF,
+  ]);
+  check(
+    'an accepted definition that was edited stops loading, naming the drift',
+    afterEdit.status === 2 && afterEdit.stderr.includes('has changed since it was accepted'),
+    afterEdit.stderr.trim(),
+  );
+  writeProjectProcedure(consumer, PROJECT_PROCEDURE);
+
+  // The accept-time refusals, each committed deliberately.
+  const mutating = acceptVariant({ mutating: true });
+  check(
+    'a mutating project Procedure is refused at acceptance',
+    mutating.result.status === 2 && mutating.result.stderr.includes('no mutation-approval gate'),
+    mutating.result.stderr.trim(),
+  );
+  const namespaced = acceptVariant({ procedure_id: 'official.name-verifying-tests' });
+  check(
+    'an id outside the project namespace is refused at acceptance',
+    namespaced.result.status === 2 &&
+      namespaced.result.stderr.includes('must begin with "project."'),
+    namespaced.result.stderr.trim(),
+  );
+  const uncatalogued = acceptVariant({
+    version: '1.1.0',
+    steps: PROJECT_PROCEDURE.steps.map((step) =>
+      step.executor === 'agent'
+        ? { ...step, model: { catalog_id: 'vendor.imaginary', effort: 'low' } }
+        : step,
+    ),
+  });
+  check(
+    'a model the shipped catalog does not list is refused at acceptance',
+    uncatalogued.result.status === 2 &&
+      uncatalogued.result.stderr.includes('Model Catalog does not list'),
+    uncatalogued.result.stderr.trim(),
+  );
+
+  // The live fail-closed proof. The Procedure is generated here and exists
+  // nowhere else; the Run has no credential, so it must fail closed.
+  const liveDefinition = {
+    ...PROJECT_PROCEDURE,
+    procedure_id: 'project.live-name-verifying-tests',
+    version: '1.0.0',
+    steps: PROJECT_PROCEDURE.steps.map((step) =>
+      step.executor === 'agent'
+        ? { ...step, model: { catalog_id: 'anthropic.claude-haiku-4-5', effort: 'low' } }
+        : step,
+    ),
+  };
+  const livePath = writeProjectProcedure(consumer, liveDefinition);
+  const liveRef = `${liveDefinition.procedure_id}@${liveDefinition.version}`;
+  // The harness merges its overrides *over* `process.env`, so removing the
+  // variable from a copy would not remove it from the child. It is blanked
+  // instead, which is what the composition root reads as "no credential" —
+  // and it makes the proof hold on a machine that has one.
+  const withoutKey = { ANTHROPIC_API_KEY: '' };
+  const liveAccepted = cli(['procedure', 'accept', livePath, '--reason', 'reviewed-and-accepted'], {
+    env: withoutKey,
+  });
+  check(
+    'a consumer may accept a live-bound Procedure of its own',
+    liveAccepted.status === 0,
+    liveAccepted.stderr,
+  );
+
+  // The first Case is complete, so the live attempt needs a Case of its own.
+  const liveCaseId = JSON.parse(
+    cli([
+      'case',
+      'open',
+      '--from-signal',
+      walk.signalId,
+      '--title',
+      'Name the declared tests, answered live',
+      '--outcome',
+      PROJECT_AGENT_CASE.outcome,
+      '--condition',
+      PROJECT_AGENT_CASE.condition,
+      '--check',
+      PROJECT_AGENT_CASE.check,
+      '--format',
+      'json',
+    ]).stdout,
+  ).case.case_id;
+  cli(['case', 'accept', liveCaseId, '--reason', 'outcome-agreed']);
+
+  const liveRun = cli(
+    ['run', 'start', '--case', liveCaseId, '--procedure', liveRef, '--format', 'json'],
+    { env: withoutKey },
+  );
+  check(
+    'a live-bound Run without a credential fails closed',
+    liveRun.status === 1,
+    `exited ${liveRun.status}: ${liveRun.stderr}`,
+  );
+  const liveResult = liveRun.stdout ? JSON.parse(liveRun.stdout) : {};
+  check(
+    'the failure names the missing credential and nothing else',
+    liveResult.outcome === 'failed' &&
+      /credential|ANTHROPIC_API_KEY|unavailable/i.test(liveResult.summary ?? ''),
+    liveResult.summary ?? liveRun.stderr.trim(),
+  );
+  check(
+    'nothing fell back to a replayed or submitted answer',
+    !JSON.stringify(liveResult).includes('cited_assertions') ||
+      (liveResult.steps ?? []).every((step) => step.executor !== 'agent'),
+    JSON.stringify(liveResult.steps?.map((step) => step.executor)),
+  );
+  const liveLedger = readFileSync(join(consumer, '.continuity', 'ledger', 'events.jsonl'), 'utf8');
+  check(
+    'the fail-closed Run leaked no key-shaped string into portable truth',
+    !/sk-ant-[a-z0-9-]{20,}/.test(liveLedger + liveRun.stdout + liveRun.stderr),
+  );
+
+  // The Observe boundary holds across all of it, and the definition file the
+  // consumer wrote is the consumer's: Continuity never rewrote it.
+  const touched = porcelain(consumer, { expand: true });
+  check(
+    'git status in the consumer lists only .continuity/ paths',
+    touched.length > 0 && touched.every((path) => path.startsWith('.continuity')),
+    touched.join(', '),
+  );
+  check(
+    'the accepted definition file is byte-identical to what the consumer wrote',
+    readFileSync(join(consumer, projectProcedurePath(PROJECT_PROCEDURE)), 'utf8') ===
+      `${JSON.stringify(PROJECT_PROCEDURE, null, 2)}\n`,
+  );
+
+  if (KEEP) console.log(`  CONTINUITY_KEEP_FIXTURE=1 — preserved at ${consumer}`);
+  else disposeConsumer(consumer);
+}
+
 async function main() {
   console.log('Continuity — isolated consumer test (ADR-0006)\n');
 
@@ -390,6 +681,7 @@ async function main() {
     for (const scenario of SCENARIOS) {
       fixtureRevision = runScenario(scenario, tarball);
     }
+    runProjectProcedureScenario(tarball);
   } finally {
     rmSync(packDir, { recursive: true, force: true });
   }

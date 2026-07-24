@@ -14,6 +14,9 @@ import {
   AGENT_OBJECTIVE,
   CASE,
   EXTERNAL_AGENT_CASE,
+  PROJECT_AGENT_CASE,
+  PROJECT_PROCEDURE,
+  PROJECT_PROCEDURE_REF,
   SIGNAL_ENVELOPE,
   TEST_NAME,
   disposeConsumer,
@@ -24,6 +27,7 @@ import {
   prepareConsumer,
   run,
   walkTheCase,
+  writeProjectProcedure,
 } from '../harness/consumer-harness.mjs';
 
 const say = (line = '') => console.log(line);
@@ -31,6 +35,16 @@ const say = (line = '') => console.log(line);
 const deviations = [];
 function expect(description, condition) {
   if (!condition) deviations.push(description);
+}
+
+/** The opening sentences of something the product said, flattened for quoting. */
+function firstSentences(text, count = 2) {
+  return text
+    .trim()
+    .replace(/\s+/g, ' ')
+    .split(/(?<=\.) /)
+    .slice(0, count)
+    .join(' ');
 }
 
 /** Wrap a sentence the product wrote, so a long detail stays readable. */
@@ -370,6 +384,167 @@ function playScenarioE(tarball) {
   disposeConsumer(consumer);
 }
 
+/**
+ * Scenario F: the consumer's own Procedure. Everything before this scenario
+ * ran a Procedure that shipped with the product. Here the example project
+ * writes one of its own, has a person review and accept it, and only then
+ * runs it — and the demo script plays the external coding agent again, and
+ * says so again.
+ */
+function playScenarioF(tarball) {
+  const consumer = prepareConsumer('demo-f', null);
+  gitInit(consumer, 'tiny-orders fixture');
+  const cli = installPackedArtifact(consumer, tarball);
+  const definitionPath = writeProjectProcedure(consumer, PROJECT_PROCEDURE);
+
+  const walk = walkTheCase(consumer, cli, PROJECT_AGENT_CASE, {
+    beforeRun: ({ caseId }) => {
+      const refused = cli(['run', 'start', '--case', caseId, '--procedure', PROJECT_PROCEDURE_REF]);
+      const accepted = JSON.parse(
+        cli([
+          'procedure',
+          'accept',
+          definitionPath,
+          '--reason',
+          'reviewed-and-accepted',
+          '--format',
+          'json',
+        ]).stdout,
+      );
+      const report = run('npm', ['run', '--silent', 'test'], { cwd: consumer });
+      const citations = report.stdout
+        .split('\n')
+        .map((line) => /^ok \d+ - (.+)$/.exec(line)?.[1])
+        .filter(Boolean)
+        .map((name) => (name.split('#')[0] ?? name).trim())
+        .filter((name) => name.includes('outbox'))
+        .slice(0, 5);
+      cli([
+        'agent',
+        'submit',
+        '--case',
+        caseId,
+        '--procedure',
+        PROJECT_PROCEDURE_REF,
+        '--reported-model',
+        PLAYED_AGENT_MODEL,
+        ...citations.flatMap((citation) => ['--cite', citation]),
+        '--actor',
+        'agent:demo-script',
+      ]);
+      return { refused, accepted, citations };
+    },
+  });
+
+  const result = walk.runResult;
+  const check = result.checks[0];
+  const agentStep = result.steps.find((step) => step.executor === 'agent');
+  const { refused, accepted } = walk.beforeRun;
+
+  // What happens when somebody edits a definition after it was reviewed.
+  writeProjectProcedure(consumer, {
+    ...PROJECT_PROCEDURE,
+    title: 'Name the tests — and also, quietly, something else',
+  });
+  const afterEdit = cli([
+    'run',
+    'start',
+    '--case',
+    walk.caseId,
+    '--procedure',
+    PROJECT_PROCEDURE_REF,
+  ]);
+  writeProjectProcedure(consumer, PROJECT_PROCEDURE);
+
+  say();
+  say('── Scenario F — the project writes a Procedure of its own');
+  say();
+  say(
+    wrap(
+      'A sixth copy. Everything so far ran a recipe that came with Continuity. This time the ' +
+        'example project writes its own and commits it, the way it commits any other reviewed ' +
+        'setting — a file in .continuity/procedures/. This demo script plays the external ' +
+        'coding agent again, and no model is involved anywhere.',
+      '  ',
+    ),
+  );
+  say();
+  say('  The file is there, and a Run is asked for straight away. It is refused:');
+  say(wrap(firstSentences(refused.stderr), '    '));
+  say(
+    wrap(
+      'A file appearing is like a report appearing: it asks for attention, and asking is not ' +
+        'permission.',
+      '    ',
+    ),
+  );
+  say();
+  say('  So a person reads it and accepts it:');
+  say(`    Procedure: ${accepted.procedure_id}@${accepted.version} — ${accepted.title}`);
+  say(
+    `    Decision ${accepted.decision.decision_id} recorded, reason ${accepted.decision.reason_code}`,
+  );
+  say(`    the exact words they read are pinned: ${accepted.digest.slice(0, 23)}…`);
+  say('    Continuity wrote down the decision. It did not write the file — that stays theirs.');
+  say();
+  say('  The played agent asked for its brief, ran the declared test command itself,');
+  say('  read the report, and submitted its selection through the public CLI:');
+  say(`    it cited: ${agentStep.agent_result.answer.cited_assertions.join('; ')}`);
+  say(`    it reported the model as "${PLAYED_AGENT_MODEL}" — a claim, recorded and labeled.`);
+  say(`    then Continuity checked the claim, and the check ${check.status}:`);
+  say(wrap(check.detail, '      '));
+  say();
+  say(`  The Case is ${result.outcome}.`);
+  say();
+  say('  Then somebody edits the accepted file, and asks for another Run:');
+  say(wrap(firstSentences(afterEdit.stderr), '    '));
+  say(
+    wrap(
+      'What was read is what runs. Changing a recipe means publishing the next version and ' +
+        'having someone accept that one too.',
+      '    ',
+    ),
+  );
+  say();
+  const touched = porcelain(consumer, { expand: true });
+  say(wrap(`git status in the example project reports: ${touched.join(', ')}`, '  '));
+  say('  Only .continuity/ was written. Tiny Orders itself is untouched.');
+
+  expect('scenario f refuses the Run before acceptance', refused.status === 2);
+  expect(
+    'scenario f names the reason it refused',
+    refused.stderr.includes('has not been accepted'),
+  );
+  expect('scenario f accepts a project-provenance definition', accepted.provenance === 'project');
+  expect(
+    'scenario f pins the digest through a procedure-acceptance Decision',
+    accepted.decision.kind === 'procedure-acceptance' &&
+      /^sha256:[0-9a-f]{64}$/.test(accepted.digest),
+  );
+  expect('scenario f ends verified', result.outcome === 'verified');
+  expect('scenario f exits 0', walk.started.status === 0);
+  expect('scenario f check is check-passed', check.reason_code === 'check-passed');
+  expect(
+    'scenario f runs the consumer’s own Procedure',
+    result.run.procedure_id === PROJECT_PROCEDURE.procedure_id &&
+      result.run.procedure_digest === accepted.digest,
+  );
+  expect(
+    'scenario f is answered by the external channel, with no model involved',
+    agentStep?.execution.model_id === 'external.agent-supplied',
+  );
+  expect(
+    'scenario f refuses an edited definition and names the drift',
+    afterEdit.status === 2 && afterEdit.stderr.includes('has changed since it was accepted'),
+  );
+  expect(
+    'scenario f writes only .continuity/ paths',
+    touched.length > 0 && touched.every((path) => path.startsWith('.continuity')),
+  );
+
+  disposeConsumer(consumer);
+}
+
 const { tarball, packDir, version } = packArtifact();
 try {
   say(`Continuity ${version} — a demonstration, in Observe mode.`);
@@ -386,9 +561,10 @@ try {
 
   for (const scenario of SCENARIOS) playScenario(scenario, tarball);
   playScenarioE(tarball);
+  playScenarioF(tarball);
 
   say();
-  say('── All five endings wrote nothing outside .continuity/.');
+  say('── All six endings wrote nothing outside .continuity/.');
   say(
     wrap(
       'A command that exits successfully is not a finished job, and neither is a confident ' +
@@ -400,10 +576,20 @@ try {
   say(
     wrap(
       'No model was invoked anywhere above and nothing was spent. The answers of scenarios C ' +
-        'and D were written by a human and replayed; the answer of scenario E was submitted ' +
-        'by this demo script playing the external coding agent, labeled as exactly that. What ' +
-        'they demonstrate is the path an answer travels and the check that refuses to trust ' +
-        "it — not a model's judgment.",
+        'and D were written by a human and replayed; the answers of scenarios E and F were ' +
+        'submitted by this demo script playing the external coding agent, labeled as exactly ' +
+        'that. What they demonstrate is the path an answer travels and the check that refuses ' +
+        "to trust it — not a model's judgment.",
+      '   ',
+    ),
+  );
+  say(
+    wrap(
+      'Scenario F is the new one: a project may now write its own recipe, and it takes effect ' +
+        'only when a person accepts it — pinned to the exact words they read. That is also how ' +
+        'a project would choose to have a real model answer a step: by writing a recipe that ' +
+        'names one, and accepting it. This repository has never written such a recipe, and a ' +
+        'guard checks that at every run.',
       '   ',
     ),
   );
