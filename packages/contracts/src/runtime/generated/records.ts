@@ -53,6 +53,7 @@ export type EventEnvelope = {
 export interface ContinuityRecordBundle {
   EventEnvelope: EventEnvelope;
   Case: Case;
+  CaseProposal: CaseProposal;
   Run: Run;
   Decision: Decision;
   SignalRecord: SignalRecord;
@@ -608,6 +609,68 @@ export interface CaseBlockedData {
     | 'model-mismatch'
     | 'other';
   summary: string;
+}
+/**
+ * A consumer-authored Case document: the intended outcome and the completion conditions that define done, each naming the Checks that decide it. `continuity case open --from` validates it, resolves every named Check and its parameters against the Check definition, and opens a Case from it. Unlike a Procedure definition it is not digest-pinned: it is copied into the ledger once at case.opened, and the ledger record is authoritative from that moment. The lifecycle fields a Case also has — its id, stage, originating Signal, and authorship — are supplied by the command, not by this document.
+ */
+export interface CaseProposal {
+  title: string;
+  intended_outcome: string;
+  /**
+   * @minItems 1
+   */
+  completion_conditions: [
+    {
+      condition_id: string;
+      statement: string;
+      /**
+       * @minItems 1
+       */
+      checks: [
+        {
+          check_id: string;
+          version: string;
+          /**
+           * Opaque Check parameters, validated against the Check definition.
+           */
+          params: {};
+        },
+        ...{
+          check_id: string;
+          version: string;
+          /**
+           * Opaque Check parameters, validated against the Check definition.
+           */
+          params: {};
+        }[],
+      ];
+    },
+    ...{
+      condition_id: string;
+      statement: string;
+      /**
+       * @minItems 1
+       */
+      checks: [
+        {
+          check_id: string;
+          version: string;
+          /**
+           * Opaque Check parameters, validated against the Check definition.
+           */
+          params: {};
+        },
+        ...{
+          check_id: string;
+          version: string;
+          /**
+           * Opaque Check parameters, validated against the Check definition.
+           */
+          params: {};
+        }[],
+      ];
+    }[],
+  ];
 }
 /**
  * The reviewed binding between Continuity and one consumer project.

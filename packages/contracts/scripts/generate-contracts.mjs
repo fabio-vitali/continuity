@@ -30,6 +30,7 @@ const BANNER = [
 const RECORD_SCHEMAS = [
   'event-envelope',
   'case',
+  'case-proposal',
   'run',
   'decision',
   'signal-record',

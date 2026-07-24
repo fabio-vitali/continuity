@@ -17,7 +17,9 @@ export {
 export {
   acceptCaseCommand,
   openCaseCommand,
+  openCaseFromProposal,
   type AcceptCaseResult,
+  type OpenCaseFromProposalInput,
   type OpenCaseInput,
   type OpenCaseResult,
 } from './application/cases.js';

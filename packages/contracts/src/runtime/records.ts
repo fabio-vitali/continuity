@@ -12,6 +12,7 @@ import type {
   CaseBlockedData as CaseBlockedDataJson,
   CaseCompletedData as CaseCompletedDataJson,
   CaseOpenedData as CaseOpenedDataJson,
+  CaseProposal as CaseProposalJson,
   CheckDefinition as CheckDefinitionJson,
   CheckEvaluatedData as CheckEvaluatedDataJson,
   CheckResult as CheckResultJson,
@@ -53,6 +54,7 @@ export type {
   CaseBlockedDataJson,
   CaseCompletedDataJson,
   CaseOpenedDataJson,
+  CaseProposalJson,
   CheckDefinitionJson,
   CheckEvaluatedDataJson,
   CheckResultJson,
@@ -103,6 +105,8 @@ export type Case = Camelize<CaseJson>;
 export type CaseCompletionCondition = Case['completionConditions'][number];
 export type CaseCheckReference = CaseCompletionCondition['checks'][number];
 export type CaseStage = Case['stage'];
+/** A consumer-authored Case document, in its in-memory camelCase shape. */
+export type CaseProposal = Camelize<CaseProposalJson>;
 export type CheckDefinition = Camelize<CheckDefinitionJson>;
 export type CheckResult = Camelize<CheckResultJson>;
 export type CheckStatus = CheckResult['status'];

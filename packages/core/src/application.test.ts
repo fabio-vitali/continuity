@@ -3,7 +3,7 @@ import { validateRecord } from '@continuity/contracts/runtime';
 import { describe, expect, it } from 'vitest';
 
 import { agentBrief, submitAgentAnswer } from './application/agent.js';
-import { acceptCaseCommand, openCaseCommand } from './application/cases.js';
+import { acceptCaseCommand, openCaseCommand, openCaseFromProposal } from './application/cases.js';
 import { acceptProfileProposal, proposeProfile } from './application/onboarding.js';
 import {
   explainRun,
@@ -342,6 +342,122 @@ describe('a completion condition is verified only by an evaluation that read its
     const completed = events.find((event) => event.type === 'case.completed');
     expect(completed).toBeDefined();
     if (completed?.type === 'case.completed') expect(completed.data.verifiedBy).toHaveLength(2);
+  });
+});
+
+describe('case open --from: a reviewed multi-condition proposal', () => {
+  const twoConditionProposal = () => ({
+    title: 'The increment is done',
+    intended_outcome: 'Two named declared tests pass with Proof.',
+    completion_conditions: [
+      {
+        condition_id: 'alpha',
+        statement: 'The alpha test passes.',
+        checks: [{ check_id: CHECK_ID, version: '1.0.0', params: { test_name: 'the alpha test' } }],
+      },
+      {
+        condition_id: 'beta',
+        statement: 'The beta test passes.',
+        checks: [{ check_id: CHECK_ID, version: '1.0.0', params: { test_name: 'the beta test' } }],
+      },
+    ],
+  });
+
+  async function acceptedProjectWithSignal() {
+    const ports = await acceptedProject();
+    const submitted = await submitSignal(ports, TEST_ENVELOPE, { envelope: SIGNAL_ENVELOPE });
+    if (submitted.outcome !== 'accepted') throw new Error('expected an accepted Signal');
+    return { ports, signalId: submitted.signal.signalId };
+  }
+
+  it('opens a Case with every completion condition the document declares', async () => {
+    const { ports, signalId } = await acceptedProjectWithSignal();
+    const opened = await openCaseFromProposal(ports, TEST_ENVELOPE, {
+      fromSignalId: signalId,
+      document: twoConditionProposal(),
+      location: 'increment.case.json',
+    });
+
+    expect(opened.alreadyOpen).toBe(false);
+    expect(opened.case.title).toBe('The increment is done');
+    expect(opened.case.completionConditions.map((condition) => condition.conditionId)).toEqual([
+      'alpha',
+      'beta',
+    ]);
+    // Each condition keeps its own parameters — the very thing the run command
+    // now evaluates per condition.
+    expect(
+      opened.case.completionConditions.map((condition) => condition.checks[0]?.params),
+    ).toEqual([{ test_name: 'the alpha test' }, { test_name: 'the beta test' }]);
+
+    // It is a real Case in the ledger, opened in stage "proposed".
+    const events = await ports.ledger.read();
+    const openedEvent = events.find((event) => event.type === 'case.opened');
+    expect(openedEvent).toBeDefined();
+    if (openedEvent?.type === 'case.opened') {
+      expect(openedEvent.data.case.completionConditions).toHaveLength(2);
+    }
+  });
+
+  it('validates the proposal document and names the file when it is malformed', async () => {
+    const { ports, signalId } = await acceptedProjectWithSignal();
+    const malformed = {
+      title: 'Missing its completion conditions',
+      intended_outcome: 'This document omits a required field.',
+    };
+    await expect(
+      openCaseFromProposal(ports, TEST_ENVELOPE, {
+        fromSignalId: signalId,
+        document: malformed,
+        location: 'increment.case.json',
+      }),
+    ).rejects.toThrow(/increment\.case\.json is not a valid Case proposal/);
+  });
+
+  it('rejects parameters a named Check does not accept, before opening anything', async () => {
+    const { ports, signalId } = await acceptedProjectWithSignal();
+    const proposal = {
+      title: 'One condition carries parameters the Check rejects',
+      intended_outcome: 'The bad parameters are caught at authoring time.',
+      completion_conditions: [
+        {
+          condition_id: 'bad-params',
+          statement: 'The declared test passes.',
+          checks: [{ check_id: CHECK_ID, version: '1.0.0', params: { wrong_key: 'x' } }],
+        },
+      ],
+    };
+    await expect(
+      openCaseFromProposal(ports, TEST_ENVELOPE, {
+        fromSignalId: signalId,
+        document: proposal,
+        location: 'increment.case.json',
+      }),
+    ).rejects.toThrow(/params for official\.declared-test-passes/);
+    // Nothing was opened: the check resolution runs before the write session.
+    expect((await ports.ledger.read()).some((event) => event.type === 'case.opened')).toBe(false);
+  });
+
+  it('refuses a completion condition naming a Check the product does not ship', async () => {
+    const { ports, signalId } = await acceptedProjectWithSignal();
+    const proposal = {
+      title: 'One condition names a Check that does not exist',
+      intended_outcome: 'The unknown Check is refused.',
+      completion_conditions: [
+        {
+          condition_id: 'unknown-check',
+          statement: 'A Check the product does not ship decides this.',
+          checks: [{ check_id: 'official.does-not-exist', version: '1.0.0', params: {} }],
+        },
+      ],
+    };
+    await expect(
+      openCaseFromProposal(ports, TEST_ENVELOPE, {
+        fromSignalId: signalId,
+        document: proposal,
+        location: 'increment.case.json',
+      }),
+    ).rejects.toThrow(/Unknown Check/);
   });
 });
 

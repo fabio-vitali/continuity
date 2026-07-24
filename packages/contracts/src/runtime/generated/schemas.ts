@@ -30,6 +30,50 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
     },
     additionalProperties: false,
   },
+  'case-proposal.schema.json': {
+    $schema: 'https://json-schema.org/draft/2020-12/schema',
+    $id: 'https://continuity.local/schemas/case-proposal.schema.json',
+    title: 'CaseProposal',
+    description:
+      'A consumer-authored Case document: the intended outcome and the completion conditions that define done, each naming the Checks that decide it. `continuity case open --from` validates it, resolves every named Check and its parameters against the Check definition, and opens a Case from it. Unlike a Procedure definition it is not digest-pinned: it is copied into the ledger once at case.opened, and the ledger record is authoritative from that moment. The lifecycle fields a Case also has — its id, stage, originating Signal, and authorship — are supplied by the command, not by this document.',
+    type: 'object',
+    required: ['title', 'intended_outcome', 'completion_conditions'],
+    properties: {
+      title: { type: 'string', minLength: 1 },
+      intended_outcome: { type: 'string', minLength: 1 },
+      completion_conditions: {
+        type: 'array',
+        items: {
+          type: 'object',
+          required: ['condition_id', 'statement', 'checks'],
+          properties: {
+            condition_id: { type: 'string', pattern: '^[a-z][a-z0-9-]*$' },
+            statement: { type: 'string', minLength: 1 },
+            checks: {
+              type: 'array',
+              items: {
+                type: 'object',
+                required: ['check_id', 'version', 'params'],
+                properties: {
+                  check_id: { $ref: './common.schema.json#/$defs/definition_id' },
+                  version: { $ref: './common.schema.json#/$defs/semantic_version' },
+                  params: {
+                    type: 'object',
+                    description: 'Opaque Check parameters, validated against the Check definition.',
+                  },
+                },
+                additionalProperties: false,
+              },
+              minItems: 1,
+            },
+          },
+          additionalProperties: false,
+        },
+        minItems: 1,
+      },
+    },
+    additionalProperties: false,
+  },
   'case.schema.json': {
     $schema: 'https://json-schema.org/draft/2020-12/schema',
     $id: 'https://continuity.local/schemas/case.schema.json',

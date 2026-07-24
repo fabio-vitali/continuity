@@ -344,6 +344,117 @@ describe('command surface and exit codes', () => {
   });
 });
 
+describe('case open --from: a reviewed proposal with several completion conditions', () => {
+  it('opens every condition, and a Run judges each on its own parameters', async () => {
+    await cli([
+      'init',
+      '--accept',
+      '--reason',
+      'reviewed-and-accepted',
+      '--idempotency-key',
+      'p-1',
+    ]);
+    await cli(['signal', 'submit', '-', '--format', 'json', '--idempotency-key', 'p-2']);
+    const signalId = JSON.parse(stdout()).signal.signal_id as string;
+
+    await writeFile(
+      join(root, 'increment.case.json'),
+      JSON.stringify(
+        {
+          title: 'Two outbox assertions must hold',
+          intended_outcome: 'Both named declared tests pass with Proof.',
+          completion_conditions: [
+            {
+              condition_id: 'dispatches',
+              statement: 'The outbox dispatches once.',
+              checks: [
+                {
+                  check_id: 'official.declared-test-passes',
+                  version: '1.0.0',
+                  params: { test_name: TEST_NAME },
+                },
+              ],
+            },
+            {
+              condition_id: 'imaginary',
+              statement: 'An assertion the suite does not publish.',
+              checks: [
+                {
+                  check_id: 'official.declared-test-passes',
+                  version: '1.0.0',
+                  params: { test_name: 'orders outbox does something imaginary' },
+                },
+              ],
+            },
+          ],
+        },
+        null,
+        2,
+      ),
+      'utf8',
+    );
+
+    const openCode = await cli([
+      'case',
+      'open',
+      '--from-signal',
+      signalId,
+      '--from',
+      'increment.case.json',
+      '--format',
+      'json',
+      '--idempotency-key',
+      'p-3',
+    ]);
+    expect(openCode, stderr()).toBe(0);
+    const opened = JSON.parse(stdout());
+    expect(opened.case.completion_conditions).toHaveLength(2);
+    const caseId = opened.case.case_id as string;
+
+    await cli(['case', 'accept', caseId, '--reason', 'outcome-agreed', '--idempotency-key', 'p-4']);
+
+    const runCode = await cli([
+      'run',
+      'start',
+      '--case',
+      caseId,
+      '--procedure',
+      'official.verify-declared-test@1.0.0',
+      '--format',
+      'json',
+    ]);
+    // The dispatches condition is verified; the imaginary one is not, so the
+    // Case blocks by name — each condition judged on its own test_name, not on
+    // the first condition's, through the real evaluator and the packed surface.
+    expect(runCode).toBe(1);
+    const result = JSON.parse(stdout());
+    expect(result.outcome).toBe('blocked');
+    expect(result.checks).toHaveLength(2);
+    const byCondition = Object.fromEntries(
+      result.checks.map((check: { completion_condition_ids: string[]; status: string }) => [
+        check.completion_condition_ids[0],
+        check.status,
+      ]),
+    );
+    expect(byCondition).toEqual({ dispatches: 'passed', imaginary: 'failed' });
+  }, 30000);
+
+  it('refuses the flag form mixed with --from, writing nothing', async () => {
+    const code = await cli([
+      'case',
+      'open',
+      '--from-signal',
+      'sig-000000000001',
+      '--from',
+      'increment.case.json',
+      '--title',
+      'A conflicting title',
+    ]);
+    expect(code).toBe(2);
+    expect(stderr()).toContain('not used with --from');
+  });
+});
+
 describe('scenario A: the declared test passes', () => {
   it('completes the Case and exits 0', async () => {
     const { caseId } = await walkToAcceptedCase('a');

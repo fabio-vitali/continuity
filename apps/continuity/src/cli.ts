@@ -17,6 +17,7 @@ import {
   listRuns,
   listSignals,
   openCaseCommand,
+  openCaseFromProposal,
   proposeProfile,
   startRunCommand,
   submitAgentAnswer,
@@ -54,8 +55,14 @@ const HELP = `continuity ${CONTINUITY_VERSION} — observe mode
   continuity init --accept --reason <code>         record a Decision, then write the reviewed profile and ledger
        [--test-script <name>]                      verify a script package.json already declares, instead of \`test\`
   continuity signal submit <file|->                validate a Signal envelope, deduplicate by fingerprint, accept it
+  continuity case open --from-signal <id> --from <path>
+                                                   open a Case from a reviewed proposal file
+                                                   (case-proposal.schema.json): a title, an outcome,
+                                                   and one or more completion conditions, each naming
+                                                   the Checks that decide it
   continuity case open --from-signal <id> --title <t> --outcome <o>
                        --condition <text> --check <id@version> [--param key=value]
+                                                   the single-condition flag form
   continuity case accept <case-id> --reason <code> record the human-floor Decision that authorises work
   continuity procedure accept <path> --reason <code>
                                                    review and accept one of your own Procedure
@@ -306,18 +313,27 @@ async function dispatch(
     }
 
     case 'case-open': {
-      const opened = await openCaseCommand(ports, envelope, {
-        fromSignalId: command.fromSignal,
-        title: command.title,
-        intendedOutcome: command.outcome,
-        conditionStatement: command.condition,
-        checkId: command.check.id,
-        checkVersion: command.check.version,
-        params: command.params,
-      });
+      const opened =
+        command.from !== undefined
+          ? await openCaseFromProposal(ports, envelope, {
+              fromSignalId: command.fromSignal,
+              document: await readJsonFile(command.from, projectRoot, 'no Case was opened'),
+              location: command.from,
+            })
+          : await openCaseCommand(ports, envelope, {
+              fromSignalId: command.fromSignal,
+              title: command.title,
+              intendedOutcome: command.outcome,
+              conditionStatement: command.condition,
+              checkId: command.check.id,
+              checkVersion: command.check.version,
+              params: command.params,
+            });
+      const conditionCount = opened.case.completionConditions.length;
       emit(
         { case: toRecord(opened.case), already_open: opened.alreadyOpen },
-        `Opened Case ${opened.case.caseId} in stage "${opened.case.stage}".\n` +
+        `Opened Case ${opened.case.caseId} in stage "${opened.case.stage}" with ` +
+          `${conditionCount} completion ${conditionCount === 1 ? 'condition' : 'conditions'}.\n` +
           `Accept it with: continuity case accept ${opened.case.caseId} --reason outcome-agreed`,
       );
       return 0;
@@ -510,6 +526,31 @@ async function dispatch(
       deps.stdout(`${JSON.stringify(record, null, 2)}\n`);
       return 0;
     }
+  }
+}
+
+/** Read and parse a JSON file the CLI was pointed at, with friendly failures. */
+async function readJsonFile(
+  path: string,
+  projectRoot: string,
+  failPhrase: string,
+): Promise<unknown> {
+  const file = resolve(projectRoot, path);
+  let raw: string;
+  try {
+    raw = await readFile(file, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      throw new UsageError(`There is no file at ${path}.`);
+    }
+    throw error;
+  }
+  try {
+    return JSON.parse(raw);
+  } catch (error) {
+    throw new UsageError(
+      `${path} is not valid JSON, so ${failPhrase}. ${(error as Error).message}`,
+    );
   }
 }
 

@@ -31,15 +31,17 @@ export type Command =
       readonly testScript: string | null;
     }
   | { readonly kind: 'signal-submit'; readonly source: string }
-  | {
-      readonly kind: 'case-open';
-      readonly fromSignal: string;
-      readonly title: string;
-      readonly outcome: string;
-      readonly condition: string;
-      readonly check: DefinitionRef;
-      readonly params: Readonly<Record<string, string>>;
-    }
+  | ({ readonly kind: 'case-open'; readonly fromSignal: string } & (
+      | { readonly from: string }
+      | {
+          readonly from?: undefined;
+          readonly title: string;
+          readonly outcome: string;
+          readonly condition: string;
+          readonly check: DefinitionRef;
+          readonly params: Readonly<Record<string, string>>;
+        }
+    ))
   | { readonly kind: 'case-accept'; readonly caseId: string; readonly reason: string }
   | { readonly kind: 'procedure-accept'; readonly path: string; readonly reason: string }
   | { readonly kind: 'run-start'; readonly caseId: string; readonly procedure: DefinitionRef }
@@ -218,17 +220,33 @@ export function parseArguments(
         bag.rejectUnknown([
           ...GLOBAL_FLAGS,
           'from-signal',
+          'from',
           'title',
           'outcome',
           'condition',
           'check',
           'param',
         ]);
+        const fromSignal = bag.required('from-signal');
+        const from = bag.optional('from');
+        if (from !== null) {
+          // The proposal document carries the title, the outcome, and every
+          // completion condition; the flag form's fields would be a second,
+          // conflicting source, so they are refused rather than silently ignored.
+          for (const flag of ['title', 'outcome', 'condition', 'check', 'param']) {
+            if (bag.has(flag)) {
+              throw new UsageError(
+                `--${flag} is not used with --from; the proposal file carries it.`,
+              );
+            }
+          }
+          return { options: globals(), command: { kind: 'case-open', fromSignal, from } };
+        }
         return {
           options: globals(),
           command: {
             kind: 'case-open',
-            fromSignal: bag.required('from-signal'),
+            fromSignal,
             title: bag.required('title'),
             outcome: bag.required('outcome'),
             condition: bag.required('condition'),
