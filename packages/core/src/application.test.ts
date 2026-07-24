@@ -1,3 +1,4 @@
+import type { Case, Decision } from '@continuity/contracts/runtime';
 import { validateRecord } from '@continuity/contracts/runtime';
 import { describe, expect, it } from 'vitest';
 
@@ -13,10 +14,20 @@ import {
 } from './application/queries.js';
 import { startRunCommand } from './application/runs.js';
 import { submitSignal } from './application/signals.js';
+import { acceptCase, openCase } from './engine.js';
 import { PersistenceError, UsageError } from './errors.js';
-import type { ApplicationPorts, ModelInvocationPort } from './ports.js';
+import type {
+  ApplicationPorts,
+  CheckEvaluation,
+  CheckEvaluationRequest,
+  CheckEvaluatorPort,
+  ModelInvocationPort,
+} from './ports.js';
+import { project } from './projection.js';
 import {
   AGENT_PROCEDURE,
+  CASE_DECISION,
+  CONTEXT,
   countingIds,
   createTestPorts,
   EXTERNAL_AGENT_PROCEDURE,
@@ -155,6 +166,182 @@ describe('scenario B: the command passes and the Check does not', () => {
     const events = await ports.ledger.read();
     expect(events.at(-1)?.type).toBe('case.blocked');
     expect(events.some((event) => event.type === 'case.completed')).toBe(false);
+  });
+});
+
+describe('a completion condition is verified only by an evaluation that read its own parameters', () => {
+  const CHECK = { checkId: CHECK_ID, version: '1.0.0' };
+
+  /**
+   * A param-aware evaluator standing in for `official.declared-test-passes`: it
+   * reads its own `test_name` against the report, so a result attributed to a
+   * condition whose parameters it never read is observable. It records the
+   * parameters of every evaluation it is asked to perform.
+   */
+  class ParamAwareTestCheck implements CheckEvaluatorPort {
+    readonly seenParams: Array<Record<string, unknown>> = [];
+    async evaluate(request: CheckEvaluationRequest): Promise<CheckEvaluation> {
+      this.seenParams.push(request.params);
+      const name = String(request.params['test_name'] ?? '');
+      const lines = request.report.split('\n');
+      const notOk = lines.some((line) => line.startsWith('not ok ') && line.endsWith(`- ${name}`));
+      const ok = lines.some((line) => line.startsWith('ok ') && line.endsWith(`- ${name}`));
+      if (ok && !notOk) {
+        return { status: 'passed', reasonCode: 'check-passed', detail: `"${name}" reported ok.` };
+      }
+      return {
+        status: 'failed',
+        reasonCode: notOk ? 'test-failed' : 'test-missing',
+        detail: `"${name}" did not pass.`,
+      };
+    }
+  }
+
+  /**
+   * `continuity case open` builds only a single-condition Case, so this seeds a
+   * two-condition Case straight through the engine — which is exactly the shape
+   * checkpoint 2's `case open --from` will make authorable.
+   */
+  async function openMultiConditionCase(
+    ports: ApplicationPorts,
+    signalId: string,
+    conditions: Case['completionConditions'],
+  ): Promise<string> {
+    const caseId = 'case-0000000000d2';
+    const record: Case = {
+      caseId,
+      title: 'Two facts must be true, and they carry different parameters',
+      intendedOutcome: 'Both declared assertions pass with Proof.',
+      stage: 'proposed',
+      signalIds: [signalId],
+      completionConditions: conditions,
+      createdAt: CONTEXT.at,
+      createdBy: 'human:fabio',
+    };
+    await ports.ledger.append(
+      openCase(project(await ports.ledger.read()), CONTEXT, { case: record }),
+    );
+    const decision: Decision = {
+      ...CASE_DECISION,
+      decisionId: 'dec-0000000000d2',
+      target: { type: 'case', id: caseId },
+      scope: [`case:${caseId}`],
+      summary: `Accept Case ${caseId}.`,
+    };
+    await ports.ledger.append(
+      acceptCase(project(await ports.ledger.read()), CONTEXT, { caseId, decision }),
+    );
+    return caseId;
+  }
+
+  const startTwoConditionRun = (ports: ApplicationPorts, caseId: string) =>
+    startRunCommand(ports, TEST_ENVELOPE, {
+      caseId,
+      procedureId: 'official.verify-declared-test',
+      procedureVersion: '1.0.0',
+    });
+
+  it('evaluates each condition with its own parameters and blocks on the false one', async () => {
+    // The report makes alpha true and beta false. The old behaviour evaluated
+    // once with alpha's parameters and attributed the pass to both conditions,
+    // marking beta verified by an evaluation that never read it.
+    const checks = new ParamAwareTestCheck();
+    const ports = await acceptedProject({
+      checks,
+      commands: new StubCommandRunner({
+        stdout: 'TAP version 13\nok 1 - alpha passes\nnot ok 2 - beta fails\n1..2\n',
+      }),
+    });
+    const submitted = await submitSignal(ports, TEST_ENVELOPE, { envelope: SIGNAL_ENVELOPE });
+    if (submitted.outcome !== 'accepted') throw new Error('expected an accepted Signal');
+    const caseId = await openMultiConditionCase(ports, submitted.signal.signalId, [
+      {
+        conditionId: 'alpha',
+        statement: 'The alpha assertion passes.',
+        checks: [{ ...CHECK, params: { test_name: 'alpha passes' } }],
+      },
+      {
+        conditionId: 'beta',
+        statement: 'The beta assertion passes.',
+        checks: [{ ...CHECK, params: { test_name: 'beta fails' } }],
+      },
+    ]);
+
+    const result = await startTwoConditionRun(ports, caseId);
+
+    expect(result.outcome).toBe('blocked');
+
+    // One evaluation per condition, each reading that condition's own parameters.
+    expect(checks.seenParams).toHaveLength(2);
+    expect(checks.seenParams.map((params) => params['test_name']).sort()).toEqual([
+      'alpha passes',
+      'beta fails',
+    ]);
+
+    // One CheckResult per condition, attributed to exactly the one it evaluated,
+    // carrying the parameters it read.
+    expect(result.checkResults).toHaveLength(2);
+    for (const check of result.checkResults) {
+      expect(check.completionConditionIds).toHaveLength(1);
+      const conditionId = check.completionConditionIds[0];
+      const expected = conditionId === 'alpha' ? 'alpha passes' : 'beta fails';
+      expect((check.params as { test_name: string }).test_name).toBe(expected);
+    }
+    expect(result.checkResults.find((c) => c.completionConditionIds[0] === 'alpha')?.status).toBe(
+      'passed',
+    );
+    expect(result.checkResults.find((c) => c.completionConditionIds[0] === 'beta')?.status).toBe(
+      'failed',
+    );
+
+    // The block names the false condition by its id.
+    const events = await ports.ledger.read();
+    const blocked = events.find((event) => event.type === 'case.blocked');
+    expect(blocked).toBeDefined();
+    if (blocked?.type === 'case.blocked') expect(blocked.data.summary).toContain('beta');
+
+    // The check step expands to one recorded step per condition, on a monotonic
+    // step index shared with the command step before it.
+    expect(result.steps.map((step) => step.stepIndex)).toEqual([1, 2, 3]);
+    expect(result.steps.filter((step) => step.executor === 'check')).toHaveLength(2);
+  });
+
+  it('completes when both conditions pass, each verified by its own evaluation', async () => {
+    const checks = new ParamAwareTestCheck();
+    const ports = await acceptedProject({
+      checks,
+      commands: new StubCommandRunner({
+        stdout: 'TAP version 13\nok 1 - alpha passes\nok 2 - beta passes\n1..2\n',
+      }),
+    });
+    const submitted = await submitSignal(ports, TEST_ENVELOPE, { envelope: SIGNAL_ENVELOPE });
+    if (submitted.outcome !== 'accepted') throw new Error('expected an accepted Signal');
+    const caseId = await openMultiConditionCase(ports, submitted.signal.signalId, [
+      {
+        conditionId: 'alpha',
+        statement: 'The alpha assertion passes.',
+        checks: [{ ...CHECK, params: { test_name: 'alpha passes' } }],
+      },
+      {
+        conditionId: 'beta',
+        statement: 'The beta assertion passes.',
+        checks: [{ ...CHECK, params: { test_name: 'beta passes' } }],
+      },
+    ]);
+
+    const result = await startTwoConditionRun(ports, caseId);
+
+    expect(result.outcome).toBe('verified');
+    expect(result.checkResults).toHaveLength(2);
+    expect(
+      result.checkResults.every(
+        (c) => c.completionConditionIds.length === 1 && c.status === 'passed',
+      ),
+    ).toBe(true);
+    const events = await ports.ledger.read();
+    const completed = events.find((event) => event.type === 'case.completed');
+    expect(completed).toBeDefined();
+    if (completed?.type === 'case.completed') expect(completed.data.verifiedBy).toHaveLength(2);
   });
 });
 

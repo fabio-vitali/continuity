@@ -71,18 +71,32 @@ function declaredChecks(caseState: CaseState): { checkId: string; version: strin
   return [...seen.values()];
 }
 
-/** Which completion conditions a Check verifies, and with which parameters. */
-function conditionsVerifiedBy(caseState: CaseState, checkId: string, version: string) {
-  const conditionIds: string[] = [];
-  let params: Readonly<Record<string, unknown>> | null = null;
+/**
+ * Every completion condition a Check verifies, paired with the parameters that
+ * condition declared for it — one entry per (condition × declared occurrence).
+ *
+ * A single Check identity may be named by several conditions with *different*
+ * parameters. Each pairing is its own evaluation: attributing one result to a
+ * condition whose parameters it never read would mark that condition verified by
+ * evidence nobody produced for it (ADR-0014, D2). The order follows the Case's
+ * declared conditions, so the expansion into recorded steps is deterministic.
+ */
+function conditionEvaluations(
+  caseState: CaseState,
+  checkId: string,
+  version: string,
+): { conditionId: string; params: Readonly<Record<string, unknown>> }[] {
+  const evaluations: { conditionId: string; params: Readonly<Record<string, unknown>> }[] = [];
   for (const condition of caseState.record.completionConditions) {
     for (const check of condition.checks) {
       if (check.checkId !== checkId || check.version !== version) continue;
-      conditionIds.push(condition.conditionId);
-      params ??= check.params as Readonly<Record<string, unknown>>;
+      evaluations.push({
+        conditionId: condition.conditionId,
+        params: check.params as Readonly<Record<string, unknown>>,
+      });
     }
   }
-  return { conditionIds, params };
+  return evaluations;
 }
 
 async function storeCommandEvidence(
@@ -293,6 +307,11 @@ export async function startRunCommand(
       evidence: { stdout: EvidenceReference; stderr: EvidenceReference };
     } | null = null;
     let lastAgentAnswer: { answer: AgentAnswer; evidence: EvidenceReference } | null = null;
+    // Recorded steps are numbered by a running counter, not by the Procedure's
+    // step position: a check step expands to one recorded step per completion
+    // condition, and `recordStep` requires each index to be exactly the next in
+    // sequence.
+    let recordedStepIndex = 0;
 
     /** Fail the Run closed with a bounded reason, and report it as the outcome. */
     const failClosed = async (
@@ -314,7 +333,7 @@ export async function startRunCommand(
       };
     };
 
-    for (const [index, step] of procedure.definition.steps.entries()) {
+    for (const step of procedure.definition.steps) {
       const stepSpan = ports.telemetry.startSpan(`continuity.run.step.${step.executor}`, {
         attributes: { 'continuity.run.id': runId, 'continuity.step.id': step.stepId },
       });
@@ -327,11 +346,12 @@ export async function startRunCommand(
           lastCommandOutcome = { outcome, evidence };
 
           const aborted = outcome.timedOut || outcome.exitCode === null;
+          recordedStepIndex += 1;
           const stepData: RunStepCompletedData = {
             runId,
             caseId: input.caseId,
             stepId: step.stepId,
-            stepIndex: index + 1,
+            stepIndex: recordedStepIndex,
             title: step.title,
             executor: 'command',
             status: outcome.exitCode === 0 && !outcome.timedOut ? 'passed' : 'failed',
@@ -472,11 +492,12 @@ export async function startRunCommand(
             ...(step.requested ? { requested: step.requested } : {}),
           };
 
+          recordedStepIndex += 1;
           const stepData: RunStepCompletedData = {
             runId,
             caseId: input.caseId,
             stepId: step.stepId,
-            stepIndex: index + 1,
+            stepIndex: recordedStepIndex,
             title: step.title,
             executor: 'agent',
             status: 'passed',
@@ -527,83 +548,92 @@ export async function startRunCommand(
           );
         }
 
-        const { conditionIds, params } = conditionsVerifiedBy(
+        // One check step, one evaluation per completion condition it verifies —
+        // each reading that condition's own parameters and attributed to it
+        // alone. A Case that declares this Check names at least one condition, or
+        // the Procedure step would have been refused above.
+        const evaluations = conditionEvaluations(
           caseState,
           resolved.definition.checkId,
           resolved.definition.version,
         );
-        const evaluation = await ports.checks.evaluate({
-          definition: resolved.definition,
-          params: params ?? {},
-          report: lastCommandOutcome.outcome.stdout,
-          reportTruncated: lastCommandOutcome.outcome.stdoutTruncated,
-          // Grounding is a comparison, so the evaluator receives the answer and
-          // the report it was composed from.
-          ...(readsAgentAnswer && lastAgentAnswer ? { agentAnswer: lastAgentAnswer.answer } : {}),
-        });
-        const durationMs = Math.max(0, Date.parse(ports.clock.now()) - Date.parse(stepStartedAt));
+        for (const target of evaluations) {
+          const evaluation = await ports.checks.evaluate({
+            definition: resolved.definition,
+            params: target.params,
+            report: lastCommandOutcome.outcome.stdout,
+            reportTruncated: lastCommandOutcome.outcome.stdoutTruncated,
+            // Grounding is a comparison, so the evaluator receives the answer and
+            // the report it was composed from.
+            ...(readsAgentAnswer && lastAgentAnswer ? { agentAnswer: lastAgentAnswer.answer } : {}),
+          });
+          const durationMs = Math.max(0, Date.parse(ports.clock.now()) - Date.parse(stepStartedAt));
 
-        const result: CheckResult = {
-          resultId: ports.ids.next('check-result'),
-          checkId: resolved.definition.checkId,
-          version: resolved.definition.version,
-          digest: resolved.digest,
-          name: resolved.definition.title,
-          status: evaluation.status,
-          completionConditionIds: conditionIds,
-          params: params ?? {},
-          // The stored answer joins the command's stdout as Proof, so what the
-          // Check compared is content-addressed on both sides.
-          proof:
-            readsAgentAnswer && lastAgentAnswer
-              ? [lastCommandOutcome.evidence.stdout, lastAgentAnswer.evidence]
-              : [lastCommandOutcome.evidence.stdout],
-          durationMs,
-          reasonCode: boundedReasonCode(evaluation.reasonCode),
-          detail: evaluation.detail,
-        };
+          const result: CheckResult = {
+            resultId: ports.ids.next('check-result'),
+            checkId: resolved.definition.checkId,
+            version: resolved.definition.version,
+            digest: resolved.digest,
+            name: resolved.definition.title,
+            status: evaluation.status,
+            completionConditionIds: [target.conditionId],
+            params: target.params,
+            // The stored answer joins the command's stdout as Proof, so what the
+            // Check compared is content-addressed on both sides.
+            proof:
+              readsAgentAnswer && lastAgentAnswer
+                ? [lastCommandOutcome.evidence.stdout, lastAgentAnswer.evidence]
+                : [lastCommandOutcome.evidence.stdout],
+            durationMs,
+            reasonCode: boundedReasonCode(evaluation.reasonCode),
+            detail: evaluation.detail,
+          };
 
-        const stepData: RunStepCompletedData = {
-          runId,
-          caseId: input.caseId,
-          stepId: step.stepId,
-          stepIndex: index + 1,
-          title: step.title,
-          executor: 'check',
-          status: evaluation.status === 'passed' ? 'passed' : 'failed',
-          action: `Evaluate ${resolved.definition.checkId}@${resolved.definition.version}`,
-          startedAt: stepStartedAt,
-          durationMs,
-          checkResultId: result.resultId,
-          effects: [
-            {
-              effectId: ports.ids.next('effect'),
-              type: 'none',
-              summary: NO_EFFECT_SUMMARY,
-              reversible: true,
-            },
-          ],
-        };
-
-        // One transition: the Check was evaluated and the step it belongs to
-        // completed. Both events are appended together, so no reader can observe
-        // a step that completed without its result.
-        await session.apply([
-          ...recordCheck(session.state, session.context, {
+          recordedStepIndex += 1;
+          const stepData: RunStepCompletedData = {
             runId,
             caseId: input.caseId,
             stepId: step.stepId,
-            result,
-          }),
-          ...recordStep(session.state, session.context, { step: stepData }),
-        ]);
-        stepSpan.setAttributes({
-          'continuity.check.id': result.checkId,
-          'continuity.check.version': result.version,
-          'continuity.check.result.id': result.resultId,
-          'continuity.check.status': result.status,
-          'continuity.reason_code': result.reasonCode,
-        });
+            stepIndex: recordedStepIndex,
+            title: step.title,
+            executor: 'check',
+            status: evaluation.status === 'passed' ? 'passed' : 'failed',
+            action:
+              `Evaluate ${resolved.definition.checkId}@${resolved.definition.version} ` +
+              `for completion condition "${target.conditionId}"`,
+            startedAt: stepStartedAt,
+            durationMs,
+            checkResultId: result.resultId,
+            effects: [
+              {
+                effectId: ports.ids.next('effect'),
+                type: 'none',
+                summary: NO_EFFECT_SUMMARY,
+                reversible: true,
+              },
+            ],
+          };
+
+          // One transition: the Check was evaluated and the step it belongs to
+          // completed. Both events are appended together, so no reader can
+          // observe a step that completed without its result.
+          await session.apply([
+            ...recordCheck(session.state, session.context, {
+              runId,
+              caseId: input.caseId,
+              stepId: step.stepId,
+              result,
+            }),
+            ...recordStep(session.state, session.context, { step: stepData }),
+          ]);
+          stepSpan.setAttributes({
+            'continuity.check.id': result.checkId,
+            'continuity.check.version': result.version,
+            'continuity.check.result.id': result.resultId,
+            'continuity.check.status': result.status,
+            'continuity.reason_code': result.reasonCode,
+          });
+        }
       } finally {
         stepSpan.end();
       }
