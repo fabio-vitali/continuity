@@ -32,6 +32,12 @@ const COMMITTED_RECORDS = [
   // definitions. Continuity never writes them, but they are committed, which
   // is what puts them in scope for the content rules and for guard 10.
   '.continuity/procedures',
+  // Consumer-owned: this repository's own committed Case proposals — an
+  // increment's definition of done, reviewable in the diff. Continuity never
+  // writes them either; committing them is what puts them under the three
+  // content rules (guards 1, 2, and 8) the same way the profile and the
+  // Procedures are.
+  '.continuity/cases',
 ];
 const RECORD_EXTENSIONS = ['.json', '.jsonl'];
 
