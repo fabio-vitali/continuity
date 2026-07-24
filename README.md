@@ -317,7 +317,10 @@ pinned Playwright release's Chromium build into the local user cache.
 
 Triggers may capture, correlate, and propose work automatically; they do not inherit mutation
 authority. Mutating Runs require human confirmation by default, and procedure or policy promotion
-always retains a human floor. Product truth is recorded independently of display verbosity.
+always retains a human floor. A Procedure a project publishes for itself takes effect only through
+an explicit acceptance Decision, pinned to the digest of the bytes that were reviewed — a file
+appearing in `.continuity/procedures/` grants nothing on its own. Product truth is recorded
+independently of display verbosity.
 Operational telemetry is local-only by default, optional remote export is disabled, and diagnostic
 bundles must be previewed and sanitized before sharing.
 
