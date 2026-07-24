@@ -310,6 +310,10 @@ export function installPackedArtifact(consumer, tarball) {
  * `hooks.beforeRun({ consumer, cli, caseId })` runs between Case acceptance
  * and the Run — the answer-before-Run seam where an external agent submits
  * its answer. Whatever it returns comes back as `beforeRun`.
+ *
+ * `hooks.runArgs` appends flags to the Run alone. The opt-in live test uses it
+ * to ask for `--capture diagnostic`, which is the only way the provider's own
+ * token counts become readable from outside the product.
  */
 export function walkTheCase(consumer, cli, caseSpec = CASE, hooks = {}) {
   const proposal = cli(['init', '--format', 'json']);
@@ -351,6 +355,7 @@ export function walkTheCase(consumer, cli, caseSpec = CASE, hooks = {}) {
     caseSpec.procedure,
     '--format',
     'json',
+    ...(hooks.runArgs ?? []),
   ]);
 
   return {
