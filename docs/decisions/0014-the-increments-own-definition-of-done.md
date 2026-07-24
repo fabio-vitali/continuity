@@ -1,6 +1,6 @@
 # ADR-0014: The Increment's Own Definition of Done — Continuity Holds What Must Be True
 
-- Status: **Proposed** (2026-07-24, awaiting the increment-6 completion report)
+- Status: **Accepted** (2026-07-24, Fabio approved the increment-6 completion report)
 - Date: 2026-07-24
 - Scope: increment 6 — an increment's definition of done becomes a committed,
   reviewable Case; a completion condition is verified only by an evaluation that

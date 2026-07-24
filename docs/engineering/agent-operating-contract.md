@@ -215,93 +215,93 @@ recommended next operation.
 
 ---
 
-## Current phase: Runtime increment 6 — the increment's own definition of done
+## Current phase: Runtime increment 7 — the first real-world consumer declaration
 
 **Replaced wholesale when a human opens the next phase.**
 
-Increment 5 is complete on its branch and ADR-0013 is Accepted. A consumer can
-now commit Procedure definitions of its own under `.continuity/procedures/`,
-reviewed through `continuity procedure accept` and digest-pinned to the exact
-bytes a human read. The live path is reachable by a real consumer, and this
-repository still publishes none.
+Increment 6 is complete on its branch and ADR-0014 is Accepted. An increment's
+definition of done is now a committed, reviewable **Case**:
+`case-proposal.schema.json`, `continuity case open --from`, the per-condition
+Check fix, `.continuity/cases/` under the guards, eight self-hosted facts, and
+the rung-1 project Procedure `project.increment-is-complete@1.0.0`, accepted
+through the CLI. This repository stands on that rung and still publishes no live
+path of its own.
 
-This phase makes an increment's **definition of done** stop being prose in a
-handoff file and become a committed, reviewable **Case**: several completion
-conditions, each naming the Check that decides it, verified by a Procedure this
-repository publishes and accepts. The truthful form of the endgame, which every
-document this phase writes uses:
+This phase takes the first honest step toward the **named next consumer,
+Nestfolio**: Continuity meets a _real-world_ project declaration for the first
+time. The truthful form of the endgame, which every document this phase writes
+uses:
 
 > **Continuity becomes the authority on what must be true and whether it is
 > true. The coding agent remains the thing that makes it true.**
 
-Continuity decides the facts it can decide, records them with Proof in the
-immutable ledger, and blocks the Case by name when one is false. It does **not**
-decide that the verification chain is green, that the code is good, that the
-design outcomes were honoured, or that the closing summary is honest — those
-remain the session's word and Fabio's "go" (ADR-0014, D7). Continuity mutating
-the working tree is out of scope for this increment.
+The headline is to **prove the discover → propose → human-accepts → first
+rung-1 Case path against Nestfolio's real declaration, hermetically, through the
+packed binary — and to state plainly that onboarding a _declaration_ is not
+running Nestfolio's _suite_.** Continuity discovers and proposes what a project's
+`package.json` declares, never inventing; a human accepts; and the coding agent
+still writes the assertions that judge it (ADR-0014 D7, unchanged).
 
-Headline deliverables (ADR-0014): (1) a completion condition is verified only by
-an evaluation that read its own parameters — a latent defect that rung 1 makes
-reachable, fixed first, with a regression test that fails against the old
-behaviour; (2) `case-proposal.schema.json` and `continuity case open --from`, so
-a definition of done with many conditions is authorable and reviewable; (3)
-`.continuity/cases/` joining the committed records the guards scan; (4) the
-increment's facts published as named TAP assertions under `tools/self-host/`,
-each shipping a proof that it fails when the fact is false; (5) the rung-1
-project Procedure `project.increment-is-complete@1.0.0`, accepted through the
-CLI; (6) demo scenario G and the hermetic consumer proof of the rung through the
-packed binary; (7) ADR-0014, its correspondence table, and the documents it
-requires; (8) this repository's own increment-6 Case — opened, accepted, run,
-and committed — and the increment-7 design brief.
+Headline deliverables (ADR-0015): (1) a read-only fact-check of `continuity init`
+against a throwaway copy of the real Nestfolio, its outcome quoted as evidence;
+(2) a hermetic onboarding consumer whose `package.json` mirrors Nestfolio's
+multi-script shape — many non-test scripts the scanner must ignore, several
+`test`-prefixed scripts, and a bound test that is a deterministic hermetic stub —
+proving the whole rung through the packed binary: `init` proposes and writes
+nothing, the human selects the hermetic test via `--test-script`,
+`init --accept --reason <code>` writes the profile and records the Decision, a
+first rung-1 Case is opened from a reviewed proposal, and a Run on the shipped
+`official.verify-declared-test@1.0.0` verifies green; (3) demo scenario H and a
+consumer-test scenario covering that onboarding, each hermetic and free; (4) the
+honest limits on every surface that shows this onboarding; (5) this repository's
+own increment-7 Case and ADR-0015, and the increment-8 design brief.
 
-**This increment invokes no model on any path and spends nothing.** No agent step
-is added; rung 3 is not attempted. `pnpm test:live` is not run.
+**This increment invokes no model on any path and spends nothing.** The
+onboarding rung uses the command-and-check Procedure with no agent step;
+`pnpm test:live` is not run. Nestfolio's real `nx run-many -t test` fan-out and
+its AWS/Angular suite are never installed or run.
 
 ### Authorized in this phase
 
-- the per-condition Check evaluation fix: a Check evaluation is per (completion
-  condition × Check identity), each `CheckResult` attributed to exactly the one
-  completion condition it evaluated, carried on a running monotonic step index,
-  with a regression test that fails against the old behaviour. No public contract
-  changes;
-- a new public contract `case-proposal.schema.json` — a consumer-authored Case
-  document (title, intended outcome, and an array of completion conditions, each
-  with its statement and the Checks and parameters that decide it) — and
-  `continuity case open --from <path> --from-signal <id>`, which validates it,
-  resolves every named Check and its parameters exactly as the current path does,
-  and opens the Case. The existing `--condition`/`--check`/`--param` flag form
-  stays and keeps working. A Case is copied into the ledger once at `case.opened`
-  and is **not** digest-pinned: the ledger record is authoritative from that
-  moment, and D5's correspondence assertion — not a digest — keeps the committed
-  file honest;
-- `.continuity/cases/` as committed reviewed configuration, joining the
-  committed-records list the boundary guards scan, under the same three content
-  rules increment 5 applied to `.continuity/procedures/`: no evidence-repository
-  path, no absolute workspace path, no key-shaped string. Each reworked or new
-  guard is proven against a deliberate violation before it is trusted;
-- new named TAP assertions under `tools/self-host/`, publishing the facts this
-  increment can decide: every committed Case file corresponds to a Case the
-  ledger opened, with identical content; the increment's ADR and the contract's
-  phase section agree with each other and with the increment under way; every
-  boundary guard passes; nothing outside `.continuity/` is uncommitted; the
-  branch has no upstream and no tag points at it. Every assertion ships with a
-  negative test over a fixture proving it fails when the fact is false. The
-  assertions read and never write, and never spawn a `continuity` command — they
-  run inside a Run holding the single-writer lock; spawning `node` or `git` is
-  fine;
-- this repository's second project Procedure, `project.increment-is-complete@1.0.0`,
-  committed under `.continuity/procedures/` and accepted through `continuity
-procedure accept`. It is non-mutating: it runs the declared command, then
-  evaluates `official.declared-test-passes@1.0.0`. It contains no agent step;
-- demo scenario G over Tiny Orders, hermetic and free: a Case whose file names
-  several things that must be true, a Run in which one of them is not, the
-  product naming which one and why, the fixture corrected, and the Run verifying;
-  and the hermetic consumer proof of the same rung through the packed binary,
-  including that a second completion condition with different parameters is
-  genuinely evaluated and not inherited;
-- this repository's own increment-6 Case, opened from a Signal, accepted, run,
-  and its `.continuity/` records committed; and `~/continuity-handoffs/inc7-design.md`;
+- a **read-only fact-check** against the real Nestfolio: `continuity init` in its
+  non-writing form, run against a **throwaway copy** of
+  `~/WebstormProjects/nestfolio` (never the real directory in place), capturing
+  what the scanner proposes from its real `package.json` — the facts discovered,
+  the `test`-prefixed candidates, and the single bound command it defaults to.
+  This is permitted evidence use; it must not modify
+  `~/WebstormProjects/nestfolio` and must not run Nestfolio's tests. If the
+  scanner refuses or mis-proposes against the real declaration, that is a
+  design-level finding: **stop and ask Fabio**; do not teach the scanner to
+  invent;
+- a **hermetic onboarding consumer** in the shape the consumer test and demo
+  already use — copy a fixture into a temp dir, `git init`, install the packed
+  Continuity tarball, drive `continuity` — whose `package.json` mirrors a
+  realistic, multi-script declaration in Nestfolio's shape, with a bound test
+  that is a deterministic hermetic stub. Prove end to end: `init` proposes and
+  writes nothing → the human selects the hermetic test via `--test-script` →
+  `init --accept --reason <code>` writes the profile and records the Decision → a
+  first rung-1 Case opened from a reviewed proposal → a Run on
+  `official.verify-declared-test@1.0.0` verifies green. Whether the fixture is
+  committed under `examples/` or assembled in a temp dir by the harness is the
+  implementation session's call; label all fixture/stub behaviour visibly;
+- **demo scenario H** and a **consumer-test scenario** covering the onboarding
+  above, each hermetic and free, and scenario H ending as narrated like A–G;
+- the **honest limits, stated on every surface that shows this onboarding**
+  (README and the demo/scenario narration): onboarding Nestfolio's
+  **declaration** is not running Nestfolio's **suite**; its real tests are out of
+  scope and are never run; Continuity **discovered and proposed** what the
+  declaration says and a **human accepted** — nothing was invented; and the
+  rung-1 limits from ADR-0014 D7 are unchanged;
+- this repository's own **increment-7 Case**, opened from a Signal using the
+  **same eight facts** increment 6 published (they read the ADR at
+  `increment + 8` = ADR-0015, the phase heading, the guards, the committed
+  records, the uncommitted-outside-`.continuity` fact, and the not-published
+  fact, so they carry to increment 7 unchanged with no new assertion), accepted,
+  run on the already-accepted `project.increment-is-complete@1.0.0`, and its
+  `.continuity/` records committed;
+- **ADR-0015** (the increment's ADR, its correspondence table carried forward,
+  the rung-2 cut and the widening deferral recorded), and
+  `~/continuity-handoffs/inc8-design.md`;
 - local commits on the increment branch.
 
 ### Not authorized in this phase
@@ -309,35 +309,42 @@ procedure accept`. It is non-mutating: it runs the declared command, then
 - **no push, tag, or pull request.** The single push authorization was spent in
   increment 3; a new one needs Fabio's explicit request, whatever this section
   says about local commits;
+- **no rung 2, no checkpoint manifest, and no Check that reads a commit subject.**
+  ADR-0014 D12's entry condition — a per-checkpoint decidable fact stronger than a
+  commit subject and not simply a subset of the increment's final Case — is not
+  met and rung 2 is cut, not built;
+- **no widening of `commands` or `command_ref`, no new Check, and no Project
+  Profile rescan, diff, or re-acceptance.** The scanner proposes exactly one
+  bound command from Nestfolio's declaration; an exit-code Check with one bound
+  command is strictly weaker than `official.declared-test-passes` (ADR-0014 D8).
+  The widening lands only when a consumer Case genuinely names a second bound
+  command, or when Project Profile rescan and diff exists — whichever comes
+  first;
+- **no modification of `~/WebstormProjects/nestfolio` or
+  `~/WebstormProjects/continuity-lab`**, and no copying of their governance,
+  Skills, consumer policy, or their home-grown `continuity:*` surface into this
+  product. Read-only evidence only; work against a throwaway copy or temp-dir
+  consumer;
+- **no model on any path, and nothing spent.** `pnpm test:live` is not run: this
+  increment touches neither the adapter nor the live path;
 - **no mutation of the working tree by Continuity**, no mutating Procedure, and
   no mutation-approval gate;
 - **no unattended entry point** — scheduler, watcher, or signal-driven auto-run —
-  before the D10 list exists: a spend budget, a failure policy, a stop control, a
-  non-human actor identity, rate limits and a circuit breaker, an auditable
-  trigger, and a structural statement of what it may not do;
+  before the ADR-0014 D10 list exists: a spend budget, a failure policy, a stop
+  control, a non-human actor identity, rate limits and a circuit breaker, an
+  auditable trigger, and a structural statement of what it may not do;
 - **no agent-step output crossing out of the Run record** (ADR-0013 D7.1) — into
   a Check parameter, a completion condition, a Signal, a profile fact, or a
   promotion — before a trust upgrade beyond quotation exists;
-- **no new Check.** The grounding Check and the declared-test Check remain the
-  only two; a report of named assertions is a general fact channel. The next
-  Check, `official.declared-command-succeeds`, becomes worth having only when the
-  Project Profile can bind more than one command;
-- **no widening of `commands` or `command_ref`, and no Project Profile rescan,
-  diff, or re-acceptance.** The one-command limit is not lifted: for this
-  repository the widening is blocked by `acceptProfile` refusing a second
-  acceptance, so it belongs with Nestfolio onboarding, not with self-hosting;
-- **no project-provenance Check definitions**, no revocation of an accepted
-  definition, no escalation, retry, or `prior_run_id`, and no per-run or CLI
-  override of model or effort — ADR-0011's D5 human floor holds;
 - **no monetary figure** in product truth, the explanation, or any CLI surface;
-- **no automatic fallback** between answer paths, in either direction, ever;
 - no MCP server, HTTP API, or SSE; no Context Packs, Recipes, or Areas; no Run
   resume, feedback Signal emission, promotion or learning, SQLite read model,
-  OTLP export, or wiring Studio to the runtime; no multi-writer concurrency,
-  authentication, or Nestfolio;
+  OTLP export, or wiring Studio to the runtime; no multi-writer concurrency or
+  authentication;
 - **no change to the bytes of any file whose digest the committed ledger cites** —
-  the profile and
-  `.continuity/procedures/project.name-verifying-tests.1.0.0.procedure.json`.
+  `.continuity/profile.json`,
+  `.continuity/procedures/project.name-verifying-tests.1.0.0.procedure.json`, and
+  `.continuity/procedures/project.increment-is-complete.1.0.0.procedure.json`.
 
 ### Expected verification set for a complete checkpoint
 
@@ -350,36 +357,34 @@ procedure accept`. It is non-mutating: it runs the declared command, then
 7. `pnpm test:tap` — the reviewed TAP slice, within the profile's declared bounds
 8. `pnpm build`
 9. `pnpm test:e2e`
-10. `pnpm test:consumer`
+10. `pnpm test:consumer` — now including the Nestfolio-shape onboarding scenario
 11. `pnpm guards` — including the committed `.continuity/` categories
-12. `pnpm demo` — seven scenarios from checkpoint 6 on, each ending as narrated
+12. `pnpm demo` — every scenario through H, each ending as narrated
 13. report the exact commands and results plus `git status --short`, the current
     branch, and that nothing was pushed, tagged, or opened as a pull request
 
-Steps 2–12 are `pnpm verify`. The chain's hermeticity is reviewed configuration
-plus guards: every Procedure and fixture the chain touches names a non-live
-catalog entry, guards enforce that across product definitions and the committed
-project directories, and the live adapter fails closed without a key.
-`pnpm test:live` is not part of this chain and **is not run in this increment**.
-`pnpm guards` now runs twice per chain — once as step 11 and once inside
+Steps 2–12 are `pnpm verify`. The chain is hermetic by reviewed configuration
+plus guards; `pnpm test:live` is **not** part of it and is **not run** in this
+increment. `pnpm guards` runs twice per chain — once as step 11 and once inside
 `test:tap` as a named assertion; that is intended, not a mistake to optimize
 away.
 
 ### Invariants this increment does not exercise
 
-State this plainly in every report. Increment 6 invokes no model on any path and
+State this plainly in every report. Increment 7 invokes no model on any path and
 spends nothing. It does not demonstrate the mutation-approval gate, the feedback
-loop and its guards (invariant 7), Run resume, rescan and Project Profile diffs,
-semantic scan suggestions, Context Packs or Areas, escalation or retry,
-promotion or learning (ADR-0008), HTTP/SSE/MCP/Studio-on-runtime, the SQLite read
-model, OTLP export, or multi-writer concurrency. The grounding Check still
-verifies quotation only — not relevance, selection quality, or correctness — and
-the reported model of an externally supplied answer is a claim Continuity cannot
-verify. **No unattended consumer exists:** every Signal and every Run in every
-ledger was started by a human at a keyboard.
+loop and its guards (invariant 7), Run resume, **Project Profile rescan and
+diffs** (a fresh consumer accepts once; this repository's profile is not
+re-accepted), semantic scan suggestions, Context Packs or Areas, escalation or
+retry, promotion or learning (ADR-0008), HTTP/SSE/MCP/Studio-on-runtime, the
+SQLite read model, OTLP export, or multi-writer concurrency. The grounding Check
+still verifies quotation only. **No unattended consumer exists:** every Signal
+and every Run in every ledger was started by a human at a keyboard. And the
+honest ceiling of this increment specifically: **it onboards Nestfolio's
+declaration, not Nestfolio** — its real suite is never installed or run.
 
 ### Recommended next operation
 
 When this increment is complete and Fabio has approved its closing report, the
-next operation is the increment-7 design session, started with
-`Run ~/continuity-handoffs/inc7-design.md`.
+next operation is the increment-8 design session, started with
+`Run ~/continuity-handoffs/inc8-design.md`.
