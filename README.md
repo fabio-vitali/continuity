@@ -70,7 +70,7 @@ pnpm install --frozen-lockfile
 pnpm demo
 ```
 
-`pnpm demo` packs the real artefact, installs it into six throwaway copies of the Tiny Orders
+`pnpm demo` packs the real artefact, installs it into seven throwaway copies of the Tiny Orders
 fixture, and narrates what happens: a Signal arrives, a human writes and accepts a Case, one
 authorized Run executes the project's own declared test command, and a Check decides the outcome.
 
@@ -86,6 +86,10 @@ authorized Run executes the project's own declared test command, and a Check dec
 - **F** — the project writes a **Procedure of its own**, commits it, and a person accepts it. The
   Run before acceptance is refused; after acceptance the Case is **verified**; and editing the
   accepted file makes the next Run refuse, naming the drift.
+- **G** — the definition of done is a **committed file naming several things** that must each be
+  true. One is not, and Continuity **blocks** the Case naming exactly which part and why — each part
+  judged on its own declared test, not on the first. The project fixes it, and the same definition
+  of done is **verified**.
 
 No model is called anywhere: the answers of C and D were written by hand and replayed, and those of
 E and F were submitted by the demo script playing the external coding agent, labeled as exactly
@@ -132,6 +136,29 @@ $CONTINUITY inspect run <run-id>
 
 git status --porcelain      # only .continuity/ paths
 ```
+
+A definition of done with several completion conditions is a committed file rather than a wall of
+flags. Write a reviewed proposal (`case-proposal.schema.json`) and open the Case from it:
+
+```sh
+cat > .continuity/cases/outbox.case.json <<'JSON'
+{ "title": "The outbox behaviour is fully verified",
+  "intended_outcome": "Two declared outbox assertions each pass with Proof.",
+  "completion_conditions": [
+    { "condition_id": "dispatches", "statement": "The outbox dispatches once.",
+      "checks": [ { "check_id": "official.declared-test-passes", "version": "1.0.0",
+                    "params": { "test_name": "orders outbox dispatches once" } } ] },
+    { "condition_id": "rejects", "statement": "The outbox rejects an unknown message.",
+      "checks": [ { "check_id": "official.declared-test-passes", "version": "1.0.0",
+                    "params": { "test_name": "orders outbox rejects an unknown message" } } ] } ] }
+JSON
+
+$CONTINUITY case open --from-signal <signal-id> --from .continuity/cases/outbox.case.json
+```
+
+Continuity evaluates each completion condition on its own parameters. If one is false — a skipped
+or missing test — the Case blocks naming that condition, while the others pass. The flag form above
+stays for a single condition; mixing it with `--from` is refused.
 
 To drive the Procedure that contains an `agent` step, write the answer first — Continuity never
 writes this file, and without it the Run fails rather than guessing:
