@@ -1,6 +1,7 @@
 # ADR-0012: Who Answers an Agent Step — the Surface, the Live Path, and the Fork Resolved
 
-- Status: **Proposed** (2026-07-24, awaiting the increment-4 completion report)
+- Status: **Accepted** (2026-07-24; Fabio opened increment 5, which the
+  development loop defines as approval of the increment-4 closing report)
 - Date: 2026-07-24
 - Scope: increment 4 — the answered fork (external coding agent by default,
   opt-in live Anthropic Messages path), the `continuity agent` surface, the

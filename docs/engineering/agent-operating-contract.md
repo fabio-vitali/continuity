@@ -215,117 +215,124 @@ recommended next operation.
 
 ---
 
-## Current phase: Runtime increment 4 — the agent surface and the live path
+## Current phase: Runtime increment 5 — the consumer's own Procedure
 
 **Replaced wholesale when a human opens the next phase.**
 
-Increment 3 is complete on its branch and ADR-0011 is Accepted. Increment 3
-built the seam: an `agent` step whose answer arrives through
-`ModelInvocationPort`, is validated against a closed schema, and is refused by
-the grounding Check unless every returned string is in the evidence. This phase
-decides **who answers**, and makes both answers real.
+Increment 4 is complete on its branch and ADR-0012 is Accepted. It made both
+answer paths real, but one of them only in principle: a consumer chooses the
+live path "by publishing a Procedure version that names a live entry", and no
+consumer could publish a Procedure at all, because only product-shipped
+definitions loaded. This phase builds the missing rung.
 
-The decision (recorded in ADR-0012): **both callers are product paths.** The
-default is the external coding agent answering through Continuity's own CLI
-surface, billed to its own subscription; Continuity calling the Anthropic
-Messages API itself is strictly opt-in, chosen by publishing a Procedure
-version that names a live catalog entry, and is the only path on which the
-Procedure's per-step model and effort are **enforced**. Enforcing a per-step
-model and billing to a flat subscription are mutually exclusive, so under the
-external-agent path a declared model request is recorded and advisory — a
-quality lever the agent sees and may honor, never a cost lever. **No dynamic
-fallback exists in either direction, ever**: a missing answer fails the Run
-closed (`agent-unavailable`) and never triggers a live call; a missing key
-fails the Run closed and never falls back to the file.
+The decision (recorded in ADR-0013): **project-provenance Procedure
+definitions** — consumer-owned, committed under `.continuity/procedures/`,
+reviewed through an explicit acceptance Decision, and digest-pinned like every
+other definition. A definition file has no authority by presence: a file
+arriving is like a Signal arriving, and arrival never grants authority. The
+consumer runs `continuity procedure accept <path> --reason <code>`, which
+validates, resolves every named model against the shipped catalog, refuses
+anything but non-mutating `project.*` project-provenance definitions, and
+records product truth — a `decision.recorded` plus a `procedure.accepted`
+event, the same pair the profile acceptance writes. Afterwards the definition
+loads only while the file's digest still equals the accepted digest; every
+refusal is closed and names its exact reason.
 
-Headline deliverables: (1) the answered fork, with how an entry is answered
-declared per catalog entry (`answered_via`) and routed through the ports —
-core never parses or branches on a model id; (2) the agent CLI surface,
-`continuity agent brief` and `continuity agent submit`, with Case-bound
-submissions and provenance recorded as a labeled, unverified claim; (3) the
-live adapter for the Anthropic Messages API — one bounded `POST` through
-global `fetch` in exactly one named file, the credential structurally confined
-to the composition root and the request header; (4) demo scenario E, in which
-the demo script plays the external coding agent and narrates that it does;
-(5) the opt-in live test, the increment's only spender, run once; (6) this
-repository's own first externally answered Case; (7) ADR-0012, the
-documentation it requires, and the increment-5 design brief.
+Headline deliverables: (1) the project definition source and its load rules;
+(2) the acceptance surface, with provenance labels wherever a Procedure is
+named; (3) the additive schema evolution the acceptance event requires;
+(4) the guard rework that follows the new directory; (5) demo scenario F and
+the hermetic consumer proofs, including the live fail-closed proof;
+(6) this repository's own project Procedure, accepted and answered through
+the agent surface; (7) the reworked live test, which now proves the
+_consumer-reachable_ live path once; (8) ADR-0013, the documentation it
+requires, and the increment-6 design brief.
 
-**The hermeticity claim changes shape.** Through increment 3, `pnpm verify`
-was hermetic by construction: no code path could reach the network. From this
-phase the stated claim is **hermetic by reviewed configuration plus guards**:
-every Procedure and fixture the verification chain touches names a non-live
-catalog entry, a guard enforces exactly that, and the live adapter fails
-closed without a key. `pnpm test:live` is never part of `verify`, `test`, or
-`demo`.
+**This opens the live path to real consumers, and this repository still
+publishes none.** A consumer may commit and accept a live-bound project
+Procedure. No tracked file of this repository — including anything under
+`.continuity/procedures/` — names a live catalog entry in a binding position,
+and a guard enforces exactly that.
 
 ### Authorized in this phase
 
+- project-provenance Procedure definitions: a consumer-owned committed file
+  under `.continuity/procedures/`, loaded through the same
+  `DefinitionSourcePort` as the product's own, and only when its digest equals
+  the digest the ledger recorded at acceptance. Continuity never writes a
+  definition file — not on accept, not ever; the only thing acceptance writes
+  is the ledger. Re-accepting the same id@version with the same digest is a
+  friendly no-op; with a different digest it is refused, because a changed
+  definition is a new version and never a rewrite;
+- the closed refusal set, each proven by a test that commits the violation
+  deliberately: not accepted, drifted since acceptance, `mutating: true`,
+  provenance other than `project`, an id outside the `project.` namespace, a
+  model or advisory request the shipped catalog does not list;
+- `continuity procedure accept <path> --reason <code>`, and provenance labels
+  on the surfaces that name a Procedure — the agent brief, `inspect case`,
+  `inspect run`, and the `--help` catalogue;
 - additive schema evolution, under ADR-0011's D6 rule (every committed
-  instance keeps its bytes, digest, and validity): `model-catalog` 0.2.0 with
-  a per-entry declaration of how an entry is answered; `procedure-definition`
-  0.3.0 with an optional advisory `requested` on the agent step;
-  `recorded-answers` 0.2.0 with optional per-entry provenance and Case
-  binding; optional provenance and requested-model fields on the step
-  execution record; two allowlisted semconv attribute keys for input and
-  output token usage; reason-code widening where a distinct failure deserves
-  a distinct name;
-- a catalog document with four entries — `recorded.no-model-invoked`,
-  `external.agent-supplied`, `anthropic.claude-haiku-4-5`,
-  `anthropic.claude-opus-4-8` — and routing on the declared answer path
-  through the ports;
-- one live adapter in `packages/runtime` implementing `ModelInvocationPort`
-  as a single bounded `POST` to the Anthropic Messages API through global
-  `fetch`: no SDK, no retries, no streaming, no new runtime dependency in the
-  published bundle; `ModelInvocationResult` gains one optional `usage` field
-  carrying input and output token counts;
-- the `continuity agent` command group: read-only `brief`, and `submit`,
-  which validates at submission time, stamps provenance, writes only
-  `.continuity/recorded-answers.json`, and never overwrites an existing entry
-  silently;
-- `official.name-verifying-tests@1.1.0`, declaring the external-agent channel
-  with an advisory requested model; 1.0.0 keeps its bytes and its digest;
-- the guard rework: `fetch(` permitted in exactly one named adapter file
-  while `node:http`/`node:https`/`node:net` stay banned; no tracked Procedure
-  definition or fixture under the scanned roots names a live catalog entry;
-  nothing outside the composition root reads `ANTHROPIC_API_KEY`; guards over
-  tracked environment files and key-shaped strings unchanged — each new or
-  reworked guard verified against a deliberate violation before being
-  trusted;
-- demo scenario E over Tiny Orders, hermetic and free, the demo script
-  playing the external coding agent and saying so in its narration;
-- `pnpm test:live`, opt-in behind `ANTHROPIC_API_KEY` and
-  `CONTINUITY_LIVE_TEST=1`, failing loudly when invoked without them, run
-  exactly once in this increment; actual token usage is operational telemetry
-  only, never ledger truth;
-- one new self-hosted Case in this repository's `.continuity/`, answered by
-  the implementation session — a real external coding agent — through the
-  public surface;
-- ADR-0012 (amending ADR-0007's cost story), marking ADR-0011 **Accepted**,
-  the documentation updates required, and
-  `~/continuity-handoffs/inc5-design.md`;
+  instance keeps its bytes, digest, and validity): a new `procedure.accepted`
+  event, the envelope `type` enum gaining that value, and envelope
+  `schema_version` widening to accept `0.3.0`. `procedure-definition` already
+  declares `provenance: ["product", "project"]` and needs no change;
+- what a project Procedure may contain: command steps against reviewed profile
+  commands, agent steps naming any catalogued channel — including a live entry
+  — and check steps referencing **product-shipped Checks only**;
+- the guard rework: `.continuity/procedures/` joins the committed-records list,
+  and guard 10 treats a project Procedure file as a Procedure definition, with
+  the advisory `requested` subtree still exempt — each guard verified against a
+  deliberate violation before being trusted;
+- demo scenario F over Tiny Orders, hermetic and free, the demo script playing
+  the external coding agent and saying so; the hermetic consumer proofs of the
+  whole rung, including a live-bound project Procedure **generated at test
+  time** whose Run without a key fails closed and falls back to nothing;
+- one non-live project Procedure committed by this repository, accepted through
+  the CLI, and one self-hosted Case answered through the public agent surface;
+- `pnpm test:live`, reworked to prove the consumer-reachable path: a temp
+  consumer with the packed CLI, a live-bound project Procedure generated at
+  test time and accepted through the CLI, opt-in behind `ANTHROPIC_API_KEY` and
+  `CONTINUITY_LIVE_TEST=1`, failing loudly without them, run exactly once, and
+  aborting above $0.10;
+- the three cleanups: `docs/review/screenshots/*.png` become untracked build
+  output, the transiently failing Playwright scroll poll is stabilized or
+  decoupled from the behavioral assertions, and the `est_tokens` label gains
+  its honest caveat — it covers the composed slices only, and a provider's
+  count of the full message runs higher;
+- ADR-0013, the documentation it requires, and
+  `~/continuity-handoffs/inc6-design.md`;
 - local commits on the increment branch. Nothing is pushed, tagged, or opened
   as a pull request: the single push authorization was spent in increment 3,
   and a new one needs Fabio's explicit request.
 
 ### Not authorized in this phase
 
-- escalation and `prior_run_id`; retry; any per-run or CLI override of model
-  or effort — the human floor of ADR-0011 D5 holds;
+- **no unattended entry point — scheduler, watcher, or signal-driven auto-run
+  — may be built before a spend budget exists.** The budget, when it becomes
+  real, is reviewed configuration, denominated in calls or tokens and never in
+  currency, enforced fail-closed before the call;
+- **no agent-step output may cross out of the Run record** — into a Check
+  parameter, a completion condition, a Signal, a profile fact, or a promotion
+  — before a trust upgrade beyond quotation exists. Until then the grounding
+  Check's narrowness is load-bearing and is labeled on every surface;
+- project-provenance **Check** definitions: evaluator code is product-owned,
+  and a project Check could only rebind existing evaluators;
+- revocation of an accepted definition (a consumer stops using one by removing
+  the file; the acceptance record stays in the immutable ledger);
+- mutating Procedures and the mutation-approval gate; escalation, retry, and
+  `prior_run_id`; any per-run or CLI override of model or effort — ADR-0011's
+  D5 human floor holds;
 - any monetary figure in product truth, the explanation, or any CLI surface;
-  a price table inside the product; the derived-cost display of ADR-0007
-  (no mutating Run exists, so there is nothing to show it before);
-- automatic fallback between answer paths, in either direction;
+- automatic fallback between answer paths, in either direction, ever;
 - Context Packs, Context Recipes, Areas, or project-layer guidance;
-- MCP server, HTTP API, or SSE — the CLI is the agent surface this
-  increment; MCP remains the named first-class future surface;
-- Run resume; feedback Signal emission or FeedbackGuard; promotion or
-  learning (ADR-0008);
-- the SQLite read model; OTLP export; wiring Studio to the runtime;
-- any mutating Procedure, multi-writer concurrency, authentication, or
-  Nestfolio; growing Tiny Orders beyond scenario E;
-- any change to `run-explanation.schema.json`, and any change to the bytes of
-  a file whose digest the committed ledger cites.
+- MCP server, HTTP API, or SSE — the CLI remains the agent surface, and MCP
+  remains the named first-class future surface;
+- Run resume; feedback Signal emission or FeedbackGuard; promotion or learning
+  (ADR-0008); the SQLite read model; OTLP export; wiring Studio to the runtime;
+- multi-writer concurrency, authentication, or Nestfolio; growing Tiny Orders
+  beyond scenario F;
+- any change to `run-explanation.schema.json`, and any change to the bytes of a
+  file whose digest the committed ledger cites.
 
 ### Expected verification set for a complete checkpoint
 
@@ -341,36 +348,38 @@ closed without a key. `pnpm test:live` is never part of `verify`, `test`, or
 9. `pnpm test:e2e`
 10. `pnpm test:consumer`
 11. `pnpm guards` — including the committed `.continuity/` categories
-12. `pnpm demo` — all five scenarios end as narrated
+12. `pnpm demo` — six scenarios from checkpoint 6 on, each ending as narrated
 13. report the exact commands and results plus `git status --short`, the
     current branch, and the push state — at every checkpoint of this
     increment, that nothing was pushed, tagged, or opened as a pull request
 
-Steps 2–12 are available as `pnpm verify`. Every step in the chain uses
-replay adapters and reaches no network: the chain's hermeticity is reviewed
-configuration plus guards, per this phase's headline. `pnpm test:live` is
-never part of this chain; it is the increment's one deliberate spender, run
-once at its own checkpoint.
+Steps 2–12 are available as `pnpm verify`. The chain's hermeticity is
+**reviewed configuration plus guards**, as increment 4 established: every
+Procedure and fixture the chain touches names a non-live catalog entry, guards
+enforce exactly that across product definitions and the new project directory,
+and the live adapter fails closed without a key. `pnpm test:live` is never part
+of this chain; it is the increment's one deliberate spender, run once at its
+own checkpoint.
 
 ### Invariants this increment does not exercise
 
-State this plainly in every report. Increment 4 makes exactly one live model
-call, inside the opt-in live test; every other path replays and spends
-nothing. It does not demonstrate the mutation-approval gate, the feedback
-loop and its guards (invariant 7), Run resume, rescan and Project Profile
-diffs, semantic scan suggestions, Context Packs or Areas, escalation or
-retry, promotion or learning (ADR-0008), HTTP/SSE/MCP/Studio-on-runtime, the
-SQLite read model, OTLP export, or multi-writer concurrency. The grounding
-Check still verifies quotation only — not relevance, selection quality, or
-correctness — and the reported model of an externally supplied answer is a
-claim Continuity cannot verify; trust in the answer comes from the grounding
-Check, not from provenance. Both limits are stated on every surface that
-shows them.
+State this plainly in every report. Increment 5 makes exactly one live model
+call, inside the opt-in live test; every other path replays and spends nothing.
+It does not demonstrate the mutation-approval gate, the feedback loop and its
+guards (invariant 7), Run resume, rescan and Project Profile diffs, semantic
+scan suggestions, Context Packs or Areas, escalation or retry, promotion or
+learning (ADR-0008), HTTP/SSE/MCP/Studio-on-runtime, the SQLite read model,
+OTLP export, or multi-writer concurrency. The grounding Check still verifies
+quotation only — not relevance, selection quality, or correctness — and the
+reported model of an externally supplied answer is a claim Continuity cannot
+verify; trust in the answer comes from the grounding Check, not from
+provenance. Both limits are stated on every surface that shows them. No
+unattended consumer exists: every Signal and every Run in every ledger was
+started by a human at a keyboard.
 
 ### Recommended next operation
 
-When this increment is complete and Fabio has approved its closing report,
-the next operation is the increment-5 design session, started with
-`Run ~/continuity-handoffs/inc5-design.md`. That increment's implementation
-session marks ADR-0012 Accepted in its first commit if Fabio's approval
-stands.
+When this increment is complete and Fabio has approved its closing report, the
+next operation is the increment-6 design session, started with
+`Run ~/continuity-handoffs/inc6-design.md`. That increment's implementation
+session marks ADR-0013 Accepted in its first commit if Fabio's approval stands.
