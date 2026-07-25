@@ -470,16 +470,6 @@ export function AutomationsView(props: StudioViewProps) {
                   ))}
                 </div>
               </div>
-              <div className="model-card__row">
-                <span>Capabilities</span>
-                <div className="chip-row">
-                  {model.capabilities.map((capability) => (
-                    <span className="mini-chip mini-chip--accent" key={capability}>
-                      {capability}
-                    </span>
-                  ))}
-                </div>
-              </div>
             </Panel>
           ))}
         </div>

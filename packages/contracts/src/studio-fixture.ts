@@ -1573,21 +1573,18 @@ export const studioFixture: StudioFixture = {
       label: 'Haiku 4.5',
       costRelative: 1,
       effortSupported: ['low', 'medium'],
-      capabilities: ['code', 'fast', 'bounded-edits'],
     },
     {
       id: 'claude-sonnet-5',
       label: 'Sonnet 5',
       costRelative: 3,
       effortSupported: ['low', 'medium', 'high', 'xhigh'],
-      capabilities: ['code', 'long-context', 'judgment'],
     },
     {
       id: 'claude-opus-4-8',
       label: 'Opus 4.8',
       costRelative: 15,
       effortSupported: ['low', 'medium', 'high', 'xhigh', 'max'],
-      capabilities: ['code', 'long-context', 'judgment', 'deep-reasoning'],
     },
   ],
   contextPacks: [

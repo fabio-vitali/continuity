@@ -80,7 +80,6 @@ function stepExecutionExplanation(
       id: model.id,
       label: model.label,
       cost_relative: model.costRelative,
-      capabilities: model.capabilities,
     },
     effort: execution.effort,
     ...(execution.selectedBy ? { selected_by: execution.selectedBy } : {}),

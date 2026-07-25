@@ -170,12 +170,11 @@
             "properties": {
               "model": {
                 "type": "object",
-                "required": ["id", "label", "cost_relative", "capabilities"],
+                "required": ["id", "label", "cost_relative"],
                 "properties": {
                   "id": { "type": "string" },
                   "label": { "type": "string" },
-                  "cost_relative": { "type": "number", "minimum": 0 },
-                  "capabilities": { "type": "array", "items": { "type": "string" } }
+                  "cost_relative": { "type": "number", "minimum": 0 }
                 },
                 "additionalProperties": false
               },

@@ -934,7 +934,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
     type: 'object',
     required: ['schema_version', 'catalog_id', 'version', 'models'],
     properties: {
-      schema_version: { enum: ['0.1.0', '0.2.0'] },
+      schema_version: { enum: ['0.1.0', '0.2.0', '0.3.0'] },
       catalog_id: { $ref: './common.schema.json#/$defs/definition_id' },
       version: { $ref: './common.schema.json#/$defs/semantic_version' },
       models: {
@@ -942,7 +942,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
         minItems: 1,
         items: {
           type: 'object',
-          required: ['id', 'label', 'cost_relative', 'supported_efforts', 'capabilities'],
+          required: ['id', 'label', 'cost_relative', 'supported_efforts'],
           properties: {
             id: { $ref: './common.schema.json#/$defs/definition_id' },
             label: { type: 'string', minLength: 1 },
@@ -1470,12 +1470,11 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
               properties: {
                 model: {
                   type: 'object',
-                  required: ['id', 'label', 'cost_relative', 'capabilities'],
+                  required: ['id', 'label', 'cost_relative'],
                   properties: {
                     id: { type: 'string' },
                     label: { type: 'string' },
                     cost_relative: { type: 'number', minimum: 0 },
-                    capabilities: { type: 'array', items: { type: 'string' } },
                   },
                   additionalProperties: false,
                 },

@@ -881,7 +881,7 @@ export interface ModelSelection1 {
  * The product-shipped, versioned catalog an `agent` step's model reference resolves against. Each entry declares how it is answered; who answers a step is routed on that declaration alone, never inferred from the entry id, from key presence, or from answer absence, and nothing falls back from one channel to another. Environment resolution and catalog-version snapshots are deferred.
  */
 export interface ModelCatalog {
-  schema_version: '0.1.0' | '0.2.0';
+  schema_version: '0.1.0' | '0.2.0' | '0.3.0';
   catalog_id: string;
   version: string;
   /**
@@ -902,7 +902,7 @@ export interface ModelCatalog {
         'low' | 'medium' | 'high' | 'xhigh' | 'max',
         ...('low' | 'medium' | 'high' | 'xhigh' | 'max')[],
       ];
-      capabilities: string[];
+      capabilities?: string[];
       /**
        * How this entry is answered. `replay` reads the objective-keyed answers a human wrote into the recorded-answers file; `agent-submission` reads a Case-bound submission an external coding agent made through the Continuity CLI, and requires its provenance; `anthropic-messages` makes one live call to the Anthropic Messages API with the stated wire model id. Absent means `replay`, which is what every 0.1.0 catalog meant.
        */
@@ -929,7 +929,7 @@ export interface ModelCatalog {
         'low' | 'medium' | 'high' | 'xhigh' | 'max',
         ...('low' | 'medium' | 'high' | 'xhigh' | 'max')[],
       ];
-      capabilities: string[];
+      capabilities?: string[];
       /**
        * How this entry is answered. `replay` reads the objective-keyed answers a human wrote into the recorded-answers file; `agent-submission` reads a Case-bound submission an external coding agent made through the Continuity CLI, and requires its provenance; `anthropic-messages` makes one live call to the Anthropic Messages API with the stated wire model id. Absent means `replay`, which is what every 0.1.0 catalog meant.
        */

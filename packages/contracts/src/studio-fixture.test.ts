@@ -293,7 +293,7 @@ describe('Studio fixture contract', () => {
 
     const steps = explanation.steps as unknown as Array<{
       execution?: {
-        model: { id: string; cost_relative: number; capabilities: string[] };
+        model: { id: string; cost_relative: number };
         escalated?: boolean;
         redaction: { contains_model_reasoning: boolean; sanitized: boolean };
         composed_context?: { packs: unknown[]; est_tokens: number };
@@ -303,7 +303,6 @@ describe('Studio fixture contract', () => {
     expect(executions.length).toBeGreaterThan(0);
     for (const execution of executions) {
       expect(execution.model.id).toBeTruthy();
-      expect(execution.model.capabilities.length).toBeGreaterThan(0);
       expect(execution.redaction.contains_model_reasoning).toBe(false);
       expect(execution.redaction.sanitized).toBe(true);
     }

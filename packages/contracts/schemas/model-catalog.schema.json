@@ -7,7 +7,7 @@
   "required": ["schema_version", "catalog_id", "version", "models"],
   "properties": {
     "schema_version": {
-      "enum": ["0.1.0", "0.2.0"]
+      "enum": ["0.1.0", "0.2.0", "0.3.0"]
     },
     "catalog_id": {
       "$ref": "./common.schema.json#/$defs/definition_id"
@@ -20,7 +20,7 @@
       "minItems": 1,
       "items": {
         "type": "object",
-        "required": ["id", "label", "cost_relative", "supported_efforts", "capabilities"],
+        "required": ["id", "label", "cost_relative", "supported_efforts"],
         "properties": {
           "id": {
             "$ref": "./common.schema.json#/$defs/definition_id"

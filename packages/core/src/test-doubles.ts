@@ -312,7 +312,6 @@ export const MODEL_CATALOG: ModelCatalog = {
       label: 'Recorded answer — no model was invoked',
       costRelative: 0,
       supportedEfforts: ['low'],
-      capabilities: [],
     },
     {
       id: 'external.agent-supplied',
@@ -321,7 +320,6 @@ export const MODEL_CATALOG: ModelCatalog = {
         'chosen and reported by that agent, not verified.',
       costRelative: 0,
       supportedEfforts: ['low'],
-      capabilities: [],
       answeredVia: { channel: 'agent-submission' },
     },
     {
@@ -329,7 +327,6 @@ export const MODEL_CATALOG: ModelCatalog = {
       label: 'Claude Haiku 4.5 — a live call to the Anthropic Messages API',
       costRelative: 1,
       supportedEfforts: ['low'],
-      capabilities: [],
       answeredVia: { channel: 'anthropic-messages', wireModelId: 'claude-haiku-4-5' },
     },
   ],

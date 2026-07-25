@@ -243,10 +243,24 @@ describe('additive versioning over immutable instances', () => {
     models: [entry],
   });
 
-  it('model-catalog accepts both its versions and refuses one it has never written', () => {
+  it('model-catalog accepts every version it has written and refuses one it has not', () => {
     expect(validateRecord('model-catalog.schema.json', catalogFor('0.1.0')).valid).toBe(true);
     expect(validateRecord('model-catalog.schema.json', catalogFor('0.2.0')).valid).toBe(true);
-    expect(validateRecord('model-catalog.schema.json', catalogFor('0.3.0')).valid).toBe(false);
+    expect(validateRecord('model-catalog.schema.json', catalogFor('0.3.0')).valid).toBe(true);
+    expect(validateRecord('model-catalog.schema.json', catalogFor('0.4.0')).valid).toBe(false);
+  });
+
+  it('retires capabilities as a required entry field without forbidding it on older data', () => {
+    const entryWithoutCapabilities = Object.fromEntries(
+      Object.entries(catalogEntry).filter(([key]) => key !== 'capabilities'),
+    );
+    expect(
+      validateRecord('model-catalog.schema.json', catalogFor('0.3.0', entryWithoutCapabilities))
+        .valid,
+    ).toBe(true);
+    // 0.1.0/0.2.0 catalogs that still carry `capabilities: []` (what every prior
+    // catalog wrote) stay valid too — retiring the field never means forbidding it.
+    expect(validateRecord('model-catalog.schema.json', catalogFor('0.1.0')).valid).toBe(true);
   });
 
   it('binds the wire model id to the live channel and refuses an unknown channel', () => {

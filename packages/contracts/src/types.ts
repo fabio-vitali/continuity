@@ -124,7 +124,6 @@ export interface AvailableModel {
   label: string;
   costRelative: number; // 1 = cheapest … N
   effortSupported: Effort[];
-  capabilities: string[]; // coarse strings, e.g. ['code','long-context','judgment']
 }
 
 // Context Pack — reusable, versioned, layered library entry.

@@ -207,7 +207,6 @@ function describeModel(catalog: ModelCatalog, modelId: string) {
       id: modelId,
       label: "Unknown model (not in this version's catalog)",
       cost_relative: 0,
-      capabilities: [],
     };
   }
   return {
@@ -216,7 +215,6 @@ function describeModel(catalog: ModelCatalog, modelId: string) {
     // A catalog price tag, never a charge: nothing here is multiplied by
     // anything, and no Run in this version cost money.
     cost_relative: model.costRelative,
-    capabilities: [...model.capabilities],
   };
 }
 
