@@ -1,6 +1,6 @@
 # ADR-0015: The First Real-World Consumer Declaration — Onboarding Nestfolio's Shape, Hermetically
 
-- Status: **Proposed** (2026-07-25, awaiting the increment-7 completion report)
+- Status: **Accepted** (2026-07-25, Fabio approved the increment-7 completion report by opening the increment-8 design session)
 - Date: 2026-07-25
 - Scope: increment 7 — Continuity meets a real-world project declaration for the
   first time. The discover → propose → human-accepts → first rung-1 Case path is
