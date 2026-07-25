@@ -94,7 +94,7 @@ describe('the Anthropic Messages adapter', () => {
     expect(headers['content-type']).toBe('application/json');
   });
 
-  it('sends neither an effort nor thinking for a single-effort entry, and both for Opus', async () => {
+  it('sends neither an effort nor thinking for a single-effort entry, and both for a tiered entry', async () => {
     const haiku = respondingWith(OK_PAYLOAD);
     await sourceWith(haiku.impl).invoke(requestFor('anthropic.claude-haiku-4-5'));
     const haikuBody = JSON.parse(String(haiku.calls[0]?.init.body));
@@ -105,16 +105,43 @@ describe('the Anthropic Messages adapter', () => {
     expect(haikuBody.output_config.format).toMatchObject({ type: 'json_schema' });
     expect(haikuBody.output_config.format.schema.additionalProperties).toBe(false);
 
-    const opus = respondingWith({ ...OK_PAYLOAD, model: 'claude-opus-4-8' });
-    await sourceWith(opus.impl).invoke(requestFor('anthropic.claude-opus-4-8', 'xhigh'));
+    const opus = respondingWith({ ...OK_PAYLOAD, model: 'claude-opus-5' });
+    await sourceWith(opus.impl).invoke(requestFor('anthropic.claude-opus', 'xhigh'));
     const opusBody = JSON.parse(String(opus.calls[0]?.init.body));
-    expect(opusBody.model).toBe('claude-opus-4-8');
+    expect(opusBody.model).toBe('claude-opus-5');
     expect(opusBody.output_config.effort).toBe('xhigh');
     expect(opusBody.thinking).toEqual({ type: 'adaptive' });
     // No sampling parameters, ever.
     expect(opusBody.temperature).toBeUndefined();
     expect(opusBody.top_p).toBeUndefined();
     expect(opusBody.top_k).toBeUndefined();
+  });
+
+  it('resolves each new tier id to its own wire model and effort mapping, hermetically', async () => {
+    for (const [tierId, wireModelId] of [
+      ['anthropic.claude-sonnet', 'claude-sonnet-5'],
+      ['anthropic.claude-opus', 'claude-opus-5'],
+      ['anthropic.claude-fable', 'claude-fable-5'],
+    ] as const) {
+      const { impl, calls } = respondingWith({ ...OK_PAYLOAD, model: wireModelId });
+      await sourceWith(impl).invoke(requestFor(tierId, 'medium'));
+      const body = JSON.parse(String(calls[0]?.init.body));
+      expect(body.model).toBe(wireModelId);
+      expect(body.output_config.effort).toBe('medium');
+      expect(body.thinking).toEqual({ type: 'adaptive' });
+    }
+  });
+
+  it('accepts the dated-snapshot echo for every new tier, the same rule Haiku 4.5 proved', async () => {
+    for (const [tierId, wireModelId] of [
+      ['anthropic.claude-sonnet', 'claude-sonnet-5'],
+      ['anthropic.claude-opus', 'claude-opus-5'],
+      ['anthropic.claude-fable', 'claude-fable-5'],
+    ] as const) {
+      const { impl } = respondingWith({ ...OK_PAYLOAD, model: `${wireModelId}-20260725` });
+      const result = await sourceWith(impl).invoke(requestFor(tierId));
+      expect(result.answer).toEqual({ citedAssertions: [TEST_NAME] });
+    }
   });
 
   it('carries the objective and the evidence slices in one user message', async () => {

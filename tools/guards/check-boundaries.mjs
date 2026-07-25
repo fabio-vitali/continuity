@@ -271,7 +271,7 @@ guard(
 //     consumer. Opening the live path to consumers does not open it here.
 const shippedCatalog = JSON.parse(
   readFileSync(
-    join(workspaceRoot, 'packages', 'runtime', 'models', 'model-catalog.1.1.0.json'),
+    join(workspaceRoot, 'packages', 'runtime', 'models', 'model-catalog.1.2.0.json'),
     'utf8',
   ),
 );

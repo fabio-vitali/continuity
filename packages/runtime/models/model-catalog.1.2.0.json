@@ -1,14 +1,13 @@
 {
-  "schema_version": "0.2.0",
+  "schema_version": "0.3.0",
   "catalog_id": "official.model-catalog",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "models": [
     {
       "id": "recorded.no-model-invoked",
       "label": "Recorded answer — no model was invoked",
       "cost_relative": 0,
       "supported_efforts": ["low"],
-      "capabilities": [],
       "answered_via": {
         "channel": "replay"
       }
@@ -18,7 +17,6 @@
       "label": "Answer supplied by an external coding agent through the Continuity CLI — model chosen and reported by that agent, not verified. No marginal cost to this project: the call is billed to the answering agent's own subscription.",
       "cost_relative": 0,
       "supported_efforts": ["low"],
-      "capabilities": [],
       "answered_via": {
         "channel": "agent-submission"
       }
@@ -28,7 +26,6 @@
       "label": "Claude Haiku 4.5 — a live call to the Anthropic Messages API, billed to the API account",
       "cost_relative": 1,
       "supported_efforts": ["low"],
-      "capabilities": [],
       "offered": false,
       "answered_via": {
         "channel": "anthropic-messages",
@@ -36,14 +33,33 @@
       }
     },
     {
-      "id": "anthropic.claude-opus-4-8",
-      "label": "Claude Opus 4.8 — a live call to the Anthropic Messages API, billed to the API account",
-      "cost_relative": 5,
+      "id": "anthropic.claude-sonnet",
+      "label": "Claude Sonnet 5 — a live call to the Anthropic Messages API, billed to the API account",
+      "cost_relative": 2,
       "supported_efforts": ["low", "medium", "high", "xhigh", "max"],
-      "capabilities": [],
       "answered_via": {
         "channel": "anthropic-messages",
-        "wire_model_id": "claude-opus-4-8"
+        "wire_model_id": "claude-sonnet-5"
+      }
+    },
+    {
+      "id": "anthropic.claude-opus",
+      "label": "Claude Opus 5 — a live call to the Anthropic Messages API, billed to the API account",
+      "cost_relative": 5,
+      "supported_efforts": ["low", "medium", "high", "xhigh", "max"],
+      "answered_via": {
+        "channel": "anthropic-messages",
+        "wire_model_id": "claude-opus-5"
+      }
+    },
+    {
+      "id": "anthropic.claude-fable",
+      "label": "Claude Fable 5 — a live call to the Anthropic Messages API, billed to the API account",
+      "cost_relative": 10,
+      "supported_efforts": ["low", "medium", "high", "xhigh", "max"],
+      "answered_via": {
+        "channel": "anthropic-messages",
+        "wire_model_id": "claude-fable-5"
       }
     }
   ]

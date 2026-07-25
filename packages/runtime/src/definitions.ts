@@ -9,7 +9,7 @@ import type {
 import { assertRecord, canonicalJson, toDomain } from '@continuity/contracts/runtime';
 import { UsageError, type DefinitionSourcePort, type ResolvedDefinition } from '@continuity/core';
 
-import modelCatalog from '../models/model-catalog.1.1.0.json' with { type: 'json' };
+import modelCatalog from '../models/model-catalog.1.2.0.json' with { type: 'json' };
 import citationsAreGroundedCheck from '../procedures/official/citations-are-grounded.1.0.0.check.json' with { type: 'json' };
 import declaredCommandSucceedsCheck from '../procedures/official/declared-command-succeeds.1.0.0.check.json' with { type: 'json' };
 import declaredTestPassesCheck from '../procedures/official/declared-test-passes.1.0.0.check.json' with { type: 'json' };

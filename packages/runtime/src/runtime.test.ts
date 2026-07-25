@@ -160,7 +160,7 @@ describe('official.declared-test-passes@1.0.0', () => {
 describe('product-owned definitions', () => {
   const source = new OfficialDefinitionSource({ sha256 });
 
-  it('ships three Procedures, three Checks, and four catalogued models, validated at load', () => {
+  it('ships three Procedures, three Checks, and six catalogued models, validated at load', () => {
     expect(source.catalogue()).toEqual({
       procedures: [
         'official.verify-declared-test@1.0.0',
@@ -176,7 +176,9 @@ describe('product-owned definitions', () => {
         'recorded.no-model-invoked',
         'external.agent-supplied',
         'anthropic.claude-haiku-4-5',
-        'anthropic.claude-opus-4-8',
+        'anthropic.claude-sonnet',
+        'anthropic.claude-opus',
+        'anthropic.claude-fable',
       ],
     });
   });
@@ -237,7 +239,7 @@ describe('product-owned definitions', () => {
 
   it('declares per entry how it is answered, so no reader can mistake a replay for a call', async () => {
     const catalog = (await source.loadModelCatalog()).definition;
-    expect(catalog.version).toBe('1.1.0');
+    expect(catalog.version).toBe('1.2.0');
     expect(
       catalog.models.map((model) => ({ id: model.id, answeredVia: model.answeredVia })),
     ).toEqual([
@@ -248,23 +250,41 @@ describe('product-owned definitions', () => {
         answeredVia: { channel: 'anthropic-messages', wireModelId: 'claude-haiku-4-5' },
       },
       {
-        id: 'anthropic.claude-opus-4-8',
-        answeredVia: { channel: 'anthropic-messages', wireModelId: 'claude-opus-4-8' },
+        id: 'anthropic.claude-sonnet',
+        answeredVia: { channel: 'anthropic-messages', wireModelId: 'claude-sonnet-5' },
+      },
+      {
+        id: 'anthropic.claude-opus',
+        answeredVia: { channel: 'anthropic-messages', wireModelId: 'claude-opus-5' },
+      },
+      {
+        id: 'anthropic.claude-fable',
+        answeredVia: { channel: 'anthropic-messages', wireModelId: 'claude-fable-5' },
       },
     ]);
 
     // The Messages API rejects the effort parameter on Haiku 4.5, so the
-    // catalog must not advertise efforts the adapter cannot map; Opus 4.8
-    // takes all five. Neither channel entry pretends to run at an effort.
+    // catalog must not advertise efforts the adapter cannot map; the three
+    // tiered entries take all five (confirmed against the Messages API's own
+    // effort documentation, not assumed from Opus 4.8's prior behavior).
+    // Neither non-model channel entry pretends to run at an effort.
     const efforts = new Map(catalog.models.map((model) => [model.id, model.supportedEfforts]));
     expect(efforts.get('anthropic.claude-haiku-4-5')).toEqual(['low']);
-    expect(efforts.get('anthropic.claude-opus-4-8')).toEqual([
-      'low',
-      'medium',
-      'high',
-      'xhigh',
-      'max',
-    ]);
+    for (const tierId of [
+      'anthropic.claude-sonnet',
+      'anthropic.claude-opus',
+      'anthropic.claude-fable',
+    ]) {
+      expect(efforts.get(tierId)).toEqual(['low', 'medium', 'high', 'xhigh', 'max']);
+    }
+
+    // Haiku 4.5 remains the cheapest entry: `offered: false` only hides it from
+    // a future default listing, it does not change cost ordering.
+    const modelBacked = catalog.models.filter((model) => model.costRelative > 0);
+    expect(Math.min(...modelBacked.map((model) => model.costRelative))).toBe(1);
+    expect(catalog.models.find((model) => model.id === 'anthropic.claude-haiku-4-5')?.offered).toBe(
+      false,
+    );
 
     // The labels carry the honesty: the external channel's reported model is a
     // claim, and its zero relative cost means "billed elsewhere", not "free".
@@ -348,7 +368,7 @@ describe('product-owned definitions', () => {
    */
   it('keeps every catalogued model id out of the domain', () => {
     const catalogued = JSON.parse(
-      readFileSync(new URL('../models/model-catalog.1.1.0.json', import.meta.url), 'utf8'),
+      readFileSync(new URL('../models/model-catalog.1.2.0.json', import.meta.url), 'utf8'),
     ) as { models: { id: string }[] };
     const coreDir = new URL('../../core/src/', import.meta.url);
 
@@ -731,15 +751,15 @@ describe('the catalog-routed answer source', () => {
 
     await expect(router.invoke(requestFor('recorded.no-model-invoked'))).resolves.toEqual({
       answer: { citedAssertions: ['replay'] },
-      catalogVersion: '1.1.0',
+      catalogVersion: '1.2.0',
     });
     await expect(router.invoke(requestFor('external.agent-supplied'))).resolves.toEqual({
       answer: { citedAssertions: ['agent-submission'] },
-      catalogVersion: '1.1.0',
+      catalogVersion: '1.2.0',
     });
     await expect(router.invoke(requestFor('anthropic.claude-haiku-4-5'))).resolves.toEqual({
       answer: { citedAssertions: ['anthropic-messages'] },
-      catalogVersion: '1.1.0',
+      catalogVersion: '1.2.0',
     });
     expect([replay.calls, submission.calls, live.calls]).toEqual([1, 1, 1]);
   });
@@ -751,7 +771,7 @@ describe('the catalog-routed answer source', () => {
       submission: answered('agent-submission'),
     });
     const result = await router.invoke(requestFor('recorded.no-model-invoked'));
-    expect(result.catalogVersion).toBe('1.1.0');
+    expect(result.catalogVersion).toBe('1.2.0');
   });
 
   it('fails a live entry closed when no live adapter is composed, with no fallback', async () => {
@@ -762,7 +782,7 @@ describe('the catalog-routed answer source', () => {
     await expect(router.invoke(requestFor('anthropic.claude-haiku-4-5'))).rejects.toThrow(
       AgentUnavailableError,
     );
-    await expect(router.invoke(requestFor('anthropic.claude-opus-4-8'))).rejects.toThrow(
+    await expect(router.invoke(requestFor('anthropic.claude-opus'))).rejects.toThrow(
       /ANTHROPIC_API_KEY/,
     );
     // Fail-closed means fail closed: neither replay channel was consulted.
