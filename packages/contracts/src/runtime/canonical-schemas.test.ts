@@ -263,6 +263,24 @@ describe('additive versioning over immutable instances', () => {
     expect(validateRecord('model-catalog.schema.json', catalogFor('0.1.0')).valid).toBe(true);
   });
 
+  it('keeps offered presentation-only, defaulting to true by absence', () => {
+    expect(
+      validateRecord('model-catalog.schema.json', catalogFor('0.3.0', catalogEntry)).valid,
+    ).toBe(true);
+    expect(
+      validateRecord(
+        'model-catalog.schema.json',
+        catalogFor('0.3.0', { ...catalogEntry, offered: false }),
+      ).valid,
+    ).toBe(true);
+    expect(
+      validateRecord(
+        'model-catalog.schema.json',
+        catalogFor('0.3.0', { ...catalogEntry, offered: 'no' }),
+      ).valid,
+    ).toBe(false);
+  });
+
   it('binds the wire model id to the live channel and refuses an unknown channel', () => {
     const withChannel = (answeredVia: unknown) =>
       catalogFor('0.2.0', { ...catalogEntry, answered_via: answeredVia });

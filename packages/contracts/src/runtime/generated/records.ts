@@ -904,6 +904,10 @@ export interface ModelCatalog {
       ];
       capabilities?: string[];
       /**
+       * Presentation-only: whether a future listing/wizard surface should suggest this entry by default. Absent means true, which is what every entry meant before this field existed. Gates no Procedure authoring or Run execution — a human may still explicitly bind a non-offered id.
+       */
+      offered?: boolean;
+      /**
        * How this entry is answered. `replay` reads the objective-keyed answers a human wrote into the recorded-answers file; `agent-submission` reads a Case-bound submission an external coding agent made through the Continuity CLI, and requires its provenance; `anthropic-messages` makes one live call to the Anthropic Messages API with the stated wire model id. Absent means `replay`, which is what every 0.1.0 catalog meant.
        */
       answered_via?:
@@ -930,6 +934,10 @@ export interface ModelCatalog {
         ...('low' | 'medium' | 'high' | 'xhigh' | 'max')[],
       ];
       capabilities?: string[];
+      /**
+       * Presentation-only: whether a future listing/wizard surface should suggest this entry by default. Absent means true, which is what every entry meant before this field existed. Gates no Procedure authoring or Run execution — a human may still explicitly bind a non-offered id.
+       */
+      offered?: boolean;
       /**
        * How this entry is answered. `replay` reads the objective-keyed answers a human wrote into the recorded-answers file; `agent-submission` reads a Case-bound submission an external coding agent made through the Continuity CLI, and requires its provenance; `anthropic-messages` makes one live call to the Anthropic Messages API with the stated wire model id. Absent means `replay`, which is what every 0.1.0 catalog meant.
        */

@@ -29,6 +29,7 @@
       "cost_relative": 1,
       "supported_efforts": ["low"],
       "capabilities": [],
+      "offered": false,
       "answered_via": {
         "channel": "anthropic-messages",
         "wire_model_id": "claude-haiku-4-5"
