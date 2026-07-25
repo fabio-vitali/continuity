@@ -393,6 +393,10 @@ export interface StepExecution {
   composed_context: ComposedContext;
   provenance?: AnswerProvenance;
   requested?: ModelSelection;
+  /**
+   * The Model Catalog version that resolved this execution's channel, captured at the actual routed invoke rather than at Procedure load-time validation. Absent on every execution recorded before this field existed; absence is not an error and is never treated as 'version unknown'.
+   */
+  catalog_version?: string;
 }
 /**
  * The immutable record of exactly what one `agent` step was given: the slices by label and byte count, the exclusions with their reasons, and a declared token estimate. It records what was composed, never the bytes themselves.

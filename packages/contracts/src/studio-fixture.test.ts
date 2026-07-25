@@ -176,7 +176,12 @@ describe('Studio fixture contract', () => {
     const schema = JSON.parse(
       readFileSync(new URL('../schemas/run-explanation.schema.json', import.meta.url), 'utf8'),
     );
-    const validate = new Ajv2020({ strict: true }).compile(schema);
+    const common = JSON.parse(
+      readFileSync(new URL('../schemas/common.schema.json', import.meta.url), 'utf8'),
+    );
+    const ajv = new Ajv2020({ strict: true });
+    ajv.addSchema(common);
+    const validate = ajv.compile(schema);
     const explanation = createFixtureRunExplanation(studioFixture, 'RUN-42-0');
     const pendingExplanation = createFixtureRunExplanation(studioFixture, 'RUN-42-A');
 

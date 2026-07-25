@@ -731,14 +731,27 @@ describe('the catalog-routed answer source', () => {
 
     await expect(router.invoke(requestFor('recorded.no-model-invoked'))).resolves.toEqual({
       answer: { citedAssertions: ['replay'] },
+      catalogVersion: '1.1.0',
     });
     await expect(router.invoke(requestFor('external.agent-supplied'))).resolves.toEqual({
       answer: { citedAssertions: ['agent-submission'] },
+      catalogVersion: '1.1.0',
     });
     await expect(router.invoke(requestFor('anthropic.claude-haiku-4-5'))).resolves.toEqual({
       answer: { citedAssertions: ['anthropic-messages'] },
+      catalogVersion: '1.1.0',
     });
     expect([replay.calls, submission.calls, live.calls]).toEqual([1, 1, 1]);
+  });
+
+  it("captures the catalog's own version at the routed invoke, not just the channel", async () => {
+    const router = new CatalogRoutedAnswerSource({
+      definitions,
+      replay: answered('replay'),
+      submission: answered('agent-submission'),
+    });
+    const result = await router.invoke(requestFor('recorded.no-model-invoked'));
+    expect(result.catalogVersion).toBe('1.1.0');
   });
 
   it('fails a live entry closed when no live adapter is composed, with no fallback', async () => {

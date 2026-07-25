@@ -1292,8 +1292,45 @@ describe('the agent surface: brief and submit', () => {
     expect(answers[0]).toMatchObject({
       step_id: 'name-verifying-tests',
       answered_by: { id: 'external.agent-supplied' },
+      catalog_version: null,
     });
     expect(JSON.stringify(answers[0])).toContain('not verified');
     expect(JSON.stringify(answers[0])).toContain('Advisory');
+  });
+
+  it("records the router's catalog_version snapshot and surfaces it on inspect case and inspect run", async () => {
+    const provenance = {
+      submittedBy: 'agent:claude-code',
+      reportedModelId: 'claude-fable-5',
+      submittedAt: '2026-07-22T09:00:00.000Z',
+    };
+    const models: ModelInvocationPort = {
+      invoke: async () => ({
+        answer: { citedAssertions: [TEST_NAME] },
+        provenance,
+        catalogVersion: '1.2.0',
+      }),
+    };
+    const { ports, caseId } = await externalAgentCase({ models });
+    const result = await startRunCommand(ports, TEST_ENVELOPE, { caseId, ...PROCEDURE_REF });
+
+    const inspected = await inspectCase(ports, caseId);
+    const answers = inspected['agent_answers'] as Record<string, unknown>[];
+    expect(answers[0]).toMatchObject({
+      catalog_version: {
+        version: '1.2.0',
+        note: 'Resolved from Model Catalog v1.2.0 at the time this step ran.',
+      },
+    });
+
+    const explanation = await explainRun(ports, result.run.runId, {
+      capturePolicy: 'standard',
+      projectRoot: '/tmp/consumer',
+    });
+    const validation = validateRecord('run-explanation.schema.json', explanation);
+    expect(validation, JSON.stringify(validation)).toMatchObject({ valid: true });
+    const steps = explanation['steps'] as Record<string, unknown>[];
+    const agentStep = steps.find((step) => step['executor'] === 'agent');
+    expect(agentStep?.['execution']).toMatchObject({ catalog_version: '1.2.0' });
   });
 });

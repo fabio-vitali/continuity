@@ -187,6 +187,13 @@ export interface ModelInvocationResult {
    * 4's deliberate decision; its absence was increment 3's (ADR-0011).
    */
   readonly usage?: ModelInvocationUsage;
+  /**
+   * The Model Catalog version that resolved this invocation's channel,
+   * reported by the router at the actual routed invoke — not by Procedure
+   * load-time validation, which reads the same file today but is a distinct
+   * earlier read. Product truth: it becomes part of `StepExecution`.
+   */
+  readonly catalogVersion?: string;
 }
 
 export interface ModelInvocationPort {

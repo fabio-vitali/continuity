@@ -128,6 +128,12 @@ export async function inspectCase(ports: ApplicationPorts, caseId: string) {
                 note: 'Advisory: the answering agent sees it and may honor it; nothing enforces it.',
               }
             : null,
+          catalog_version: execution.catalogVersion
+            ? {
+                version: execution.catalogVersion,
+                note: `Resolved from Model Catalog v${execution.catalogVersion} at the time this step ran.`,
+              }
+            : null,
         };
       });
   });
@@ -235,6 +241,7 @@ function stepExecutionExplanation(execution: StepExecution, catalog: ModelCatalo
     model: describeModel(catalog, execution.modelId),
     effort: execution.effort,
     selected_by: execution.selectedBy,
+    ...(execution.catalogVersion ? { catalog_version: execution.catalogVersion } : {}),
     justification: execution.justification,
     composed_context: {
       objective: composed.objective,

@@ -421,6 +421,44 @@ describe('additive versioning over immutable instances', () => {
       }).valid,
     ).toBe(false);
   });
+
+  /**
+   * `catalog_version` is a pure additive widening (increment 9): every
+   * execution recorded before this field existed is exactly the fixture
+   * above, missing the field entirely, and it must keep validating and
+   * keep being treated as absent rather than as "version unknown" — never
+   * refused, never defaulted.
+   */
+  it('accepts catalog_version as an additive optional snapshot, absent on every pre-increment-9 record', () => {
+    const execution = {
+      model_id: 'external.agent-supplied',
+      effort: 'low',
+      selected_by: 'policy',
+      justification: 'The channel is declared in the versioned Procedure.',
+      composed_context: {
+        objective: 'Name the assertions that bear on this Case.',
+        scope_area_ids: [],
+        packs: [],
+        included: [{ type: 'case-outcome', label: "The Case's intended outcome", bytes: 42 }],
+        excluded: [{ label: "The project's source files", reason: 'Excluded by default.' }],
+        est_tokens: 11,
+        rationale: 'No Context Pack exists in this version.',
+      },
+    };
+    // A record with no catalog_version at all — every execution recorded
+    // before this increment — still validates.
+    expect(validateRecord('step-execution.schema.json', execution).valid).toBe(true);
+    // A record naming the version that resolved it also validates.
+    expect(
+      validateRecord('step-execution.schema.json', { ...execution, catalog_version: '1.2.0' })
+        .valid,
+    ).toBe(true);
+    // Not a free-form string: it must still be a semantic version.
+    expect(
+      validateRecord('step-execution.schema.json', { ...execution, catalog_version: 'latest' })
+        .valid,
+    ).toBe(false);
+  });
 });
 
 const validEvent: DomainEvent = {

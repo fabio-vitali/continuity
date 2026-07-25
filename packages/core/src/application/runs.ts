@@ -434,6 +434,7 @@ export async function startRunCommand(
           // system-authored objective — versioned in the Procedure — is recorded.
           let returned: unknown;
           let provenance;
+          let catalogVersion;
           try {
             const invocation = await ports.models.invoke({
               objective: step.objective,
@@ -445,6 +446,7 @@ export async function startRunCommand(
             });
             returned = invocation.answer;
             provenance = invocation.provenance;
+            catalogVersion = invocation.catalogVersion;
             // Actual usage is operational telemetry: a span attribute retained
             // only under a diagnostic capture policy, never product truth.
             if (invocation.usage) {
@@ -498,6 +500,7 @@ export async function startRunCommand(
             composedContext: composed,
             ...(provenance ? { provenance } : {}),
             ...(step.requested ? { requested: step.requested } : {}),
+            ...(catalogVersion ? { catalogVersion } : {}),
           };
 
           recordedStepIndex += 1;

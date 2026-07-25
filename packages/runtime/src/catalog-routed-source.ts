@@ -51,12 +51,18 @@ export class CatalogRoutedAnswerSource implements ModelInvocationPort {
       );
     }
 
+    // Captured here, at the actual routed invoke — the read that decides the
+    // channel — rather than at Procedure load-time validation. The two reads
+    // agree today because both read the same shipped file, but the recorded
+    // value must describe what actually resolved this call.
+    const catalogVersion = catalog.version;
+
     const channel = entry.answeredVia?.channel ?? 'replay';
     switch (channel) {
       case 'replay':
-        return this.#options.replay.invoke(request);
+        return { ...(await this.#options.replay.invoke(request)), catalogVersion };
       case 'agent-submission':
-        return this.#options.submission.invoke(request);
+        return { ...(await this.#options.submission.invoke(request)), catalogVersion };
       case 'anthropic-messages': {
         if (!this.#options.live) {
           throw new AgentUnavailableError(
@@ -65,7 +71,7 @@ export class CatalogRoutedAnswerSource implements ModelInvocationPort {
               'The Run fails closed rather than falling back to a recorded answer.',
           );
         }
-        return this.#options.live.invoke(request);
+        return { ...(await this.#options.live.invoke(request)), catalogVersion };
       }
     }
   }

@@ -180,6 +180,10 @@
               },
               "effort": { "enum": ["low", "medium", "high", "xhigh", "max"] },
               "selected_by": { "enum": ["human", "policy", "agent-proposed"] },
+              "catalog_version": {
+                "description": "The Model Catalog version that resolved this execution's channel. Absent on every execution recorded before this field existed; absence is not an error.",
+                "$ref": "./common.schema.json#/$defs/semantic_version"
+              },
               "escalated": { "type": "boolean" },
               "justification": { "type": "string" },
               "composed_context": {

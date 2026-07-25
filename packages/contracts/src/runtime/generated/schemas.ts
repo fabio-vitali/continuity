@@ -1485,6 +1485,11 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
                 },
                 effort: { enum: ['low', 'medium', 'high', 'xhigh', 'max'] },
                 selected_by: { enum: ['human', 'policy', 'agent-proposed'] },
+                catalog_version: {
+                  description:
+                    "The Model Catalog version that resolved this execution's channel. Absent on every execution recorded before this field existed; absence is not an error.",
+                  $ref: './common.schema.json#/$defs/semantic_version',
+                },
                 escalated: { type: 'boolean' },
                 justification: { type: 'string' },
                 composed_context: {
@@ -1868,6 +1873,11 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
         description:
           "The Procedure's advisory model request for an externally answered step: recorded and shown, never enforced.",
         $ref: './common.schema.json#/$defs/model_selection',
+      },
+      catalog_version: {
+        description:
+          "The Model Catalog version that resolved this execution's channel, captured at the actual routed invoke rather than at Procedure load-time validation. Absent on every execution recorded before this field existed; absence is not an error and is never treated as 'version unknown'.",
+        $ref: './common.schema.json#/$defs/semantic_version',
       },
     },
     additionalProperties: false,
