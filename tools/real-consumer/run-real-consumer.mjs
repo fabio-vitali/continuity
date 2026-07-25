@@ -10,7 +10,9 @@
 //
 // It is NEVER part of `verify`, `test`, `test:consumer`, or `demo`. It is
 // gated exactly as the live test is gated: it refuses loudly unless
-// CONTINUITY_REAL_CONSUMER=1 is set and the source repository exists.
+// CONTINUITY_REAL_CONSUMER=1 is set and CONTINUITY_REAL_CONSUMER_ROOT names
+// an existing git repository. The operator names the source at the moment of
+// use; no default path exists (ADR-0019 D-E).
 //
 // The boundary, stated once and enforced structurally: the only commands ever
 // run against the source repository are read-only (`git rev-parse`,
@@ -24,7 +26,6 @@
 // only when the machinery itself deviates: a boundary violated, a foreign
 // file changed, a write outside `.continuity/`.
 import { existsSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 import {
@@ -94,11 +95,11 @@ const REAL_SIGNAL = {
 // ------------------------------------------------------------- the gate --
 
 const acknowledged = process.env['CONTINUITY_REAL_CONSUMER'] === '1';
-// The one sanctioned reach into an evidence repository, written as the plain
-// literal on purpose so boundary guard 1 sees it and allowlists exactly this
-// file — read-only, env-gated, never part of the verification chain.
-const sourceRepo =
-  process.env['CONTINUITY_REAL_CONSUMER_ROOT'] ?? join(homedir(), 'WebstormProjects/nestfolio');
+// The source repository is named by the operator at the moment of use, from
+// the environment only. Nothing in this repository encodes a path into an
+// evidence repository — boundary guard 1 claims exactly that, with zero
+// exceptions, and scans this file too (ADR-0019 D-E).
+const sourceRepo = process.env['CONTINUITY_REAL_CONSUMER_ROOT'];
 
 if (!acknowledged) {
   console.error(
@@ -110,11 +111,20 @@ if (!acknowledged) {
   );
   process.exit(1);
 }
+if (sourceRepo === undefined || sourceRepo.length === 0) {
+  console.error(
+    'CONTINUITY_REAL_CONSUMER_ROOT is not set. This runner takes the source repository from ' +
+      'the environment only — nothing in this repository encodes a path into an evidence ' +
+      'repository — so name it at the moment of use, e.g. ' +
+      'CONTINUITY_REAL_CONSUMER_ROOT=/path/to/the-real-consumer. This runner refuses loudly ' +
+      'rather than skipping.',
+  );
+  process.exit(1);
+}
 if (!existsSync(join(sourceRepo, '.git'))) {
   console.error(
-    `The source repository does not exist (or is not a git repository) at ${sourceRepo}. ` +
-      'Set CONTINUITY_REAL_CONSUMER_ROOT to point at it. This runner refuses loudly rather ' +
-      'than skipping.',
+    'CONTINUITY_REAL_CONSUMER_ROOT does not point at a git repository. Point it at the real ' +
+      'consumer repository’s root. This runner refuses loudly rather than skipping.',
   );
   process.exit(1);
 }
