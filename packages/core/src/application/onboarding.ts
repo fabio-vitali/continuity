@@ -88,8 +88,16 @@ export async function previewProfile(
       options.testScript === undefined
         ? ({ name: boundScriptName(accepted.commands.test), source: 'accepted-binding' } as const)
         : ({ name: options.testScript, source: 'explicit' } as const);
+    // Every accepted binding is re-applied, so the rescan compares like with
+    // like; an explicit --bind-command adds to them — one surface, no special
+    // case at first acceptance or at rescan.
+    const acceptedBinds = Object.keys(accepted.commands).filter((name) => name !== 'test');
+    const bindCommands = [...new Set([...acceptedBinds, ...(options.bindCommands ?? [])])];
     try {
-      const proposal = await ports.scanner.scan({ testScript: testScript.name });
+      const proposal = await ports.scanner.scan({
+        testScript: testScript.name,
+        ...(bindCommands.length === 0 ? {} : { bindCommands }),
+      });
       return { proposal, diff: diffProfile({ accepted, proposal }), testScript };
     } catch (error) {
       if (error instanceof UsageError) {
@@ -136,6 +144,12 @@ export async function acceptProfileProposal(
      * happened is visible in product truth, not only in configuration.
      */
     readonly testScript?: string;
+    /**
+     * Additional bound commands the human selected with `--bind-command`, for
+     * the Decision summary only — the bindings themselves arrive through the
+     * proposal, exactly like the test selection.
+     */
+    readonly bindCommands?: readonly string[];
   },
 ): Promise<AcceptProfileResult> {
   const reasonCode = assertDecisionReasonCode(input.reasonCode);
@@ -210,7 +224,15 @@ export async function acceptProfileProposal(
         (input.testScript
           ? ` The reviewed test command is the declared "${input.testScript}" script: ` +
             `${profile.commands.test.argv.join(' ')}.`
-          : ''),
+          : '') +
+        (input.bindCommands ?? [])
+          .map((name) => {
+            const spec = profile.commands[name];
+            return spec
+              ? ` The reviewed additional bound command "${name}": ${spec.argv.join(' ')}.`
+              : '';
+          })
+          .join(''),
       reasonCode,
     };
 

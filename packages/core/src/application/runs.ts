@@ -30,6 +30,7 @@ import type {
 } from '../ports.js';
 import type { CaseState } from '../projection.js';
 import { requireAcceptedProfile, withWriteSession, type CommandEnvelope } from './context.js';
+import { assertCommandRefsBound } from './procedures.js';
 
 export interface StartRunInput {
   readonly caseId: string;
@@ -224,6 +225,9 @@ export async function startRunCommand(
     input.procedureId,
     input.procedureVersion,
   );
+  // Re-resolved at every Run, not only at acceptance: a later profile version
+  // may have dropped a binding this Procedure still references.
+  assertCommandRefsBound(procedure.definition, profile.commands, 'so the Run cannot start');
 
   return withWriteSession(ports, envelope, 'continuity.run.start', undefined, async (session) => {
     const caseState = session.state.cases.get(input.caseId);
@@ -341,6 +345,9 @@ export async function startRunCommand(
       try {
         if (step.executor === 'command') {
           const spec = profile.commands[step.commandRef];
+          // Unreachable: every command_ref was resolved against the profile
+          // before the Run started.
+          if (!spec) throw new UsageError(`Unbound command_ref: ${step.commandRef}`);
           const outcome = await ports.commands.run(spec);
           const evidence = await storeCommandEvidence(ports, outcome);
           lastCommandOutcome = { outcome, evidence };

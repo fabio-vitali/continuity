@@ -62,6 +62,10 @@ const HELP = `continuity ${CONTINUITY_VERSION} — observe mode
                                                    and an unchanged rescan writes nothing
        [--test-script <name>]                      verify a script package.json already declares, instead of \`test\`
                                                    (a rescan re-applies the accepted selection by default)
+       [--bind-command <name>]...                  bind additional scripts package.json already declares, each
+                                                   recorded as a sourced fact and a named command entry; \`test\`
+                                                   remains the one role-named, TAP-checked binding, and the
+                                                   scanner itself still proposes exactly one bound command
   continuity signal submit <file|->                validate a Signal envelope, deduplicate by fingerprint, accept it
   continuity case open --from-signal <id> --from <path>
                                                    open a Case from a reviewed proposal file
@@ -252,9 +256,12 @@ async function dispatch(
     case 'init': {
       // One selection value reaches both branches, so the preview shows exactly
       // the proposal acceptance would record. On an onboarded project the
-      // preview is the rescan: the accepted selection is re-applied by default,
-      // and the fresh proposal is compared to the accepted content.
-      const scan = command.testScript === null ? {} : { testScript: command.testScript };
+      // preview is the rescan: the accepted selections are re-applied by
+      // default, and the fresh proposal is compared to the accepted content.
+      const scan = {
+        ...(command.testScript === null ? {} : { testScript: command.testScript }),
+        ...(command.bindCommands.length === 0 ? {} : { bindCommands: command.bindCommands }),
+      };
       if (!command.accept) {
         const preview = await previewProfile(ports, scan);
         if (preview.diff === null && preview.proposal !== null) {

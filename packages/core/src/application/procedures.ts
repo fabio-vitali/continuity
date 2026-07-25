@@ -56,6 +56,30 @@ export interface ProjectProcedureValidator {
   }>;
 }
 
+/**
+ * Every `command_ref` must name a command the current profile binds — checked
+ * at review time and again at Run time, because a later profile version may
+ * have dropped a binding a Procedure still references. The ADR-0012 D2
+ * pattern, applied to commands: fail closed, by name.
+ */
+export function assertCommandRefsBound(
+  definition: ProcedureDefinition,
+  commands: Readonly<Record<string, unknown>>,
+  consequence: string,
+): void {
+  for (const step of definition.steps) {
+    if (step.executor === 'command' && commands[step.commandRef] === undefined) {
+      throw new UsageError(
+        `${definition.procedureId}@${definition.version} references the bound command ` +
+          `"${step.commandRef}", which the accepted Project Profile does not bind, ` +
+          `${consequence}. Bind it with \`continuity init --accept --bind-command ` +
+          `${step.commandRef} --reason <code>\` (a script package.json declares), or fix the ` +
+          `command_ref.`,
+      );
+    }
+  }
+}
+
 export async function acceptProjectProcedure(
   ports: ApplicationPorts,
   envelope: CommandEnvelope,
@@ -63,9 +87,10 @@ export async function acceptProjectProcedure(
   input: AcceptProcedureInput,
 ): Promise<AcceptProcedureResult> {
   const reasonCode = assertDecisionReasonCode(input.reasonCode);
-  await requireAcceptedProfile(ports);
+  const profile = await requireAcceptedProfile(ports);
 
   const { definition, digest } = await validate(input.document);
+  assertCommandRefsBound(definition, profile.commands, 'so it was not accepted');
 
   return withWriteSession(
     ports,

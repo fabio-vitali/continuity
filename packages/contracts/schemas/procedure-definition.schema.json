@@ -70,7 +70,9 @@
           "const": "command"
         },
         "command_ref": {
-          "enum": ["test"]
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9:._-]*$",
+          "description": "The name of a reviewed bound command in the Project Profile, verbatim. Resolution against the profile happens at `procedure accept` and again at Run time; a name the current profile does not bind refuses by name."
         }
       },
       "additionalProperties": false
@@ -146,7 +148,7 @@
           "additionalProperties": false
         },
         "requested": {
-          "description": "An advisory model request for an externally answered step: a catalog model id and effort the answering agent sees and may honor. It is recorded and shown, never enforced — enforcing a per-step model and billing to the answering agent's own subscription are mutually exclusive — and it is labeled advisory on every surface.",
+          "description": "An advisory model request for an externally answered step: a catalog model id and effort the answering agent sees and may honor. It is recorded and shown, never enforced \u2014 enforcing a per-step model and billing to the answering agent's own subscription are mutually exclusive \u2014 and it is labeled advisory on every surface.",
           "$ref": "./common.schema.json#/$defs/model_selection"
         },
         "justification": {

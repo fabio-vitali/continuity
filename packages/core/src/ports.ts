@@ -250,6 +250,13 @@ export interface ProjectScanOptions {
    * the project's own declarations: Continuity still never invents a command.
    */
   readonly testScript?: string;
+  /**
+   * Additional script names a human selected as reviewed bound commands,
+   * beside the role-named `test` binding. Each must be a script the manifest
+   * already declares — the scanner still proposes exactly one bound command on
+   * its own, and a second one enters only by human selection.
+   */
+  readonly bindCommands?: readonly string[];
 }
 
 export interface ProjectScannerPort {

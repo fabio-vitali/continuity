@@ -67,6 +67,37 @@ describe('self-hosting records', () => {
   });
 
   /**
+   * Increment 8 widened `commands`, `command_ref`, and the fact-kind enum. The
+   * widenings were pre-verified additive twice (ADR-0014 D9, ADR-0015 D4);
+   * this asserts it: every committed instance still validates against the
+   * widened schemas and still hashes to the digest its acceptance recorded —
+   * byte-identical, not merely still valid.
+   */
+  it('the schema widenings leave every committed instance at its accepted digest', async () => {
+    const profile: unknown = JSON.parse(
+      await readOrExplain(join(continuityDir, 'profile.json'), 'The reviewed Project Profile'),
+    );
+    expect(validateRecord('project-profile.schema.json', profile)).toEqual({ valid: true });
+
+    const ledger = await readOrExplain(
+      join(continuityDir, 'ledger', 'events.jsonl'),
+      'The accepted-event ledger',
+    );
+    const acceptances = ledger
+      .split('\n')
+      .filter((line) => line.trim().length > 0)
+      .map((line) => JSON.parse(line) as { type: string; data: Record<string, string> })
+      .filter((event) => event.type === 'profile.accepted');
+    expect(acceptances.length).toBeGreaterThan(0);
+
+    const digest = `sha256:${createHash('sha256').update(canonicalJson(profile)).digest('hex')}`;
+    expect(acceptances.at(-1)?.data['profile_digest']).toBe(digest);
+    // The committed procedure files are held to the same rule by the
+    // acceptance-digest assertions below, now running against the widened
+    // procedure-definition schema.
+  });
+
+  /**
    * From increment 5 this repository commits a third portable category: its own
    * project-provenance Procedure definitions. Each is held to the rule that
    * gives it authority in the first place — the ledger recorded the digest of

@@ -44,6 +44,31 @@ describe('snake_case / camelCase boundary', () => {
     expect(toRecord(domain)).toEqual(record);
   });
 
+  it('carries bound-command names through verbatim while converting their specs', () => {
+    const record = {
+      commands: {
+        test: { argv: ['npm', 'run', '--silent', 'test'], timeout_ms: 120000 },
+        lint_gate: { argv: ['npm', 'run', '--silent', 'lint_gate'], timeout_ms: 120000 },
+        'check:typed-fixtures': {
+          argv: ['npm', 'run', '--silent', 'check:typed-fixtures'],
+          timeout_ms: 1000,
+        },
+      },
+    };
+    const domain = toDomain<{
+      commands: Record<string, { argv: string[]; timeoutMs: number }>;
+    }>(record);
+
+    // The names are data — script names from package.json — never contract keys.
+    expect(Object.keys(domain.commands).sort()).toEqual([
+      'check:typed-fixtures',
+      'lint_gate',
+      'test',
+    ]);
+    expect(domain.commands['lint_gate']?.timeoutMs).toBe(120000);
+    expect(toRecord(domain)).toEqual(record);
+  });
+
   // A digit after the separator is not a word boundary, so `retry_2` survives
   // both directions. Mixed-case keys such as `already_camelCase` would not; the
   // canonical schemas forbid them, which `canonical-schemas.test.ts` asserts.

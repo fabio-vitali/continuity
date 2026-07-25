@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { agentBrief, submitAgentAnswer } from './application/agent.js';
 import { acceptCaseCommand, openCaseCommand, openCaseFromProposal } from './application/cases.js';
 import { acceptProfileProposal, proposeProfile } from './application/onboarding.js';
+import { acceptProjectProcedure } from './application/procedures.js';
 import {
   explainRun,
   inspectCase,
@@ -37,6 +38,7 @@ import {
   InMemoryLedger,
   InMemoryProfileStore,
   InMemorySubmissionStore,
+  OFFICIAL_PROCEDURE,
   SIGNAL_ENVELOPE,
   StubCheckEvaluator,
   StubCommandRunner,
@@ -747,6 +749,37 @@ describe('idempotent retries', () => {
 
     expect(again.outcome).toBe('deduplicated');
     await expect(listSignals(ports)).resolves.toHaveLength(1);
+  });
+});
+
+describe('a stranded command_ref fails closed, by name', () => {
+  const stranded = {
+    ...OFFICIAL_PROCEDURE,
+    steps: OFFICIAL_PROCEDURE.steps.map((step) =>
+      step.executor === 'command' ? { ...step, commandRef: 'lint:gate' } : step,
+    ),
+  };
+
+  it('refuses to start a Run on a Procedure naming a command the profile does not bind', async () => {
+    const ports = await acceptedProject({ definitions: new StubDefinitions(stranded) });
+    const { case: opened } = await walkToAcceptedCase(ports);
+    await expect(startOfficialRun(ports, opened.caseId)).rejects.toThrow(
+      /references the bound command "lint:gate"/,
+    );
+    // No Run record was created: the refusal happened at resolution.
+    await expect(listRuns(ports)).resolves.toEqual([]);
+  });
+
+  it('refuses to accept a project Procedure naming a command the profile does not bind', async () => {
+    const ports = await acceptedProject();
+    const validate = async () => ({ definition: stranded, digest: `sha256:${'a'.repeat(64)}` });
+    await expect(
+      acceptProjectProcedure(ports, TEST_ENVELOPE, validate, {
+        document: {},
+        location: '.continuity/procedures/stranded.json',
+        reasonCode: 'reviewed-and-accepted',
+      }),
+    ).rejects.toThrow(/does not bind, so it was not accepted/);
   });
 });
 

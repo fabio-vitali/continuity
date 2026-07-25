@@ -689,8 +689,12 @@ export interface ProjectProfile {
    * @minItems 1
    */
   facts: [ProjectFact, ...ProjectFact[]];
+  /**
+   * The reviewed bound commands, keyed by the script name verbatim. `test` is the one role-named key and remains the TAP-checked binding; every other entry is a human-selected binding to a script the project already declares — the scanner still proposes exactly one bound command and never invents a second.
+   */
   commands: {
     test: CommandSpec;
+    [k: string]: CommandSpec;
   };
   accepted_at: string;
   accepted_by: string;
@@ -708,7 +712,8 @@ export interface ProjectFact {
     | 'module-system'
     | 'language'
     | 'node-version'
-    | 'version-control';
+    | 'version-control'
+    | 'bound-command';
   value: string;
   /**
    * Where the value was observed, as a project-relative locator.
@@ -743,8 +748,12 @@ export interface ProjectProfileProposal {
    * @minItems 1
    */
   facts: [ProjectFact, ...ProjectFact[]];
+  /**
+   * The reviewed bound commands, keyed by the script name verbatim. `test` is the one role-named key and remains the TAP-checked binding; every other entry is a human-selected binding to a script the project already declares — the scanner still proposes exactly one bound command and never invents a second.
+   */
   commands: {
     test: CommandSpec;
+    [k: string]: CommandSpec;
   };
 }
 /**
@@ -816,7 +825,10 @@ export interface ProcedureCommandStep {
   step_id: string;
   title: string;
   executor: 'command';
-  command_ref: 'test';
+  /**
+   * The name of a reviewed bound command in the Project Profile, verbatim. Resolution against the profile happens at `procedure accept` and again at Run time; a name the current profile does not bind refuses by name.
+   */
+  command_ref: string;
 }
 export interface ProcedureCheckStep {
   step_id: string;

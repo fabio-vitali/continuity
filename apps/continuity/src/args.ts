@@ -29,6 +29,7 @@ export type Command =
       readonly accept: boolean;
       readonly reason: string | null;
       readonly testScript: string | null;
+      readonly bindCommands: readonly string[];
     }
   | { readonly kind: 'signal-submit'; readonly source: string }
   | ({ readonly kind: 'case-open'; readonly fromSignal: string } & (
@@ -190,7 +191,7 @@ export function parseArguments(
 
   switch (first) {
     case 'init': {
-      bag.rejectUnknown([...GLOBAL_FLAGS, 'accept', 'reason', 'test-script']);
+      bag.rejectUnknown([...GLOBAL_FLAGS, 'accept', 'reason', 'test-script', 'bind-command']);
       const accept = bag.has('accept');
       const reason = bag.optional('reason');
       if (accept && !reason) {
@@ -205,7 +206,14 @@ export function parseArguments(
       if (testScript !== null && testScript.length === 0) {
         throw new UsageError('--test-script expects the name of a script package.json declares.');
       }
-      return { options: globals(), command: { kind: 'init', accept, reason, testScript } };
+      const bindCommands = bag.all('bind-command');
+      if (bindCommands.some((name) => name.length === 0)) {
+        throw new UsageError('--bind-command expects the name of a script package.json declares.');
+      }
+      return {
+        options: globals(),
+        command: { kind: 'init', accept, reason, testScript, bindCommands },
+      };
     }
 
     case 'signal': {

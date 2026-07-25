@@ -229,3 +229,99 @@ describe('reviewed test-script selection', () => {
     ).toEqual({ valid: true });
   });
 });
+
+describe('reviewed additional bound commands', () => {
+  const MANIFEST = {
+    name: 'tiny-orders',
+    scripts: {
+      test: 'node --test',
+      'test:hermetic': 'node scripts/hermetic.mjs',
+      'lint:gate': 'node scripts/lint-gate.mjs',
+      'check:types': 'tsc --noEmit',
+      build: 'tsc -b',
+    },
+  };
+
+  const scanWith = (options: Parameters<DeterministicProjectScanner['scan']>[0]) =>
+    new DeterministicProjectScanner({ root }).scan(options);
+
+  it('binds a selected second command by its script name, verbatim, beside `test`', async () => {
+    await writeManifest(MANIFEST);
+    const proposal = await scanWith({ bindCommands: ['lint:gate'] });
+
+    expect(Object.keys(proposal.commands).sort()).toEqual(['lint:gate', 'test']);
+    expect(proposal.commands['lint:gate']?.argv).toEqual(['npm', 'run', '--silent', 'lint:gate']);
+    // The binding is a sourced fact of its own kind, beside `test-command`.
+    expect(proposal.facts.filter((fact) => fact.kind === 'bound-command')).toEqual([
+      expect.objectContaining({
+        value: 'node scripts/lint-gate.mjs',
+        source: 'package.json#scripts.lint:gate',
+        confidence: 1,
+        method: 'deterministic',
+      }),
+    ]);
+  });
+
+  it('binds several commands in a stable sorted order, deduplicating repeats', async () => {
+    await writeManifest(MANIFEST);
+    const proposal = await scanWith({
+      bindCommands: ['lint:gate', 'check:types', 'lint:gate'],
+    });
+    expect(Object.keys(proposal.commands)).toEqual(['test', 'check:types', 'lint:gate']);
+  });
+
+  it('refuses a script the manifest does not declare, with the selection refusal shape', async () => {
+    await writeManifest(MANIFEST);
+    const scanning = scanWith({ bindCommands: ['deploy'] });
+    await expect(scanning).rejects.toThrow(UsageError);
+    await expect(scanning).rejects.toThrow(/declares no `scripts.deploy`/);
+    await expect(scanning).rejects.toThrow(/does not invent one/);
+  });
+
+  it('refuses to rebind the test through --bind-command', async () => {
+    await writeManifest(MANIFEST);
+    await expect(scanWith({ bindCommands: ['test'] })).rejects.toThrow(
+      /already the reviewed test binding/,
+    );
+    await expect(
+      scanWith({ testScript: 'test:hermetic', bindCommands: ['test:hermetic'] }),
+    ).rejects.toThrow(/already the reviewed test binding/);
+  });
+
+  it('refuses a name outside the bound-command name shape', async () => {
+    await writeManifest({
+      name: 'tiny-orders',
+      scripts: { test: 'node --test', Deploy: 'echo no' },
+    });
+    await expect(scanWith({ bindCommands: ['Deploy'] })).rejects.toThrow(
+      /cannot be a bound command name/,
+    );
+  });
+
+  it('produces a proposal that satisfies the widened canonical schema', async () => {
+    await writeManifest(MANIFEST);
+    const proposal = await scanWith({ testScript: 'test:hermetic', bindCommands: ['lint:gate'] });
+    const spec = (name: string) => ({
+      argv: proposal.commands[name]?.argv,
+      timeout_ms: proposal.commands[name]?.timeoutMs,
+      max_output_bytes: proposal.commands[name]?.maxOutputBytes,
+      env_allowlist: proposal.commands[name]?.envAllowlist,
+    });
+    expect(
+      validateRecord('profile-proposal.schema.json', {
+        schema_version: proposal.schemaVersion,
+        project_name: proposal.projectName,
+        mode: proposal.mode,
+        facts: proposal.facts.map((fact) => ({
+          fact_id: fact.factId,
+          kind: fact.kind,
+          value: fact.value,
+          source: fact.source,
+          confidence: fact.confidence,
+          method: fact.method,
+        })),
+        commands: { test: spec('test'), 'lint:gate': spec('lint:gate') },
+      }),
+    ).toEqual({ valid: true });
+  });
+});

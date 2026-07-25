@@ -314,6 +314,91 @@ describe('continuity init --test-script', () => {
   });
 });
 
+describe('continuity init --bind-command', () => {
+  beforeEach(async () => {
+    const manifestPath = join(root, 'package.json');
+    const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as {
+      scripts: Record<string, string>;
+    };
+    manifest.scripts['lint:gate'] = 'node scripts/lint-gate.mjs';
+    await writeFile(manifestPath, JSON.stringify(manifest, null, 2), 'utf8');
+  });
+
+  it('binds a second reviewed command at first acceptance, named in the Decision', async () => {
+    expect(
+      await cli([
+        'init',
+        '--accept',
+        '--reason',
+        'reviewed-and-accepted',
+        '--bind-command',
+        'lint:gate',
+        '--format',
+        'json',
+      ]),
+    ).toBe(0);
+    const payload = JSON.parse(stdout()) as {
+      profile: {
+        commands: Record<string, { argv: string[] }>;
+        facts: { kind: string; source: string }[];
+      };
+      decision: { summary: string };
+    };
+    expect(payload.profile.commands['lint:gate']?.argv).toEqual([
+      'npm',
+      'run',
+      '--silent',
+      'lint:gate',
+    ]);
+    expect(payload.profile.facts.some((fact) => fact.kind === 'bound-command')).toBe(true);
+    expect(payload.decision.summary).toContain('The reviewed additional bound command "lint:gate"');
+  });
+
+  it('re-applies the accepted binding at rescan: an unchanged declaration is no change', async () => {
+    await cli([
+      'init',
+      '--accept',
+      '--reason',
+      'reviewed-and-accepted',
+      '--bind-command',
+      'lint:gate',
+    ]);
+    expect(await cli(['init'])).toBe(0);
+    expect(stdout()).toContain('Additional bound command "lint:gate"');
+    expect(stdout()).toContain('no change');
+  });
+
+  it('still refuses an undeclared script on a widened profile, writing nothing', async () => {
+    expect(
+      await cli([
+        'init',
+        '--accept',
+        '--reason',
+        'reviewed-and-accepted',
+        '--bind-command',
+        'deploy',
+      ]),
+    ).toBe(2);
+    expect(stderr()).toContain('declares no `scripts.deploy`');
+    await expect(readdir(join(root, '.continuity'))).rejects.toThrow();
+
+    // The refusal holds identically after onboarding: the widening did not
+    // loosen what a profile may bind.
+    await cli(['init', '--accept', '--reason', 'reviewed-and-accepted']);
+    expect(
+      await cli([
+        'init',
+        '--accept',
+        '--reason',
+        'reviewed-and-accepted',
+        '--bind-command',
+        'deploy',
+      ]),
+    ).toBe(2);
+    expect(stderr()).toContain('declares no `scripts.deploy`');
+  });
+});
+
 describe('continuity init on an onboarded project: the rescan', () => {
   it('says plainly that the rescan proposes no change, and writes nothing', async () => {
     await cli(['init', '--accept', '--reason', 'reviewed-and-accepted']);

@@ -258,6 +258,10 @@ function proposalLines(
       `  timeout ${proposal.commands.test.timeoutMs} ms, output limit ${proposal.commands.test.maxOutputBytes} bytes`,
     );
   }
+  for (const [name, spec] of Object.entries(proposal.commands)) {
+    if (name === 'test') continue;
+    lines.push(`Additional bound command "${name}": ${spec.argv.join(' ')}`);
+  }
   return lines;
 }
 
