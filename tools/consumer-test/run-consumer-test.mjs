@@ -7,7 +7,7 @@
 //
 // The headline assertion is one line of Git: after the whole path has run,
 // `git status --porcelain` in the consumer lists only `.continuity/` paths.
-import { mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -29,8 +29,16 @@ import {
   PROJECT_PROCEDURE,
   PROJECT_PROCEDURE_REF,
   SIGNAL_ENVELOPE,
+  TWIN_NEVER_RUN_MARKER,
+  TWIN_PROCEDURE,
+  TWIN_PROCEDURE_REF,
+  TWIN_PROPOSAL,
+  TWIN_TEST_SCRIPT,
+  breakTwinSuite,
+  buildTwinSource,
   commit,
   createValidator,
+  digestContinuityFiles,
   digestTree,
   disposeConsumer,
   fixtureRoot,
@@ -38,11 +46,13 @@ import {
   growNestfolioConsumer,
   headRevision,
   installPackedArtifact,
+  installSidecar,
   listFiles,
   nestfolioFixtureRoot,
   packArtifact,
   porcelain,
   prepareConsumer,
+  prepareTrackedBytesCopy,
   projectProcedurePath,
   run,
   walkTheCase,
@@ -1249,6 +1259,255 @@ function runGrownConsumerScenario(tarball) {
   else disposeConsumer(consumer);
 }
 
+/**
+ * The hermetic twin of the real-consumer onboarding: a synthetic project,
+ * built at test time as a git repository, driven through the exact machinery
+ * the opt-in real runner uses — the tracked-bytes archive copy, the sidecar
+ * install, the scan and reviewed acceptance, a one-condition Case judged by
+ * the exit-code Check, the coexistence proof over a foreign `.continuity/`,
+ * the fail-when-false beat, and disposal. The verification chain exercises
+ * every line of the new path without depending on a repository that exists
+ * only on one machine.
+ */
+function runSpecTwinScenario(tarball) {
+  console.log('\n── Scenario i: the tracked-bytes copy, the sidecar, and the spec-emitting suite');
+  const source = buildTwinSource('i-source');
+  const sourceDigestBefore = digestTree(source);
+
+  // The copy is built from tracked bytes at HEAD, never from the working tree.
+  const copy = prepareTrackedBytesCopy(source, 'i');
+  check(
+    'the ignored .env exists at the source and is structurally absent from the copy',
+    existsSync(join(source, '.env')) && !existsSync(join(copy, '.env')),
+  );
+  check(
+    "the project's own foreign .continuity/ files are in the copy, as its own history",
+    existsSync(join(copy, '.continuity', 'audit.ndjson')) &&
+      existsSync(join(copy, '.continuity', 'derived', 'index.json')) &&
+      porcelain(copy, { expand: true }).length === 0,
+  );
+  const foreignBefore = digestContinuityFiles(copy);
+
+  // The sidecar: real npm, a dedicated installer directory, never the
+  // consumer's tree.
+  const sidecarInstall = installSidecar(tarball);
+  const cli = sidecarInstall.cliFor(copy);
+  const validate = createValidator(sidecarInstall.schemasDir);
+  check(
+    'the sidecar install leaves no node_modules and no lockfile rewrite in the copy',
+    !existsSync(join(copy, 'node_modules')) && porcelain(copy, { expand: true }).length === 0,
+  );
+
+  // The spec-format fact the whole design rests on, proven hermetically: run
+  // non-interactively, the suite emits the spec reporter and no TAP at all.
+  // (This is the twin's own suite — the real repository's suite is never
+  // pre-verified; its first execution is the recorded one.)
+  const reporterProbe = run('npm', ['run', '--silent', TWIN_TEST_SCRIPT], { cwd: copy });
+  check(
+    'the declared level-1 suite emits the spec reporter, not TAP, when spawned non-interactively',
+    reporterProbe.status === 0 &&
+      !reporterProbe.stdout.includes('TAP version') &&
+      /tests 3/.test(reporterProbe.stdout),
+    reporterProbe.stdout.slice(0, 200),
+  );
+
+  // 1. The scan proposes; a human selects the level-1 script; nothing is written.
+  const proposal = cli(['init', '--test-script', TWIN_TEST_SCRIPT, '--format', 'json']);
+  check('`continuity init` succeeds against the twin declaration', proposal.status === 0);
+  const proposed = proposal.status === 0 ? JSON.parse(proposal.stdout) : { facts: [] };
+  check(
+    '`continuity init` proposes a schema-valid Project Profile',
+    validate('profile-proposal.schema.json', proposed) === null,
+  );
+  check('`continuity init` writes nothing', porcelain(copy, { expand: true }).length === 0);
+  check(
+    'the package manager is npm-detected from the lockfile',
+    proposed.facts.some(
+      (fact) =>
+        fact.kind === 'package-manager' &&
+        fact.value === 'npm' &&
+        fact.source === 'package-lock.json',
+    ),
+    JSON.stringify(proposed.facts.filter((fact) => fact.kind === 'package-manager')),
+  );
+  check(
+    'the declared `scripts.test` stays a fact, and the selection is a second fact',
+    proposed.facts.some(
+      (fact) => fact.kind === 'test-command' && fact.source === 'package.json#scripts.test',
+    ) &&
+      proposed.facts.some(
+        (fact) =>
+          fact.kind === 'test-command' &&
+          fact.source === `package.json#scripts.${TWIN_TEST_SCRIPT}`,
+      ),
+  );
+  check(
+    'the proposed bound command is the selected level-1 script, run by npm',
+    JSON.stringify(proposed.commands?.test.argv) ===
+      JSON.stringify(['npm', 'run', '--silent', TWIN_TEST_SCRIPT]),
+    JSON.stringify(proposed.commands?.test.argv),
+  );
+
+  // 2. The human accepts. Only now is anything written, and only under
+  //    .continuity/.
+  const accepted = cli([
+    'init',
+    '--accept',
+    '--reason',
+    'reviewed-and-accepted',
+    '--test-script',
+    TWIN_TEST_SCRIPT,
+  ]);
+  check('`continuity init --accept` succeeds', accepted.status === 0, accepted.stderr);
+
+  // 3. The played project hand commits its own Procedure and definition of
+  //    done; a person accepts each.
+  const definitionPath = writeProjectProcedure(copy, TWIN_PROCEDURE);
+  const proposalPath = writeCaseProposal(copy, TWIN_PROPOSAL, 'level1.case.json');
+  commit(copy, 'commit the level-1 Procedure and definition of done');
+  const procedureAccepted = cli([
+    'procedure',
+    'accept',
+    definitionPath,
+    '--reason',
+    'reviewed-and-accepted',
+  ]);
+  check(
+    'the twin accepts its own exit-code Procedure',
+    procedureAccepted.status === 0,
+    procedureAccepted.stderr,
+  );
+
+  const signalId = JSON.parse(
+    cli(['signal', 'submit', '-', '--format', 'json'], { input: JSON.stringify(SIGNAL_ENVELOPE) })
+      .stdout,
+  ).signal.signal_id;
+  const openCaseFrom = () =>
+    cli(['case', 'open', '--from-signal', signalId, '--from', proposalPath, '--format', 'json']);
+
+  const opened = openCaseFrom();
+  check('the one-condition Case opens from the reviewed proposal', opened.status === 0);
+  const openedCase =
+    opened.status === 0 ? JSON.parse(opened.stdout).case : { completion_conditions: [] };
+  check(
+    'the opened Case carries exactly one completion condition',
+    openedCase.completion_conditions.length === 1 &&
+      openedCase.completion_conditions[0].condition_id === 'level1-suite-exits-zero',
+  );
+  cli(['case', 'accept', openedCase.case_id, '--reason', 'outcome-agreed']);
+
+  // 4. The Run: the real level-1 suite of the twin, judged by its exit code.
+  const started = cli([
+    'run',
+    'start',
+    '--case',
+    openedCase.case_id,
+    '--procedure',
+    TWIN_PROCEDURE_REF,
+    '--format',
+    'json',
+  ]);
+  check('the level-1 Run verifies green', started.status === 0, started.stderr);
+  const result = started.stdout ? JSON.parse(started.stdout) : { checks: [], steps: [] };
+  check('the Case outcome is "verified"', result.outcome === 'verified');
+  check(
+    'the one condition is judged by the exit-code Check on the `test` ref',
+    result.checks.length === 1 &&
+      result.checks[0].check_id === 'official.declared-command-succeeds' &&
+      result.checks[0].params.command === 'test' &&
+      result.checks[0].completion_condition_ids[0] === 'level1-suite-exits-zero' &&
+      result.checks[0].status === 'passed',
+    JSON.stringify(result.checks.map((entry) => [entry.check_id, entry.params, entry.status])),
+  );
+  const commandStep = result.steps.find((step) => step.executor === 'command');
+  check(
+    'the Run executed the selected level-1 script, never the declared fan-out',
+    commandStep?.command_result.exit_code === 0 &&
+      !JSON.stringify(result).includes(TWIN_NEVER_RUN_MARKER),
+  );
+
+  // 5. Coexistence, proven: every foreign file byte-identical, everything
+  //    else at a known product path or the played hand's own commit.
+  const foreignAfter = digestContinuityFiles(copy);
+  check(
+    'every foreign .continuity/ file is byte-identical after the whole path ran',
+    Object.entries(foreignBefore).every(([file, digest]) => foreignAfter[file] === digest),
+    JSON.stringify(Object.keys(foreignBefore)),
+  );
+  const PRODUCT_PATHS =
+    /^(\.gitignore|profile\.json|ledger\/events\.jsonl|lock|evidence\/|diagnostics\/)/;
+  const PLAYED_HAND_PATHS = /^(procedures|cases)\//;
+  const unaccounted = Object.keys(foreignAfter).filter(
+    (file) =>
+      !(file in foreignBefore) && !PRODUCT_PATHS.test(file) && !PLAYED_HAND_PATHS.test(file),
+  );
+  check(
+    'everything the product wrote sits at a known product path under .continuity/',
+    unaccounted.length === 0,
+    unaccounted.join(', '),
+  );
+  const touched = porcelain(copy, { expand: true });
+  check(
+    'git status in the copy lists only .continuity/ paths',
+    touched.length > 0 && touched.every((path) => path.startsWith('.continuity')),
+    touched.join(', '),
+  );
+
+  // 6. Fail-when-false: the project breaks its own level-1 system; the same
+  //    definition of done blocks, by that condition's name.
+  breakTwinSuite(copy);
+  const secondOpened = openCaseFrom();
+  const secondCaseId =
+    secondOpened.status === 0 ? JSON.parse(secondOpened.stdout).case.case_id : '';
+  cli(['case', 'accept', secondCaseId, '--reason', 'outcome-agreed']);
+  const blockedRun = cli([
+    'run',
+    'start',
+    '--case',
+    secondCaseId,
+    '--procedure',
+    TWIN_PROCEDURE_REF,
+    '--format',
+    'json',
+  ]);
+  check('the broken-suite Run exits 1', blockedRun.status === 1, blockedRun.stderr);
+  const blockedResult = blockedRun.stdout ? JSON.parse(blockedRun.stdout) : { checks: [] };
+  check(
+    'the exit-code Check blocks on the non-zero suite, naming the exit code',
+    blockedResult.outcome === 'blocked' &&
+      blockedResult.checks[0]?.reason_code === 'command-failed' &&
+      blockedResult.checks[0]?.detail.includes('exited 1'),
+    blockedResult.checks[0]?.detail,
+  );
+  const ledger = readFileSync(join(copy, '.continuity', 'ledger', 'events.jsonl'), 'utf8');
+  check(
+    'the block names the condition, not merely "a check failed"',
+    ledger
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => JSON.parse(line))
+      .some(
+        (event) =>
+          event.type === 'case.blocked' && event.data.summary.includes('level1-suite-exits-zero'),
+      ),
+  );
+
+  // 7. The source repository is untouched by all of it, and the copy and the
+  //    sidecar are disposable.
+  check(
+    'the twin source repository is byte-identical before and after',
+    digestTree(source) === sourceDigestBefore && porcelain(source).length === 0,
+  );
+
+  if (KEEP) {
+    console.log(`  CONTINUITY_KEEP_FIXTURE=1 — preserved at ${copy}`);
+  } else {
+    disposeConsumer(copy);
+  }
+  disposeConsumer(source);
+  sidecarInstall.dispose();
+}
+
 async function main() {
   console.log('Continuity — isolated consumer test (ADR-0006)\n');
 
@@ -1267,6 +1526,7 @@ async function main() {
     runMultiConditionScenario(tarball);
     runNestfolioOnboardingScenario(tarball);
     runGrownConsumerScenario(tarball);
+    runSpecTwinScenario(tarball);
   } finally {
     rmSync(packDir, { recursive: true, force: true });
   }

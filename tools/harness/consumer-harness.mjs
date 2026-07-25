@@ -13,6 +13,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   cpSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -524,10 +525,10 @@ export function prepareConsumer(scenarioId, overlay = null, fixture = fixtureRoo
   return consumer;
 }
 
-export function gitInit(consumer, message) {
+export function gitInit(consumer, message, author = 'Tiny Orders') {
   mustRun('git', ['init', '--quiet', '--initial-branch=main'], { cwd: consumer });
   mustRun('git', ['config', 'user.email', 'consumer@example.invalid'], { cwd: consumer });
-  mustRun('git', ['config', 'user.name', 'Tiny Orders'], { cwd: consumer });
+  mustRun('git', ['config', 'user.name', author], { cwd: consumer });
   commit(consumer, message);
 }
 
@@ -564,6 +565,285 @@ export function installPackedArtifact(consumer, tarball) {
   commit(consumer, 'install continuity from the packed artefact');
   const bin = join(consumer, 'node_modules', '.bin', 'continuity');
   return (args, options = {}) => run(bin, args, { cwd: consumer, ...options });
+}
+
+// ------------------------------------------- the tracked-bytes copy path --
+
+/**
+ * Build a disposable copy of a local git repository from its **tracked bytes
+ * at HEAD** — never `cp -R` of a working tree. `git archive HEAD` reads the
+ * object store and writes nothing to the source; every ignored and untracked
+ * file (a `.env`, a `node_modules/`) is absent from the copy structurally,
+ * not by discipline. The copy then gets its own fresh git history, so
+ * whatever the source tracked — a foreign `.continuity/` included — is the
+ * copy's own committed history before Continuity ever runs.
+ */
+export function prepareTrackedBytesCopy(sourceRepo, scenarioId) {
+  const copy = mkdtempSync(join(tmpdir(), `continuity-copy-${scenarioId}-`));
+  const archiveDir = mkdtempSync(join(tmpdir(), `continuity-archive-${scenarioId}-`));
+  const tarFile = join(archiveDir, 'HEAD.tar');
+  mustRun('git', ['archive', '--format=tar', '-o', tarFile, 'HEAD'], { cwd: sourceRepo });
+  mustRun('tar', ['-xf', tarFile, '-C', copy]);
+  rmSync(archiveDir, { recursive: true, force: true });
+  gitInit(copy, "the project's own tracked bytes at HEAD", 'Played Project Hand');
+  return copy;
+}
+
+/**
+ * Install the packed tarball into a **dedicated sidecar installer
+ * directory** — its own minimal manifest, real npm — and return a `cli`
+ * factory bound to whatever project root a caller names. The consumer's tree
+ * is never touched: no lockfile rewrite, no `node_modules`, nothing to
+ * commit. Onboarding requires the consumer's declaration, never the
+ * consumer's `node_modules`.
+ */
+export function installSidecar(tarball) {
+  const sidecar = mkdtempSync(join(tmpdir(), 'continuity-sidecar-'));
+  writeFileSync(
+    join(sidecar, 'package.json'),
+    `${JSON.stringify({ name: 'continuity-sidecar-installer', private: true }, null, 2)}\n`,
+    'utf8',
+  );
+  mustRun('npm', ['install', '--no-audit', '--no-fund', '--silent', tarball], { cwd: sidecar });
+  const bin = join(sidecar, 'node_modules', '.bin', 'continuity');
+  return {
+    sidecar,
+    schemasDir: join(sidecar, 'node_modules', 'continuity', 'schemas'),
+    cliFor:
+      (projectRoot) =>
+      (args, options = {}) =>
+        run(bin, args, { cwd: projectRoot, ...options }),
+    dispose: () => rmSync(sidecar, { recursive: true, force: true }),
+  };
+}
+
+/**
+ * Digest every file under the copy's `.continuity/`, keyed by relative path.
+ * Taken before Continuity runs and again after, this is the coexistence
+ * proof: every foreign file byte-identical, and everything new accounted for
+ * at a known product path or as the played project hand's own commit.
+ */
+export function digestContinuityFiles(root) {
+  const dir = join(root, '.continuity');
+  if (!existsSync(dir)) return {};
+  return Object.fromEntries(
+    listFiles(dir).map((file) => [
+      file,
+      createHash('sha256')
+        .update(readFileSync(join(dir, file)))
+        .digest('hex'),
+    ]),
+  );
+}
+
+// ------------------------------------------------------- the hermetic twin --
+
+/**
+ * The hermetic twin of the real-consumer onboarding. Consumer-test scenario i
+ * asserts this path and demo scenario J narrates it, so the machinery lives
+ * here, shared, like everything else both runners drive.
+ *
+ * The twin mirrors exactly what makes the real repository interesting: a
+ * declared `test` script that must never run; a real `node --test` level-1
+ * suite with **no TAP flag**, so a non-interactive run emits the spec
+ * reporter (what a real declaration actually produces); a foreign
+ * `.continuity/` directory of the project's own; an npm-detected manifest
+ * (per ADR-0015's hermetic-reliability precedent); and an ignored `.env`
+ * that must never reach a copy.
+ */
+export const TWIN_TEST_SCRIPT = 'test:continuity-level1';
+export const TWIN_NEVER_RUN_MARKER = 'stand-in for the declared test fan-out';
+export const TWIN_FOREIGN_FILES = ['audit.ndjson', 'derived/index.json'];
+
+export const TWIN_PROCEDURE_ID = 'project.verify-declared-level1';
+export const TWIN_PROCEDURE_VERSION = '1.0.0';
+export const TWIN_PROCEDURE_REF = `${TWIN_PROCEDURE_ID}@${TWIN_PROCEDURE_VERSION}`;
+
+/**
+ * The twin project's own Procedure: run the bound level-1 suite, judge its
+ * exit code. The suite emits the spec reporter, so the TAP-reading test Check
+ * would refuse it as unparseable — the exit-code Check is the honest judge
+ * for this declaration.
+ */
+export const TWIN_PROCEDURE = {
+  schema_version: '0.1.0',
+  procedure_id: TWIN_PROCEDURE_ID,
+  version: TWIN_PROCEDURE_VERSION,
+  title: 'Run the selected level-1 suite and judge its exit code',
+  provenance: 'project',
+  mutating: false,
+  steps: [
+    {
+      step_id: 'run-level1-suite',
+      title: 'Run the bound level-1 suite',
+      executor: 'command',
+      command_ref: 'test',
+    },
+    {
+      step_id: 'evaluate-exit-code',
+      title: 'Evaluate the exit-code Check',
+      executor: 'check',
+      check_id: 'official.declared-command-succeeds',
+      check_version: '1.0.0',
+    },
+  ],
+};
+
+/**
+ * One completion condition, judged by the exit-code Check. The `command`
+ * parameter pins the step's `command_ref`, which for a `--test-script`
+ * binding is `test` — the role name, not the script name.
+ */
+export const TWIN_PROPOSAL = {
+  title: 'The declared level-1 continuity suite is verified by its exit code',
+  intended_outcome:
+    'The declared level-1 continuity suite exits zero, judged by the exit-code Check. The suite ' +
+    'emits the spec reporter, not TAP, so per-assertion conditions are not available for this ' +
+    'declaration; the exit code is the whole story, and the Check says so.',
+  completion_conditions: [
+    {
+      condition_id: 'level1-suite-exits-zero',
+      statement: 'The declared level-1 continuity suite exits zero.',
+      checks: [
+        {
+          check_id: 'official.declared-command-succeeds',
+          version: '1.0.0',
+          params: { command: 'test' },
+        },
+      ],
+    },
+  ],
+};
+
+/** The local module the twin's suite exercises — a stand-in level-1 system. */
+function twinFactsModule(projectName, factCount) {
+  return (
+    '// The twin project’s own tiny level-1 continuity system — a local module\n' +
+    '// the suite imports, so the suite needs node builtins and nothing else.\n' +
+    'export function levelOneFacts() {\n' +
+    `  return { project: '${projectName}', facts: ${factCount} };\n` +
+    '}\n'
+  );
+}
+
+/**
+ * Construct the twin **as a git repository** in a temp directory, playing the
+ * project's own hand: tracked files committed, then an ignored `.env` written
+ * into the working tree only — present at the source, structurally absent
+ * from any tracked-bytes copy.
+ */
+export function buildTwinSource(scenarioId) {
+  const source = mkdtempSync(join(tmpdir(), `continuity-twin-${scenarioId}-`));
+  const projectName = 'spec-twin-consumer';
+
+  writeFileSync(
+    join(source, 'package.json'),
+    `${JSON.stringify(
+      {
+        name: projectName,
+        version: '0.0.0',
+        private: true,
+        description:
+          'The hermetic twin of the real-consumer onboarding — a fixture built at test time, ' +
+          'labelled as such. Its declared `test` is a stand-in fan-out that must never run; ' +
+          'the bound suite is the spec-emitting level-1 script.',
+        type: 'module',
+        scripts: {
+          test: 'node tools/never-run-fan-out.mjs',
+          [TWIN_TEST_SCRIPT]: 'node --test tests/continuity-level-1.test.mjs',
+        },
+        engines: { node: '>=24' },
+      },
+      null,
+      2,
+    )}\n`,
+    'utf8',
+  );
+  // A minimal lockfile, so the package manager is npm-detected (confidence
+  // 0.9, from the lockfile) — ADR-0015's hermetic-reliability precedent: npm
+  // is on every PATH this chain runs on.
+  writeFileSync(
+    join(source, 'package-lock.json'),
+    `${JSON.stringify(
+      { name: projectName, version: '0.0.0', lockfileVersion: 3, requires: true, packages: {} },
+      null,
+      2,
+    )}\n`,
+    'utf8',
+  );
+
+  mkdirSync(join(source, 'continuity-level-1'), { recursive: true });
+  writeFileSync(join(source, 'continuity-level-1', 'facts.mjs'), twinFactsModule(projectName, 2));
+
+  mkdirSync(join(source, 'tests'), { recursive: true });
+  writeFileSync(
+    join(source, 'tests', 'continuity-level-1.test.mjs'),
+    "import test from 'node:test';\n" +
+      "import assert from 'node:assert/strict';\n" +
+      '\n' +
+      "import { levelOneFacts } from '../continuity-level-1/facts.mjs';\n" +
+      '\n' +
+      '// No --test-reporter flag anywhere: run non-interactively, node emits the\n' +
+      '// spec reporter, exactly as the real declaration does.\n' +
+      "test('the level-1 record names its project', () => {\n" +
+      "  assert.equal(levelOneFacts().project, 'spec-twin-consumer');\n" +
+      '});\n' +
+      "test('the level-1 record counts its facts', () => {\n" +
+      '  assert.equal(levelOneFacts().facts, 2);\n' +
+      '});\n' +
+      "test('the level-1 record is internally consistent', () => {\n" +
+      '  const record = levelOneFacts();\n' +
+      "  assert.equal(typeof record.project, 'string');\n" +
+      '  assert.ok(Number.isInteger(record.facts));\n' +
+      '});\n',
+  );
+
+  mkdirSync(join(source, 'tools'), { recursive: true });
+  writeFileSync(
+    join(source, 'tools', 'never-run-fan-out.mjs'),
+    `// A ${TWIN_NEVER_RUN_MARKER}: the declared \`test\` script points here, and\n` +
+      '// nothing may ever execute it. Loud on purpose.\n' +
+      `console.error('The ${TWIN_NEVER_RUN_MARKER} was executed. It must never run.');\n` +
+      'process.exit(97);\n',
+  );
+
+  // The project's own foreign `.continuity/` — planted before Continuity ever
+  // sees the project, disjoint by filename from every path the product knows.
+  mkdirSync(join(source, '.continuity', 'derived'), { recursive: true });
+  writeFileSync(
+    join(source, '.continuity', 'audit.ndjson'),
+    `${JSON.stringify({
+      kind: 'foreign-audit',
+      note: 'planted by the hermetic twin — the project’s own continuity tooling, not ours',
+    })}\n`,
+  );
+  writeFileSync(
+    join(source, '.continuity', 'derived', 'index.json'),
+    `${JSON.stringify({ kind: 'foreign-derived-index', entries: [] }, null, 2)}\n`,
+  );
+
+  writeFileSync(join(source, '.gitignore'), '.env\nnode_modules/\n');
+
+  gitInit(source, 'the twin project, by its own hand', 'Played Project Hand');
+
+  // Written AFTER the commit and ignored by the project's own .gitignore: at
+  // the source it exists; in a tracked-bytes copy it structurally cannot.
+  writeFileSync(join(source, '.env'), 'TWIN_LOCAL_SETTING=never-in-the-archive\n');
+
+  return source;
+}
+
+/**
+ * The project's own hand breaks its level-1 system, so the same definition of
+ * done can be shown to block by name. A real change, committed as the
+ * project's own history in the copy it runs in.
+ */
+export function breakTwinSuite(copy) {
+  writeFileSync(
+    join(copy, 'continuity-level-1', 'facts.mjs'),
+    twinFactsModule('spec-twin-consumer', 3),
+  );
+  return commit(copy, 'the project breaks its own level-1 system');
 }
 
 /**
