@@ -2,15 +2,35 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 
 import { CONTINUITY_GITIGNORE, type ContinuityPaths } from './paths.js';
 
+/** What `initializeWorkspace` did about the ignore file, for the narration. */
+export interface WorkspaceInitialization {
+  readonly gitignore: 'written' | 'kept';
+}
+
 /**
  * Create `.continuity/` and the ignore rules that keep local material out of
  * the consumer's history. This runs only on `continuity init --accept`:
  * `continuity init` on its own writes nothing at all, which is what makes the
  * two-step print/accept flow a real review rather than a confirmation dialog.
+ *
+ * The ignore file is written **only if absent**. An existing
+ * `.continuity/.gitignore` — the consumer's own, or this product's from an
+ * earlier acceptance — is left byte-untouched: the ignore file is a courtesy,
+ * and rewriting a file the product did not just create would be a silent
+ * rewrite of consumer configuration, the class of write Observe mode exists
+ * to rule out.
  */
-export async function initializeWorkspace(paths: ContinuityPaths): Promise<void> {
+export async function initializeWorkspace(
+  paths: ContinuityPaths,
+): Promise<WorkspaceInitialization> {
   await mkdir(paths.continuityDir, { recursive: true });
-  await writeFile(paths.gitignoreFile, CONTINUITY_GITIGNORE, 'utf8');
+  try {
+    await writeFile(paths.gitignoreFile, CONTINUITY_GITIGNORE, { encoding: 'utf8', flag: 'wx' });
+    return { gitignore: 'written' };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') return { gitignore: 'kept' };
+    throw error;
+  }
 }
 
 /**

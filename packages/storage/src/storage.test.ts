@@ -348,4 +348,32 @@ describe('workspace initialization', () => {
     expect(rules).not.toContain('profile.json');
     expect(rules.some((rule) => rule.includes('ledger'))).toBe(false);
   });
+
+  it('reports that it wrote the ignore file when none existed', async () => {
+    const fresh = await mkdtemp(join(tmpdir(), 'continuity-workspace-'));
+    try {
+      await expect(initializeWorkspace(continuityPaths(fresh))).resolves.toEqual({
+        gitignore: 'written',
+      });
+    } finally {
+      await rm(fresh, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps an existing ignore file byte-identical, whoever wrote it', async () => {
+    const fresh = await mkdtemp(join(tmpdir(), 'continuity-workspace-'));
+    try {
+      const freshPaths = continuityPaths(fresh);
+      await mkdir(freshPaths.continuityDir, { recursive: true });
+      // Deliberately consumer-shaped bytes that do NOT ignore the product's
+      // local categories: yielding means yielding, not merging.
+      const consumerOwned = '# the consumer own ignore rules\nnothing-of-continuity/\n';
+      await writeFile(freshPaths.gitignoreFile, consumerOwned, 'utf8');
+
+      await expect(initializeWorkspace(freshPaths)).resolves.toEqual({ gitignore: 'kept' });
+      await expect(readFile(freshPaths.gitignoreFile, 'utf8')).resolves.toBe(consumerOwned);
+    } finally {
+      await rm(fresh, { recursive: true, force: true });
+    }
+  });
 });

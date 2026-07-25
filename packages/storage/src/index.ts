@@ -20,4 +20,9 @@ export {
   type ContinuityPaths,
 } from './paths.js';
 export { JsonProfileStore } from './profile.js';
-export { initializeWorkspace, readConsumerFile, writeConsumerFile } from './workspace.js';
+export {
+  initializeWorkspace,
+  readConsumerFile,
+  writeConsumerFile,
+  type WorkspaceInitialization,
+} from './workspace.js';

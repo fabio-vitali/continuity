@@ -306,12 +306,20 @@ async function dispatch(
       }
       // `.continuity/` appears only on acceptance: `continuity init` on its own
       // leaves the project exactly as it found it.
-      await initializeWorkspace(continuityPaths(projectRoot));
+      const workspace = await initializeWorkspace(continuityPaths(projectRoot));
       const accepted = await acceptProfileProposal(ports, envelope, {
         proposal: preview.proposal,
         reasonCode,
         ...scan,
       });
+      // Neutral on purpose: the file may be the consumer's own or this
+      // product's from an earlier acceptance; "found, left untouched" is true
+      // either way.
+      const gitignoreNote =
+        workspace.gitignore === 'kept'
+          ? `\nFound an existing .continuity/.gitignore and left it untouched; the local ` +
+            `categories Continuity would have ignored there are evidence/, diagnostics/, and lock.`
+          : '';
       emit(
         {
           profile: toRecord(accepted.profile),
@@ -322,9 +330,9 @@ async function dispatch(
             ? {}
             : { superseded_profile_id: accepted.supersededProfileId }),
         },
-        accepted.alreadyAccepted
+        (accepted.alreadyAccepted
           ? `The rescan proposes no change against the accepted Project Profile ` +
-              `${accepted.profile.profileId}; nothing was written.`
+            `${accepted.profile.profileId}; nothing was written.`
           : accepted.supersededProfileId !== undefined
             ? `Accepted Project Profile ${accepted.profile.profileId} (mode: ` +
               `${accepted.profile.mode}), superseding ${accepted.supersededProfileId}.\n` +
@@ -333,7 +341,8 @@ async function dispatch(
               `Rewrote .continuity/profile.json after the Decision was persisted.`
             : `Accepted Project Profile ${accepted.profile.profileId} (mode: ${accepted.profile.mode}).\n` +
               `Decision ${accepted.decision.decisionId} recorded with reason ${accepted.decision.reasonCode}.\n` +
-              `Wrote .continuity/profile.json and .continuity/ledger/events.jsonl.`,
+              `Wrote .continuity/profile.json and .continuity/ledger/events.jsonl.`) +
+          gitignoreNote,
       );
       return 0;
     }
