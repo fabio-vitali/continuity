@@ -1,11 +1,18 @@
 # ADR-0003: Public Contracts and Agent Surfaces
 
-- Status: **Review Draft (Proposed)**
+- Status: **Accepted** (status corrected 2026-07-25 by ADR-0017; implemented by
+  increment 4, 2026-07-24 — the canonical-schema/Ajv contracts existed since
+  increment 1, and increment 4 (ADR-0012, the agent surface and the live path)
+  is where the coding agent became a real external actor invoking a live
+  channel through the CLI's stable surface. Leaving this record a Stage 0
+  draft past that point is one of the defects the 2026-07-25 process-findings
+  review found.)
 - Date: 2026-07-20
 - Scope: exchanged data, local interfaces, and model-neutral agent access
 
-This proposal is subject to Stage 0 product review and does not authorize an MCP
-server, runtime API, or generated adapter implementation yet.
+This proposal was accepted once increments 1 and 4 implemented its canonical
+contracts and its agent model. It still does not authorize an MCP server or a
+local HTTP API implementation — neither has shipped.
 
 ## Context
 

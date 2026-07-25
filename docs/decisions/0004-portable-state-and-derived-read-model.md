@@ -1,11 +1,16 @@
 # ADR-0004: Portable State Authority and Derived Read Model
 
-- Status: **Review Draft (Proposed)**
+- Status: **Accepted** (status corrected 2026-07-25 by ADR-0017; implemented by
+  increment 1, 2026-07-22 — the reviewed Git-portable configuration, the
+  immutable accepted-event ledger, and the rebuildable read model this record
+  proposes were built there. Leaving this record a Stage 0 draft five
+  increments after it was consumed is one of the defects the 2026-07-25
+  process-findings review found.)
 - Date: 2026-07-20
 - Scope: authoritative state, projections, evidence, and failure semantics
 
-This proposal defines a future persistence contract. Stage 0 contains no runtime
-storage implementation.
+This proposal defined a persistence contract and was accepted once the first
+runtime increment implemented the ledger and read-model split it proposes.
 
 ## Context
 

@@ -215,137 +215,149 @@ recommended next operation.
 
 ---
 
-## Current phase: Runtime increment 8 — rescan proposes diffs, and the widening it earns
+## Current phase: Runtime increment 9 — the catalog meets model churn: tiers, snapshots, and the record
 
 **Replaced wholesale when a human opens the next phase.**
 
-Increment 7 is complete on its branch and ADR-0015 is Accepted. Continuity met a
-real-world project declaration for the first time: the discover → propose →
-human-accepts → first rung-1 Case path is proven against Nestfolio's real
-`package.json` and through the packed binary against a hermetic consumer in its
-shape, with the honest limit stated on every surface. Increment 7 built one half
-of invariant 8 for a fresh consumer.
+Increment 8 is complete on its branch and ADR-0016 is Accepted. Invariant 8 is
+demonstrated in full for the first time — deterministic scan, reviewed
+acceptance, rescan proposing diffs, a superseding second acceptance, never a
+silent rewrite — and the widening/exit-code Check retired their recorded
+deferral. Increment 8 also named, and built none of, the increment-9
+candidate (ADR-0016 D9): Claude Opus 5 shipped 2026-07-25, the shipped catalog
+still lists `anthropic.claude-opus-4-8`, and the first real model-generation
+change turns the Model Catalog from a quiet resource into a real design seam.
 
-This phase builds the other half: **"Rescans propose diffs; they never silently
-rewrite accepted configuration" — and the widening that rescan earns.** The
-truthful form of the endgame, which every document this phase writes uses:
+This phase answers one question wearing several hats: **does a Model Catalog
+entry id name a capability tier, or a model generation?** — and ships the
+refresh, the `catalog_version` snapshot the answer requires, the retirement of
+the unread `capabilities` array, and the ADR-0007 documentation debt the
+2026-07-25 process-findings review found.
 
-> **Continuity becomes the authority on what must be true and whether it is
-> true. The coding agent remains the thing that makes it true.**
+**An entry id names a capability tier; the concrete generation lives only in
+`label` and `answered_via.wire_model_id`** — the tier names are the vendor's
+own product lines (Opus, Sonnet, Fable, Haiku), not an invented strength
+ranking. Three tier ids are new (`anthropic.claude-opus`,
+`anthropic.claude-sonnet`, `anthropic.claude-fable`); `anthropic.claude-haiku-4-5`
+stays generation-named because a frozen accepted Procedure cites it and it has
+not itself had a generation change; `anthropic.claude-opus-4-8` is removed,
+confirmed unreferenced by any committed `.continuity/` bytes. This does not
+overturn ADR-0007's rejection of "abstract tiers only" — every tier id here
+still resolves, through `wire_model_id`, to one concrete wire model.
 
-The headline: `continuity init` on an onboarded project becomes the **rescan** —
-the same deterministic scanner re-run, its fresh proposal compared to the
-accepted profile by a pure diff function, rendered as a reviewable diff or an
-honest "no change", writing nothing. A second acceptance is a **new profile
-version with its own Decision**, never a rewrite; the ledger event carries the
-succession. The profile gains the **drift refusal at load** Procedures have had
-since increment 5, and the digest-aware comparison replaces the unconditional
-"already accepted" swallow — the two defects the design session found, fixed
-where invariant 8 lives. Because rescan and diff now exist, the recorded entry
-condition of ADR-0015 D4 fires: `commands` and `command_ref` **widen** beyond
-the single `test` binding (a second command enters only by human selection with
-`--bind-command`, never by scanner invention), and the exit-code Check
-`official.declared-command-succeeds@1.0.0` ships — honestly labelled strictly
-weaker than `official.declared-test-passes` on a test command, earning its keep
-on the second, non-test command.
+`catalog_version` becomes an optional field on `StepExecution`, captured at the
+actual routed invoke, surfaced on the run explanation and on `inspect
+run`/`inspect case`. `capabilities` is removed entirely from both schemas and
+from `queries.ts` — an optional-but-unused field is the same defect as a
+required-but-unused one. `offered` is added (additive, default true) to tell a
+future listing surface which entries to suggest by default;
+`anthropic.claude-haiku-4-5` is the only entry set to `false`. ADR-0007 is
+amended in place (status becomes Accepted, amended by ADR-0012 and ADR-0017),
+and the executed 2026-07-25 status decision runs alongside it: ADR-0001–0006
+become Accepted, dated by the increment that consumed each; ADR-0008 stays
+Review Draft.
 
-**This increment invokes no model on any path and spends nothing.** Everything
-is deterministic, hermetic, and free; `pnpm test:live` is not run.
+The four 2026-07-25 process-findings gaps (Decision revisit condition,
+Decision supersession field, unused-declaration guard, external staleness
+Signal) are cut again, each with its own reason — the tentative fold-in ADR-
+0016 D9 suggested does not hold, since no new domain `Decision` object is
+created anywhere in this increment's actual work.
+
+**This increment invokes no model on any default path.** One narrow, gated
+exception exists (the live smoke test) and requires Fabio's explicit
+authorization before it spends anything; the default is a hermetic dispatch
+test instead.
 
 ### Authorized in this phase
 
-- the **pure profile-diff function** in core (accepted profile + fresh proposal
-  in, typed diff out), the accepted-selection derivation, and their unit tests,
-  including the drifted-binding-becomes-a-diff-entry rule;
-- the **profile drift refusal at load** (canonical digest compared to the
-  latest `profile.accepted` event's `profile_digest`, failing closed and
-  pointing at rescan-and-accept) and the **digest-aware acceptance comparison**
-  (unchanged content → honest no-op; changed content → new version), with
-  negative tests for both defects;
-- the **second acceptance**: a fresh `profile_id`, a fresh `profile-change`
-  Decision whose summary names what changed, a new `profile.accepted` event
-  carrying an optional `supersedes_profile_id` the engine requires to match the
-  current profile (and to be absent on a first acceptance), the profile file
-  rewritten only after the Decision is persisted;
-- the **rescan surface**: `init` with an accepted profile renders the proposal
-  plus a diff block or says the rescan proposes no change; `--format json`
-  emits the proposal plus the diff; `profile-diff.schema.json` is published
-  because the CLI now produces the shape — the diff itself is never persisted;
-- the **widening**: `project-profile.schema.json`, `profile-proposal.schema.json`,
-  and `procedure-definition.schema.json` widen `commands`/`command_ref` from the
-  single required `test` to `test` plus name-patterned entries, asserted
-  byte-identical for every committed instance; a repeatable `--bind-command
-<name>` that refuses undeclared scripts; a new fact kind for the reviewed
-  binding; and the stranded-`command_ref` refusal at `procedure accept` and at
-  Run time (the ADR-0012 D2 pattern applied to commands);
-- the **exit-code Check** `official.declared-command-succeeds@1.0.0`: passes
-  iff the preceding command step exited zero, names the command it judged,
-  refuses a `command` parameter mismatch, and is not failed by truncation; the
-  internal `CheckEvaluationRequest` widens to carry the exit code and command
-  reference;
-- the **grown-consumer proof** through the packed binary (consumer scenario
-  after `g`, demo scenario I): onboard as scenario `g`/H does, the harness —
-  playing the project's own development, labelled as such — adds
-  `.node-version` and a hermetic gate stub, the rescan shows the diff,
-  `--bind-command` binds the gate, a v2 acceptance records the succession, a
-  project Procedure runs both commands with both Checks, a Case verifies
-  green, and a broken-gate Case blocks by that condition's name;
-- **self-hosting, the stability half**: this repository's rescan renders "no
-  change against the accepted profile" and its profile is **not** re-accepted;
-  `tools/self-host/` publishes **two new facts** (the committed profile still
-  matches its acceptance digest; a fresh deterministic scan proposes no change),
-  each a named TAP assertion with a fixture-proven fail-when-false test;
-- this repository's own **increment-8 Case**, opened from a Signal `--from` a
-  committed proposal with **ten completion conditions** (the eight carried
-  facts, which read the ADR at `increment + 8` = ADR-0016, plus the two new
-  facts), accepted, run on the already-accepted
-  `project.increment-is-complete@1.0.0`, its `.continuity/` records committed;
-- **ADR-0016** (the fork resolution, the two defects, the diff's shape, the
-  supersession, the widening and the Check, the self-hosting stance, the
-  correspondence table with two new rows, deviations, and the increment-9
-  candidate), and `~/continuity-handoffs/inc9-design.md`;
+- **the tier refresh**: new file `packages/runtime/models/model-catalog.1.2.0.json`
+  (`schema_version: "0.3.0"`, `version: "1.2.0"`), replacing `1.1.0.json`;
+  `anthropic.claude-opus`, `anthropic.claude-sonnet`, `anthropic.claude-fable`
+  as new tier entries with sourced (not invented) `cost_relative` and
+  `supported_efforts`; `anthropic.claude-haiku-4-5` kept, `capabilities`
+  dropped, `offered: false` added; `anthropic.claude-opus-4-8` removed after a
+  confirming grep sweep; `recorded.no-model-invoked` and
+  `external.agent-supplied` otherwise byte-identical;
+- **`capabilities` retirement**: dropped from `model-catalog.schema.json` and
+  from `run-explanation.schema.json`'s embedded execution shape;
+  `schema_version` enum gains `"0.3.0"` while `"0.1.0"`/`"0.2.0"` stay
+  accepted; `queries.ts`'s catalog-entry projection drops the field; the
+  both-versions-accepted contract test extends to 0.1.0/0.2.0/0.3.0 accepted,
+  0.4.0 refused; a grep sweep accounts for every remaining reference;
+- **the `offered` field**: additive optional boolean on catalog entries,
+  presentation-only, gates no Procedure authoring or Run execution;
+- **the `catalog_version` snapshot**: optional field on
+  `step-execution.schema.json`, captured at the router's actual invoke (not at
+  Procedure load-time validation), surfaced on `run-explanation.schema.json`
+  and on `inspect run`/`inspect case`; a replay test proving every
+  pre-increment-9 execution (lacking the field) still validates and renders;
+- **`tools/guards/check-boundaries.mjs`'s hardcoded catalog filename**, updated
+  to the refreshed file, re-verified against the new four-entry live set;
+- **the ADR-0007 amendment written into ADR-0007 itself**: status becomes
+  Accepted, amended by ADR-0012 and ADR-0017; an amendment section records the
+  `modelDefault` supersession (ADR-0012 D2), the `capabilities` retirement,
+  the tier clarification (what moved, what didn't), and the `selected_by`
+  dead-value judgment note; `docs/architecture/target-architecture.md:241` is
+  corrected to describe the tier/wire-id shape;
+- **the executed ADR status changes**: ADR-0001 through ADR-0006 marked
+  Accepted, dated by the increment that consumed each; ADR-0008 stays Review
+  Draft (Proposed);
+- **self-hosting, unchanged**: the same ten facts, confirmed still passing —
+  no eleventh fact, since this increment touches none of their evidence
+  surfaces;
+- this repository's own **increment-9 Case**, opened from a Signal `--from` a
+  committed proposal, ten conditions reading ADR-0017, accepted, run green on
+  the already-accepted `project.increment-is-complete@1.0.0`, records
+  committed;
+- **the live smoke test, gated**: asked-and-decided one way or the other —
+  either run under Fabio's explicit authorization (extending
+  `tools/live-test/live-call.livetest.ts`, one trivial call per new tier), or
+  skipped in favor of the default hermetic dispatch test (fake `fetchImpl`,
+  proving the router resolves each new tier id to the correct `wireModelId`
+  and effort mapping without a network call);
+- **ADR-0017** (the tier decision, the refresh table, the `catalog_version`
+  and `offered` additions, the ADR-0007 amendment summary, the `selected_by`
+  note, the four process-findings gaps cut with their reasons, the ten-fact
+  self-hosting decision, deviations, and the increment-10 candidate), and
+  `~/continuity-handoffs/inc10-design.md`;
 - local commits on the increment branch.
 
 ### Not authorized in this phase
 
-- **no push, tag, or pull request.** The single push authorization was spent in
-  increment 3; a new one needs Fabio's explicit request, whatever this section
-  says about local commits;
+- **no escalation logic of any kind**, even though tiers make "bind the next
+  tier up" mechanically trivial to write. ADR-0013 D3's gate is unchanged;
+- **no automatic model or tier selection, retry-across-tiers, or
+  failure-driven escalation.** A Procedure still names one exact catalog id,
+  chosen by a human publishing a reviewed definition;
+- **no Decision revisit condition, no Decision supersession field, no
+  unused-declaration guard, no staleness Signal** — all four process-findings
+  gaps, cut again, each with its own reason;
+- **no new consumer scenario and no new demo scenario.** No new command, no
+  new consumer-visible surface; demo scenarios A–I are unchanged and still end
+  as narrated;
+- **no listing/wizard surface built solely to display `offered`.** The field
+  ships correctly now; a surface to render it is not owed by this increment;
 - **no rung 2, no checkpoint manifest, and no Check that reads a commit
-  subject** (ADR-0015 D3; entry condition unchanged and not expected to arise);
-- **no model catalog change of any kind** — no new entry, no version bump, no
-  `capabilities` population, no `catalog_version` snapshot, no ADR-0007
-  amendment, no ADR status edits (0001–0008 stay as they are). All of it is the
-  named increment-9 candidate, built here not at all;
-- **no absorption of the 2026-07-25 process findings** — no Decision revisit
-  condition, no Decision supersession field (the succession field is on the
-  `profile.accepted` event, not on Decisions), no unused-declaration guard, no
-  staleness Signal;
-- **no semantic scan suggestions.** The rescan is the same deterministic
-  scanner re-run; every fact stays `method: "deterministic"`;
-- **no model on any path, and nothing spent.** No agent step anywhere in this
-  increment; `pnpm test:live` is not run;
-- **no unattended entry point** before the ADR-0014 D10 seven-item list exists;
-  **no agent-step output crossing out of the Run record** (ADR-0013 D7.1 — so
-  no rung 3); **no mutation of the working tree by Continuity**, no mutating
-  Procedure, and no mutation-approval gate;
-- **no monetary figure** in product truth, the explanation, or any CLI surface;
-- no MCP server, HTTP API, or SSE; no Context Packs, Recipes, or Areas; no Run
+  subject** (ADR-0015 D3, ADR-0014 D12; unchanged, not expected to arise);
+- **no unattended entry point** before the ADR-0014 D10 seven-item list
+  exists; **no agent-step output crossing out of the Run record** (so no rung
+  3); **no mutation of the working tree by Continuity**, no mutating
+  Procedure, no mutation-approval gate;
+- **no monetary figure** in product truth, the explanation, or any CLI
+  surface;
+- no MCP, HTTP/SSE, Studio-on-runtime, Context Packs, Recipes, Areas, Run
   resume, feedback Signal emission, promotion or learning, SQLite read model,
-  OTLP export, or wiring Studio to the runtime; no multi-writer concurrency or
-  authentication;
+  OTLP export, or multi-writer concurrency;
 - **no modification of `~/WebstormProjects/nestfolio` or
-  `~/WebstormProjects/continuity-lab`** — read-only evidence; temp-dir
-  consumers only;
-- **no change to the bytes of any file whose digest the committed ledger
-  cites** —
-  `.continuity/procedures/project.name-verifying-tests.1.0.0.procedure.json`
-  and
-  `.continuity/procedures/project.increment-is-complete.1.0.0.procedure.json` —
-  and no change to the shipped check/procedure definition files at existing
-  versions. The committed `.continuity/profile.json` is expected to stay
-  byte-identical too: this repository's rescan proposes no change, so nothing
-  may rewrite it.
+  `~/WebstormProjects/continuity-lab`.** Read-only evidence; nothing in this
+  increment touches a consumer at all;
+- **no push, tag, or pull request** — ever, without Fabio's explicit request;
+- **no change to the bytes of the ledger-cited Procedure files**
+  (`.continuity/procedures/project.name-verifying-tests.1.0.0.procedure.json`,
+  `.continuity/procedures/project.increment-is-complete.1.0.0.procedure.json`)
+  or any existing shipped check/procedure definition file. The committed
+  `.continuity/profile.json` stays byte-identical — nothing in this increment
+  touches the Project Profile at all.
 
 ### Expected verification set for a complete checkpoint
 
@@ -353,42 +365,43 @@ is deterministic, hermetic, and free; `pnpm test:live` is not run.
 2. `pnpm format:check`
 3. `pnpm lint`
 4. `pnpm typecheck`
-5. `pnpm contracts:check`
+5. `pnpm contracts:check` — now validating `model-catalog.schema.json` 0.3.0
+   and the widened `run-explanation`/`step-execution` shapes
 6. `pnpm test`
-7. `pnpm test:tap` — the reviewed TAP slice, within the profile's declared
-   bounds, now publishing ten facts
+7. `pnpm test:tap` — the reviewed TAP slice, still publishing ten facts
 8. `pnpm build`
 9. `pnpm test:e2e`
-10. `pnpm test:consumer` — now including the rescan/second-command scenario
-11. `pnpm guards` — including the committed `.continuity/` categories
-12. `pnpm demo` — every scenario through I, each ending as narrated
-13. report the exact commands and results plus `git status --short`, the current
-    branch, and that nothing was pushed, tagged, or opened as a pull request
+10. `pnpm test:consumer` — unchanged; this increment touches no consumer
+11. `pnpm guards` — including the boundary guard re-pointed at the refreshed
+    catalog file
+12. `pnpm demo` — scenarios A–I, unchanged, each still ending as narrated
+13. report the exact commands and results plus `git status --short`, the
+    current branch, and that nothing was pushed, tagged, or opened as a pull
+    request
 
 Steps 2–12 are `pnpm verify`. The chain is hermetic by reviewed configuration
-plus guards; `pnpm test:live` is **not** part of it and is **not run** in this
-increment. `pnpm guards` runs twice per chain — once as step 11 and once inside
-`test:tap` as a named assertion; that is intended, not a mistake to optimize
-away.
+plus guards; `pnpm test:live` is **not** part of it and stays opt-in, requiring
+Fabio's explicit authorization before it runs at all in this increment.
+`pnpm guards` runs twice per chain (step 11 and inside `test:tap`); that is
+intended.
 
 ### Invariants this increment does not exercise
 
-State this plainly in every report. Increment 8 invokes no model on any path
-and spends nothing. It demonstrates invariant 8 in full for the first time —
-deterministic scan, reviewed acceptance, rescan proposing diffs, never a silent
-rewrite — but does **not** demonstrate: the mutation-approval gate, the
-feedback loop and its guards (invariant 7), Run resume, semantic scan
-suggestions, Context Packs or Areas, escalation or retry, promotion or learning
-(ADR-0008), HTTP/SSE/MCP/Studio-on-runtime, the SQLite read model, OTLP export,
-or multi-writer concurrency. The grounding Check still verifies quotation only.
-**No unattended consumer exists:** every Signal and every Run in every ledger
-was started by a human at a keyboard. And this increment's own ceiling: the
-second command is a hermetic stub on a fixture consumer — Nestfolio's real
-suite, and a real second command a real Case names, remain later increments'
-concerns and are named as out of scope on every surface that shows them.
+State this plainly in every report. Increment 9 invokes no model on any
+default path and spends nothing by default (the one gated exception is the
+live smoke test, explicitly authorized or explicitly skipped). It does not
+demonstrate: the mutation-approval gate, the feedback loop and its guards
+(invariant 7), Run resume, semantic scan suggestions, Context Packs or Areas,
+escalation or retry, promotion or learning, HTTP/SSE/MCP/Studio-on-runtime,
+the SQLite read model, OTLP export, or multi-writer concurrency. The grounding
+Check still verifies quotation only. **No unattended consumer exists:** every
+Signal and every Run in every ledger was started by a human at a keyboard.
+This increment touches no Project Profile, no consumer, and no rescan/diff
+path at all — invariant 8 is neither exercised nor regressed; it simply is not
+this increment's subject.
 
 ### Recommended next operation
 
 When this increment is complete and Fabio has approved its closing report, the
-next operation is the increment-9 design session, started with
-`Run ~/continuity-handoffs/inc9-design.md`.
+next operation is the increment-10 design session, started with
+`Run ~/continuity-handoffs/inc10-design.md`.

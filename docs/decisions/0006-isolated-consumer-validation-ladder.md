@@ -1,11 +1,17 @@
 # ADR-0006: Isolated Consumer Validation and Adoption Ladder
 
-- Status: **Review Draft (Proposed)**
+- Status: **Accepted** (status corrected 2026-07-25 by ADR-0017; implemented by
+  increment 2, 2026-07-22 — `tools/harness/consumer-harness.mjs` first held
+  this record's pack/isolate/install machinery, proven since on the ladder's
+  further rungs (increments 6 and 7). Leaving this record a Stage 0 draft five
+  increments after it was consumed is one of the defects the 2026-07-25
+  process-findings review found.)
 - Date: 2026-07-20
 - Scope: consumer fixtures, integration isolation, and adoption sequence
 
-This record defines future validation targets. Stage 0 does not implement Tiny
-Orders, self-hosting, or Nestfolio integration.
+This record defined future validation targets and was accepted once
+increment 2 implemented self-hosting and the isolated packed-artifact harness.
+Rung-2 public-distribution promotion evidence is not claimed, per ADR-0010.
 
 ## Context
 

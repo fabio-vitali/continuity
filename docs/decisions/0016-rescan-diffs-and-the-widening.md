@@ -1,6 +1,6 @@
 # ADR-0016: Rescans Propose Diffs — and the Widening They Earn
 
-- Status: **Proposed** (2026-07-25, awaiting the increment-8 completion report)
+- Status: **Accepted** (2026-07-25, Fabio approved the increment-8 completion report by opening the increment-9 design session)
 - Date: 2026-07-25
 - Scope: increment 8 — the other half of invariant 8 for a fresh consumer:
   "Rescans propose diffs; they never silently rewrite accepted configuration."

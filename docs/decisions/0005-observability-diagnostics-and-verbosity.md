@@ -1,12 +1,17 @@
 # ADR-0005: Observability, Diagnostics, and Verbosity
 
-- Status: **Review Draft (Proposed)**
+- Status: **Accepted** (status corrected 2026-07-25 by ADR-0017; implemented by
+  increment 1, 2026-07-22 — the three-planes split, verbosity levels, and
+  explanation surfaces this record proposes were built there. Leaving this
+  record a Stage 0 draft five increments after it was consumed is one of the
+  defects the 2026-07-25 process-findings review found.)
 - Date: 2026-07-20
 - Scope: product truth, telemetry, explanation, privacy, and feedback safety
 
-This record defines the contract the first runtime increment must satisfy. Stage
-0 demonstrates it with fixtures and does not perform real instrumentation or
-export.
+This record defined the contract the first runtime increment had to satisfy
+and was accepted once that increment implemented it. Real OTLP export and
+Studio-on-runtime instrumentation remain unbuilt, as later phase sections
+state.
 
 ## Context
 
