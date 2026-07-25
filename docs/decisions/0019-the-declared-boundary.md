@@ -52,7 +52,56 @@
 
 ## The real-run outcome (checkpoint 6, recorded verbatim)
 
-_To be written at checkpoint 6, the moment it happens._
+`CONTINUITY_REAL_CONSUMER=1 CONTINUITY_REAL_CONSUMER_ROOT=~/WebstormProjects/nestfolio
+pnpm test:real-consumer`, run once on 2026-07-25 — both variables set
+explicitly, so the env-only happy path (D-E) was proven for real in the same
+increment that introduced it. No model was invoked and nothing was spent.
+
+- **The move, first, in the source repository:** Nestfolio's owner-authorized
+  hand added exactly one line to its real `package.json` —
+  `"test:continuity-level1:tap": "node --test --test-reporter=tap
+tests/continuity-level-1.test.mjs"` — committed locally as
+  `4949f2a76c6ca4484a22f5166f59105f5be53d7c`
+  ("declare a TAP-reporter variant of test:continuity-level1", diffstat
+  `package.json | 3 ++-`: the one line plus the preceding line's trailing
+  comma), on top of the increment-10 HEAD `cf45ef38a003…`. Nothing else in
+  its tree was touched; nothing was pushed. The suite was not run in the
+  source: its first execution on the new selection was the recorded one,
+  inside the runner.
+- Source at the run: HEAD `4949f2a76c6ca4484a22f5166f59105f5be53d7c`,
+  working tree clean, 3,744 tracked files, pnpm 10.30.3 on PATH. The ignored
+  `.env` was present at the source and structurally absent from the
+  tracked-bytes copy. The sidecar install left no `node_modules` and no
+  lockfile rewrite in the copy.
+- The real scan proposed the same facts as increment 10 plus the new
+  declared variant: `test-command "node --test --test-reporter=tap
+tests/continuity-level-1.test.mjs"`
+  (`package.json#scripts.test:continuity-level1:tap`, confidence 1) beside
+  the declared `test-command "nx run-many -t test"` fact, which stays a fact
+  and is never run. Bound command:
+  `pnpm run --silent test:continuity-level1:tap`.
+- The played project hand committed the per-assertion Procedure —
+  `project.verify-declared-level1-tests@1.0.0`, **byte-identical to the
+  hermetic twin's TAP-arc Procedure** — and a definition of done naming
+  every one of the suite's 14 declared tests, one completion condition per
+  named test, each judged by `official.declared-test-passes@1.0.0` on its
+  own `test_name`.
+- **The real declared level-1 suite exited 0, and the test Check judged all
+  14 declared assertions on the TAP evidence: 14 of 14 passed.** The Case is
+  **verified**, per assertion — the product's preferred evidence shape, on
+  the first real onboarded project. Run `run-9ccedbad3908`, evidence digest
+  `sha256:6ac7b989a21c4310…`.
+- Coexistence, proven again on the real foreign `.continuity/`: **36/36
+  foreign files byte-identical** after the whole path ran; everything the
+  product wrote sat at known product paths (`.gitignore` — written, not
+  found: the real Nestfolio carries none of its own — `profile.json`,
+  `ledger/events.jsonl`, `evidence/*`) beside the played project hand's own
+  commits (`procedures/`, `cases/`).
+- Source after: HEAD unchanged, working tree exactly as it was. The copy,
+  the sidecar, and the pack directory were disposed. The machinery reported
+  no deviation; the runner exited 0. No executor bound was tripped: the
+  14-test suite and its TAP report finished well inside the 120 s timeout
+  and the 1 MiB output cap.
 
 ## Mechanical deviations from the implementation handoff
 

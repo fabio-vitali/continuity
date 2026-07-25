@@ -1,12 +1,13 @@
 #!/usr/bin/env node
-// The opt-in real-consumer runner (increment 10, ADR-0018).
+// The opt-in real-consumer runner (increment 10, ADR-0018; per-assertion
+// shape since increment 11, ADR-0019).
 //
-// It drives the exact machinery consumer-test scenario i asserts and demo
-// scenario J narrates — the tracked-bytes archive copy, the sidecar install,
-// the real scan, the reviewed acceptance, the one-condition Case judged by
-// the exit-code Check, the coexistence proof, disposal — against the REAL
-// consumer repository. It spends nothing and invokes no model: every step is
-// command + check only.
+// It drives the exact machinery consumer-test scenario j asserts and demo
+// scenario K narrates — the tracked-bytes archive copy, the sidecar install,
+// the real scan, the reviewed acceptance binding the consumer's own declared
+// TAP variant, the per-assertion Case judged by the test Check, the
+// coexistence proof, disposal — against the REAL consumer repository. It
+// spends nothing and invokes no model: every step is command + check only.
 //
 // It is NEVER part of `verify`, `test`, `test:consumer`, or `demo`. It is
 // gated exactly as the live test is gated: it refuses loudly unless
@@ -29,9 +30,8 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 import {
-  TWIN_PROCEDURE,
-  TWIN_PROCEDURE_REF,
-  TWIN_PROPOSAL,
+  TWIN_TAP_PROCEDURE,
+  TWIN_TAP_PROCEDURE_REF,
   commit,
   digestContinuityFiles,
   disposeConsumer,
@@ -45,8 +45,62 @@ import {
   writeProjectProcedure,
 } from '../harness/consumer-harness.mjs';
 
-/** The real declared script a human selects at acceptance — the honest slice. */
-const REAL_TEST_SCRIPT = 'test:continuity-level1';
+/**
+ * The real declared script a human selects at acceptance — since increment 11
+ * the TAP-emitting variant the consumer's owner declared himself
+ * (`node --test --test-reporter=tap tests/continuity-level-1.test.mjs`),
+ * exactly the one-line move the product's signpost promises every consumer.
+ * With readable declared evidence, the per-assertion shape — the product's
+ * preferred evidence — is available on the real project (ADR-0019 D-C).
+ */
+const REAL_TEST_SCRIPT = 'test:continuity-level1:tap';
+
+/**
+ * The named tests of the real declared level-1 suite, read from the suite
+ * file as a targeted fact check (running it is not one: its first execution
+ * on the new selection is the recorded one, below).
+ */
+const REAL_TEST_NAMES = [
+  'C1/C2/C4/C6: inspect exposes one Level 1 Procedure and a complete exact lock',
+  'C1/C6: invoke returns bounded Claude Code delegation and non-canonical provenance',
+  'missing primary Skill asset fails closed',
+  'locked asset digest mismatch fails before delegation',
+  'missing declared prerequisite fails with remediation',
+  'duplicate Procedure id/version fails activation preflight',
+  'duplicate asset source fails activation preflight',
+  'mixed 1.0.0 and 1.0.1 identity fails closed',
+  'locked byte-size mismatch fails closed even with a coherent aggregate digest',
+  'an unenumerated file under the Skill root fails closed',
+  'tampered aggregate lock digest fails closed',
+  'representative Level 2-6 authority and completion claims are rejected',
+  'corrupt lock fails closed',
+  'C3/C7: disable leaves direct current Skill discoverable and target removable',
+];
+
+/**
+ * The real definition of done: one completion condition per named test,
+ * judged by the test Check on the declared TAP evidence. The Procedure is the
+ * twin's TAP-arc Procedure, byte-identical — the same machinery, literally —
+ * while the conditions carry the real suite's own names.
+ */
+const REAL_PROPOSAL = {
+  title: 'Every declared assertion of the real level-1 continuity suite is verified',
+  intended_outcome:
+    'Each named assertion of the declared level-1 continuity suite passes with Proof, judged ' +
+    'by the test Check reading the TAP evidence the consumer’s own declared variant script ' +
+    'emits. Exit code zero is not completion: a report that cannot be read blocks this Case.',
+  completion_conditions: REAL_TEST_NAMES.map((testName, index) => ({
+    condition_id: `level1-test-${String(index + 1).padStart(2, '0')}`,
+    statement: `The declared assertion "${testName}" passes.`,
+    checks: [
+      {
+        check_id: 'official.declared-test-passes',
+        version: '1.0.0',
+        params: { test_name: testName },
+      },
+    ],
+  })),
+};
 
 const say = (line = '') => console.log(line);
 
@@ -247,15 +301,16 @@ try {
   say(
     wrap(
       'Continuity never edits a consumer, so the files a real project would commit are written ' +
-        'here by this runner, playing the project hand and labelled as such: the exit-code ' +
-        'Procedure and the one-condition Case proposal. The suite emits the spec reporter, not ' +
-        'TAP, so per-assertion conditions are not available for this declaration; the honest ' +
-        'judge is the exit-code check.',
+        'here by this runner, playing the project hand and labelled as such: the per-assertion ' +
+        'Procedure (byte-identical to the hermetic twin’s) and a definition of done naming ' +
+        `every one of the suite's ${REAL_TEST_NAMES.length} declared tests. The consumer's ` +
+        'owner declared the TAP variant himself — the signposted one-line move — so the ' +
+        'declared evidence is readable and each assertion is judged by the test Check.',
       '  ',
     ),
   );
-  const definitionPath = writeProjectProcedure(copy, TWIN_PROCEDURE);
-  const proposalPath = writeCaseProposal(copy, TWIN_PROPOSAL, 'level1.case.json');
+  const definitionPath = writeProjectProcedure(copy, TWIN_TAP_PROCEDURE);
+  const proposalPath = writeCaseProposal(copy, REAL_PROPOSAL, 'level1.case.json');
   commit(copy, 'commit the level-1 Procedure and definition of done (played project hand)');
   const procedureAccepted = cli([
     'procedure',
@@ -296,7 +351,7 @@ try {
   // ------------------------------------------------------- the real run --
 
   say();
-  say('── The Run: the real declared level-1 suite, judged by its exit code');
+  say('── The Run: the real declared level-1 suite, judged per assertion');
   say();
   const started = cli([
     'run',
@@ -304,20 +359,32 @@ try {
     '--case',
     caseId,
     '--procedure',
-    TWIN_PROCEDURE_REF,
+    TWIN_TAP_PROCEDURE_REF,
     '--format',
     'json',
   ]);
   const result = started.stdout ? JSON.parse(started.stdout) : { checks: [], steps: [] };
   const commandStep = (result.steps ?? []).find((step) => step.executor === 'command');
-  const verdict = result.checks?.[0];
+  const checkResults = result.checks ?? [];
 
   say(`  the bound command exited ${commandStep?.command_result?.exit_code ?? 'unknown'}.`);
-  say(`  the exit-code check ${verdict?.status ?? 'produced no verdict'}:`);
-  say(wrap(verdict?.detail ?? '(no detail)', '    '));
-  if ((verdict?.proof ?? []).length > 0) {
+  say(
+    `  the test check judged each of the ${REAL_TEST_NAMES.length} declared assertions on its own name:`,
+  );
+  for (const verdict of checkResults) {
     say(
-      `  evidence digests: ${verdict.proof.map((proof) => `${proof.digest.slice(0, 23)}…`).join(', ')}`,
+      `    ${verdict.status === 'passed' ? '✓' : '✗'} ${verdict.params?.test_name ?? verdict.completion_condition_ids?.[0]}` +
+        `${verdict.status === 'passed' ? '' : ` — ${verdict.reason_code}`}`,
+    );
+  }
+  const evidenceDigests = [
+    ...new Set(
+      checkResults.flatMap((verdict) => (verdict.proof ?? []).map((proof) => proof.digest)),
+    ),
+  ];
+  if (evidenceDigests.length > 0) {
+    say(
+      `  evidence digests: ${evidenceDigests.map((digest) => `${digest.slice(0, 23)}…`).join(', ')}`,
     );
   }
   say();
@@ -334,6 +401,11 @@ try {
     'the Run produced a verdict (either way) rather than failing to run',
     result.outcome === 'verified' || result.outcome === 'blocked',
     `outcome=${result.outcome}, stderr=${started.stderr}`,
+  );
+  machinery(
+    'one verdict arrived per declared test of the level-1 suite',
+    checkResults.length === REAL_TEST_NAMES.length,
+    `${checkResults.length} verdicts for ${REAL_TEST_NAMES.length} declared tests`,
   );
 
   // ------------------------------------------------- the coexistence proof --
