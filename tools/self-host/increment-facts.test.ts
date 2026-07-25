@@ -1,9 +1,14 @@
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { readFile, readdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import type { ProfileDiff, ProjectProfile } from '@continuity/contracts/runtime';
+import { canonicalJson, toDomain } from '@continuity/contracts/runtime';
+import { boundScriptName, diffProfile, summarizeProfileDiff } from '@continuity/core';
+import { DeterministicProjectScanner } from '@continuity/project';
 import { describe, expect, it } from 'vitest';
 
 /**
@@ -137,6 +142,43 @@ export function caseProposalsMatchLedger(
   };
 }
 
+/**
+ * Fact: the committed Project Profile's canonical digest equals the latest
+ * `profile.accepted` event's `profile_digest` — the profile-side twin of the
+ * Procedure drift fact. It reads committed state, never this Run's outcome.
+ */
+export function profileMatchesAcceptance(
+  profileDigest: string,
+  latestAcceptedDigest: string | null,
+): Verdict {
+  if (latestAcceptedDigest === null) {
+    return { ok: false, detail: 'the ledger records no profile acceptance' };
+  }
+  const ok = profileDigest === latestAcceptedDigest;
+  return {
+    ok,
+    detail: ok
+      ? 'the committed profile still hashes to its accepted digest'
+      : `the committed profile hashes to ${profileDigest}, but the latest acceptance recorded ${latestAcceptedDigest}`,
+  };
+}
+
+/**
+ * Fact: a fresh deterministic scan, compared through the same pure diff the
+ * rescan renders, proposes no change to the accepted Project Profile. This is
+ * the declaration-staleness tripwire: if a later increment changes what the
+ * scanner reads without a reviewed rescan, the increment Case blocks by this
+ * condition's name.
+ */
+export function rescanProposesNoChange(diff: ProfileDiff): Verdict {
+  return {
+    ok: !diff.changed,
+    detail: diff.changed
+      ? `the rescan proposes: ${summarizeProfileDiff(diff)}`
+      : 'a fresh deterministic scan proposes no change',
+  };
+}
+
 // ----------------------------------------------------------- real-repo reads --
 
 async function readOrThrow(path: string, what: string): Promise<string> {
@@ -191,6 +233,31 @@ async function readCommittedProposals(): Promise<{ path: string; document: CaseC
   return proposals;
 }
 
+async function readAcceptedProfile(): Promise<{
+  profile: ProjectProfile;
+  digest: string;
+  latestAcceptedDigest: string | null;
+}> {
+  const raw = await readOrThrow(
+    join(repositoryRoot, '.continuity', 'profile.json'),
+    'The reviewed Project Profile',
+  );
+  const record: unknown = JSON.parse(raw);
+  const digest = `sha256:${createHash('sha256').update(canonicalJson(record)).digest('hex')}`;
+  const ledger = await readOrThrow(
+    join(repositoryRoot, '.continuity', 'ledger', 'events.jsonl'),
+    'The accepted-event ledger',
+  );
+  const latestAcceptedDigest =
+    ledger
+      .split('\n')
+      .filter((line) => line.trim().length > 0)
+      .map((line) => JSON.parse(line) as { type: string; data: { profile_digest?: string } })
+      .filter((event) => event.type === 'profile.accepted')
+      .at(-1)?.data.profile_digest ?? null;
+  return { profile: toDomain<ProjectProfile>(record), digest, latestAcceptedDigest };
+}
+
 const git = (args: string[]) => spawnSync('git', args, { cwd: repositoryRoot, encoding: 'utf8' });
 
 // ------------------------------------ the named facts, decided over this repo --
@@ -238,6 +305,27 @@ describe('self-hosting: the increment decides its own facts', () => {
     const verdict = branchNotPublished(upstream.status ?? 1, tags.stdout);
     expect(verdict.ok, verdict.detail).toBe(true);
   });
+
+  it('the committed Project Profile still matches its acceptance', async () => {
+    const { digest, latestAcceptedDigest } = await readAcceptedProfile();
+    const verdict = profileMatchesAcceptance(digest, latestAcceptedDigest);
+    expect(verdict.ok, verdict.detail).toBe(true);
+  });
+
+  // The scanner runs in-process against this repository — it reads and never
+  // writes, and no `continuity` command is spawned. The accepted selections
+  // are derived from the accepted profile, the way the rescan derives them.
+  it('a fresh deterministic scan proposes no change to the accepted Project Profile', async () => {
+    const { profile } = await readAcceptedProfile();
+    const scanner = new DeterministicProjectScanner({ root: repositoryRoot });
+    const bindCommands = Object.keys(profile.commands).filter((name) => name !== 'test');
+    const proposal = await scanner.scan({
+      testScript: boundScriptName(profile.commands.test),
+      ...(bindCommands.length === 0 ? {} : { bindCommands }),
+    });
+    const verdict = rescanProposesNoChange(diffProfile({ accepted: profile, proposal }));
+    expect(verdict.ok, verdict.detail).toBe(true);
+  });
 });
 
 // -------------------------- each fact assertion fails when its fact is false --
@@ -278,6 +366,45 @@ describe('self-hosting: each fact assertion fails when its fact is false', () =>
     expect(guardsPass(0)).toBe(true);
     expect(guardsPass(1)).toBe(false);
     expect(guardsPass(null)).toBe(false);
+  });
+
+  it('the profile-acceptance decision fails on a drifted digest and on a missing acceptance', () => {
+    const digest = `sha256:${'a'.repeat(64)}`;
+    expect(profileMatchesAcceptance(digest, `sha256:${'b'.repeat(64)}`).ok).toBe(false);
+    expect(profileMatchesAcceptance(digest, null).ok).toBe(false);
+    expect(profileMatchesAcceptance(digest, digest).ok).toBe(true);
+  });
+
+  it('the rescan decision fails on a non-empty diff, naming what the rescan proposes', () => {
+    const changed: ProfileDiff = {
+      schemaVersion: '0.1.0',
+      changed: true,
+      facts: {
+        added: [
+          {
+            factId: 'fact-000000000001',
+            kind: 'node-version',
+            value: '25.0.0',
+            source: '.node-version',
+            confidence: 1,
+            method: 'deterministic',
+          },
+        ],
+        removed: [],
+      },
+      commands: [],
+    };
+    const verdict = rescanProposesNoChange(changed);
+    expect(verdict.ok).toBe(false);
+    expect(verdict.detail).toContain('node-version');
+    expect(
+      rescanProposesNoChange({
+        schemaVersion: '0.1.0',
+        changed: false,
+        facts: { added: [], removed: [] },
+        commands: [],
+      }).ok,
+    ).toBe(true);
   });
 
   it('the Case-matches-ledger decision fails on a committed Case the ledger never opened', () => {

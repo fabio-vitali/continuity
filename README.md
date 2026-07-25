@@ -70,8 +70,8 @@ pnpm install --frozen-lockfile
 pnpm demo
 ```
 
-`pnpm demo` packs the real artefact, installs it into eight throwaway copies of example fixtures —
-seven of Tiny Orders and one shaped like Nestfolio's real declaration — and narrates what happens: a
+`pnpm demo` packs the real artefact, installs it into nine throwaway copies of example fixtures —
+seven of Tiny Orders and two shaped like Nestfolio's real declaration — and narrates what happens: a
 Signal arrives, a human writes and accepts a Case, one authorized Run executes the project's own
 declared test command, and a Check decides the outcome.
 
@@ -95,6 +95,14 @@ declared test command, and a Check decides the outcome.
   `test`-prefixed) is onboarded for the first time: Continuity proposes exactly one bound test
   command, a person selects the hermetic check with `--test-script` and accepts, and the project's
   first definition of done is **verified**, each condition judged on its own test.
+- **I** — the same project **grows, by its own hand**: its node pin moves and it declares a lint
+  gate. `continuity init` on the onboarded project is now the **rescan**: it shows the change as a
+  reviewable diff and writes nothing. A person binds the gate with `--bind-command` and accepts —
+  a **new profile version with its own Decision, superseding the first, never a rewrite**. The
+  grown definition of done runs two bound commands under **two different Checks** and is
+  **verified**; with the gate broken to exit 1, the same definition of done is **blocked**, naming
+  that condition. The demo closes with the packed binary pointed at this repository itself, whose
+  rescan proposes **no change** — the stability half of the same promise, free.
 
 No model is called anywhere: the answers of C and D were written by hand and replayed, and those of
 E and F were submitted by the demo script playing the external coding agent, labeled as exactly
@@ -109,6 +117,18 @@ can decide from that bound command; it does not decide that the project's real s
 code is good, or that the work is done — those remain a person's word — and **the coding agent still
 writes the assertions that judge the coding agent** (ADR-0014, D7). Nestfolio's real
 `nx run-many -t test` fan-out and its cloud tests are never installed or run here.
+
+Scenario I carries the same honesty into the rescan and the new Check. The rescan reads what the
+deterministic scanner reads — the declaration and the reviewed selections — so **a new script nobody
+binds produces no diff**; Continuity observes what it reads and what a human binds, not every
+declared script. A second bound command enters **only by human selection** (`--bind-command`, and
+only a script `package.json` already declares); the scanner still proposes exactly one bound command
+on its own. And `official.declared-command-succeeds` reads **an exit code and nothing else**: it is
+strictly weaker than `official.declared-test-passes` on a test command — a suite whose every test is
+skipped still exits zero — and must never be presented as covering what the test Check covers. It
+earns its keep on the second, non-test command. The growth in scenario I is a hermetic stub on a
+fixture project; a real second command a real Case names, and Nestfolio's real suite, remain later
+increments' concerns.
 
 ## Run the CLI against the fixture
 
@@ -275,6 +295,17 @@ and verified. What they decide is those facts and nothing more; that the chain i
 good, and the summary is honest stays the session's word and Fabio's go. See
 [ADR-0014](docs/decisions/0014-the-increments-own-definition-of-done.md) and
 [ADR-0015](docs/decisions/0015-the-first-real-consumer-declaration.md).
+
+Since increment 8 the fact channel also decides the profile's own stability. The reviewed TAP slice
+publishes **ten facts**, and the two new ones read the reviewed configuration itself: **the
+committed Project Profile still hashes to its accepted digest** (the profile-side twin of the
+Procedure drift fact), and **a fresh deterministic scan — run in-process and compared through the
+same pure diff the rescan renders — proposes no change to it**. The second is the
+declaration-staleness tripwire: if a later increment changes what the scanner reads without a
+reviewed rescan, the increment's own Case blocks by that condition's name. This repository's profile
+was accepted once and has not needed to move, so its rescan is the honest no-op; the change half of
+invariant 8 — rescan, diff, a superseding acceptance — is demonstrated on the fresh consumer of
+scenario I, never by re-accepting this profile as ceremony.
 
 `.continuity/recorded-answers.json` is committed. Its `answers` section **was written by hand**;
 its `submissions` section was written by `continuity agent submit` on behalf of external coding

@@ -42,6 +42,7 @@ import {
   prepareConsumer,
   run,
   walkTheCase,
+  workspaceRoot,
   writeCaseProposal,
   writeGateStub,
   writeProjectProcedure,
@@ -1080,6 +1081,54 @@ function playScenarioI(tarball) {
   disposeConsumer(consumer);
 }
 
+/**
+ * Continuity watching Continuity: the packed binary, pointed at this
+ * repository itself — its own consumer since increment 2 — renders the first
+ * real rescan. It reads and writes nothing; the stability half of invariant 8
+ * is shown here, and the change half on the fixture project of scenario I.
+ */
+function playSelfRescan(tarball) {
+  const host = prepareConsumer('demo-self-rescan', null);
+  gitInit(host, 'tiny-orders fixture as an install host');
+  const cli = installPackedArtifact(host, tarball);
+
+  const rescan = cli(['init', '--project', workspaceRoot]);
+
+  say();
+  say('── Continuity watching Continuity — the first real rescan');
+  say();
+  say(
+    wrap(
+      'The same packed binary, pointed at the Continuity repository itself, which has been ' +
+        'its own consumer since increment 2. `continuity init` on an onboarded project is the ' +
+        'rescan, and it says:',
+      '  ',
+    ),
+  );
+  say('    no change — a fresh deterministic scan proposes exactly the accepted content.');
+  say();
+  say(
+    wrap(
+      'This repository’s profile was accepted once and has not needed to move, so the honest ' +
+        'rescan is a no-op — re-acceptance would be ceremony, and the digest-aware comparison ' +
+        'refuses it by design. Nothing was written, and nothing was spent.',
+      '  ',
+    ),
+  );
+
+  expect('the self-rescan succeeds', rescan.status === 0);
+  expect(
+    'the self-rescan proposes no change against the accepted profile',
+    rescan.stdout.includes('no change — a fresh deterministic scan proposes exactly'),
+  );
+  expect(
+    'the self-rescan writes nothing and leaves nothing to accept',
+    rescan.stdout.includes('Nothing has been written, and there is nothing to accept.'),
+  );
+
+  disposeConsumer(host);
+}
+
 const { tarball, packDir, version } = packArtifact();
 try {
   say(`Continuity ${version} — a demonstration, in Observe mode.`);
@@ -1100,6 +1149,7 @@ try {
   playScenarioG(tarball);
   playScenarioH(tarball);
   playScenarioI(tarball);
+  playSelfRescan(tarball);
 
   say();
   say('── All nine endings wrote nothing outside .continuity/.');
