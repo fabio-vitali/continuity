@@ -368,6 +368,12 @@ describe('continuity init --bind-command', () => {
     expect(stdout()).toContain('no change');
   });
 
+  it('refuses an undeclared --bind-command at rescan: explicit input is a usage error, not drift', async () => {
+    await cli(['init', '--accept', '--reason', 'reviewed-and-accepted']);
+    expect(await cli(['init', '--bind-command', 'deploy'])).toBe(2);
+    expect(stderr()).toContain('declares no `scripts.deploy`');
+  });
+
   it('still refuses an undeclared script on a widened profile, writing nothing', async () => {
     expect(
       await cli([

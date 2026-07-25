@@ -256,6 +256,140 @@ export const NESTFOLIO_ONBOARDING_PROPOSAL = {
   ],
 };
 
+// ---------------------------------------------- the grown Nestfolio consumer --
+
+/**
+ * The lint-shaped gate the project later binds — a name echoing Nestfolio's
+ * real `lint` gate, pointing at a deterministic hermetic stub.
+ */
+export const NESTFOLIO_GATE_SCRIPT = 'lint:continuity-gate';
+export const NESTFOLIO_GATE_FILE = join('tools', 'continuity-lint-gate.mjs');
+
+export const NESTFOLIO_GROWN_PROCEDURE_ID = 'project.verify-test-and-gate';
+export const NESTFOLIO_GROWN_PROCEDURE_VERSION = '1.0.0';
+export const NESTFOLIO_GROWN_PROCEDURE_REF = `${NESTFOLIO_GROWN_PROCEDURE_ID}@${NESTFOLIO_GROWN_PROCEDURE_VERSION}`;
+
+/**
+ * The grown consumer's own Procedure: run the bound test, judge it with the
+ * test Check; run the bound gate, judge it with the exit-code Check. Two
+ * different Checks in one Run, each strictly on its own evidence.
+ */
+export const NESTFOLIO_GROWN_PROCEDURE = {
+  schema_version: '0.1.0',
+  procedure_id: NESTFOLIO_GROWN_PROCEDURE_ID,
+  version: NESTFOLIO_GROWN_PROCEDURE_VERSION,
+  title: 'Verify the bound hermetic test and the bound lint gate',
+  provenance: 'project',
+  mutating: false,
+  steps: [
+    {
+      step_id: 'run-declared-test',
+      title: 'Run the bound test command',
+      executor: 'command',
+      command_ref: 'test',
+    },
+    {
+      step_id: 'evaluate-declared-test',
+      title: 'Evaluate the declared-test Check',
+      executor: 'check',
+      check_id: 'official.declared-test-passes',
+      check_version: '1.0.0',
+    },
+    {
+      step_id: 'run-lint-gate',
+      title: 'Run the bound lint gate',
+      executor: 'command',
+      command_ref: NESTFOLIO_GATE_SCRIPT,
+    },
+    {
+      step_id: 'evaluate-lint-gate',
+      title: 'Evaluate the exit-code Check on the gate',
+      executor: 'check',
+      check_id: 'official.declared-command-succeeds',
+      check_version: '1.0.0',
+    },
+  ],
+};
+
+/**
+ * The grown consumer's definition of done: two conditions, two different
+ * Checks, each with its own parameters. The distinction is shown, not blurred:
+ * `official.declared-test-passes` still guards the test condition, and the
+ * exit-code Check judges only the gate.
+ */
+export const NESTFOLIO_GROWN_PROPOSAL = {
+  title: 'The grown project verifies its bound test and its bound gate',
+  intended_outcome:
+    'The bound hermetic suite still proves its empty-portfolio assertion, and the bound lint ' +
+    'gate exits zero — each condition judged by its own Check. The exit-code Check reads an ' +
+    'exit code and nothing else, so the test condition stays guarded by the test Check.',
+  completion_conditions: [
+    {
+      condition_id: 'portfolio-test-passes',
+      statement: 'The bound hermetic suite passes its empty-portfolio assertion.',
+      checks: [
+        {
+          check_id: 'official.declared-test-passes',
+          version: '1.0.0',
+          params: { test_name: 'an empty portfolio is worth zero' },
+        },
+      ],
+    },
+    {
+      condition_id: 'lint-gate-exits-zero',
+      statement: 'The bound lint gate exits zero.',
+      checks: [
+        {
+          check_id: 'official.declared-command-succeeds',
+          version: '1.0.0',
+          params: { command: NESTFOLIO_GATE_SCRIPT },
+        },
+      ],
+    },
+  ],
+};
+
+/** The node pin the project moves to when it grows — the fixture starts at 24.14.0. */
+export const NESTFOLIO_GROWN_NODE_VERSION = '24.15.0';
+
+/**
+ * THE PROJECT'S OWN DEVELOPMENT, played by the harness and labelled as such:
+ * Continuity never edits a consumer, so the growth a rescan observes is
+ * written here — the `.node-version` pin moves (a realistic change in
+ * Nestfolio's own shape; it carries exactly this file) and a lint-shaped
+ * deterministic hermetic gate stub appears, which `package.json` declares but
+ * nobody binds yet. Returns the commit that captured the growth as the
+ * project's own history.
+ */
+export function growNestfolioConsumer(consumer) {
+  writeFileSync(join(consumer, '.node-version'), `${NESTFOLIO_GROWN_NODE_VERSION}\n`, 'utf8');
+  const manifestPath = join(consumer, 'package.json');
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+  manifest.scripts[NESTFOLIO_GATE_SCRIPT] = `node ${NESTFOLIO_GATE_FILE.split(sep).join('/')}`;
+  writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+  writeGateStub(consumer, 0);
+  return commit(consumer, 'the project grows: move the node pin, declare a lint gate');
+}
+
+/**
+ * (Re)write the gate stub with the given exit code. `0` is the honest gate;
+ * `1` is the fail-when-false proof — the same file, broken by the project's
+ * own hand.
+ */
+export function writeGateStub(consumer, exitCode) {
+  const file = join(consumer, NESTFOLIO_GATE_FILE);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(
+    file,
+    '// A DETERMINISTIC HERMETIC GATE STUB — fixture behaviour, labelled as such.\n' +
+      '// It stands in for a lint gate. It emits no report: its exit code is the\n' +
+      '// whole story, which is exactly what official.declared-command-succeeds reads.\n' +
+      `console.log('continuity lint gate: ${exitCode === 0 ? 'clean' : 'dirty'}');\n` +
+      `process.exit(${exitCode});\n`,
+    'utf8',
+  );
+}
+
 /**
  * Write a reviewed Case proposal into the consumer under `.continuity/cases/`,
  * the way a project would commit its own definition of done. Continuity reads it

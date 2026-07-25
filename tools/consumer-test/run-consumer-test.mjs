@@ -17,6 +17,11 @@ import {
   CASE,
   MULTI_CASE_PROCEDURE,
   MULTI_CASE_PROPOSAL,
+  NESTFOLIO_GATE_SCRIPT,
+  NESTFOLIO_GROWN_NODE_VERSION,
+  NESTFOLIO_GROWN_PROCEDURE,
+  NESTFOLIO_GROWN_PROCEDURE_REF,
+  NESTFOLIO_GROWN_PROPOSAL,
   NESTFOLIO_ONBOARDING_PROCEDURE,
   NESTFOLIO_ONBOARDING_PROPOSAL,
   NESTFOLIO_TEST_SCRIPT,
@@ -24,11 +29,13 @@ import {
   PROJECT_PROCEDURE,
   PROJECT_PROCEDURE_REF,
   SIGNAL_ENVELOPE,
+  commit,
   createValidator,
   digestTree,
   disposeConsumer,
   fixtureRoot,
   gitInit,
+  growNestfolioConsumer,
   headRevision,
   installPackedArtifact,
   listFiles,
@@ -41,6 +48,7 @@ import {
   walkTheCase,
   workspaceRoot,
   writeCaseProposal,
+  writeGateStub,
   writeProjectProcedure,
 } from '../harness/consumer-harness.mjs';
 
@@ -959,6 +967,288 @@ function runNestfolioOnboardingScenario(tarball) {
   else disposeConsumer(consumer);
 }
 
+/**
+ * The other half of invariant 8, on the same fresh consumer: the project grows
+ * by its own hand, the rescan proposes the diff, a human accepts a new profile
+ * version that supersedes the first, and the grown project's own Procedure
+ * runs the bound test and the bound gate — two different Checks, each on its
+ * own evidence — verified green, then blocked by name when the gate breaks.
+ */
+function runGrownConsumerScenario(tarball) {
+  console.log('\n── Scenario h: the project grows — rescan, diff, a second acceptance, two Checks');
+  const consumer = prepareConsumer('h-grown-consumer', null, nestfolioFixtureRoot);
+  gitInit(consumer, 'nestfolio-shaped consumer fixture');
+  const cli = installPackedArtifact(consumer, tarball);
+  const validate = createValidator(join(consumer, 'node_modules', 'continuity', 'schemas'));
+
+  // 1. Onboard exactly as scenario g does: bound hermetic test, accepted profile.
+  const accepted = cli([
+    'init',
+    '--accept',
+    '--reason',
+    'reviewed-and-accepted',
+    '--test-script',
+    NESTFOLIO_TEST_SCRIPT,
+    '--format',
+    'json',
+  ]);
+  check('the consumer onboards as scenario g proved', accepted.status === 0, accepted.stderr);
+  const firstProfileId =
+    accepted.status === 0 ? JSON.parse(accepted.stdout).profile.profile_id : '';
+
+  // 2. A rescan of the unchanged declaration proposes no change, re-applying
+  //    the accepted selection — comparing like with like.
+  const writtenBefore = porcelain(consumer, { expand: true }).join('\n');
+  const unchanged = cli(['init', '--format', 'json']);
+  check('a rescan of the unchanged declaration succeeds', unchanged.status === 0);
+  const unchangedPayload = unchanged.status === 0 ? JSON.parse(unchanged.stdout) : {};
+  check(
+    'the rescan emits the proposal plus a schema-valid diff',
+    validate('profile-diff.schema.json', unchangedPayload.diff) === null,
+    String(validate('profile-diff.schema.json', unchangedPayload.diff)),
+  );
+  check('the unchanged rescan proposes no change', unchangedPayload.diff?.changed === false);
+  check(
+    'the rescan writes nothing',
+    porcelain(consumer, { expand: true }).join('\n') === writtenBefore,
+  );
+
+  // 3. THE PROJECT GROWS — BY ITS OWN HAND. The harness plays the project's
+  //    own development; Continuity never edits the project.
+  growNestfolioConsumer(consumer);
+
+  // A new script nobody binds produces no command diff — the honest limit —
+  // while the node-version fact moves because the declaration moved.
+  const afterGrowth = cli(['init', '--format', 'json']);
+  const growthPayload = afterGrowth.status === 0 ? JSON.parse(afterGrowth.stdout) : {};
+  check(
+    'the rescan sees the node-version fact move to the new pin',
+    growthPayload.diff?.changed === true &&
+      growthPayload.diff.facts.added.some(
+        (fact) =>
+          fact.kind === 'node-version' &&
+          fact.source === '.node-version' &&
+          fact.value === NESTFOLIO_GROWN_NODE_VERSION,
+      ) &&
+      growthPayload.diff.facts.removed.some(
+        (fact) => fact.kind === 'node-version' && fact.value === '24.14.0',
+      ),
+    JSON.stringify(growthPayload.diff?.facts),
+  );
+  check(
+    'the declared-but-unbound gate script produces no command diff',
+    growthPayload.diff?.commands.length === 0,
+    JSON.stringify(growthPayload.diff?.commands),
+  );
+
+  // 4. The human binds the gate; the diff now shows the added command.
+  const withGate = cli(['init', '--bind-command', NESTFOLIO_GATE_SCRIPT, '--format', 'json']);
+  const withGatePayload = withGate.status === 0 ? JSON.parse(withGate.stdout) : {};
+  check(
+    'with --bind-command the diff shows the added bound command',
+    withGatePayload.diff?.commands.some(
+      (entry) => entry.name === NESTFOLIO_GATE_SCRIPT && entry.change === 'added',
+    ),
+    JSON.stringify(withGatePayload.diff?.commands),
+  );
+  const writtenBeforeRefusal = porcelain(consumer, { expand: true }).join('\n');
+  check(
+    'an undeclared --bind-command is still refused, writing nothing',
+    cli(['init', '--bind-command', 'deploy:now']).status === 2 &&
+      porcelain(consumer, { expand: true }).join('\n') === writtenBeforeRefusal,
+  );
+
+  // 5. The second acceptance: a new profile version with its own Decision,
+  //    superseding the first — never a rewrite.
+  const secondAcceptance = cli([
+    'init',
+    '--accept',
+    '--reason',
+    'reviewed-and-accepted',
+    '--bind-command',
+    NESTFOLIO_GATE_SCRIPT,
+    '--format',
+    'json',
+  ]);
+  check('`init --accept` records the new version', secondAcceptance.status === 0);
+  const secondPayload = secondAcceptance.status === 0 ? JSON.parse(secondAcceptance.stdout) : {};
+  check(
+    'the acceptance supersedes the first profile by id',
+    secondPayload.superseded_profile_id === firstProfileId &&
+      secondPayload.profile?.profile_id !== firstProfileId,
+  );
+  check(
+    'the Decision summary names what changed — the diff in words',
+    typeof secondPayload.decision?.summary === 'string' &&
+      secondPayload.decision.summary.includes('node-version') &&
+      secondPayload.decision.summary.includes(NESTFOLIO_GATE_SCRIPT),
+    secondPayload.decision?.summary,
+  );
+  const profile = JSON.parse(readFileSync(join(consumer, '.continuity', 'profile.json'), 'utf8'));
+  check(
+    'the rewritten profile satisfies the widened schema and binds both commands',
+    validate('project-profile.schema.json', profile) === null &&
+      profile.commands.test.argv.at(-1) === NESTFOLIO_TEST_SCRIPT &&
+      profile.commands[NESTFOLIO_GATE_SCRIPT]?.argv.at(-1) === NESTFOLIO_GATE_SCRIPT,
+  );
+  const acceptances = readFileSync(join(consumer, '.continuity', 'ledger', 'events.jsonl'), 'utf8')
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => JSON.parse(line))
+    .filter((event) => event.type === 'profile.accepted');
+  check(
+    'the ledger shows two profile.accepted events, the second superseding the first',
+    acceptances.length === 2 &&
+      acceptances[0].data.supersedes_profile_id === undefined &&
+      acceptances[1].data.supersedes_profile_id === firstProfileId,
+    JSON.stringify(acceptances.map((event) => event.data.supersedes_profile_id)),
+  );
+  check(
+    'accepting the unchanged content again is the honest no-op',
+    JSON.parse(
+      cli(['init', '--accept', '--reason', 'reviewed-and-accepted', '--format', 'json']).stdout,
+    ).already_accepted === true,
+  );
+
+  // 6. The grown project's own Procedure: bound test + test Check, bound gate
+  //    + exit-code Check. ADR-0013's rung, now with two different Checks.
+  const definitionPath = writeProjectProcedure(consumer, NESTFOLIO_GROWN_PROCEDURE);
+  const procedureAccepted = cli([
+    'procedure',
+    'accept',
+    definitionPath,
+    '--reason',
+    'reviewed-and-accepted',
+  ]);
+  check(
+    'the consumer accepts its two-command Procedure',
+    procedureAccepted.status === 0,
+    procedureAccepted.stderr,
+  );
+
+  const signalId = JSON.parse(
+    cli(['signal', 'submit', '-', '--format', 'json'], { input: JSON.stringify(SIGNAL_ENVELOPE) })
+      .stdout,
+  ).signal.signal_id;
+  const proposalPath = writeCaseProposal(consumer, NESTFOLIO_GROWN_PROPOSAL, 'grown.case.json');
+  const opened = cli([
+    'case',
+    'open',
+    '--from-signal',
+    signalId,
+    '--from',
+    proposalPath,
+    '--format',
+    'json',
+  ]);
+  const caseId = opened.status === 0 ? JSON.parse(opened.stdout).case.case_id : '';
+  check('the two-Check Case opens from the reviewed proposal', opened.status === 0, opened.stderr);
+  cli(['case', 'accept', caseId, '--reason', 'outcome-agreed']);
+
+  const started = cli([
+    'run',
+    'start',
+    '--case',
+    caseId,
+    '--procedure',
+    NESTFOLIO_GROWN_PROCEDURE_REF,
+    '--format',
+    'json',
+  ]);
+  check('the two-Check Run verifies green', started.status === 0, started.stderr);
+  const result = started.stdout ? JSON.parse(started.stdout) : { checks: [], steps: [] };
+  check('the Case outcome is "verified"', result.outcome === 'verified');
+  check(
+    'the Run executed test, test Check, gate, exit-code Check, in that order',
+    JSON.stringify(result.steps.map((step) => step.executor)) ===
+      JSON.stringify(['command', 'check', 'command', 'check']),
+    JSON.stringify(result.steps.map((step) => step.executor)),
+  );
+  const byCondition = Object.fromEntries(
+    result.checks.map((entry) => [entry.completion_condition_ids[0], entry]),
+  );
+  check(
+    'the test condition is still guarded by the test Check, on its own parameters',
+    byCondition['portfolio-test-passes']?.check_id === 'official.declared-test-passes' &&
+      byCondition['portfolio-test-passes']?.params.test_name ===
+        'an empty portfolio is worth zero' &&
+      byCondition['portfolio-test-passes']?.status === 'passed',
+  );
+  check(
+    'the gate condition is judged by the exit-code Check, naming the command it judged',
+    byCondition['lint-gate-exits-zero']?.check_id === 'official.declared-command-succeeds' &&
+      byCondition['lint-gate-exits-zero']?.status === 'passed' &&
+      byCondition['lint-gate-exits-zero']?.detail.includes(NESTFOLIO_GATE_SCRIPT),
+    byCondition['lint-gate-exits-zero']?.detail,
+  );
+
+  // 7. The fail-when-false proof: the project breaks its own gate; a second
+  //    Case from the same proposal blocks by that condition's name.
+  writeGateStub(consumer, 1);
+  commit(consumer, 'the project breaks its own gate');
+  const secondCase = cli([
+    'case',
+    'open',
+    '--from-signal',
+    signalId,
+    '--from',
+    proposalPath,
+    '--format',
+    'json',
+  ]);
+  const secondCaseId = secondCase.status === 0 ? JSON.parse(secondCase.stdout).case.case_id : '';
+  cli(['case', 'accept', secondCaseId, '--reason', 'outcome-agreed']);
+  const blockedRun = cli([
+    'run',
+    'start',
+    '--case',
+    secondCaseId,
+    '--procedure',
+    NESTFOLIO_GROWN_PROCEDURE_REF,
+    '--format',
+    'json',
+  ]);
+  check('the broken-gate Run exits 1', blockedRun.status === 1, blockedRun.stderr);
+  const blockedResult = blockedRun.stdout ? JSON.parse(blockedRun.stdout) : { checks: [] };
+  check('the second Case outcome is "blocked"', blockedResult.outcome === 'blocked');
+  const blockedByCondition = Object.fromEntries(
+    blockedResult.checks.map((entry) => [entry.completion_condition_ids[0], entry]),
+  );
+  check(
+    'the exit-code Check genuinely blocks on the non-zero gate, naming the exit code',
+    blockedByCondition['lint-gate-exits-zero']?.status === 'failed' &&
+      blockedByCondition['lint-gate-exits-zero']?.reason_code === 'command-failed' &&
+      blockedByCondition['lint-gate-exits-zero']?.detail.includes('exited 1'),
+    blockedByCondition['lint-gate-exits-zero']?.detail,
+  );
+  check(
+    'the test condition still passed: the block is the gate, by name',
+    blockedByCondition['portfolio-test-passes']?.status === 'passed',
+  );
+  const ledger = readFileSync(join(consumer, '.continuity', 'ledger', 'events.jsonl'), 'utf8')
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => JSON.parse(line));
+  check(
+    'the block names the gate condition, not merely "a check failed"',
+    ledger.some(
+      (event) =>
+        event.type === 'case.blocked' && event.data.summary.includes('lint-gate-exits-zero'),
+    ),
+  );
+
+  // 8. The Observe boundary holds across the whole grown story.
+  const touched = porcelain(consumer, { expand: true });
+  check(
+    'git status in the consumer lists only .continuity/ paths',
+    touched.length > 0 && touched.every((path) => path.startsWith('.continuity')),
+    touched.join(', '),
+  );
+
+  if (KEEP) console.log(`  CONTINUITY_KEEP_FIXTURE=1 — preserved at ${consumer}`);
+  else disposeConsumer(consumer);
+}
+
 async function main() {
   console.log('Continuity — isolated consumer test (ADR-0006)\n');
 
@@ -976,6 +1266,7 @@ async function main() {
     runProjectProcedureScenario(tarball);
     runMultiConditionScenario(tarball);
     runNestfolioOnboardingScenario(tarball);
+    runGrownConsumerScenario(tarball);
   } finally {
     rmSync(packDir, { recursive: true, force: true });
   }

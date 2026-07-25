@@ -100,14 +100,19 @@ export async function previewProfile(
       });
       return { proposal, diff: diffProfile({ accepted, proposal }), testScript };
     } catch (error) {
-      if (error instanceof UsageError) {
-        return {
-          proposal: null,
-          diff: diffProfile({ accepted, proposal: null, scanRefusal: error.message }),
-          testScript,
-        };
+      if (!(error instanceof UsageError)) throw error;
+      // Blame assignment: a refusal of what the human just typed is a usage
+      // error; a refusal of what the accepted profile re-applied is the drift
+      // the diff must report. A probe scan with only the explicit inputs tells
+      // the two apart — it throws exactly when the explicit input is at fault.
+      if (options.testScript !== undefined || (options.bindCommands?.length ?? 0) > 0) {
+        await ports.scanner.scan(options);
       }
-      throw error;
+      return {
+        proposal: null,
+        diff: diffProfile({ accepted, proposal: null, scanRefusal: error.message }),
+        testScript,
+      };
     }
   } finally {
     span.end();
