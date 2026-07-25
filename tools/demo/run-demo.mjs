@@ -4,9 +4,9 @@
 //
 // It is not a mock-up: every line below reports something the installed
 // `continuity` binary actually did, in throwaway copies of the example fixtures
-// (Tiny Orders, and one shaped like Nestfolio's real declaration for scenario
-// H). If any scenario ends differently from the story, the demo exits non-zero,
-// so it doubles as a smoke check.
+// (Tiny Orders, and one shaped like Nestfolio's real declaration for scenarios
+// H and I). If any scenario ends differently from the story, the demo exits
+// non-zero, so it doubles as a smoke check.
 import { cpSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -17,6 +17,11 @@ import {
   EXTERNAL_AGENT_CASE,
   MULTI_CASE_PROCEDURE,
   MULTI_CASE_PROPOSAL,
+  NESTFOLIO_GATE_SCRIPT,
+  NESTFOLIO_GROWN_NODE_VERSION,
+  NESTFOLIO_GROWN_PROCEDURE,
+  NESTFOLIO_GROWN_PROCEDURE_REF,
+  NESTFOLIO_GROWN_PROPOSAL,
   NESTFOLIO_ONBOARDING_PROCEDURE,
   NESTFOLIO_ONBOARDING_PROPOSAL,
   NESTFOLIO_TEST_SCRIPT,
@@ -29,6 +34,7 @@ import {
   disposeConsumer,
   fixtureRoot,
   gitInit,
+  growNestfolioConsumer,
   installPackedArtifact,
   nestfolioFixtureRoot,
   packArtifact,
@@ -37,6 +43,7 @@ import {
   run,
   walkTheCase,
   writeCaseProposal,
+  writeGateStub,
   writeProjectProcedure,
 } from '../harness/consumer-harness.mjs';
 
@@ -830,6 +837,249 @@ function playScenarioH(tarball) {
   disposeConsumer(consumer);
 }
 
+/**
+ * Scenario I: the project grows, and a rescan proposes the diff. The same
+ * Nestfolio-shaped project as scenario H, onboarded the same way — then its
+ * declaration moves, `continuity init` becomes the rescan, a person accepts a
+ * new profile version that supersedes the first, and the grown definition of
+ * done runs two commands under two different checks. Broken on purpose, it
+ * blocks by name.
+ */
+function playScenarioI(tarball) {
+  const consumer = prepareConsumer('demo-i', null, nestfolioFixtureRoot);
+  gitInit(consumer, 'nestfolio-shaped consumer fixture');
+  const cli = installPackedArtifact(consumer, tarball);
+
+  // Onboarded exactly as scenario H showed.
+  const firstAcceptance = JSON.parse(
+    cli([
+      'init',
+      '--accept',
+      '--reason',
+      'reviewed-and-accepted',
+      '--test-script',
+      NESTFOLIO_TEST_SCRIPT,
+      '--format',
+      'json',
+    ]).stdout,
+  );
+
+  // The first real rescan: same scanner, compared to the accepted profile.
+  const unchanged = JSON.parse(cli(['init', '--format', 'json']).stdout);
+
+  // The project grows — by its own hand. This demo script plays the project's
+  // own development; Continuity never edits the project.
+  growNestfolioConsumer(consumer);
+
+  const grownPlain = JSON.parse(cli(['init', '--format', 'json']).stdout);
+  const grownBound = JSON.parse(
+    cli(['init', '--bind-command', NESTFOLIO_GATE_SCRIPT, '--format', 'json']).stdout,
+  );
+  const secondAcceptance = JSON.parse(
+    cli([
+      'init',
+      '--accept',
+      '--reason',
+      'reviewed-and-accepted',
+      '--bind-command',
+      NESTFOLIO_GATE_SCRIPT,
+      '--format',
+      'json',
+    ]).stdout,
+  );
+  const acceptances = readFileSync(join(consumer, '.continuity', 'ledger', 'events.jsonl'), 'utf8')
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => JSON.parse(line))
+    .filter((event) => event.type === 'profile.accepted');
+
+  // The grown definition of done: the project's own Procedure and Case.
+  const definitionPath = writeProjectProcedure(consumer, NESTFOLIO_GROWN_PROCEDURE);
+  cli(['procedure', 'accept', definitionPath, '--reason', 'reviewed-and-accepted']);
+  const signalId = JSON.parse(
+    cli(['signal', 'submit', '-', '--format', 'json'], { input: JSON.stringify(SIGNAL_ENVELOPE) })
+      .stdout,
+  ).signal.signal_id;
+  const proposalPath = writeCaseProposal(consumer, NESTFOLIO_GROWN_PROPOSAL, 'grown.case.json');
+  commit(consumer, 'commit the grown definition of done');
+
+  const openCaseFrom = () =>
+    JSON.parse(
+      cli(['case', 'open', '--from-signal', signalId, '--from', proposalPath, '--format', 'json'])
+        .stdout,
+    ).case.case_id;
+  const runCase = (caseId) =>
+    cli([
+      'run',
+      'start',
+      '--case',
+      caseId,
+      '--procedure',
+      NESTFOLIO_GROWN_PROCEDURE_REF,
+      '--format',
+      'json',
+    ]);
+
+  const caseA = openCaseFrom();
+  cli(['case', 'accept', caseA, '--reason', 'outcome-agreed']);
+  const startedA = runCase(caseA);
+  const resultA = JSON.parse(startedA.stdout);
+  const byConditionA = Object.fromEntries(
+    resultA.checks.map((check) => [check.completion_condition_ids[0], check]),
+  );
+
+  // The fail-when-false proof: the project breaks its own gate.
+  writeGateStub(consumer, 1);
+  commit(consumer, 'the project breaks its own gate');
+  const caseB = openCaseFrom();
+  cli(['case', 'accept', caseB, '--reason', 'outcome-agreed']);
+  const startedB = runCase(caseB);
+  const resultB = JSON.parse(startedB.stdout);
+  const byConditionB = Object.fromEntries(
+    resultB.checks.map((check) => [check.completion_condition_ids[0], check]),
+  );
+  const touched = porcelain(consumer, { expand: true });
+
+  say();
+  say('── Scenario I — the project grows, and the rescan proposes the diff');
+  say();
+  say(
+    wrap(
+      'A ninth copy, the Nestfolio-shaped project again, onboarded exactly as scenario H ' +
+        'showed. Then `continuity init` runs again on the onboarded project. That is the ' +
+        'rescan: the same deterministic scan, compared to the accepted profile:',
+      '  ',
+    ),
+  );
+  say('    the rescan proposes no change — nothing moved, and nothing was written.');
+  say();
+  say(
+    wrap(
+      'Then the project grows — by its own hand. This demo script plays the project’s own ' +
+        `development; Continuity never edits the project. The node pin moves to ` +
+        `${NESTFOLIO_GROWN_NODE_VERSION}, and package.json declares a new lint gate — a small ` +
+        'hermetic stub standing in for Nestfolio’s real lint.',
+      '  ',
+    ),
+  );
+  say();
+  say('  The rescan sees exactly what the declaration says:');
+  say(
+    `    fact changed: node-version "24.14.0" → "${NESTFOLIO_GROWN_NODE_VERSION}" (.node-version)`,
+  );
+  say(
+    wrap(
+      'and the new script, which nobody has bound, produces no diff. A rescan reads what the ' +
+        'deterministic scanner reads — the declaration and the reviewed selections — not every ' +
+        'declared script.',
+      '    ',
+    ),
+  );
+  say();
+  say(
+    wrap(
+      `A person binds the gate with --bind-command ${NESTFOLIO_GATE_SCRIPT} and accepts. That ` +
+        'is a new profile version with its own Decision, superseding the first — never a ' +
+        'rewrite:',
+      '  ',
+    ),
+  );
+  say(
+    `    ${secondAcceptance.superseded_profile_id} → ${secondAcceptance.profile.profile_id}, ` +
+      'and the ledger now holds both acceptances, the second naming the first.',
+  );
+  say('    the Decision names what changed, in words:');
+  say(wrap(`"${secondAcceptance.decision.summary}"`, '      '));
+  say();
+  say('  The project commits a grown definition of done — two parts, two different checks:');
+  say(
+    `    - ${NESTFOLIO_GROWN_PROPOSAL.completion_conditions[0].statement}  ` +
+      '(the test check, reading the TAP report)',
+  );
+  say(
+    `    - ${NESTFOLIO_GROWN_PROPOSAL.completion_conditions[1].statement}  ` +
+      '(the exit-code check, reading the exit code and nothing else)',
+  );
+  say();
+  say('  Continuity ran the bound test and judged its named assertion, then ran the');
+  say('  bound gate and judged its exit code:');
+  say(wrap(byConditionA['lint-gate-exits-zero']?.detail ?? '', '    '));
+  say(`  The Case is ${resultA.outcome}.`);
+  say();
+  say('  Then the project breaks its own gate, and asks for the same definition of');
+  say('  done to be checked again:');
+  say(
+    wrap(
+      `the part "lint-gate-exits-zero" — ${byConditionB['lint-gate-exits-zero']?.detail ?? ''}`,
+      '    ',
+    ),
+  );
+  say('    the test part still held; the block names the gate, not "a check failed".');
+  say(`  The Case is ${resultB.outcome}.`);
+  say();
+  say(
+    wrap(
+      'An exit code is thin evidence — a suite whose every test is skipped still exits zero. ' +
+        'That is why the test is still judged by the test check, and the exit-code check earns ' +
+        'its keep only on the second, non-test command.',
+      '  ',
+    ),
+  );
+  say();
+  say(wrap(`git status in the example project reports: ${touched.join(', ')}`, '  '));
+  say('  Only .continuity/ was written. The project itself is untouched.');
+
+  expect(
+    'scenario i rescans the unchanged declaration to "no change"',
+    unchanged.diff?.changed === false,
+  );
+  expect(
+    'scenario i sees the node-version fact move once the project grows',
+    grownPlain.diff?.changed === true &&
+      grownPlain.diff.facts.added.some(
+        (fact) => fact.kind === 'node-version' && fact.value === NESTFOLIO_GROWN_NODE_VERSION,
+      ),
+  );
+  expect(
+    'scenario i shows no command diff for the declared-but-unbound gate',
+    grownPlain.diff?.commands.length === 0,
+  );
+  expect(
+    'scenario i shows the added command once a person binds it',
+    grownBound.diff?.commands.some(
+      (entry) => entry.name === NESTFOLIO_GATE_SCRIPT && entry.change === 'added',
+    ),
+  );
+  expect(
+    'scenario i supersedes the first profile by id, with both acceptances in the ledger',
+    secondAcceptance.superseded_profile_id === firstAcceptance.profile.profile_id &&
+      acceptances.length === 2 &&
+      acceptances[1].data.supersedes_profile_id === firstAcceptance.profile.profile_id,
+  );
+  expect(
+    'scenario i verifies the grown Case: test check and exit-code check, each on its own condition',
+    startedA.status === 0 &&
+      resultA.outcome === 'verified' &&
+      byConditionA['portfolio-test-passes']?.check_id === 'official.declared-test-passes' &&
+      byConditionA['lint-gate-exits-zero']?.check_id === 'official.declared-command-succeeds' &&
+      byConditionA['lint-gate-exits-zero']?.detail.includes(NESTFOLIO_GATE_SCRIPT),
+  );
+  expect(
+    'scenario i blocks the broken gate by that condition’s name',
+    startedB.status === 1 &&
+      resultB.outcome === 'blocked' &&
+      byConditionB['lint-gate-exits-zero']?.status === 'failed' &&
+      byConditionB['lint-gate-exits-zero']?.reason_code === 'command-failed' &&
+      byConditionB['portfolio-test-passes']?.status === 'passed',
+  );
+  expect(
+    'scenario i writes only .continuity/ paths',
+    touched.length > 0 && touched.every((path) => path.startsWith('.continuity')),
+  );
+
+  disposeConsumer(consumer);
+}
+
 const { tarball, packDir, version } = packArtifact();
 try {
   say(`Continuity ${version} — a demonstration, in Observe mode.`);
@@ -849,9 +1099,10 @@ try {
   playScenarioF(tarball);
   playScenarioG(tarball);
   playScenarioH(tarball);
+  playScenarioI(tarball);
 
   say();
-  say('── All eight endings wrote nothing outside .continuity/.');
+  say('── All nine endings wrote nothing outside .continuity/.');
   say(
     wrap(
       'A command that exits successfully is not a finished job, and neither is a confident ' +
@@ -900,6 +1151,20 @@ try {
         "scenario and bears repeating: onboarding a project's declaration is not running its " +
         "suite. Nestfolio's real suite was never installed or run; Continuity discovered and " +
         'proposed what the declaration said, and a person accepted it — nothing was invented.',
+      '   ',
+    ),
+  );
+  say(
+    wrap(
+      'Scenario I is the other half of the same promise: a rescan proposes diffs; it never ' +
+        'silently rewrites accepted configuration. When the project grew, Continuity showed the ' +
+        'change and waited; the accepted profile moved only through a new version with its own ' +
+        'recorded Decision, superseding the old one by name. The second bound command entered ' +
+        'only because a person selected it, and the exit-code check that judges it says plainly ' +
+        'what it reads: an exit code and nothing else — strictly weaker than the test check, ' +
+        'which still guards the test. The growth here is a hermetic stub on a fixture project; ' +
+        "a real second command a real Case names, and Nestfolio's real suite, remain later " +
+        'increments’ concerns.',
       '   ',
     ),
   );
