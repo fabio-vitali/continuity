@@ -27,6 +27,10 @@ export {
   ChildProcessCommandRunner,
   type ChildProcessCommandRunnerOptions,
 } from './command-executor.js';
+export {
+  DeclaredCommandSucceedsCheck,
+  DECLARED_COMMAND_SUCCEEDS_ID,
+} from './declared-command-check.js';
 export { DeclaredTestPassesCheck, DECLARED_TEST_PASSES_ID } from './declared-test-check.js';
 export {
   assertModelsAreCatalogued,

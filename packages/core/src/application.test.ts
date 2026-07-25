@@ -752,6 +752,17 @@ describe('idempotent retries', () => {
   });
 });
 
+describe('the check evaluation request carries the preceding command', () => {
+  it('hands the evaluator the binding it ran and the exit code, beside the report', async () => {
+    const checks = new StubCheckEvaluator();
+    const ports = await acceptedProject({ checks });
+    const { case: opened } = await walkToAcceptedCase(ports);
+    await startOfficialRun(ports, opened.caseId);
+
+    expect(checks.lastRequest?.command).toEqual({ ref: 'test', exitCode: 0 });
+  });
+});
+
 describe('a stranded command_ref fails closed, by name', () => {
   const stranded = {
     ...OFFICIAL_PROCEDURE,

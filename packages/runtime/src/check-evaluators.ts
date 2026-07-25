@@ -9,6 +9,10 @@ import {
   CitationsAreGroundedCheck,
   CITATIONS_ARE_GROUNDED_ID,
 } from './citations-are-grounded-check.js';
+import {
+  DeclaredCommandSucceedsCheck,
+  DECLARED_COMMAND_SUCCEEDS_ID,
+} from './declared-command-check.js';
 import { DeclaredTestPassesCheck, DECLARED_TEST_PASSES_ID } from './declared-test-check.js';
 
 /**
@@ -21,6 +25,7 @@ import { DeclaredTestPassesCheck, DECLARED_TEST_PASSES_ID } from './declared-tes
 export class OfficialCheckEvaluators implements CheckEvaluatorPort {
   readonly #byId: ReadonlyMap<string, CheckEvaluatorPort> = new Map<string, CheckEvaluatorPort>([
     [DECLARED_TEST_PASSES_ID, new DeclaredTestPassesCheck()],
+    [DECLARED_COMMAND_SUCCEEDS_ID, new DeclaredCommandSucceedsCheck()],
     [CITATIONS_ARE_GROUNDED_ID, new CitationsAreGroundedCheck()],
   ]);
 

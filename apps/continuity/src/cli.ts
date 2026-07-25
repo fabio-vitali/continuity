@@ -114,6 +114,14 @@ Procedures — your own (provenance: project)
 Checks
   official.declared-test-passes@1.0.0   a named TAP assertion is ok, with no directive
                                         (params: test_name)
+  official.declared-command-succeeds@1.0.0
+                                        the preceding bound command exited zero — and nothing
+                                        else: it reads no report, so it is strictly weaker than
+                                        declared-test-passes on a test command (a suite whose
+                                        every test is skipped still exits zero) and must never
+                                        be presented as covering what that Check covers; it
+                                        earns its keep on a second, non-test command
+                                        (params: command — the bound command name it judges)
   official.citations-are-grounded@1.0.0 every string the agent step returned appears
                                         verbatim in the report it was given (no params)
 

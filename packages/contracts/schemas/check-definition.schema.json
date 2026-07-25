@@ -35,6 +35,11 @@
     },
     "params_schema": {
       "type": "object"
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1,
+      "description": "What the Check reads and what it does not \u2014 the honest limit, carried by the definition itself so every surface that shows the Check can quote it."
     }
   },
   "additionalProperties": false

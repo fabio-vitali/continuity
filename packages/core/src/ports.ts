@@ -214,6 +214,15 @@ export interface CheckEvaluationRequest {
   readonly report: string;
   readonly reportTruncated: boolean;
   /**
+   * The preceding command step's identity and exit code — which profile
+   * binding it referenced, verbatim, and how the process ended. This is what
+   * the exit-code Check judges; a port widening, not a public contract.
+   */
+  readonly command?: {
+    readonly ref: string;
+    readonly exitCode: number | null;
+  };
+  /**
    * The preceding `agent` step's validated answer, present only for a Check
    * whose `evidence_source` is `preceding-agent-answer`. Grounding is a
    * comparison, so such a Check receives both the answer and the report the

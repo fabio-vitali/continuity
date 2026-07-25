@@ -307,6 +307,7 @@ export async function startRunCommand(
     // that a deterministic clock produces a byte-identical ledger.
     const runStartedAt = Date.parse(session.context.at);
     let lastCommandOutcome: {
+      ref: string;
       outcome: CommandOutcome;
       evidence: { stdout: EvidenceReference; stderr: EvidenceReference };
     } | null = null;
@@ -350,7 +351,7 @@ export async function startRunCommand(
           if (!spec) throw new UsageError(`Unbound command_ref: ${step.commandRef}`);
           const outcome = await ports.commands.run(spec);
           const evidence = await storeCommandEvidence(ports, outcome);
-          lastCommandOutcome = { outcome, evidence };
+          lastCommandOutcome = { ref: step.commandRef, outcome, evidence };
 
           const aborted = outcome.timedOut || outcome.exitCode === null;
           recordedStepIndex += 1;
@@ -570,6 +571,12 @@ export async function startRunCommand(
             params: target.params,
             report: lastCommandOutcome.outcome.stdout,
             reportTruncated: lastCommandOutcome.outcome.stdoutTruncated,
+            // Which binding the preceding step ran, and how it exited — the
+            // exit-code Check's whole evidence.
+            command: {
+              ref: lastCommandOutcome.ref,
+              exitCode: lastCommandOutcome.outcome.exitCode,
+            },
             // Grounding is a comparison, so the evaluator receives the answer and
             // the report it was composed from.
             ...(readsAgentAnswer && lastAgentAnswer ? { agentAnswer: lastAgentAnswer.answer } : {}),

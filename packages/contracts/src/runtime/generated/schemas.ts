@@ -160,6 +160,12 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       provenance: { enum: ['product', 'project'] },
       evidence_source: { enum: ['preceding-command-stdout', 'preceding-agent-answer'] },
       params_schema: { type: 'object' },
+      description: {
+        type: 'string',
+        minLength: 1,
+        description:
+          'What the Check reads and what it does not — the honest limit, carried by the definition itself so every surface that shows the Check can quote it.',
+      },
     },
     additionalProperties: false,
   },

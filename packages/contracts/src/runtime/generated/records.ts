@@ -802,6 +802,10 @@ export interface CheckDefinition {
   provenance: 'product' | 'project';
   evidence_source: 'preceding-command-stdout' | 'preceding-agent-answer';
   params_schema: {};
+  /**
+   * What the Check reads and what it does not — the honest limit, carried by the definition itself so every surface that shows the Check can quote it.
+   */
+  description?: string;
 }
 /**
  * A reusable, versioned way to perform work through a small set of typed executors. Immutable by id and version.
