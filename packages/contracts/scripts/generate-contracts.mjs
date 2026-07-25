@@ -36,6 +36,7 @@ const RECORD_SCHEMAS = [
   'signal-record',
   'project-profile',
   'profile-proposal',
+  'profile-diff',
   'project-fact',
   'command-spec',
   'check-result',

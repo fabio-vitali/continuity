@@ -30,6 +30,7 @@ import type {
   ProcedureAcceptedData as ProcedureAcceptedDataJson,
   ProcedureDefinition as ProcedureDefinitionJson,
   ProfileAcceptedData as ProfileAcceptedDataJson,
+  ProfileDiff as ProfileDiffJson,
   ProjectFact as ProjectFactJson,
   ProjectProfile as ProjectProfileJson,
   ProjectProfileProposal as ProjectProfileProposalJson,
@@ -72,6 +73,7 @@ export type {
   ProcedureAcceptedDataJson,
   ProcedureDefinitionJson,
   ProfileAcceptedDataJson,
+  ProfileDiffJson,
   ProjectFactJson,
   ProjectProfileJson,
   ProjectProfileProposalJson,
@@ -127,6 +129,9 @@ export type ProcedureStep = ProcedureDefinition['steps'][number];
 export type ProcedureCommandStep = Camelize<ProcedureCommandStepJson>;
 export type ProcedureCheckStep = Camelize<ProcedureCheckStepJson>;
 export type ProcedureAgentStep = Camelize<ProcedureAgentStepJson>;
+/** The rescan's typed comparison. Rendered and exchanged, never persisted. */
+export type ProfileDiff = Camelize<ProfileDiffJson>;
+export type ProfileDiffCommandChange = ProfileDiff['commands'][number];
 export type ProjectFact = Camelize<ProjectFactJson>;
 export type ProjectMode = ProjectProfile['mode'];
 export type ProjectProfile = Camelize<ProjectProfileJson>;

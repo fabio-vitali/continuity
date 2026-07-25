@@ -59,6 +59,7 @@ export interface ContinuityRecordBundle {
   SignalRecord: SignalRecord;
   ProjectProfile: ProjectProfile;
   ProfileProposal: ProjectProfileProposal;
+  ProfileDiff: ProfileDiff;
   ProjectFact: ProjectFact;
   CommandSpec: CommandSpec;
   CheckResult: CheckResult;
@@ -741,6 +742,41 @@ export interface ProjectProfileProposal {
   commands: {
     test: CommandSpec;
   };
+}
+/**
+ * What a rescan proposes against the accepted Project Profile. Computed and rendered, never persisted: the Decision summary and the ledger carry the audit trail, and the old profile's bytes live on in git history, provable by digest. Only proposal content is compared; acceptance bookkeeping is never part of the diff.
+ */
+export interface ProfileDiff {
+  schema_version: '0.1.0';
+  changed: boolean;
+  project_name?: {
+    accepted: string;
+    proposed: string;
+  };
+  mode?: {
+    accepted: 'observe' | 'guide' | 'execute';
+    proposed: 'observe' | 'guide' | 'execute';
+  };
+  /**
+   * Facts pair by content: an entry only in the accepted profile is a removal, one only in the fresh proposal is an addition. A render may present a same-kind removal plus addition as a change.
+   */
+  facts: {
+    added: ProjectFact[];
+    removed: ProjectFact[];
+  };
+  /**
+   * Bound commands pair by name; specs are compared field by field.
+   */
+  commands: {
+    name: string;
+    change: 'added' | 'removed' | 'changed';
+    accepted?: CommandSpec;
+    proposed?: CommandSpec;
+  }[];
+  /**
+   * Present when the declaration has drifted so far that the deterministic scanner refused to produce a proposal at all — for example, the accepted bound script no longer exists. The refusal is quoted as the diff the human must resolve; a rescan never throws where the declaration has drifted away from the profile.
+   */
+  scan_refusal?: string;
 }
 /**
  * A versioned verification rule, immutable by id and version.

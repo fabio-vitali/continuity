@@ -1094,6 +1094,70 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       },
     },
   },
+  'profile-diff.schema.json': {
+    $schema: 'https://json-schema.org/draft/2020-12/schema',
+    $id: 'https://continuity.local/schemas/profile-diff.schema.json',
+    title: 'ProfileDiff',
+    description:
+      "What a rescan proposes against the accepted Project Profile. Computed and rendered, never persisted: the Decision summary and the ledger carry the audit trail, and the old profile's bytes live on in git history, provable by digest. Only proposal content is compared; acceptance bookkeeping is never part of the diff.",
+    type: 'object',
+    required: ['schema_version', 'changed', 'facts', 'commands'],
+    properties: {
+      schema_version: { const: '0.1.0' },
+      changed: { type: 'boolean' },
+      project_name: {
+        type: 'object',
+        required: ['accepted', 'proposed'],
+        properties: {
+          accepted: { type: 'string', minLength: 1 },
+          proposed: { type: 'string', minLength: 1 },
+        },
+        additionalProperties: false,
+      },
+      mode: {
+        type: 'object',
+        required: ['accepted', 'proposed'],
+        properties: {
+          accepted: { $ref: './common.schema.json#/$defs/project_mode' },
+          proposed: { $ref: './common.schema.json#/$defs/project_mode' },
+        },
+        additionalProperties: false,
+      },
+      facts: {
+        type: 'object',
+        required: ['added', 'removed'],
+        properties: {
+          added: { type: 'array', items: { $ref: './project-fact.schema.json' } },
+          removed: { type: 'array', items: { $ref: './project-fact.schema.json' } },
+        },
+        additionalProperties: false,
+        description:
+          'Facts pair by content: an entry only in the accepted profile is a removal, one only in the fresh proposal is an addition. A render may present a same-kind removal plus addition as a change.',
+      },
+      commands: {
+        type: 'array',
+        items: {
+          type: 'object',
+          required: ['name', 'change'],
+          properties: {
+            name: { type: 'string', minLength: 1 },
+            change: { enum: ['added', 'removed', 'changed'] },
+            accepted: { $ref: './command-spec.schema.json' },
+            proposed: { $ref: './command-spec.schema.json' },
+          },
+          additionalProperties: false,
+        },
+        description: 'Bound commands pair by name; specs are compared field by field.',
+      },
+      scan_refusal: {
+        type: 'string',
+        minLength: 1,
+        description:
+          'Present when the declaration has drifted so far that the deterministic scanner refused to produce a proposal at all — for example, the accepted bound script no longer exists. The refusal is quoted as the diff the human must resolve; a rescan never throws where the declaration has drifted away from the profile.',
+      },
+    },
+    additionalProperties: false,
+  },
   'profile-proposal.schema.json': {
     $schema: 'https://json-schema.org/draft/2020-12/schema',
     $id: 'https://continuity.local/schemas/profile-proposal.schema.json',

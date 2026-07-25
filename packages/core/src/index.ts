@@ -87,6 +87,7 @@ export {
   type FailureCategory,
 } from './errors.js';
 export { assertModeSupported, assertProcedureAllowed, SUPPORTED_MODES } from './policy.js';
+export { boundScriptName, diffProfile, type ProfileDiffInput } from './profile-diff.js';
 export type {
   AnswerSubmissionStorePort,
   ApplicationPorts,
