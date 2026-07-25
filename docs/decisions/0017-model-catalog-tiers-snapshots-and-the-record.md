@@ -1,6 +1,6 @@
 # ADR-0017: The Catalog Meets Model Churn — Tiers, Snapshots, and the Record
 
-- Status: **Proposed** (2026-07-25, awaiting the increment-9 completion report)
+- Status: **Accepted** (2026-07-25, Fabio approved the increment-9 completion report by opening the increment-10 design session)
 - Date: 2026-07-25
 - Scope: increment 9 — does a Model Catalog entry id name a capability tier or
   a model generation? Ships the refresh (Opus 5, Sonnet 5, Fable 5 offered;
