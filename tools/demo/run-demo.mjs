@@ -5,9 +5,9 @@
 // It is not a mock-up: every line below reports something the installed
 // `continuity` binary actually did, in throwaway copies of the example fixtures
 // (Tiny Orders; one shaped like Nestfolio's real declaration for scenarios H
-// and I; and scenario J's synthetic twin, built on the spot as a git
-// repository). If any scenario ends differently from the story, the demo exits
-// non-zero, so it doubles as a smoke check.
+// and I; and the synthetic twin of scenarios J and K, built on the spot as a
+// git repository). If any scenario ends differently from the story, the demo
+// exits non-zero, so it doubles as a smoke check.
 import { cpSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -34,10 +34,17 @@ import {
   TWIN_PROCEDURE,
   TWIN_PROCEDURE_REF,
   TWIN_PROPOSAL,
+  TWIN_TAP_PROCEDURE,
+  TWIN_TAP_PROCEDURE_REF,
+  TWIN_TAP_PROPOSAL,
+  TWIN_TAP_VARIANT_COMMAND,
+  TWIN_TAP_VARIANT_SCRIPT,
+  TWIN_TEST_NAMES,
   TWIN_TEST_SCRIPT,
   breakTwinSuite,
   buildTwinSource,
   commit,
+  declareTwinTapVariant,
   digestContinuityFiles,
   disposeConsumer,
   fixtureRoot,
@@ -1308,6 +1315,204 @@ function playScenarioJ(tarball) {
 }
 
 /**
+ * Scenario K: the wall and the move. The same synthetic twin as scenario J,
+ * but the definition of done asks for what the product actually prefers —
+ * one condition per named test, judged by the test Check. Bound to the
+ * spec-emitting script that is a wall: the suite exits 0 and the Case blocks,
+ * because the declared evidence cannot be read. The move is the consumer's
+ * own one line — a TAP-emitting variant script — and a superseding
+ * acceptance; the same definition of done then verifies per assertion.
+ */
+function playScenarioK(tarball) {
+  const source = buildTwinSource('demo-k');
+  const copy = prepareTrackedBytesCopy(source, 'demo-k');
+  const sidecarInstall = installSidecar(tarball);
+  const cli = sidecarInstall.cliFor(copy);
+
+  const firstAcceptance = JSON.parse(
+    cli([
+      'init',
+      '--accept',
+      '--reason',
+      'reviewed-and-accepted',
+      '--test-script',
+      TWIN_TEST_SCRIPT,
+      '--format',
+      'json',
+    ]).stdout,
+  );
+
+  const definitionPath = writeProjectProcedure(copy, TWIN_TAP_PROCEDURE);
+  const proposalPath = writeCaseProposal(copy, TWIN_TAP_PROPOSAL, 'level1-assertions.case.json');
+  commit(copy, 'commit the per-assertion level-1 Procedure and definition of done');
+  cli(['procedure', 'accept', definitionPath, '--reason', 'reviewed-and-accepted']);
+
+  const signalId = JSON.parse(
+    cli(['signal', 'submit', '-', '--format', 'json'], { input: JSON.stringify(SIGNAL_ENVELOPE) })
+      .stdout,
+  ).signal.signal_id;
+  const openCaseFrom = () =>
+    JSON.parse(
+      cli(['case', 'open', '--from-signal', signalId, '--from', proposalPath, '--format', 'json'])
+        .stdout,
+    ).case.case_id;
+  const runCase = (caseId) =>
+    cli([
+      'run',
+      'start',
+      '--case',
+      caseId,
+      '--procedure',
+      TWIN_TAP_PROCEDURE_REF,
+      '--format',
+      'json',
+    ]);
+
+  // The wall.
+  const wallCaseId = openCaseFrom();
+  cli(['case', 'accept', wallCaseId, '--reason', 'outcome-agreed']);
+  const wallRun = runCase(wallCaseId);
+  const wallResult = JSON.parse(wallRun.stdout);
+  const wallCommand = wallResult.steps.find((step) => step.executor === 'command');
+  const wallCheck = wallResult.checks[0];
+
+  // The move: the project's own one line, then a superseding acceptance.
+  declareTwinTapVariant(copy);
+  const rescan = JSON.parse(cli(['init', '--format', 'json']).stdout);
+  const rebind = JSON.parse(
+    cli([
+      'init',
+      '--accept',
+      '--reason',
+      'reviewed-and-accepted',
+      '--test-script',
+      TWIN_TAP_VARIANT_SCRIPT,
+      '--format',
+      'json',
+    ]).stdout,
+  );
+
+  const moveCaseId = openCaseFrom();
+  cli(['case', 'accept', moveCaseId, '--reason', 'outcome-agreed']);
+  const moveRun = runCase(moveCaseId);
+  const moveResult = JSON.parse(moveRun.stdout);
+
+  // Fail-when-false: the project breaks its own level-1 system.
+  breakTwinSuite(copy);
+  const brokenCaseId = openCaseFrom();
+  cli(['case', 'accept', brokenCaseId, '--reason', 'outcome-agreed']);
+  const brokenRun = runCase(brokenCaseId);
+  const brokenResult = JSON.parse(brokenRun.stdout);
+  const brokenByCondition = Object.fromEntries(
+    brokenResult.checks.map((check) => [check.completion_condition_ids[0], check]),
+  );
+
+  say();
+  say('── Scenario K — the wall and the move: TAP by the consumer’s own declaration');
+  say();
+  say(
+    wrap(
+      'An eleventh project — the same synthetic twin as scenario J, met again. This time the ' +
+        'definition of done asks for what Continuity actually prefers: one condition per named ' +
+        'test of the level-1 suite, each judged by the test check on its own declared ' +
+        'assertion:',
+      '  ',
+    ),
+  );
+  for (const condition of TWIN_TAP_PROPOSAL.completion_conditions) {
+    say(`    - ${condition.statement}  (test: "${condition.checks[0].params.test_name}")`);
+  }
+  say();
+  say('  First, the wall. The bound script emits the spec reporter, and Continuity');
+  say('  reads exactly one machine-readable test-report format — TAP, on purpose:');
+  say(
+    `    the bound suite exited ${wallCommand.command_result.exit_code} — success, by the usual measure.`,
+  );
+  say(`    and the Case is ${wallResult.outcome} anyway, every part saying why:`);
+  say(wrap(wallCheck.detail, '      '));
+  say(
+    wrap(
+      'Exit code zero is not completion when the declared evidence cannot be read. Continuity ' +
+        'does not guess at a report format it has no stability contract for; it refuses, and ' +
+        'names the reason.',
+      '    ',
+    ),
+  );
+  say();
+  say(
+    wrap(
+      "The move belongs to the project, not to Continuity. Node's own test runner emits TAP " +
+        'one flag away, so the project adds one line to its own package.json — ' +
+        `"${TWIN_TAP_VARIANT_SCRIPT}": "${TWIN_TAP_VARIANT_COMMAND}" — and commits it.`,
+      '  ',
+    ),
+  );
+  say('    the rescan shows no diff: a new script nobody binds changes nothing.');
+  say(
+    wrap(
+      `A person rebinds with --test-script ${TWIN_TAP_VARIANT_SCRIPT} and accepts: a new ` +
+        `profile version with its own Decision, superseding the first — ` +
+        `${rebind.superseded_profile_id} → ${rebind.profile.profile_id}.`,
+      '  ',
+    ),
+  );
+  say();
+  say('  The same definition of done, checked again — now per assertion:');
+  say('    all three named tests held, each with its own proof.');
+  say(`  The Case is ${moveResult.outcome}.`);
+  say();
+  say('  Then the project breaks its own level-1 system, and asks again:');
+  say(wrap(`the part "counts-facts" — ${brokenByCondition['counts-facts']?.detail ?? ''}`, '    '));
+  say('    the other two parts still held; the block names the broken one.');
+  say(`  The Case is ${brokenResult.outcome}.`);
+  say();
+  const touched = porcelain(copy, { expand: true });
+  say(wrap(`git status in the copy reports: ${touched.join(', ')}`, '  '));
+  say('  Only .continuity/ was written. The source repository was never touched.');
+
+  expect(
+    'scenario k blocks the wall although the suite exited zero',
+    wallRun.status === 1 &&
+      wallResult.outcome === 'blocked' &&
+      wallCommand.command_result.exit_code === 0 &&
+      wallResult.checks.length === 3 &&
+      wallResult.checks.every((check) => check.reason_code === 'report-unparseable'),
+  );
+  expect(
+    'scenario k rescans the declared-but-unbound variant to "no change"',
+    rescan.diff?.changed === false,
+  );
+  expect(
+    'scenario k rebinds through a superseding acceptance',
+    rebind.superseded_profile_id === firstAcceptance.profile.profile_id &&
+      rebind.profile.commands.test.argv.at(-1) === TWIN_TAP_VARIANT_SCRIPT,
+  );
+  expect(
+    'scenario k verifies per assertion, each condition on its own test',
+    moveRun.status === 0 &&
+      moveResult.outcome === 'verified' &&
+      moveResult.checks.length === TWIN_TEST_NAMES.length &&
+      moveResult.checks.every((check) => check.status === 'passed'),
+  );
+  expect(
+    'scenario k blocks the broken suite by that condition’s name',
+    brokenRun.status === 1 &&
+      brokenResult.outcome === 'blocked' &&
+      brokenByCondition['counts-facts']?.reason_code === 'test-failed' &&
+      brokenByCondition['names-project']?.status === 'passed',
+  );
+  expect(
+    'scenario k writes only .continuity/ paths in the copy',
+    touched.length > 0 && touched.every((path) => path.startsWith('.continuity')),
+  );
+  expect('scenario k never touches the twin source repository', porcelain(source).length === 0);
+
+  disposeConsumer(copy);
+  disposeConsumer(source);
+  sidecarInstall.dispose();
+}
+
+/**
  * Continuity watching Continuity: the packed binary, pointed at this
  * repository itself — its own consumer since increment 2 — renders the first
  * real rescan. It reads and writes nothing; the stability half of invariant 8
@@ -1376,10 +1581,11 @@ try {
   playScenarioH(tarball);
   playScenarioI(tarball);
   playScenarioJ(tarball);
+  playScenarioK(tarball);
   playSelfRescan(tarball);
 
   say();
-  say('── All ten endings wrote nothing outside .continuity/.');
+  say('── All eleven endings wrote nothing outside .continuity/.');
   say(
     wrap(
       'A command that exits successfully is not a finished job, and neither is a confident ' +
@@ -1454,6 +1660,19 @@ try {
         'honest judge — the exit-code check, which says plainly how little it reads. The same ' +
         'machinery, pointed at the real repository, is an opt-in runner outside this demo and ' +
         'outside the verification chain.',
+      '   ',
+    ),
+  );
+  say(
+    wrap(
+      'Scenario K draws the boundary scenario J discovered. Continuity reads one ' +
+        'machine-readable test-report format — TAP, on purpose: the spec reporter carries no ' +
+        'stability contract, and a verdict must not flip because a glyph changed in a Node ' +
+        'minor. So the wall is honest — a suite that exits zero with unreadable evidence blocks ' +
+        'the Case, naming the reason — and the move belongs to the consumer: a one-line ' +
+        'TAP-emitting variant script in its own package.json, a rescan that shows no diff until ' +
+        'a person rebinds, a superseding acceptance, and then the evidence shape the product ' +
+        'prefers — one condition per named test, each with its own proof.',
       '   ',
     ),
   );

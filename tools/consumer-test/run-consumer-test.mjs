@@ -35,10 +35,16 @@ import {
   TWIN_PROCEDURE,
   TWIN_PROCEDURE_REF,
   TWIN_PROPOSAL,
+  TWIN_TAP_PROCEDURE,
+  TWIN_TAP_PROCEDURE_REF,
+  TWIN_TAP_PROPOSAL,
+  TWIN_TAP_VARIANT_SCRIPT,
+  TWIN_TEST_NAMES,
   TWIN_TEST_SCRIPT,
   breakTwinSuite,
   buildTwinSource,
   commit,
+  declareTwinTapVariant,
   createValidator,
   digestContinuityFiles,
   digestTree,
@@ -1532,6 +1538,238 @@ function runSpecTwinScenario(tarball) {
   sidecarInstall.dispose();
 }
 
+/**
+ * The wall and the move (increment 11, ADR-0019 D-A/D-B). The same twin, the
+ * same per-assertion definition of done, twice:
+ *
+ * 1. THE WALL — bound to the spec-emitting script, the test Check refuses the
+ *    evidence (`report-unparseable`) and the Case blocks while the suite
+ *    itself exits 0: exit code zero is not completion when the declared
+ *    evidence cannot be read.
+ * 2. THE MOVE — the project's own hand adds the one-line TAP variant to its
+ *    `package.json`; the rescan shows no diff (a new script nobody binds); a
+ *    person rebinds with a superseding acceptance; the same definition of
+ *    done runs verified, one condition per named test. Then the
+ *    fail-when-false beat: the project breaks its level-1 system and the same
+ *    definition of done blocks, naming that condition.
+ */
+function runTapMoveScenario(tarball) {
+  console.log('\n── Scenario j: the wall and the move — TAP by the consumer’s own declaration');
+  const source = buildTwinSource('j-source');
+  const copy = prepareTrackedBytesCopy(source, 'j');
+  const sidecarInstall = installSidecar(tarball);
+  const cli = sidecarInstall.cliFor(copy);
+  const foreignBefore = digestContinuityFiles(copy);
+
+  // Onboarded exactly as scenario i proves: bound to the spec-emitting script.
+  const accepted = cli([
+    'init',
+    '--accept',
+    '--reason',
+    'reviewed-and-accepted',
+    '--test-script',
+    TWIN_TEST_SCRIPT,
+    '--format',
+    'json',
+  ]);
+  check(
+    'the twin onboards bound to the spec-emitting level-1 script',
+    accepted.status === 0,
+    accepted.stderr,
+  );
+  const firstProfileId =
+    accepted.status === 0 ? JSON.parse(accepted.stdout).profile.profile_id : '';
+
+  // The played project hand commits the per-assertion definitions once; they
+  // serve the wall and the move unchanged.
+  const definitionPath = writeProjectProcedure(copy, TWIN_TAP_PROCEDURE);
+  const proposalPath = writeCaseProposal(copy, TWIN_TAP_PROPOSAL, 'level1-assertions.case.json');
+  commit(copy, 'commit the per-assertion level-1 Procedure and definition of done');
+  const procedureAccepted = cli([
+    'procedure',
+    'accept',
+    definitionPath,
+    '--reason',
+    'reviewed-and-accepted',
+  ]);
+  check(
+    'the twin accepts its per-assertion Procedure',
+    procedureAccepted.status === 0,
+    procedureAccepted.stderr,
+  );
+
+  const signalId = JSON.parse(
+    cli(['signal', 'submit', '-', '--format', 'json'], { input: JSON.stringify(SIGNAL_ENVELOPE) })
+      .stdout,
+  ).signal.signal_id;
+  const openCaseFrom = () =>
+    cli(['case', 'open', '--from-signal', signalId, '--from', proposalPath, '--format', 'json']);
+  const runCase = (caseId) =>
+    cli([
+      'run',
+      'start',
+      '--case',
+      caseId,
+      '--procedure',
+      TWIN_TAP_PROCEDURE_REF,
+      '--format',
+      'json',
+    ]);
+
+  // 1. The wall.
+  const wallOpened = openCaseFrom();
+  const wallCaseId = wallOpened.status === 0 ? JSON.parse(wallOpened.stdout).case.case_id : '';
+  check('the per-assertion Case opens from the reviewed proposal', wallOpened.status === 0);
+  cli(['case', 'accept', wallCaseId, '--reason', 'outcome-agreed']);
+  const wallRun = runCase(wallCaseId);
+  const wallResult = wallRun.stdout ? JSON.parse(wallRun.stdout) : { checks: [], steps: [] };
+  const wallCommand = wallResult.steps.find((step) => step.executor === 'command');
+  check(
+    'the wall Run exits 1 while the suite itself exits 0',
+    wallRun.status === 1,
+    wallRun.stderr,
+  );
+  check(
+    'the wall Case is blocked although the bound command succeeded',
+    wallResult.outcome === 'blocked' && wallCommand?.command_result.exit_code === 0,
+    `outcome=${wallResult.outcome}, exit=${wallCommand?.command_result.exit_code}`,
+  );
+  check(
+    'every condition fails with report-unparseable: the declared evidence cannot be read',
+    wallResult.checks.length === 3 &&
+      wallResult.checks.every(
+        (entry) => entry.status === 'failed' && entry.reason_code === 'report-unparseable',
+      ),
+    JSON.stringify(wallResult.checks.map((entry) => entry.reason_code)),
+  );
+
+  // 2. The move, by the consumer's own hand: one line in its package.json.
+  declareTwinTapVariant(copy);
+  const rescan = cli(['init', '--format', 'json']);
+  const rescanPayload = rescan.status === 0 ? JSON.parse(rescan.stdout) : {};
+  check(
+    'the rescan shows no diff for the declared-but-unbound variant — the honest rule',
+    rescanPayload.diff?.changed === false,
+    JSON.stringify(rescanPayload.diff),
+  );
+  const rebind = cli([
+    'init',
+    '--accept',
+    '--reason',
+    'reviewed-and-accepted',
+    '--test-script',
+    TWIN_TAP_VARIANT_SCRIPT,
+    '--format',
+    'json',
+  ]);
+  const rebindPayload = rebind.status === 0 ? JSON.parse(rebind.stdout) : {};
+  check(
+    'rebinding the TAP variant is a superseding acceptance with its own Decision',
+    rebind.status === 0 &&
+      rebindPayload.superseded_profile_id === firstProfileId &&
+      rebindPayload.profile?.profile_id !== firstProfileId &&
+      rebindPayload.decision?.decision_id !== undefined,
+    JSON.stringify({
+      superseded: rebindPayload.superseded_profile_id,
+      first: firstProfileId,
+    }),
+  );
+  check(
+    'the superseding profile binds the TAP variant as its one test command',
+    rebindPayload.profile?.commands.test.argv.at(-1) === TWIN_TAP_VARIANT_SCRIPT,
+    JSON.stringify(rebindPayload.profile?.commands.test.argv),
+  );
+
+  // 3. Per-assertion completion: the same definition of done, now verified.
+  const moveOpened = openCaseFrom();
+  const moveCaseId = moveOpened.status === 0 ? JSON.parse(moveOpened.stdout).case.case_id : '';
+  cli(['case', 'accept', moveCaseId, '--reason', 'outcome-agreed']);
+  const moveRun = runCase(moveCaseId);
+  const moveResult = moveRun.stdout ? JSON.parse(moveRun.stdout) : { checks: [], steps: [] };
+  check('the per-assertion Run verifies green', moveRun.status === 0, moveRun.stderr);
+  check('the Case outcome is "verified"', moveResult.outcome === 'verified');
+  check(
+    'each named test is its own completion condition, judged on its own test_name',
+    moveResult.checks.length === TWIN_TEST_NAMES.length &&
+      moveResult.checks.every((entry) => {
+        const declared = TWIN_TAP_PROPOSAL.completion_conditions.find(
+          (condition) => condition.condition_id === entry.completion_condition_ids[0],
+        );
+        return (
+          entry.check_id === 'official.declared-test-passes' &&
+          entry.status === 'passed' &&
+          entry.params.test_name === declared?.checks[0].params.test_name
+        );
+      }),
+    JSON.stringify(
+      moveResult.checks.map((entry) => [entry.completion_condition_ids[0], entry.params]),
+    ),
+  );
+  check(
+    'every condition passed with content-addressed Proof',
+    moveResult.checks.every(
+      (entry) => entry.proof.length > 0 && /^sha256:[0-9a-f]{64}$/.test(entry.proof[0].digest),
+    ),
+  );
+
+  // 4. Fail-when-false: the project breaks its level-1 system; the same
+  //    definition of done blocks, naming that condition.
+  breakTwinSuite(copy);
+  const brokenOpened = openCaseFrom();
+  const brokenCaseId =
+    brokenOpened.status === 0 ? JSON.parse(brokenOpened.stdout).case.case_id : '';
+  cli(['case', 'accept', brokenCaseId, '--reason', 'outcome-agreed']);
+  const brokenRun = runCase(brokenCaseId);
+  const brokenResult = brokenRun.stdout ? JSON.parse(brokenRun.stdout) : { checks: [] };
+  const brokenByCondition = Object.fromEntries(
+    brokenResult.checks.map((entry) => [entry.completion_condition_ids[0], entry]),
+  );
+  check('the broken-suite Run exits 1', brokenRun.status === 1, brokenRun.stderr);
+  check(
+    'the broken condition fails as test-failed while the other two still pass',
+    brokenResult.outcome === 'blocked' &&
+      brokenByCondition['counts-facts']?.status === 'failed' &&
+      brokenByCondition['counts-facts']?.reason_code === 'test-failed' &&
+      brokenByCondition['names-project']?.status === 'passed' &&
+      brokenByCondition['internally-consistent']?.status === 'passed',
+    JSON.stringify(
+      brokenResult.checks.map((entry) => [entry.completion_condition_ids[0], entry.status]),
+    ),
+  );
+  const ledger = readFileSync(join(copy, '.continuity', 'ledger', 'events.jsonl'), 'utf8')
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => JSON.parse(line));
+  check(
+    'the block names the broken condition, not merely "a check failed"',
+    ledger.some(
+      (event) => event.type === 'case.blocked' && event.data.summary.includes('counts-facts'),
+    ),
+  );
+
+  // The coexistence proof holds across the whole arc, planted ignore file
+  // included, and the Observe boundary with it.
+  const foreignAfter = digestContinuityFiles(copy);
+  check(
+    'every foreign .continuity/ file is byte-identical after the wall and the move',
+    Object.entries(foreignBefore).every(([file, digest]) => foreignAfter[file] === digest),
+  );
+  const touched = porcelain(copy, { expand: true });
+  check(
+    'git status in the copy lists only .continuity/ paths',
+    touched.length > 0 && touched.every((path) => path.startsWith('.continuity')),
+    touched.join(', '),
+  );
+
+  if (KEEP) {
+    console.log(`  CONTINUITY_KEEP_FIXTURE=1 — preserved at ${copy}`);
+  } else {
+    disposeConsumer(copy);
+  }
+  disposeConsumer(source);
+  sidecarInstall.dispose();
+}
+
 async function main() {
   console.log('Continuity — isolated consumer test (ADR-0006)\n');
 
@@ -1551,6 +1789,7 @@ async function main() {
     runNestfolioOnboardingScenario(tarball);
     runGrownConsumerScenario(tarball);
     runSpecTwinScenario(tarball);
+    runTapMoveScenario(tarball);
   } finally {
     rmSync(packDir, { recursive: true, force: true });
   }

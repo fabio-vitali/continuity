@@ -731,6 +731,129 @@ export const TWIN_PROPOSAL = {
   ],
 };
 
+// ------------------------------------------- the wall and the move (inc 11) --
+
+/**
+ * The consumer's own one-line move: a TAP-emitting variant of the level-1
+ * script. The product reads exactly one machine-readable test-report format —
+ * TAP — on purpose (ADR-0019 D-A); in a world whose default reporter is spec,
+ * declaring readable evidence is the consumer's own declaration, one flag
+ * away.
+ */
+export const TWIN_TAP_VARIANT_SCRIPT = `${TWIN_TEST_SCRIPT}:tap`;
+export const TWIN_TAP_VARIANT_COMMAND =
+  'node --test --test-reporter=tap tests/continuity-level-1.test.mjs';
+
+/** The three named tests of the twin's level-1 suite, in declaration order. */
+export const TWIN_TEST_NAMES = [
+  'the level-1 record names its project',
+  'the level-1 record counts its facts',
+  'the level-1 record is internally consistent',
+];
+
+export const TWIN_TAP_PROCEDURE_ID = 'project.verify-declared-level1-tests';
+export const TWIN_TAP_PROCEDURE_VERSION = '1.0.0';
+export const TWIN_TAP_PROCEDURE_REF = `${TWIN_TAP_PROCEDURE_ID}@${TWIN_TAP_PROCEDURE_VERSION}`;
+
+/**
+ * The twin project's per-assertion Procedure: run the bound level-1 suite,
+ * judge each declared assertion with the test Check. Against the
+ * spec-emitting binding this is the wall (`report-unparseable`); after the
+ * consumer's own TAP variant is bound, it is per-assertion completion — the
+ * product's preferred evidence shape. `TWIN_PROCEDURE` (the exit-code shape)
+ * stays byte-identical beside it: scenario i and demo J still use it
+ * verbatim, the product's honest judge wherever a declaration emits only
+ * spec.
+ */
+export const TWIN_TAP_PROCEDURE = {
+  schema_version: '0.1.0',
+  procedure_id: TWIN_TAP_PROCEDURE_ID,
+  version: TWIN_TAP_PROCEDURE_VERSION,
+  title: 'Run the bound level-1 suite and judge each declared assertion',
+  provenance: 'project',
+  mutating: false,
+  steps: [
+    {
+      step_id: 'run-level1-suite',
+      title: 'Run the bound level-1 suite',
+      executor: 'command',
+      command_ref: 'test',
+    },
+    {
+      step_id: 'evaluate-declared-tests',
+      title: 'Evaluate the declared-test Check',
+      executor: 'check',
+      check_id: 'official.declared-test-passes',
+      check_version: '1.0.0',
+    },
+  ],
+};
+
+/**
+ * The per-assertion definition of done: one completion condition per named
+ * test of the level-1 suite, each judged by the test Check on its own
+ * `test_name`. The same file serves the wall and the move: blocked while the
+ * bound script emits spec (the declared evidence cannot be read), verified
+ * once the consumer declares the TAP variant.
+ */
+export const TWIN_TAP_PROPOSAL = {
+  title: 'Every declared assertion of the level-1 continuity suite is verified',
+  intended_outcome:
+    'The three named assertions of the declared level-1 continuity suite each pass with Proof, ' +
+    'judged by the test Check reading the declared TAP evidence. Exit code zero is not ' +
+    'completion: a suite whose report cannot be read blocks this Case.',
+  completion_conditions: [
+    {
+      condition_id: 'names-project',
+      statement: 'The level-1 record names its project.',
+      checks: [
+        {
+          check_id: 'official.declared-test-passes',
+          version: '1.0.0',
+          params: { test_name: TWIN_TEST_NAMES[0] },
+        },
+      ],
+    },
+    {
+      condition_id: 'counts-facts',
+      statement: 'The level-1 record counts its facts.',
+      checks: [
+        {
+          check_id: 'official.declared-test-passes',
+          version: '1.0.0',
+          params: { test_name: TWIN_TEST_NAMES[1] },
+        },
+      ],
+    },
+    {
+      condition_id: 'internally-consistent',
+      statement: 'The level-1 record is internally consistent.',
+      checks: [
+        {
+          check_id: 'official.declared-test-passes',
+          version: '1.0.0',
+          params: { test_name: TWIN_TEST_NAMES[2] },
+        },
+      ],
+    },
+  ],
+};
+
+/**
+ * THE CONSUMER'S OWN ONE-LINE MOVE, played by the harness and labelled as
+ * such: add the TAP-emitting variant script to the project's own
+ * `package.json` and commit it — exactly the line the product's signpost
+ * promises a real consumer. Nothing binds it until a person rebinds with a
+ * superseding acceptance.
+ */
+export function declareTwinTapVariant(project) {
+  const manifestPath = join(project, 'package.json');
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+  manifest.scripts[TWIN_TAP_VARIANT_SCRIPT] = TWIN_TAP_VARIANT_COMMAND;
+  writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+  return commit(project, "declare the TAP-emitting level-1 variant — the project's own one line");
+}
+
 /** The local module the twin's suite exercises — a stand-in level-1 system. */
 function twinFactsModule(projectName, factCount) {
   return (
