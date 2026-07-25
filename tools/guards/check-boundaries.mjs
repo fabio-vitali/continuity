@@ -74,7 +74,7 @@ const FETCH_ALLOWED_FILES = [join('packages', 'runtime', 'src', 'anthropic-messa
 
 /**
  * The files that may read the provider credential from the environment: the
- * product composition root, and the opt-in live test, which is the composition
+ * product composition root, and the opt-in live tests, each the composition
  * root of its own isolated fixture. The needle is a regex for an actual env
  * read — a message that merely names the variable is fine.
  */
@@ -82,6 +82,7 @@ const ENV_KEY_READ = new RegExp(`\\benv(?:\\.|\\[["'\`])${['ANTHROPIC', 'API_KEY
 const ENV_KEY_ALLOWED_FILES = [
   join('apps', 'continuity', 'src', 'composition.ts'),
   join('tools', 'live-test', 'live-call.livetest.ts'),
+  join('tools', 'live-test', 'tier-smoke.livetest.ts'),
 ];
 
 let failures = 0;
