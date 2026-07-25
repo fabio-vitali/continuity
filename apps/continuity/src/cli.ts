@@ -18,7 +18,7 @@ import {
   listSignals,
   openCaseCommand,
   openCaseFromProposal,
-  proposeProfile,
+  previewProfile,
   startRunCommand,
   submitAgentAnswer,
   submitSignal,
@@ -42,6 +42,7 @@ import {
   renderAgentBrief,
   renderCases,
   renderProposal,
+  renderRescan,
   renderRunOutcome,
   renderRuns,
   renderSignals,
@@ -51,9 +52,16 @@ export const CONTINUITY_VERSION = '0.1.0';
 
 const HELP = `continuity ${CONTINUITY_VERSION} — observe mode
 
-  continuity init [--format json]                  scan and print the proposed Project Profile; writes nothing
-  continuity init --accept --reason <code>         record a Decision, then write the reviewed profile and ledger
+  continuity init [--format json]                  scan and print the proposed Project Profile; with an
+                                                   accepted profile this is the rescan: the same
+                                                   deterministic scan, compared to the accepted content
+                                                   and shown as a diff or "no change"; writes nothing
+  continuity init --accept --reason <code>         record a Decision, then write the reviewed profile and
+                                                   ledger; on a rescan, changed content becomes a new
+                                                   profile version superseding the old — never a rewrite,
+                                                   and an unchanged rescan writes nothing
        [--test-script <name>]                      verify a script package.json already declares, instead of \`test\`
+                                                   (a rescan re-applies the accepted selection by default)
   continuity signal submit <file|->                validate a Signal envelope, deduplicate by fingerprint, accept it
   continuity case open --from-signal <id> --from <path>
                                                    open a Case from a reviewed proposal file
@@ -243,25 +251,49 @@ async function dispatch(
   switch (command.kind) {
     case 'init': {
       // One selection value reaches both branches, so the preview shows exactly
-      // the proposal acceptance would record.
+      // the proposal acceptance would record. On an onboarded project the
+      // preview is the rescan: the accepted selection is re-applied by default,
+      // and the fresh proposal is compared to the accepted content.
       const scan = command.testScript === null ? {} : { testScript: command.testScript };
       if (!command.accept) {
-        const proposal = await proposeProfile(ports, scan);
+        const preview = await previewProfile(ports, scan);
+        if (preview.diff === null && preview.proposal !== null) {
+          emit(
+            toRecord(preview.proposal),
+            renderProposal(preview.proposal, options.verbosity, command.testScript ?? undefined),
+          );
+          return 0;
+        }
+        if (preview.diff === null) throw new Error('a first scan always carries a proposal');
         emit(
-          toRecord(proposal),
-          renderProposal(proposal, options.verbosity, command.testScript ?? undefined),
+          {
+            proposal: preview.proposal === null ? null : toRecord(preview.proposal),
+            diff: toRecord(preview.diff),
+          },
+          renderRescan(
+            { proposal: preview.proposal, diff: preview.diff, testScript: preview.testScript },
+            options.verbosity,
+          ),
         );
         return 0;
       }
       // Everything that can be rejected is rejected before anything is created,
       // so a refused acceptance leaves no `.continuity/` behind.
       const reasonCode = assertDecisionReasonCode(command.reason ?? '');
-      const proposal = await proposeProfile(ports, scan);
+      const preview = await previewProfile(ports, scan);
+      if (preview.proposal === null) {
+        throw new UsageError(
+          `The accepted bound script no longer resolves, so there is nothing to accept yet.\n` +
+            `${preview.diff?.scanRefusal ?? 'The deterministic scan refused.'}\n` +
+            'Rebind with `continuity init --accept --test-script <name>` (a script ' +
+            'package.json declares), or restore the script the accepted profile binds.',
+        );
+      }
       // `.continuity/` appears only on acceptance: `continuity init` on its own
       // leaves the project exactly as it found it.
       await initializeWorkspace(continuityPaths(projectRoot));
       const accepted = await acceptProfileProposal(ports, envelope, {
-        proposal,
+        proposal: preview.proposal,
         reasonCode,
         ...scan,
       });
@@ -271,10 +303,20 @@ async function dispatch(
           decision: toRecord(accepted.decision),
           digest: accepted.digest,
           already_accepted: accepted.alreadyAccepted,
+          ...(accepted.supersededProfileId === undefined
+            ? {}
+            : { superseded_profile_id: accepted.supersededProfileId }),
         },
         accepted.alreadyAccepted
-          ? `Project Profile ${accepted.profile.profileId} was already accepted; nothing changed.`
-          : `Accepted Project Profile ${accepted.profile.profileId} (mode: ${accepted.profile.mode}).\n` +
+          ? `The rescan proposes no change against the accepted Project Profile ` +
+              `${accepted.profile.profileId}; nothing was written.`
+          : accepted.supersededProfileId !== undefined
+            ? `Accepted Project Profile ${accepted.profile.profileId} (mode: ` +
+              `${accepted.profile.mode}), superseding ${accepted.supersededProfileId}.\n` +
+              `Decision ${accepted.decision.decisionId} recorded with reason ` +
+              `${accepted.decision.reasonCode}: ${accepted.decision.summary}\n` +
+              `Rewrote .continuity/profile.json after the Decision was persisted.`
+            : `Accepted Project Profile ${accepted.profile.profileId} (mode: ${accepted.profile.mode}).\n` +
               `Decision ${accepted.decision.decisionId} recorded with reason ${accepted.decision.reasonCode}.\n` +
               `Wrote .continuity/profile.json and .continuity/ledger/events.jsonl.`,
       );

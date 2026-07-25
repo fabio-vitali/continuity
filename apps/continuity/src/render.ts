@@ -222,18 +222,23 @@ export function renderRunOutcome(result: StartRunResult, verbosity: Presentation
   return lines.join('\n');
 }
 
-export function renderProposal(
-  proposal: {
-    projectName: string;
-    mode: string;
-    facts: readonly { kind: string; value: string; source: string; confidence: number }[];
-    commands: { test: { argv: readonly string[]; timeoutMs: number; maxOutputBytes: number } };
-  },
+interface RenderableProposal {
+  projectName: string;
+  mode: string;
+  facts: readonly { kind: string; value: string; source: string; confidence: number }[];
+  commands: Readonly<
+    Record<string, { argv: readonly string[]; timeoutMs: number; maxOutputBytes: number }>
+  > & { test: { argv: readonly string[]; timeoutMs: number; maxOutputBytes: number } };
+}
+
+function proposalLines(
+  proposal: RenderableProposal,
   verbosity: PresentationVerbosity,
-  testScript?: string,
-): string {
+  heading: string,
+  selectionNote: string | null,
+): string[] {
   const lines = [
-    `Proposed Project Profile for ${proposal.projectName} (mode: ${proposal.mode})`,
+    heading,
     '',
     'Observed facts:',
     table(
@@ -247,21 +252,172 @@ export function renderProposal(
     '',
     `Declared test command: ${proposal.commands.test.argv.join(' ')}`,
   ];
-  if (testScript !== undefined) {
-    lines.push(
-      `  selected from package.json#scripts.${testScript}, reviewed by you rather than detected`,
-    );
-  }
+  if (selectionNote !== null) lines.push(selectionNote);
   if (atLeast(verbosity, 'detailed')) {
     lines.push(
       `  timeout ${proposal.commands.test.timeoutMs} ms, output limit ${proposal.commands.test.maxOutputBytes} bytes`,
     );
   }
+  return lines;
+}
+
+export function renderProposal(
+  proposal: RenderableProposal,
+  verbosity: PresentationVerbosity,
+  testScript?: string,
+): string {
+  const lines = proposalLines(
+    proposal,
+    verbosity,
+    `Proposed Project Profile for ${proposal.projectName} (mode: ${proposal.mode})`,
+    testScript === undefined
+      ? null
+      : `  selected from package.json#scripts.${testScript}, reviewed by you rather than detected`,
+  );
   lines.push(
     '',
     'Nothing has been written. Accept this proposal with:',
     `  continuity init --accept --reason reviewed-and-accepted` +
       (testScript === undefined ? '' : ` --test-script ${testScript}`),
+  );
+  return lines.join('\n');
+}
+
+interface RenderableDiff {
+  changed: boolean;
+  projectName?: { accepted: string; proposed: string };
+  mode?: { accepted: string; proposed: string };
+  facts: {
+    added: readonly { kind: string; value: string; source: string }[];
+    removed: readonly { kind: string; value: string; source: string }[];
+  };
+  commands: readonly {
+    name: string;
+    change: 'added' | 'removed' | 'changed';
+    accepted?: { argv: readonly string[] };
+    proposed?: { argv: readonly string[] };
+  }[];
+  scanRefusal?: string;
+}
+
+/**
+ * The diff block, one line per entry. A same-kind removal plus addition is
+ * presented as a change — the typed diff keeps both sides, the presentation
+ * pairs them.
+ */
+function diffLines(diff: RenderableDiff): string[] {
+  const lines: string[] = [];
+  if (diff.projectName) {
+    lines.push(`  project name: "${diff.projectName.accepted}" → "${diff.projectName.proposed}"`);
+  }
+  if (diff.mode) lines.push(`  mode: ${diff.mode.accepted} → ${diff.mode.proposed}`);
+
+  const removedByKind = new Map(diff.facts.removed.map((fact) => [fact.kind, fact]));
+  const addedByKind = new Map(diff.facts.added.map((fact) => [fact.kind, fact]));
+  const pairable = (kind: string) =>
+    diff.facts.removed.filter((fact) => fact.kind === kind).length === 1 &&
+    diff.facts.added.filter((fact) => fact.kind === kind).length === 1;
+  const paired = new Set<string>();
+  for (const [kind, removed] of removedByKind) {
+    const added = addedByKind.get(kind);
+    if (added && pairable(kind)) {
+      paired.add(kind);
+      lines.push(
+        `  fact changed: ${kind} "${removed.value}" (${removed.source}) → ` +
+          `"${added.value}" (${added.source})`,
+      );
+    }
+  }
+  for (const fact of diff.facts.removed) {
+    if (!paired.has(fact.kind)) {
+      lines.push(`  fact removed: ${fact.kind} "${fact.value}" (${fact.source})`);
+    }
+  }
+  for (const fact of diff.facts.added) {
+    if (!paired.has(fact.kind)) {
+      lines.push(`  fact added: ${fact.kind} "${fact.value}" (${fact.source})`);
+    }
+  }
+
+  for (const command of diff.commands) {
+    if (command.change === 'changed' && command.accepted && command.proposed) {
+      lines.push(
+        `  command "${command.name}" changed: ${command.accepted.argv.join(' ')} → ` +
+          command.proposed.argv.join(' '),
+      );
+    } else if (command.change === 'added' && command.proposed) {
+      lines.push(`  command "${command.name}" added: ${command.proposed.argv.join(' ')}`);
+    } else if (command.change === 'removed' && command.accepted) {
+      lines.push(`  command "${command.name}" removed: ${command.accepted.argv.join(' ')}`);
+    }
+  }
+  return lines;
+}
+
+const RESCAN_HONEST_LIMIT =
+  'The rescan reads what the deterministic scanner reads — the declaration and the reviewed ' +
+  'selections. A new script nobody binds produces no diff.';
+
+/**
+ * `continuity init` on an onboarded project: the proposal, then the rescan
+ * comparison — a reviewable diff, or the plain statement that the rescan
+ * proposes no change. Nothing is persisted either way.
+ */
+export function renderRescan(
+  preview: {
+    proposal: RenderableProposal | null;
+    diff: RenderableDiff;
+    testScript: { name: string; source: 'explicit' | 'accepted-binding' } | null;
+  },
+  verbosity: PresentationVerbosity,
+): string {
+  const { proposal, diff, testScript } = preview;
+
+  if (proposal === null || diff.scanRefusal !== undefined) {
+    return [
+      'Rescan against the accepted Project Profile.',
+      '',
+      'The deterministic scan could not produce a proposal:',
+      `  ${diff.scanRefusal ?? 'the scanner refused.'}`,
+      '',
+      'This mismatch is the diff: the declaration has drifted away from the accepted profile.',
+      'Rebind with `continuity init --test-script <name>` (a script package.json declares) and',
+      'accept the change, or restore the script the accepted profile binds.',
+      RESCAN_HONEST_LIMIT,
+      'Nothing has been written.',
+    ].join('\n');
+  }
+
+  const selectionNote =
+    testScript === null
+      ? null
+      : testScript.source === 'accepted-binding'
+        ? `  re-applied the accepted selection "${testScript.name}"; override with --test-script`
+        : `  selected from package.json#scripts.${testScript.name}, reviewed by you rather than detected`;
+  const lines = proposalLines(
+    proposal,
+    verbosity,
+    `Rescan of ${proposal.projectName} against the accepted Project Profile (mode: ${proposal.mode})`,
+    selectionNote,
+  );
+
+  lines.push('', 'Rescan against the accepted Project Profile:');
+  if (!diff.changed) {
+    lines.push(
+      '  no change — a fresh deterministic scan proposes exactly the accepted content.',
+      '',
+      RESCAN_HONEST_LIMIT,
+      'Nothing has been written, and there is nothing to accept.',
+    );
+    return lines.join('\n');
+  }
+  lines.push(...diffLines(diff));
+  lines.push(
+    '',
+    RESCAN_HONEST_LIMIT,
+    'Nothing has been written. Accept this as a new profile version with:',
+    '  continuity init --accept --reason reviewed-and-accepted' +
+      (testScript?.source === 'explicit' ? ` --test-script ${testScript.name}` : ''),
   );
   return lines.join('\n');
 }

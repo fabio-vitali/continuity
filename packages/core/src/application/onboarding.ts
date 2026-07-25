@@ -1,5 +1,6 @@
 import type {
   Decision,
+  ProfileDiff,
   ProjectProfile,
   ProjectProfileProposal,
 } from '@continuity/contracts/runtime';
@@ -9,11 +10,12 @@ import { acceptProfile } from '../engine.js';
 import { UsageError } from '../errors.js';
 import { assertModeSupported } from '../policy.js';
 import type { ApplicationPorts, ProjectScanOptions } from '../ports.js';
-import { diffProfile, summarizeProfileDiff } from '../profile-diff.js';
+import { boundScriptName, diffProfile, summarizeProfileDiff } from '../profile-diff.js';
 import {
   assertDecisionReasonCode,
   profileDigest,
   profileDriftError,
+  requireAcceptedProfile,
   withWriteSession,
   type CommandEnvelope,
 } from './context.js';
@@ -33,6 +35,72 @@ export async function proposeProfile(
   const span = ports.telemetry.startSpan('continuity.init.scan');
   try {
     return await ports.scanner.scan(options);
+  } finally {
+    span.end();
+  }
+}
+
+export interface ProfilePreview {
+  /** The fresh proposal, or `null` when the rescan caught the scanner's refusal. */
+  readonly proposal: ProjectProfileProposal | null;
+  /** The rescan comparison; `null` on a first scan, where nothing exists to compare. */
+  readonly diff: ProfileDiff | null;
+  /** The script selection the scan applied, and where it came from. */
+  readonly testScript: {
+    readonly name: string;
+    readonly source: 'explicit' | 'accepted-binding';
+  } | null;
+}
+
+/**
+ * `continuity init`, rescan-aware: with no accepted profile this is the first
+ * scan; with one, the same deterministic scanner re-runs and the fresh
+ * proposal is compared to the accepted content. Either way it writes nothing.
+ *
+ * The rescan compares like with like: the accepted test selection is derived
+ * from the accepted bound command and re-applied by default; an explicit
+ * `--test-script` overrides it, and the diff then shows the binding move. A
+ * scanner refusal — the accepted bound script is gone — is caught and
+ * reported as the diff it is, never thrown: that mismatch IS the drift a
+ * human must resolve.
+ */
+export async function previewProfile(
+  ports: ApplicationPorts,
+  options: ProjectScanOptions = {},
+): Promise<ProfilePreview> {
+  const span = ports.telemetry.startSpan('continuity.init.scan');
+  try {
+    if ((await ports.profiles.read()) === null) {
+      return {
+        proposal: await ports.scanner.scan(options),
+        diff: null,
+        testScript:
+          options.testScript === undefined
+            ? null
+            : { name: options.testScript, source: 'explicit' },
+      };
+    }
+
+    // The comparison basis is the accepted profile, drift-checked: a
+    // hand-edited file cannot decide what a rescan changed.
+    const accepted = await requireAcceptedProfile(ports);
+    const testScript =
+      options.testScript === undefined
+        ? ({ name: boundScriptName(accepted.commands.test), source: 'accepted-binding' } as const)
+        : ({ name: options.testScript, source: 'explicit' } as const);
+    try {
+      const proposal = await ports.scanner.scan({ testScript: testScript.name });
+      return { proposal, diff: diffProfile({ accepted, proposal }), testScript };
+    } catch (error) {
+      if (error instanceof UsageError) {
+        return {
+          proposal: null,
+          diff: diffProfile({ accepted, proposal: null, scanRefusal: error.message }),
+          testScript,
+        };
+      }
+      throw error;
+    }
   } finally {
     span.end();
   }

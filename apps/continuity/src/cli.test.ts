@@ -314,6 +314,164 @@ describe('continuity init --test-script', () => {
   });
 });
 
+describe('continuity init on an onboarded project: the rescan', () => {
+  it('says plainly that the rescan proposes no change, and writes nothing', async () => {
+    await cli(['init', '--accept', '--reason', 'reviewed-and-accepted']);
+    const before = await readFile(join(root, '.continuity', 'profile.json'), 'utf8');
+
+    expect(await cli(['init'])).toBe(0);
+    expect(stdout()).toContain('Rescan of tiny-orders against the accepted Project Profile');
+    expect(stdout()).toContain('no change — a fresh deterministic scan proposes exactly');
+    expect(stdout()).toContain('Nothing has been written');
+    expect(await readFile(join(root, '.continuity', 'profile.json'), 'utf8')).toBe(before);
+  });
+
+  it('re-applies the accepted selection by default, comparing like with like', async () => {
+    const manifestPath = join(root, 'package.json');
+    const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as {
+      scripts: Record<string, string>;
+    };
+    manifest.scripts['test:tap'] = 'node --test --test-reporter=tap "src/outbox.test.ts"';
+    await writeFile(manifestPath, JSON.stringify(manifest, null, 2), 'utf8');
+    await cli([
+      'init',
+      '--accept',
+      '--reason',
+      'reviewed-and-accepted',
+      '--test-script',
+      'test:tap',
+    ]);
+
+    expect(await cli(['init'])).toBe(0);
+    expect(stdout()).toContain('re-applied the accepted selection "test:tap"');
+    expect(stdout()).toContain('no change');
+  });
+
+  it('a new script nobody binds produces no diff — the stated honest limit', async () => {
+    await cli(['init', '--accept', '--reason', 'reviewed-and-accepted']);
+    const manifestPath = join(root, 'package.json');
+    const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as {
+      scripts: Record<string, string>;
+    };
+    manifest.scripts['lint'] = 'echo linted';
+    await writeFile(manifestPath, JSON.stringify(manifest, null, 2), 'utf8');
+
+    expect(await cli(['init'])).toBe(0);
+    expect(stdout()).toContain('no change');
+    expect(stdout()).toContain('A new script nobody binds produces no diff');
+  });
+
+  it('renders a declaration change as a diff, and emits proposal plus diff as JSON', async () => {
+    await cli(['init', '--accept', '--reason', 'reviewed-and-accepted']);
+    await writeFile(join(root, '.node-version'), '25.0.0\n', 'utf8');
+
+    expect(await cli(['init'])).toBe(0);
+    expect(stdout()).toContain(
+      'fact changed: node-version "24.14.0" (.node-version) → "25.0.0" (.node-version)',
+    );
+    expect(stdout()).toContain('Accept this as a new profile version with:');
+
+    await cli(['init', '--format', 'json']);
+    const payload = JSON.parse(stdout()) as { proposal: unknown; diff: Record<string, unknown> };
+    expect(validateRecord('profile-proposal.schema.json', payload.proposal)).toEqual({
+      valid: true,
+    });
+    expect(validateRecord('profile-diff.schema.json', payload.diff)).toEqual({ valid: true });
+    expect(payload.diff['changed']).toBe(true);
+  });
+
+  it('reports a vanished bound script as the diff a human must resolve, not a usage error', async () => {
+    const manifestPath = join(root, 'package.json');
+    const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as {
+      scripts: Record<string, string>;
+    };
+    manifest.scripts['test:tap'] = 'node --test --test-reporter=tap "src/outbox.test.ts"';
+    await writeFile(manifestPath, JSON.stringify(manifest, null, 2), 'utf8');
+    await cli([
+      'init',
+      '--accept',
+      '--reason',
+      'reviewed-and-accepted',
+      '--test-script',
+      'test:tap',
+    ]);
+    delete manifest.scripts['test:tap'];
+    await writeFile(manifestPath, JSON.stringify(manifest, null, 2), 'utf8');
+
+    expect(await cli(['init'])).toBe(0);
+    expect(stdout()).toContain('The deterministic scan could not produce a proposal');
+    expect(stdout()).toContain('declares no `scripts.test:tap`');
+    expect(stdout()).toContain('This mismatch is the diff');
+
+    await cli(['init', '--format', 'json']);
+    const payload = JSON.parse(stdout()) as { proposal: unknown; diff: Record<string, unknown> };
+    expect(payload.proposal).toBeNull();
+    expect(validateRecord('profile-diff.schema.json', payload.diff)).toEqual({ valid: true });
+    expect(String(payload.diff['scan_refusal'])).toContain('declares no `scripts.test:tap`');
+
+    // Accepting cannot proceed until the human resolves the drift.
+    expect(await cli(['init', '--accept', '--reason', 'reviewed-and-accepted'])).toBe(2);
+    expect(stderr()).toContain('no longer resolves');
+  });
+
+  it('accepts a changed rescan as a new version superseding the first, never a rewrite', async () => {
+    await cli(['init', '--accept', '--reason', 'reviewed-and-accepted', '--format', 'json']);
+    const first = JSON.parse(stdout()).profile as { profile_id: string };
+    await writeFile(join(root, '.node-version'), '25.0.0\n', 'utf8');
+
+    expect(
+      await cli(['init', '--accept', '--reason', 'reviewed-and-accepted', '--format', 'json']),
+    ).toBe(0);
+    const payload = JSON.parse(stdout()) as {
+      profile: { profile_id: string };
+      decision: { summary: string };
+      superseded_profile_id: string;
+      already_accepted: boolean;
+    };
+    expect(payload.already_accepted).toBe(false);
+    expect(payload.superseded_profile_id).toBe(first.profile_id);
+    expect(payload.profile.profile_id).not.toBe(first.profile_id);
+    expect(payload.decision.summary).toContain(`superseding ${first.profile_id}`);
+    expect(payload.decision.summary).toContain('node-version');
+
+    const profile = JSON.parse(await readFile(join(root, '.continuity', 'profile.json'), 'utf8'));
+    expect(profile.profile_id).toBe(payload.profile.profile_id);
+
+    const ledger = await readFile(join(root, '.continuity', 'ledger', 'events.jsonl'), 'utf8');
+    const acceptances = ledger
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => JSON.parse(line) as { type: string; data: Record<string, unknown> })
+      .filter((event) => event.type === 'profile.accepted');
+    expect(acceptances).toHaveLength(2);
+    expect(acceptances[0]?.data['supersedes_profile_id']).toBeUndefined();
+    expect(acceptances[1]?.data['supersedes_profile_id']).toBe(first.profile_id);
+  });
+
+  it('accepting an unchanged rescan is the honest no-op', async () => {
+    await cli(['init', '--accept', '--reason', 'reviewed-and-accepted']);
+    const before = await readFile(join(root, '.continuity', 'profile.json'), 'utf8');
+
+    expect(await cli(['init', '--accept', '--reason', 'reviewed-and-accepted'])).toBe(0);
+    expect(stdout()).toContain('The rescan proposes no change');
+    expect(stdout()).toContain('nothing was written');
+    expect(await readFile(join(root, '.continuity', 'profile.json'), 'utf8')).toBe(before);
+  });
+
+  it('refuses to load a hand-edited profile, naming the drift and the rescan', async () => {
+    await cli(['init', '--accept', '--reason', 'reviewed-and-accepted']);
+    const profilePath = join(root, '.continuity', 'profile.json');
+    const profile = JSON.parse(await readFile(profilePath, 'utf8')) as {
+      commands: { test: { timeout_ms: number } };
+    };
+    profile.commands.test.timeout_ms += 1;
+    await writeFile(profilePath, JSON.stringify(profile, null, 2), 'utf8');
+
+    expect(await cli(['list', 'cases'])).toBe(2);
+    expect(stderr()).toContain('changed since it was accepted');
+  });
+});
+
 describe('command surface and exit codes', () => {
   it('refuses every command but init until a profile is accepted', async () => {
     expect(await cli(['list', 'cases'])).toBe(2);

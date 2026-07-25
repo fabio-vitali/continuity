@@ -34,8 +34,10 @@ export {
 } from './application/agent.js';
 export {
   acceptProfileProposal,
+  previewProfile,
   proposeProfile,
   type AcceptProfileResult,
+  type ProfilePreview,
 } from './application/onboarding.js';
 export {
   acceptProjectProcedure,
@@ -87,7 +89,12 @@ export {
   type FailureCategory,
 } from './errors.js';
 export { assertModeSupported, assertProcedureAllowed, SUPPORTED_MODES } from './policy.js';
-export { boundScriptName, diffProfile, type ProfileDiffInput } from './profile-diff.js';
+export {
+  boundScriptName,
+  diffProfile,
+  summarizeProfileDiff,
+  type ProfileDiffInput,
+} from './profile-diff.js';
 export type {
   AnswerSubmissionStorePort,
   ApplicationPorts,
