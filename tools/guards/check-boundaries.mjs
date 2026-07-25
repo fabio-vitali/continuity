@@ -44,6 +44,17 @@ const RECORD_EXTENSIONS = ['.json', '.jsonl'];
 const EVIDENCE_REPOSITORIES = ['continuity-lab', 'nestfolio'];
 
 /**
+ * The one file that may name an evidence repository: the opt-in real-consumer
+ * runner (increment 10, ADR-0018). Its reach is read-only by construction
+ * (`git rev-parse`, `git status`, `git archive`, `git ls-files`; the copy it
+ * executes is a tracked-bytes archive extraction), it refuses to run without
+ * CONTINUITY_REAL_CONSUMER=1, and it is never part of the verification chain.
+ * Everything else stays banned from encoding a path into an evidence
+ * repository.
+ */
+const EVIDENCE_REACH_ALLOWED_FILES = [join('tools', 'real-consumer', 'run-real-consumer.mjs')];
+
+/**
  * Increment 3 invokes no model, spends nothing, and makes no network call. A
  * usable provider credential now exists on this machine, so that is a property
  * to enforce rather than an accident of the environment (ADR-0011, D3).
@@ -146,12 +157,14 @@ const files = [...sourceFiles(), ...committedRecordFiles()];
 //    encode a path into them.
 guard(
   'no source file or committed record reaches into an evidence repository',
-  files.flatMap((file) => {
-    const content = readFileSync(file, 'utf8');
-    return EVIDENCE_REPOSITORIES.filter((name) => content.includes(`WebstormProjects/${name}`)).map(
-      (name) => `${relative(workspaceRoot, file)} mentions ${name}`,
-    );
-  }),
+  files
+    .filter((file) => !EVIDENCE_REACH_ALLOWED_FILES.includes(relative(workspaceRoot, file)))
+    .flatMap((file) => {
+      const content = readFileSync(file, 'utf8');
+      return EVIDENCE_REPOSITORIES.filter((name) =>
+        content.includes(`WebstormProjects/${name}`),
+      ).map((name) => `${relative(workspaceRoot, file)} mentions ${name}`);
+    }),
 );
 
 // 2. Nothing that ships or that a consumer copies may embed this machine's
