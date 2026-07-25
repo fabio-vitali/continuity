@@ -1,6 +1,8 @@
 # ADR-0018: Nestfolio, for Real — the Tracked-Bytes Copy, the Sidecar, and the Honest Slice
 
-- Status: **Proposed** (2026-07-25, awaiting the increment-10 completion report)
+- Status: **Accepted** (2026-07-25 — Fabio approved the increment-10 closing
+  report by starting the increment-11 design session; marked by the
+  increment-11 implementation session, the loop's rule)
 - Date: 2026-07-25
 - Scope: increment 10 — onboarding the real Nestfolio repository for real: a
   disposable copy built exclusively from git-tracked bytes at HEAD, the packed
