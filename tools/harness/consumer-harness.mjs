@@ -653,7 +653,23 @@ export function digestContinuityFiles(root) {
  */
 export const TWIN_TEST_SCRIPT = 'test:continuity-level1';
 export const TWIN_NEVER_RUN_MARKER = 'stand-in for the declared test fan-out';
-export const TWIN_FOREIGN_FILES = ['audit.ndjson', 'derived/index.json'];
+export const TWIN_FOREIGN_FILES = ['.gitignore', 'audit.ndjson', 'derived/index.json'];
+
+/**
+ * The twin project's own `.continuity/.gitignore` — consumer-owned bytes that
+ * deliberately do NOT ignore the product's local categories. Increment 11's
+ * write-if-absent fix must leave this file byte-untouched, so the coexistence
+ * digest proof pins the fix on every chain run: revert to the unconditional
+ * write and the byte-identity assertion fails. The visible consequence is
+ * accounted for honestly wherever it appears: with the product's ignore rules
+ * yielded, `evidence/`, `diagnostics/`, and `lock` show up as untracked files
+ * at known product paths in the copy's git status.
+ */
+export const TWIN_FOREIGN_GITIGNORE =
+  "# The twin project's own ignore rules — planted by the played project hand.\n" +
+  "# Deliberately ignores none of Continuity's local categories: the product\n" +
+  '# must yield to this file, never rewrite it.\n' +
+  'twin-local-cache/\n';
 
 export const TWIN_PROCEDURE_ID = 'project.verify-declared-level1';
 export const TWIN_PROCEDURE_VERSION = '1.0.0';
@@ -808,8 +824,11 @@ export function buildTwinSource(scenarioId) {
   );
 
   // The project's own foreign `.continuity/` — planted before Continuity ever
-  // sees the project, disjoint by filename from every path the product knows.
+  // sees the project. Two files are disjoint by filename from every path the
+  // product knows; the third is the product's own ignore-file path, planted
+  // deliberately so the write-if-absent yield is pinned by the digest proof.
   mkdirSync(join(source, '.continuity', 'derived'), { recursive: true });
+  writeFileSync(join(source, '.continuity', '.gitignore'), TWIN_FOREIGN_GITIGNORE);
   writeFileSync(
     join(source, '.continuity', 'audit.ndjson'),
     `${JSON.stringify({

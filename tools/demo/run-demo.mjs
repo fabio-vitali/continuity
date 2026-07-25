@@ -1111,7 +1111,14 @@ function playScenarioJ(tarball) {
   const cli = sidecarInstall.cliFor(copy);
   const nodeModulesInCopy = existsSync(join(copy, 'node_modules'));
 
-  cli(['init', '--accept', '--reason', 'reviewed-and-accepted', '--test-script', TWIN_TEST_SCRIPT]);
+  const acceptance = cli([
+    'init',
+    '--accept',
+    '--reason',
+    'reviewed-and-accepted',
+    '--test-script',
+    TWIN_TEST_SCRIPT,
+  ]);
   const profile = JSON.parse(readFileSync(join(copy, '.continuity', 'profile.json'), 'utf8'));
 
   const definitionPath = writeProjectProcedure(copy, TWIN_PROCEDURE);
@@ -1162,7 +1169,8 @@ function playScenarioJ(tarball) {
         'demo script builds on the spot, as a git repository, to twin the real repository we ' +
         'mean to onboard: a declared `test` fan-out that must never run, a real `node --test` ' +
         "level-1 suite that emits the spec reporter (no TAP anywhere), the project's own " +
-        'foreign .continuity/ tooling, and an ignored .env.',
+        'foreign .continuity/ tooling — its own .continuity/.gitignore among it — and an ' +
+        'ignored .env.',
       '  ',
     ),
   );
@@ -1186,6 +1194,28 @@ function playScenarioJ(tarball) {
   say('  The scan proposed, and a person selected the level-1 script and accepted:');
   say(`    bound test command: ${profile.commands.test.argv.join(' ')}`);
   say('    the declared `test` fan-out stayed a fact on the profile, and was never run.');
+  say();
+  say(
+    wrap(
+      'The project already carries a .continuity/.gitignore of its own, and Continuity ' +
+        'yielded to it — the acceptance said so out loud:',
+      '  ',
+    ),
+  );
+  say(
+    wrap(
+      `"${acceptance.stdout.split('\n').find((line) => line.includes('.gitignore')) ?? ''}"`,
+      '    ',
+    ),
+  );
+  say(
+    wrap(
+      "The consumer's file ignores none of Continuity's local categories, so the evidence " +
+        'payloads Continuity keeps will show up as untracked files at known product paths in ' +
+        'git status below — told, not hidden.',
+      '  ',
+    ),
+  );
   say();
   say(
     wrap(
@@ -1253,6 +1283,19 @@ function playScenarioJ(tarball) {
       checkB?.completion_condition_ids?.[0] === 'level1-suite-exits-zero',
   );
   expect('scenario j leaves every foreign .continuity/ file byte-identical', foreignIntact);
+  expect(
+    'scenario j says the ignore-file yield out loud at acceptance',
+    acceptance.stdout.includes('Found an existing .continuity/.gitignore and left it untouched'),
+  );
+  expect(
+    "scenario j digested the consumer's own planted .continuity/.gitignore",
+    '.gitignore' in foreignBefore,
+  );
+  expect(
+    "scenario j shows the product's local evidence as untracked, and never rewrites the ignore file",
+    touched.some((path) => path.startsWith('.continuity/evidence/')) &&
+      !touched.includes('.continuity/.gitignore'),
+  );
   expect(
     'scenario j writes only .continuity/ paths in the copy',
     touched.length > 0 && touched.every((path) => path.startsWith('.continuity')),

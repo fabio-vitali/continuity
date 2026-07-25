@@ -29,6 +29,8 @@ import {
   PROJECT_PROCEDURE,
   PROJECT_PROCEDURE_REF,
   SIGNAL_ENVELOPE,
+  TWIN_FOREIGN_FILES,
+  TWIN_FOREIGN_GITIGNORE,
   TWIN_NEVER_RUN_MARKER,
   TWIN_PROCEDURE,
   TWIN_PROCEDURE_REF,
@@ -1282,11 +1284,15 @@ function runSpecTwinScenario(tarball) {
   );
   check(
     "the project's own foreign .continuity/ files are in the copy, as its own history",
-    existsSync(join(copy, '.continuity', 'audit.ndjson')) &&
-      existsSync(join(copy, '.continuity', 'derived', 'index.json')) &&
+    TWIN_FOREIGN_FILES.every((file) => existsSync(join(copy, '.continuity', file))) &&
       porcelain(copy, { expand: true }).length === 0,
   );
   const foreignBefore = digestContinuityFiles(copy);
+  check(
+    'the planted consumer-owned .continuity/.gitignore is part of the digested foreign set',
+    '.gitignore' in foreignBefore &&
+      readFileSync(join(copy, '.continuity', '.gitignore'), 'utf8') === TWIN_FOREIGN_GITIGNORE,
+  );
 
   // The sidecar: real npm, a dedicated installer directory, never the
   // consumer's tree.
@@ -1359,6 +1365,11 @@ function runSpecTwinScenario(tarball) {
     TWIN_TEST_SCRIPT,
   ]);
   check('`continuity init --accept` succeeds', accepted.status === 0, accepted.stderr);
+  check(
+    'the acceptance narration says the existing ignore file was found and left untouched',
+    accepted.stdout.includes('Found an existing .continuity/.gitignore and left it untouched'),
+    accepted.stdout,
+  );
 
   // 3. The played project hand commits its own Procedure and definition of
   //    done; a person accepts each.
@@ -1450,6 +1461,19 @@ function runSpecTwinScenario(tarball) {
   check(
     'git status in the copy lists only .continuity/ paths',
     touched.length > 0 && touched.every((path) => path.startsWith('.continuity')),
+    touched.join(', '),
+  );
+  // The honest consequence of the yield: the consumer's own ignore file does
+  // not ignore the product's local categories, so the evidence payloads are
+  // visible as untracked files at known product paths — told, not hidden.
+  check(
+    "with the ignore rules yielded, the product's local evidence is visible in git status",
+    touched.some((path) => path.startsWith('.continuity/evidence/')),
+    touched.join(', '),
+  );
+  check(
+    'the yielded ignore file itself is not rewritten, so git status does not list it',
+    !touched.includes('.continuity/.gitignore'),
     touched.join(', '),
   );
 
