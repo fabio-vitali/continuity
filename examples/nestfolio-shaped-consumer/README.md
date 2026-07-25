@@ -17,11 +17,16 @@ and Nestfolio's real Nx fan-out and its AWS/Angular suite are never installed or
 run — not by this fixture, and not by the verification chain.
 
 Since increment 10 the ceiling this fixture used to state has moved, outside
-this fixture: Nestfolio's **real declared level-1 suite** has been run for
-real, once, opt-in (`pnpm test:real-consumer`, gated behind
-`CONTINUITY_REAL_CONSUMER=1`), against a disposable copy built from the real
-repository's git-tracked bytes at HEAD, judged by the exit-code Check
-(ADR-0018). This fixture stays hermetic and unchanged: its stub still stands
+this fixture: Nestfolio's **real declared level-1 suite** runs opt-in
+(`pnpm test:real-consumer`, gated behind `CONTINUITY_REAL_CONSUMER=1` and an
+explicit `CONTINUITY_REAL_CONSUMER_ROOT`), against a disposable copy built
+from the real repository's git-tracked bytes at HEAD. Increment 10's run was
+judged by the exit-code Check because the suite's default reporter is spec,
+not TAP (ADR-0018); in increment 11 Nestfolio's owner declared a
+`--test-reporter=tap` variant script — the one-line move Continuity's
+signpost names, since the product reads exactly one machine-readable
+test-report format, TAP (ADR-0019) — and the real suite's per-assertion Case
+verified. This fixture stays hermetic and unchanged: its stub still stands
 in for the suite here, and the Nx fan-out and the dependency install remain
 out everywhere.
 

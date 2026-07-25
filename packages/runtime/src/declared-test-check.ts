@@ -48,12 +48,18 @@ export class DeclaredTestPassesCheck implements CheckEvaluatorPort {
 
     const report = parseTap(request.report);
     if (!isParseableTap(report)) {
+      // The reason code and the pass/fail semantics are the 1.0.0 contract;
+      // this detail is presentation and may name today's most common cause.
       return {
         status: 'failed',
         reasonCode: 'report-unparseable',
         detail:
-          'The declared command produced no TAP report. Continuity reads a TAP report on standard ' +
-          'output; check that the declared test command emits one.',
+          'The declared command produced no TAP report. Continuity reads exactly one ' +
+          'machine-readable test-report format — TAP, on standard output. The most common ' +
+          'cause: node --test emits the spec reporter by default when run non-interactively; ' +
+          'a --test-reporter=tap variant script in package.json is the consumer’s own one-line ' +
+          'way to declare TAP evidence, ready to bind with `continuity init --accept ' +
+          '--test-script <name>`.',
       };
     }
 

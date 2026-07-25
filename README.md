@@ -70,10 +70,11 @@ pnpm install --frozen-lockfile
 pnpm demo
 ```
 
-`pnpm demo` packs the real artefact, installs it into ten throwaway projects — seven copies of Tiny
-Orders, two shaped like Nestfolio's real declaration, and one synthetic twin built on the spot as a
-git repository — and narrates what happens: a Signal arrives, a human writes and accepts a Case, one
-authorized Run executes the project's own declared test command, and a Check decides the outcome.
+`pnpm demo` packs the real artefact, installs it into eleven throwaway projects — seven copies of
+Tiny Orders, two shaped like Nestfolio's real declaration, and two synthetic twins built on the spot
+as git repositories — and narrates what happens: a Signal arrives, a human writes and accepts a
+Case, one authorized Run executes the project's own declared test command, and a Check decides the
+outcome.
 
 - **A** — the test passes and the Case is **verified**.
 - **B** — the test is skipped, so the command still exits 0 while the Check fails and the Case is
@@ -107,9 +108,17 @@ authorized Run executes the project's own declared test command, and a Check dec
   `.env` structurally cannot reach it), Continuity installs into a **sidecar** (the project keeps
   its own lockfile and dependencies), and its spec-emitting `node --test` suite — no TAP anywhere —
   is judged by the **exit-code Check**: **verified**, then broken by the project's own hand and
-  **blocked** by that condition's name, with every foreign `.continuity/` file byte-identical after.
-  The demo closes with the packed binary pointed at this repository itself, whose rescan proposes
-  **no change** — the stability half of the same promise, free.
+  **blocked** by that condition's name, with every foreign `.continuity/` file byte-identical after
+  — the twin's own `.continuity/.gitignore` included, found and left untouched.
+- **K** — **the wall and the move**: the same twin, but the definition of done asks for one
+  condition per named test, judged by the test Check. Bound to the spec-emitting script that is a
+  wall — the suite exits 0 and the Case is **blocked**, every condition `report-unparseable`,
+  because the declared evidence cannot be read. The move is the consumer's own **one-line
+  `--test-reporter=tap` variant script**: the rescan shows no diff until a person rebinds through a
+  **superseding acceptance**, and the same definition of done is then **verified per assertion** —
+  then **blocked** naming the one condition the project breaks. The demo closes with the packed
+  binary pointed at this repository itself, whose rescan proposes **no change** — the stability
+  half of the same promise, free.
 
 No model is called anywhere: the answers of C and D were written by hand and replayed, and those of
 E and F were submitted by the demo script playing the external coding agent, labeled as exactly
@@ -122,12 +131,25 @@ Scenario H is the first real-world step, and it has an honest ceiling stated whe
 and a **human accepts** — nothing is invented. A rung-1 Case then verifies only the facts Continuity
 can decide from that bound command; it does not decide that the project's real suite passes, that the
 code is good, or that the work is done — those remain a person's word — and **the coding agent still
-writes the assertions that judge the coding agent** (ADR-0014, D7). The ceiling moved in increment
-10, and its new honest form is: **Nestfolio's real declared level-1 suite has now been run for
-real** — once, opt-in (`pnpm test:real-consumer`, gated behind `CONTINUITY_REAL_CONSUMER=1`, never
+writes the assertions that judge the coding agent** (ADR-0014, D7). The ceiling moved again in
+increment 11, and its new honest form is: **the real declared level-1 suite now has a per-assertion
+verified Case** — all fourteen of its named tests, each a completion condition judged by the test
+Check — after Nestfolio's owner declared a TAP-emitting variant script by his own authorization,
+exactly the signposted one-line move (ADR-0019). The run stays opt-in (`pnpm test:real-consumer`,
+gated behind `CONTINUITY_REAL_CONSUMER=1` and an explicit `CONTINUITY_REAL_CONSUMER_ROOT`, never
 part of the verification chain), against a disposable copy built from the repository's git-tracked
-bytes at HEAD, judged by the exit-code Check, and **verified** (ADR-0018). Nestfolio's real
-`nx run-many -t test` fan-out and its dependency install remain out, here and in the runner.
+bytes at HEAD. Nestfolio's real `nx run-many -t test` fan-out and its dependency install remain
+out, here and in the runner.
+
+Scenario K states the boundary that made that move necessary, and it is a product decision, not a
+gap: **Continuity reads exactly one machine-readable test-report format — TAP** (ADR-0019). Node's
+spec reporter is a human-facing format with no stability contract, and the product's most
+load-bearing verdict must not flip because a glyph changed in a Node minor; no spec-reporter Check
+and no format auto-detection will be built. In a world whose default non-interactive reporter is
+spec, the move belongs to the consumer: a one-line `--test-reporter=tap` variant script in its own
+`package.json`, then a rebind through a superseding acceptance. Where a declaration emits only
+spec, the exit-code Check remains the honest judge (scenario J), and the test Check's refusal
+names the cause and the one-line fix rather than leaving a wall.
 
 Scenario I carries the same honesty into the rescan and the new Check. The rescan reads what the
 deterministic scanner reads — the declaration and the reviewed selections — so **a new script nobody
@@ -379,8 +401,8 @@ apps/studio/          Fixture-driven React/Vite product prototype (Stage 0)
 examples/tiny-orders/ Zero-dependency consumer fixture and three scenario overlays
 examples/nestfolio-shaped-consumer/
                       Fixture mirroring Nestfolio's multi-script declaration; bound test is a
-                      hermetic stub (the real suite ran once, opt-in, in increment 10's
-                      disposable tracked-bytes copy — never here)
+                      hermetic stub (the real suite runs only opt-in, in a disposable
+                      tracked-bytes copy — verified per assertion in increment 11, never here)
 tools/harness/        The ADR-0006 pack, install, and run machinery, shared by the runners
 tools/consumer-test/  The isolated ladder's assertions
 tools/demo/           The same ladder, narrated (`pnpm demo`)

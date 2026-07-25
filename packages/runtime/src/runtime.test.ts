@@ -127,10 +127,16 @@ describe('official.declared-test-passes@1.0.0', () => {
   });
 
   it('fails with report-unparseable when nothing resembling TAP arrived', async () => {
-    await expect(evaluate('build failed before any test ran\n')).resolves.toMatchObject({
+    const evaluation = await evaluate('build failed before any test ran\n');
+    expect(evaluation).toMatchObject({
       status: 'failed',
       reasonCode: 'report-unparseable',
     });
+    // The signpost (ADR-0019 D-F): the refusal names today's most common
+    // cause and the consumer's own one-line fix. Presentation within 1.0.0 —
+    // the reason code above is the contract, this wording is not.
+    expect(evaluation.detail).toContain('spec reporter');
+    expect(evaluation.detail).toContain('--test-reporter=tap');
   });
 
   it('fails closed on a truncated report, before parsing it', async () => {

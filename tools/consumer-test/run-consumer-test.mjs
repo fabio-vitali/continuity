@@ -1642,6 +1642,14 @@ function runTapMoveScenario(tarball) {
       ),
     JSON.stringify(wallResult.checks.map((entry) => entry.reason_code)),
   );
+  check(
+    'the refusal is a signpost: it names the spec default and the one-line TAP variant fix',
+    wallResult.checks.every(
+      (entry) =>
+        entry.detail.includes('spec reporter') && entry.detail.includes('--test-reporter=tap'),
+    ),
+    wallResult.checks[0]?.detail,
+  );
 
   // 2. The move, by the consumer's own hand: one line in its package.json.
   declareTwinTapVariant(copy);
