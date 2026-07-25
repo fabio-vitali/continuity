@@ -4,10 +4,11 @@
 //
 // It is not a mock-up: every line below reports something the installed
 // `continuity` binary actually did, in throwaway copies of the example fixtures
-// (Tiny Orders, and one shaped like Nestfolio's real declaration for scenarios
-// H and I). If any scenario ends differently from the story, the demo exits
+// (Tiny Orders; one shaped like Nestfolio's real declaration for scenarios H
+// and I; and scenario J's synthetic twin, built on the spot as a git
+// repository). If any scenario ends differently from the story, the demo exits
 // non-zero, so it doubles as a smoke check.
-import { cpSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
 import {
@@ -30,16 +31,25 @@ import {
   PROJECT_PROCEDURE_REF,
   SIGNAL_ENVELOPE,
   TEST_NAME,
+  TWIN_PROCEDURE,
+  TWIN_PROCEDURE_REF,
+  TWIN_PROPOSAL,
+  TWIN_TEST_SCRIPT,
+  breakTwinSuite,
+  buildTwinSource,
   commit,
+  digestContinuityFiles,
   disposeConsumer,
   fixtureRoot,
   gitInit,
   growNestfolioConsumer,
   installPackedArtifact,
+  installSidecar,
   nestfolioFixtureRoot,
   packArtifact,
   porcelain,
   prepareConsumer,
+  prepareTrackedBytesCopy,
   run,
   walkTheCase,
   workspaceRoot,
@@ -1082,6 +1092,179 @@ function playScenarioI(tarball) {
 }
 
 /**
+ * Scenario J: the dress rehearsal for onboarding a real repository. A
+ * synthetic twin project is built on the spot as a git repository, and the
+ * exact machinery the opt-in real-consumer runner drives — the tracked-bytes
+ * archive copy, the sidecar install, the scan and reviewed acceptance, the
+ * one-condition Case judged by the exit-code Check, the coexistence proof,
+ * the fail-when-false beat, disposal — runs against it, hermetically and for
+ * free.
+ */
+function playScenarioJ(tarball) {
+  const source = buildTwinSource('demo-j');
+  const copy = prepareTrackedBytesCopy(source, 'demo-j');
+  const envAtSource = existsSync(join(source, '.env'));
+  const envInCopy = existsSync(join(copy, '.env'));
+  const foreignBefore = digestContinuityFiles(copy);
+
+  const sidecarInstall = installSidecar(tarball);
+  const cli = sidecarInstall.cliFor(copy);
+  const nodeModulesInCopy = existsSync(join(copy, 'node_modules'));
+
+  cli(['init', '--accept', '--reason', 'reviewed-and-accepted', '--test-script', TWIN_TEST_SCRIPT]);
+  const profile = JSON.parse(readFileSync(join(copy, '.continuity', 'profile.json'), 'utf8'));
+
+  const definitionPath = writeProjectProcedure(copy, TWIN_PROCEDURE);
+  const proposalPath = writeCaseProposal(copy, TWIN_PROPOSAL, 'level1.case.json');
+  commit(copy, 'commit the level-1 Procedure and definition of done');
+  cli(['procedure', 'accept', definitionPath, '--reason', 'reviewed-and-accepted']);
+
+  const signalId = JSON.parse(
+    cli(['signal', 'submit', '-', '--format', 'json'], { input: JSON.stringify(SIGNAL_ENVELOPE) })
+      .stdout,
+  ).signal.signal_id;
+  const openCaseFrom = () =>
+    JSON.parse(
+      cli(['case', 'open', '--from-signal', signalId, '--from', proposalPath, '--format', 'json'])
+        .stdout,
+    ).case.case_id;
+  const runCase = (caseId) =>
+    cli(['run', 'start', '--case', caseId, '--procedure', TWIN_PROCEDURE_REF, '--format', 'json']);
+
+  const caseA = openCaseFrom();
+  cli(['case', 'accept', caseA, '--reason', 'outcome-agreed']);
+  const startedA = runCase(caseA);
+  const resultA = JSON.parse(startedA.stdout);
+  const checkA = resultA.checks[0];
+
+  breakTwinSuite(copy);
+  const caseB = openCaseFrom();
+  cli(['case', 'accept', caseB, '--reason', 'outcome-agreed']);
+  const startedB = runCase(caseB);
+  const resultB = JSON.parse(startedB.stdout);
+  const checkB = resultB.checks[0];
+
+  const foreignAfter = digestContinuityFiles(copy);
+  const foreignIntact = Object.entries(foreignBefore).every(
+    ([file, digest]) => foreignAfter[file] === digest,
+  );
+  const touched = porcelain(copy, { expand: true });
+  const sourceClean = porcelain(source).length === 0;
+
+  say();
+  say(
+    '── Scenario J — the dress rehearsal: a tracked-bytes copy, a sidecar, a spec-emitting suite',
+  );
+  say();
+  say(
+    wrap(
+      'A tenth project — not a copy of a fixture this time, but a small synthetic project this ' +
+        'demo script builds on the spot, as a git repository, to twin the real repository we ' +
+        'mean to onboard: a declared `test` fan-out that must never run, a real `node --test` ' +
+        "level-1 suite that emits the spec reporter (no TAP anywhere), the project's own " +
+        'foreign .continuity/ tooling, and an ignored .env.',
+      '  ',
+    ),
+  );
+  say();
+  say('  Continuity never saw the project itself. The copy it worked in was built from');
+  say("  the project's git-tracked bytes at HEAD — `git archive`, never `cp`:");
+  say(`    the ignored .env at the source: ${envAtSource ? 'present' : 'MISSING'}`);
+  say(
+    `    the ignored .env in the copy:   ${envInCopy ? 'PRESENT — the boundary failed' : 'absent, structurally'}`,
+  );
+  say();
+  say(
+    wrap(
+      'Continuity itself was installed into a sidecar directory, never into the project: no ' +
+        `lockfile rewrite, and ${nodeModulesInCopy ? 'A node_modules APPEARED' : 'no node_modules'} in the copy. ` +
+        "Onboarding needs the project's declaration, never its dependencies.",
+      '  ',
+    ),
+  );
+  say();
+  say('  The scan proposed, and a person selected the level-1 script and accepted:');
+  say(`    bound test command: ${profile.commands.test.argv.join(' ')}`);
+  say('    the declared `test` fan-out stayed a fact on the profile, and was never run.');
+  say();
+  say(
+    wrap(
+      'The project committed a one-part definition of done. Its suite emits the spec reporter, ' +
+        'not TAP, so per-assertion conditions are not available for this declaration — the ' +
+        'honest judge is the exit-code check, and the definition of done says so:',
+      '  ',
+    ),
+  );
+  say(`    - ${TWIN_PROPOSAL.completion_conditions[0].statement}  (the exit-code check)`);
+  say();
+  say('  Continuity ran the bound suite and judged its exit code:');
+  say(wrap(checkA?.detail ?? '', '    '));
+  say(`  The Case is ${resultA.outcome}.`);
+  say();
+  say('  Then the project breaks its own level-1 system, and asks again:');
+  say(
+    wrap(`the part "${checkB?.completion_condition_ids?.[0]}" — ${checkB?.detail ?? ''}`, '    '),
+  );
+  say(`  The Case is ${resultB.outcome}.`);
+  say();
+  say(
+    wrap(
+      `The coexistence proof: every file of the project's own .continuity/ tooling is ` +
+        `${foreignIntact ? 'byte-identical' : 'CHANGED'} after everything above, and everything ` +
+        'Continuity wrote sits at its known paths beside them.',
+      '  ',
+    ),
+  );
+  say(wrap(`git status in the copy reports: ${touched.join(', ')}`, '  '));
+  say(
+    `  Only .continuity/ was written. The source repository was never touched` +
+      `${sourceClean ? '' : ' — EXCEPT IT WAS'}.`,
+  );
+  say();
+  say(
+    wrap(
+      'This is the exact machinery the opt-in real-consumer runner drives against the real ' +
+        'repository; here it ran against a synthetic twin, hermetically and for free.',
+      '  ',
+    ),
+  );
+
+  expect(
+    'scenario j keeps the ignored .env out of the copy, structurally',
+    envAtSource && !envInCopy,
+  );
+  expect('scenario j leaves no node_modules in the copy', !nodeModulesInCopy);
+  expect(
+    'scenario j binds the level-1 script through npm',
+    profile.commands.test.argv.join(' ') === `npm run --silent ${TWIN_TEST_SCRIPT}`,
+  );
+  expect(
+    'scenario j verifies the one condition by the exit-code check',
+    startedA.status === 0 &&
+      resultA.outcome === 'verified' &&
+      checkA?.check_id === 'official.declared-command-succeeds' &&
+      checkA?.status === 'passed',
+  );
+  expect(
+    'scenario j blocks the broken suite by that condition’s name',
+    startedB.status === 1 &&
+      resultB.outcome === 'blocked' &&
+      checkB?.reason_code === 'command-failed' &&
+      checkB?.completion_condition_ids?.[0] === 'level1-suite-exits-zero',
+  );
+  expect('scenario j leaves every foreign .continuity/ file byte-identical', foreignIntact);
+  expect(
+    'scenario j writes only .continuity/ paths in the copy',
+    touched.length > 0 && touched.every((path) => path.startsWith('.continuity')),
+  );
+  expect('scenario j never touches the twin source repository', sourceClean);
+
+  disposeConsumer(copy);
+  disposeConsumer(source);
+  sidecarInstall.dispose();
+}
+
+/**
  * Continuity watching Continuity: the packed binary, pointed at this
  * repository itself — its own consumer since increment 2 — renders the first
  * real rescan. It reads and writes nothing; the stability half of invariant 8
@@ -1149,10 +1332,11 @@ try {
   playScenarioG(tarball);
   playScenarioH(tarball);
   playScenarioI(tarball);
+  playScenarioJ(tarball);
   playSelfRescan(tarball);
 
   say();
-  say('── All nine endings wrote nothing outside .continuity/.');
+  say('── All ten endings wrote nothing outside .continuity/.');
   say(
     wrap(
       'A command that exits successfully is not a finished job, and neither is a confident ' +
@@ -1215,6 +1399,18 @@ try {
         'which still guards the test. The growth here is a hermetic stub on a fixture project; ' +
         "a real second command a real Case names, and Nestfolio's real suite, remain later " +
         'increments’ concerns.',
+      '   ',
+    ),
+  );
+  say(
+    wrap(
+      'Scenario J is the dress rehearsal for doing this to a real repository. The copy is built ' +
+        "from the project's git-tracked bytes at HEAD, so an ignored secret structurally cannot " +
+        'reach it; Continuity installs into a sidecar, so the project keeps its own lockfile and ' +
+        'dependencies; and a project whose real suite emits the spec reporter, not TAP, gets the ' +
+        'honest judge — the exit-code check, which says plainly how little it reads. The same ' +
+        'machinery, pointed at the real repository, is an opt-in runner outside this demo and ' +
+        'outside the verification chain.',
       '   ',
     ),
   );
