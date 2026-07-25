@@ -272,7 +272,7 @@ instead of asserting on it.
 This repository is a consumer of itself, in Observe mode. `.continuity/profile.json` binds the
 reviewed test command to the `test:tap` script — a bounded vitest slice in TAP form, selected by a
 human with `continuity init --test-script test:tap` from the scripts `package.json` already declares
-— and `.continuity/ledger/events.jsonl` records seven Signals, seven human-authored Cases, and seven
+— and `.continuity/ledger/events.jsonl` records eight Signals, eight human-authored Cases, and eight
 authorized Runs, each ending verified. The first is over
 [`tools/self-host/records.test.ts`](tools/self-host/records.test.ts). The second contains this
 repository's first `agent` step: it named, from this repository's own test report, five assertions
@@ -286,15 +286,18 @@ accepted through `continuity procedure accept` and pinned to its digest — and 
 through the public agent surface. It is demonstrative: it proves the rung carries weight, not that
 the selection is good.
 
-The sixth and seventh are each increment's **own definition of done** — the rung-1 Case ADR-0014
-built. Increment 6's and increment 7's completion conditions each name a fact Continuity can decide
-about the increment (the records validate, the guards pass, the ADR is present at its expected
-status, nothing outside `.continuity/` is uncommitted, and so on), run on the project Procedure
+The sixth, seventh, and eighth are each increment's **own definition of done** — the rung-1 Case
+ADR-0014 built. Increment 6's, increment 7's, and increment 8's completion conditions each name a
+fact Continuity can decide about the increment (the records validate, the guards pass, the ADR is
+present at its expected status, nothing outside `.continuity/` is uncommitted, and so on — ten
+conditions by increment 8, whose two new facts read the reviewed profile itself), run on the project
+Procedure
 [`project.increment-is-complete@1.0.0`](.continuity/procedures/project.increment-is-complete.1.0.0.procedure.json)
 and verified. What they decide is those facts and nothing more; that the chain is green, the code is
 good, and the summary is honest stays the session's word and Fabio's go. See
-[ADR-0014](docs/decisions/0014-the-increments-own-definition-of-done.md) and
-[ADR-0015](docs/decisions/0015-the-first-real-consumer-declaration.md).
+[ADR-0014](docs/decisions/0014-the-increments-own-definition-of-done.md),
+[ADR-0015](docs/decisions/0015-the-first-real-consumer-declaration.md), and
+[ADR-0016](docs/decisions/0016-rescan-diffs-and-the-widening.md).
 
 Since increment 8 the fact channel also decides the profile's own stability. The reviewed TAP slice
 publishes **ten facts**, and the two new ones read the reviewed configuration itself: **the
