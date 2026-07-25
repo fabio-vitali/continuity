@@ -89,7 +89,7 @@ describe('Case Engine transitions', () => {
     expect(events.map((event) => event.type)).toEqual(['decision.recorded', 'profile.accepted']);
   });
 
-  it('refuses to replace an accepted Project Profile, because diffs are deferred', () => {
+  it('refuses to replace an accepted Project Profile without a supersession', () => {
     const state = stateAfter(withProfile);
     expect(() =>
       acceptProfile(state, CONTEXT, {
@@ -100,6 +100,56 @@ describe('Case Engine transitions', () => {
         decision: { ...DECISION, decisionId: 'dec-000000000009' },
       }),
     ).toThrow(TransitionRejectedError);
+  });
+
+  it('refuses a first acceptance that claims to supersede: nothing exists to replace', () => {
+    expect(() =>
+      acceptProfile(project([]), CONTEXT, {
+        profileId: 'prof-000000000002',
+        projectName: 'tiny-orders',
+        mode: 'observe',
+        profileDigest: `sha256:${'0'.repeat(64)}`,
+        decision: { ...DECISION, decisionId: 'dec-000000000009' },
+        supersedesProfileId: 'prof-000000000001',
+      }),
+    ).toThrow(/no accepted Project Profile to supersede/);
+  });
+
+  it('refuses a supersession that names a profile other than the accepted one', () => {
+    const state = stateAfter(withProfile);
+    expect(() =>
+      acceptProfile(state, CONTEXT, {
+        profileId: 'prof-000000000003',
+        projectName: 'tiny-orders',
+        mode: 'observe',
+        profileDigest: `sha256:${'0'.repeat(64)}`,
+        decision: { ...DECISION, decisionId: 'dec-000000000009' },
+        supersedesProfileId: 'prof-00000000fffe',
+      }),
+    ).toThrow(/replaces exactly the profile it compared against/);
+  });
+
+  it('accepts a new version that supersedes the accepted profile by id', () => {
+    const state = stateAfter(withProfile);
+    const events = acceptProfile(state, CONTEXT, {
+      profileId: 'prof-000000000002',
+      projectName: 'tiny-orders',
+      mode: 'observe',
+      profileDigest: `sha256:${'9'.repeat(64)}`,
+      decision: { ...DECISION, decisionId: 'dec-000000000009' },
+      supersedesProfileId: 'prof-000000000001',
+    });
+    expect(events.map((event) => event.type)).toEqual(['decision.recorded', 'profile.accepted']);
+    const accepted = events[1];
+    if (accepted?.type !== 'profile.accepted') throw new Error('expected profile.accepted');
+    expect(accepted.data.supersedesProfileId).toBe('prof-000000000001');
+    // The projection replaces the profile wholesale, exactly as on replay.
+    const after = stateAfter(
+      () => state,
+      applied(() => events),
+    );
+    expect(after.profile?.profileId).toBe('prof-000000000002');
+    expect(after.profile?.digest).toBe(`sha256:${'9'.repeat(64)}`);
   });
 
   it('treats a retried Decision as an accepted no-op', () => {

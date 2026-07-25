@@ -9,7 +9,7 @@ import { acceptProfile } from '../engine.js';
 import { UsageError } from '../errors.js';
 import { assertModeSupported } from '../policy.js';
 import type { ApplicationPorts, ProjectScanOptions } from '../ports.js';
-import { diffProfile } from '../profile-diff.js';
+import { diffProfile, summarizeProfileDiff } from '../profile-diff.js';
 import {
   assertDecisionReasonCode,
   profileDigest,
@@ -42,14 +42,19 @@ export interface AcceptProfileResult {
   readonly profile: ProjectProfile;
   readonly decision: Decision;
   readonly digest: string;
+  /** True when nothing was written: the rescan proposed no change. */
   readonly alreadyAccepted: boolean;
+  /** Present when this acceptance recorded a new version superseding the named profile. */
+  readonly supersededProfileId?: string;
 }
 
 /**
- * `continuity init --accept` — the first acceptance. It reuses the existing
- * `profile-change` Decision kind: a first acceptance and a later accepted diff
- * are the same kind of authority over the same target, so no Decision kind is
- * introduced here.
+ * `continuity init --accept` — the first acceptance, and every acceptance
+ * after it. Both reuse the `profile-change` Decision kind: a first acceptance
+ * and a later accepted diff are the same kind of authority over the same
+ * target. A later acceptance is a new profile version whose event supersedes
+ * the previous one by id — never a rewrite — and an unchanged rescan is the
+ * honest no-op, decided by content.
  */
 export async function acceptProfileProposal(
   ports: ApplicationPorts,
@@ -70,6 +75,7 @@ export async function acceptProfileProposal(
 
   return withWriteSession(ports, envelope, 'continuity.init.accept', undefined, async (session) => {
     const existing = session.state.profile;
+    let supersedes: { readonly previousId: string; readonly changes: string } | undefined;
     if (existing) {
       const current = await ports.profiles.read();
       if (!current) {
@@ -93,6 +99,7 @@ export async function acceptProfileProposal(
           return { profile: current, decision, digest: existing.digest, alreadyAccepted: true };
         }
       }
+      supersedes = { previousId: existing.profileId, changes: summarizeProfileDiff(diff) };
     }
 
     const profileId = ports.ids.next('profile');
@@ -123,8 +130,15 @@ export async function acceptProfileProposal(
       requestedAt: at,
       actor: envelope.actor,
       decidedAt: at,
+      // A supersession summary names what changed — the diff in words — so
+      // product truth records what the review accepted, not merely that bytes
+      // moved.
       summary:
-        `Accept the proposed Project Profile for ${profile.projectName} in ${profile.mode} mode.` +
+        (supersedes
+          ? `Accept a rescanned Project Profile for ${profile.projectName} in ${profile.mode} ` +
+            `mode, superseding ${supersedes.previousId}. Changes: ${supersedes.changes}.`
+          : `Accept the proposed Project Profile for ${profile.projectName} in ` +
+            `${profile.mode} mode.`) +
         (input.testScript
           ? ` The reviewed test command is the declared "${input.testScript}" script: ` +
             `${profile.commands.test.argv.join(' ')}.`
@@ -134,7 +148,9 @@ export async function acceptProfileProposal(
 
     // Product truth is persisted before the reviewed configuration it authorises:
     // a profile on disk with no accepted Decision behind it would be exactly the
-    // silent configuration change invariant 8 forbids.
+    // silent configuration change invariant 8 forbids. The same ordering holds
+    // for a rescan acceptance: the superseding Decision and event land first,
+    // and only then is the file rewritten.
     await session.apply(
       acceptProfile(session.state, session.context, {
         profileId,
@@ -142,11 +158,18 @@ export async function acceptProfileProposal(
         mode: profile.mode,
         profileDigest: digest,
         decision,
+        ...(supersedes === undefined ? {} : { supersedesProfileId: supersedes.previousId }),
       }),
     );
     await ports.profiles.write(profile);
 
     session.span.setAttributes({ 'continuity.decision.id': decisionId });
-    return { profile, decision, digest, alreadyAccepted: false };
+    return {
+      profile,
+      decision,
+      digest,
+      alreadyAccepted: false,
+      ...(supersedes === undefined ? {} : { supersededProfileId: supersedes.previousId }),
+    };
   });
 }

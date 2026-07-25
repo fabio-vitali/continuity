@@ -726,6 +726,11 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       mode: { $ref: './common.schema.json#/$defs/project_mode' },
       profile_digest: { $ref: './common.schema.json#/$defs/sha256_digest' },
       accepted_at: { $ref: './common.schema.json#/$defs/iso_date_time' },
+      supersedes_profile_id: {
+        $ref: './common.schema.json#/$defs/entity_id',
+        description:
+          'The profile this acceptance replaces — present on every rescan acceptance and absent on a first acceptance, so neither can masquerade as the other. The engine requires it to name the currently accepted profile.',
+      },
     },
     additionalProperties: false,
   },

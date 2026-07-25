@@ -15,7 +15,7 @@ import {
 import { startRunCommand } from './application/runs.js';
 import { submitSignal } from './application/signals.js';
 import { acceptCase, openCase } from './engine.js';
-import { PersistenceError, TransitionRejectedError, UsageError } from './errors.js';
+import { PersistenceError, UsageError } from './errors.js';
 import type {
   ApplicationPorts,
   CheckEvaluation,
@@ -802,8 +802,58 @@ describe('invariant 8, enforced: the profile drift refusal and the digest-aware 
     expect(ledger.records.length).toBe(before);
   });
 
-  it('never swallows a changed proposal as "already accepted"', async () => {
+  it('accepts a changed proposal as a new version with its own Decision, never a rewrite', async () => {
     const ports = await acceptedProject();
+    const store = ports.profiles as InMemoryProfileStore;
+    const first = store.profile;
+    if (!first) throw new Error('expected an accepted profile');
+    const proposal = await proposeProfile(ports);
+    const changed = {
+      ...proposal,
+      commands: {
+        test: {
+          ...proposal.commands.test,
+          argv: ['npm', 'run', '--silent', 'test:hermetic'],
+        },
+      },
+    };
+
+    const result = await acceptProfileProposal(ports, FRESH_ENVELOPE, {
+      proposal: changed,
+      reasonCode: 'reviewed-and-accepted',
+      testScript: 'test:hermetic',
+    });
+
+    expect(result.alreadyAccepted).toBe(false);
+    expect(result.supersededProfileId).toBe(first.profileId);
+    expect(result.profile.profileId).not.toBe(first.profileId);
+    expect(result.decision.decisionId).not.toBe(first.decisionId);
+    // The Decision summary names what changed — the diff in words.
+    expect(result.decision.summary).toContain(`superseding ${first.profileId}`);
+    expect(result.decision.summary).toContain(
+      'command "test" is now npm run --silent test:hermetic',
+    );
+    // The file now holds the new version, written after the Decision.
+    expect(store.profile?.profileId).toBe(result.profile.profileId);
+
+    const events = await (ports.ledger as InMemoryLedger).read();
+    const acceptances = events.filter((event) => event.type === 'profile.accepted');
+    expect(acceptances).toHaveLength(2);
+    const second = acceptances[1];
+    if (second?.type !== 'profile.accepted') throw new Error('expected profile.accepted');
+    expect(second.data.supersedesProfileId).toBe(first.profileId);
+    const firstAcceptance = acceptances[0];
+    if (firstAcceptance?.type !== 'profile.accepted') throw new Error('expected profile.accepted');
+    expect(firstAcceptance.data.supersedesProfileId).toBeUndefined();
+
+    // The rescan-and-accept loop closes: the superseding profile loads.
+    await expect(listSignals(ports)).resolves.toEqual([]);
+  });
+
+  it('leaves the accepted file untouched when the superseding transition cannot be persisted', async () => {
+    const ports = await acceptedProject();
+    const store = ports.profiles as InMemoryProfileStore;
+    const first = store.profile;
     const proposal = await proposeProfile(ports);
     const changed = {
       ...proposal,
@@ -811,13 +861,16 @@ describe('invariant 8, enforced: the profile drift refusal and the digest-aware 
         test: { ...proposal.commands.test, timeoutMs: proposal.commands.test.timeoutMs + 1 },
       },
     };
+    const failing: ApplicationPorts = { ...ports, ledger: new FailingLedger(ports.ledger) };
 
     await expect(
-      acceptProfileProposal(ports, FRESH_ENVELOPE, {
+      acceptProfileProposal(failing, FRESH_ENVELOPE, {
         proposal: changed,
-        reasonCode: 'matches-observed-facts',
+        reasonCode: 'reviewed-and-accepted',
       }),
-    ).rejects.toThrow(TransitionRejectedError);
+    ).rejects.toThrow(PersistenceError);
+    // Product truth failed to persist, so the reviewed configuration did not move.
+    expect(store.profile).toEqual(first);
   });
 
   it('refuses to compare a rescan against a hand-edited file: the basis must be accepted bytes', async () => {

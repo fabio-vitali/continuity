@@ -139,6 +139,10 @@ export interface ProfileAcceptedData {
   mode: 'observe' | 'guide' | 'execute';
   profile_digest: string;
   accepted_at: string;
+  /**
+   * The profile this acceptance replaces — present on every rescan acceptance and absent on a first acceptance, so neither can masquerade as the other. The engine requires it to name the currently accepted profile.
+   */
+  supersedes_profile_id?: string;
 }
 export interface EnvelopeProcedureAccepted {
   type: 'procedure.accepted';

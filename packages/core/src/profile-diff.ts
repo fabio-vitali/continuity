@@ -94,6 +94,37 @@ function diffCommands(
 }
 
 /**
+ * The diff in words, for a Decision summary: product truth records what a
+ * review accepted, not merely that bytes moved.
+ */
+export function summarizeProfileDiff(diff: ProfileDiff): string {
+  if (!diff.changed) return 'no change';
+  const parts: string[] = [];
+  if (diff.scanRefusal !== undefined) parts.push(`the scan refused: ${diff.scanRefusal}`);
+  if (diff.projectName) {
+    parts.push(`project name "${diff.projectName.accepted}" became "${diff.projectName.proposed}"`);
+  }
+  if (diff.mode) parts.push(`mode ${diff.mode.accepted} became ${diff.mode.proposed}`);
+  for (const fact of diff.facts.removed) {
+    parts.push(`fact removed: ${fact.kind} "${fact.value}" (${fact.source})`);
+  }
+  for (const fact of diff.facts.added) {
+    parts.push(`fact added: ${fact.kind} "${fact.value}" (${fact.source})`);
+  }
+  for (const command of diff.commands) {
+    if (command.change === 'removed') {
+      parts.push(`command "${command.name}" removed`);
+    } else if (command.proposed) {
+      parts.push(
+        `command "${command.name}" ${command.change === 'added' ? 'bound to' : 'is now'} ` +
+          `${command.proposed.argv.join(' ')}`,
+      );
+    }
+  }
+  return parts.join('; ');
+}
+
+/**
  * Compute what a rescan proposes against the accepted profile. Facts pair by
  * content — an entry only in the accepted profile is a removal, one only in
  * the fresh proposal is an addition; a render may present a same-kind removal

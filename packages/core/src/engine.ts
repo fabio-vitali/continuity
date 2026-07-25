@@ -64,6 +64,13 @@ export interface AcceptProfileInput {
   readonly mode: ProjectMode;
   readonly profileDigest: string;
   readonly decision: Decision;
+  /**
+   * The profile this acceptance replaces. Required to name the currently
+   * accepted profile on a rescan acceptance and to be absent on a first
+   * acceptance: a first acceptance cannot masquerade as a rescan, nor the
+   * reverse.
+   */
+  readonly supersedesProfileId?: string;
 }
 
 export function acceptProfile(
@@ -72,12 +79,31 @@ export function acceptProfile(
   input: AcceptProfileInput,
 ): PendingEvent[] {
   if (state.decisions.has(input.decision.decisionId)) return [];
-  if (state.profile) {
+  const current = state.profile;
+  const supersedes = input.supersedesProfileId;
+  if (current) {
+    if (supersedes === undefined) {
+      throw new TransitionRejectedError(
+        'A reviewed Project Profile already exists. Accepting another is a rescan acceptance, ' +
+          'which supersedes the accepted profile by id — it never silently rewrites it.',
+        'other',
+        { profileId: current.profileId },
+      );
+    }
+    if (supersedes !== current.profileId) {
+      throw new TransitionRejectedError(
+        `This acceptance supersedes ${supersedes}, but the accepted Project Profile is ` +
+          `${current.profileId}. A rescan replaces exactly the profile it compared against.`,
+        'other',
+        { profileId: current.profileId, supersedesProfileId: supersedes },
+      );
+    }
+  } else if (supersedes !== undefined) {
     throw new TransitionRejectedError(
-      'A reviewed Project Profile already exists. Rescans and Project Profile diffs are ' +
-        'deferred, so an accepted profile cannot be replaced in this version.',
+      'There is no accepted Project Profile to supersede: a first acceptance carries no ' +
+        'supersession.',
       'other',
-      { profileId: state.profile.profileId },
+      { supersedesProfileId: supersedes },
     );
   }
   return [
@@ -91,6 +117,9 @@ export function acceptProfile(
         mode: input.mode,
         profileDigest: input.profileDigest,
         acceptedAt: context.at,
+        ...(input.supersedesProfileId === undefined
+          ? {}
+          : { supersedesProfileId: input.supersedesProfileId }),
       },
     }),
   ];
