@@ -14,7 +14,16 @@ tiny self-contained portfolio domain. The `test` script (`nx run-many -t test`)
 and every other script here are **declarations only**: the scanner reads
 `scripts.test` as a fact, a human selects the hermetic stub with `--test-script`,
 and Nestfolio's real Nx fan-out and its AWS/Angular suite are never installed or
-run.
+run — not by this fixture, and not by the verification chain.
+
+Since increment 10 the ceiling this fixture used to state has moved, outside
+this fixture: Nestfolio's **real declared level-1 suite** has been run for
+real, once, opt-in (`pnpm test:real-consumer`, gated behind
+`CONTINUITY_REAL_CONSUMER=1`), against a disposable copy built from the real
+repository's git-tracked bytes at HEAD, judged by the exit-code Check
+(ADR-0018). This fixture stays hermetic and unchanged: its stub still stands
+in for the suite here, and the Nx fan-out and the dependency install remain
+out everywhere.
 
 Onboarding a project's **declaration** is not running its **suite**. Continuity
 **discovered and proposed** what this declaration says and a **human accepted**

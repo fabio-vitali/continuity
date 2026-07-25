@@ -70,10 +70,10 @@ pnpm install --frozen-lockfile
 pnpm demo
 ```
 
-`pnpm demo` packs the real artefact, installs it into nine throwaway copies of example fixtures —
-seven of Tiny Orders and two shaped like Nestfolio's real declaration — and narrates what happens: a
-Signal arrives, a human writes and accepts a Case, one authorized Run executes the project's own
-declared test command, and a Check decides the outcome.
+`pnpm demo` packs the real artefact, installs it into ten throwaway projects — seven copies of Tiny
+Orders, two shaped like Nestfolio's real declaration, and one synthetic twin built on the spot as a
+git repository — and narrates what happens: a Signal arrives, a human writes and accepts a Case, one
+authorized Run executes the project's own declared test command, and a Check decides the outcome.
 
 - **A** — the test passes and the Case is **verified**.
 - **B** — the test is skipped, so the command still exits 0 while the Check fails and the Case is
@@ -101,8 +101,15 @@ declared test command, and a Check decides the outcome.
   a **new profile version with its own Decision, superseding the first, never a rewrite**. The
   grown definition of done runs two bound commands under **two different Checks** and is
   **verified**; with the gate broken to exit 1, the same definition of done is **blocked**, naming
-  that condition. The demo closes with the packed binary pointed at this repository itself, whose
-  rescan proposes **no change** — the stability half of the same promise, free.
+  that condition.
+- **J** — the dress rehearsal for onboarding a real repository: a synthetic twin project is built on
+  the spot as a git repository, its copy is made from **git-tracked bytes at HEAD** (an ignored
+  `.env` structurally cannot reach it), Continuity installs into a **sidecar** (the project keeps
+  its own lockfile and dependencies), and its spec-emitting `node --test` suite — no TAP anywhere —
+  is judged by the **exit-code Check**: **verified**, then broken by the project's own hand and
+  **blocked** by that condition's name, with every foreign `.continuity/` file byte-identical after.
+  The demo closes with the packed binary pointed at this repository itself, whose rescan proposes
+  **no change** — the stability half of the same promise, free.
 
 No model is called anywhere: the answers of C and D were written by hand and replayed, and those of
 E and F were submitted by the demo script playing the external coding agent, labeled as exactly
@@ -115,8 +122,12 @@ Scenario H is the first real-world step, and it has an honest ceiling stated whe
 and a **human accepts** — nothing is invented. A rung-1 Case then verifies only the facts Continuity
 can decide from that bound command; it does not decide that the project's real suite passes, that the
 code is good, or that the work is done — those remain a person's word — and **the coding agent still
-writes the assertions that judge the coding agent** (ADR-0014, D7). Nestfolio's real
-`nx run-many -t test` fan-out and its cloud tests are never installed or run here.
+writes the assertions that judge the coding agent** (ADR-0014, D7). The ceiling moved in increment
+10, and its new honest form is: **Nestfolio's real declared level-1 suite has now been run for
+real** — once, opt-in (`pnpm test:real-consumer`, gated behind `CONTINUITY_REAL_CONSUMER=1`, never
+part of the verification chain), against a disposable copy built from the repository's git-tracked
+bytes at HEAD, judged by the exit-code Check, and **verified** (ADR-0018). Nestfolio's real
+`nx run-many -t test` fan-out and its dependency install remain out, here and in the runner.
 
 Scenario I carries the same honesty into the rescan and the new Check. The rescan reads what the
 deterministic scanner reads — the declaration and the reviewed selections — so **a new script nobody
@@ -127,8 +138,8 @@ on its own. And `official.declared-command-succeeds` reads **an exit code and no
 strictly weaker than `official.declared-test-passes` on a test command — a suite whose every test is
 skipped still exits zero — and must never be presented as covering what the test Check covers. It
 earns its keep on the second, non-test command. The growth in scenario I is a hermetic stub on a
-fixture project; a real second command a real Case names, and Nestfolio's real suite, remain later
-increments' concerns.
+fixture project; a real second command a real Case names remains a later increment's concern, and
+the real level-1 suite is the opt-in runner's territory, not this chain's.
 
 ## Run the CLI against the fixture
 
@@ -368,10 +379,12 @@ apps/studio/          Fixture-driven React/Vite product prototype (Stage 0)
 examples/tiny-orders/ Zero-dependency consumer fixture and three scenario overlays
 examples/nestfolio-shaped-consumer/
                       Fixture mirroring Nestfolio's multi-script declaration; bound test is a
-                      hermetic stub (its real suite is never run)
-tools/harness/        The ADR-0006 pack, install, and run machinery, shared by the two runners
+                      hermetic stub (the real suite ran once, opt-in, in increment 10's
+                      disposable tracked-bytes copy — never here)
+tools/harness/        The ADR-0006 pack, install, and run machinery, shared by the runners
 tools/consumer-test/  The isolated ladder's assertions
 tools/demo/           The same ladder, narrated (`pnpm demo`)
+tools/real-consumer/  The opt-in, env-gated runner against the real consumer repository
 tools/self-host/      The declared assertions over this repository's own committed records
 tools/guards/         Boundary guards a type checker cannot express
 ```

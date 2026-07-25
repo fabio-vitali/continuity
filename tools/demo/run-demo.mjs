@@ -1383,8 +1383,9 @@ try {
         'bound test command from many scripts, a person selected the hermetic check and accepted, ' +
         "and the project's first definition of done verified. The honest ceiling is stated in the " +
         "scenario and bears repeating: onboarding a project's declaration is not running its " +
-        "suite. Nestfolio's real suite was never installed or run; Continuity discovered and " +
-        'proposed what the declaration said, and a person accepted it — nothing was invented.',
+        "suite. Nothing here installs or runs Nestfolio's real Nx fan-out or its cloud tests; " +
+        'Continuity discovered and proposed what the declaration said, and a person accepted it — ' +
+        'nothing was invented.',
       '   ',
     ),
   );
@@ -1397,8 +1398,7 @@ try {
         'only because a person selected it, and the exit-code check that judges it says plainly ' +
         'what it reads: an exit code and nothing else — strictly weaker than the test check, ' +
         'which still guards the test. The growth here is a hermetic stub on a fixture project; ' +
-        "a real second command a real Case names, and Nestfolio's real suite, remain later " +
-        'increments’ concerns.',
+        'a real second command a real Case names remains a later increment’s concern.',
       '   ',
     ),
   );
