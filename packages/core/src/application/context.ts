@@ -1,4 +1,10 @@
-import type { PendingEvent, ProjectMode, ReasonCode } from '@continuity/contracts/runtime';
+import type {
+  PendingEvent,
+  ProjectMode,
+  ProjectProfile,
+  ReasonCode,
+} from '@continuity/contracts/runtime';
+import { canonicalJson, toRecord } from '@continuity/contracts/runtime';
 
 import type { EngineContext } from '../engine.js';
 import { interruptRun } from '../engine.js';
@@ -52,7 +58,29 @@ export function engineContext(
   };
 }
 
-/** Read the reviewed binding, refusing a mode this version cannot honour. */
+/** The canonical digest of a profile's bytes — the same recipe acceptance pins. */
+export function profileDigest(ports: ApplicationPorts, profile: ProjectProfile): string {
+  return ports.digest.sha256(canonicalJson(toRecord(profile)));
+}
+
+/** The refusal a drifted profile earns: the same shape accepted Procedures have had since increment 5. */
+export function profileDriftError(acceptedAt: string): UsageError {
+  return new UsageError(
+    `The Project Profile has changed since it was accepted on ${acceptedAt}, so it does not ` +
+      'load. What was reviewed is what runs. Restore the accepted bytes, or review the change ' +
+      'as a rescan: run `continuity init` to see the diff, then `continuity init --accept ' +
+      '--reason <code>` to accept a new profile version.',
+    'other',
+  );
+}
+
+/**
+ * Read the reviewed binding, refusing a mode this version cannot honour and a
+ * profile whose bytes no longer match the latest `profile.accepted` event's
+ * digest. Invariant 8, enforced rather than described: after this, the only
+ * way to change reviewed configuration is a reviewed rescan — a hand-edited,
+ * schema-valid profile stops loading.
+ */
 export async function requireAcceptedProfile(ports: ApplicationPorts) {
   const profile = await ports.profiles.read();
   if (!profile) {
@@ -63,6 +91,19 @@ export async function requireAcceptedProfile(ports: ApplicationPorts) {
     );
   }
   assertModeSupported(profile.mode as ProjectMode);
+
+  const accepted = project(await ports.ledger.read()).profile;
+  if (!accepted) {
+    throw new UsageError(
+      'A Project Profile exists on disk, but the ledger records no acceptance behind it. ' +
+        'Reviewed configuration takes its authority from the recorded Decision, so this file ' +
+        'is not honoured. Remove it and onboard again with `continuity init`.',
+      'other',
+    );
+  }
+  if (profileDigest(ports, profile) !== accepted.digest) {
+    throw profileDriftError(accepted.acceptedAt);
+  }
   return profile;
 }
 

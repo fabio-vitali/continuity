@@ -15,7 +15,7 @@ import {
 import { startRunCommand } from './application/runs.js';
 import { submitSignal } from './application/signals.js';
 import { acceptCase, openCase } from './engine.js';
-import { PersistenceError, UsageError } from './errors.js';
+import { PersistenceError, TransitionRejectedError, UsageError } from './errors.js';
 import type {
   ApplicationPorts,
   CheckEvaluation,
@@ -747,6 +747,92 @@ describe('idempotent retries', () => {
 
     expect(again.outcome).toBe('deduplicated');
     await expect(listSignals(ports)).resolves.toHaveLength(1);
+  });
+});
+
+describe('invariant 8, enforced: the profile drift refusal and the digest-aware acceptance', () => {
+  const FRESH_ENVELOPE = {
+    actor: 'human:fabio',
+    correlationId: 'corr-000000000002',
+    causationId: 'corr-000000000002',
+    idempotencyKey: 'idem-000000000002',
+  };
+
+  it('stops loading a hand-edited, schema-valid profile, naming the drift and the rescan', async () => {
+    const ports = await acceptedProject();
+    const store = ports.profiles as InMemoryProfileStore;
+    const accepted = store.profile;
+    if (!accepted) throw new Error('expected an accepted profile');
+    store.profile = {
+      ...accepted,
+      commands: {
+        test: { ...accepted.commands.test, timeoutMs: accepted.commands.test.timeoutMs + 1 },
+      },
+    };
+
+    await expect(listSignals(ports)).rejects.toThrow(/changed since it was accepted/);
+    await expect(listSignals(ports)).rejects.toThrow(/continuity init/);
+  });
+
+  it('still loads the untouched profile after the same walk', async () => {
+    const ports = await acceptedProject();
+    await expect(listSignals(ports)).resolves.toEqual([]);
+  });
+
+  it('refuses a profile file the ledger records no acceptance behind', async () => {
+    const ports = createTestPorts();
+    const accepted = await acceptedProject();
+    const store = ports.profiles as InMemoryProfileStore;
+    store.profile = (accepted.profiles as InMemoryProfileStore).profile;
+
+    await expect(listSignals(ports)).rejects.toThrow(/no acceptance behind it/);
+  });
+
+  it('re-accepting unchanged content under a fresh key is the honest no-op', async () => {
+    const ports = await acceptedProject();
+    const ledger = ports.ledger as InMemoryLedger;
+    const before = ledger.records.length;
+
+    const retry = await acceptProfileProposal(ports, FRESH_ENVELOPE, {
+      proposal: await proposeProfile(ports),
+      reasonCode: 'matches-observed-facts',
+    });
+
+    expect(retry.alreadyAccepted).toBe(true);
+    expect(ledger.records.length).toBe(before);
+  });
+
+  it('never swallows a changed proposal as "already accepted"', async () => {
+    const ports = await acceptedProject();
+    const proposal = await proposeProfile(ports);
+    const changed = {
+      ...proposal,
+      commands: {
+        test: { ...proposal.commands.test, timeoutMs: proposal.commands.test.timeoutMs + 1 },
+      },
+    };
+
+    await expect(
+      acceptProfileProposal(ports, FRESH_ENVELOPE, {
+        proposal: changed,
+        reasonCode: 'matches-observed-facts',
+      }),
+    ).rejects.toThrow(TransitionRejectedError);
+  });
+
+  it('refuses to compare a rescan against a hand-edited file: the basis must be accepted bytes', async () => {
+    const ports = await acceptedProject();
+    const store = ports.profiles as InMemoryProfileStore;
+    const accepted = store.profile;
+    if (!accepted) throw new Error('expected an accepted profile');
+    store.profile = { ...accepted, projectName: 'edited-by-hand' };
+
+    await expect(
+      acceptProfileProposal(ports, FRESH_ENVELOPE, {
+        proposal: await proposeProfile(ports),
+        reasonCode: 'matches-observed-facts',
+      }),
+    ).rejects.toThrow(/changed since it was accepted/);
   });
 });
 

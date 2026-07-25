@@ -6,9 +6,17 @@ import type {
 import { canonicalJson, toRecord } from '@continuity/contracts/runtime';
 
 import { acceptProfile } from '../engine.js';
+import { UsageError } from '../errors.js';
 import { assertModeSupported } from '../policy.js';
 import type { ApplicationPorts, ProjectScanOptions } from '../ports.js';
-import { assertDecisionReasonCode, withWriteSession, type CommandEnvelope } from './context.js';
+import { diffProfile } from '../profile-diff.js';
+import {
+  assertDecisionReasonCode,
+  profileDigest,
+  profileDriftError,
+  withWriteSession,
+  type CommandEnvelope,
+} from './context.js';
 
 /**
  * `continuity init` — scan and propose. It writes nothing: before acceptance
@@ -63,10 +71,27 @@ export async function acceptProfileProposal(
   return withWriteSession(ports, envelope, 'continuity.init.accept', undefined, async (session) => {
     const existing = session.state.profile;
     if (existing) {
-      const profile = await ports.profiles.read();
-      const decision = session.state.decisions.get(existing.decisionId);
-      if (profile && decision) {
-        return { profile, decision, digest: existing.digest, alreadyAccepted: true };
+      const current = await ports.profiles.read();
+      if (!current) {
+        throw new UsageError(
+          'The ledger records an accepted Project Profile, but .continuity/profile.json is ' +
+            'missing. Restore the accepted file from version control before accepting anything.',
+        );
+      }
+      // The comparison basis must itself be the accepted content: a hand-edited
+      // file cannot decide whether a rescan changed anything.
+      if (profileDigest(ports, current) !== existing.digest) {
+        throw profileDriftError(existing.acceptedAt);
+      }
+      // The fork between "honest no-op" and "new version" is decided by
+      // content, through the same pure diff the rescan renders — never by the
+      // mere existence of a profile.
+      const diff = diffProfile({ accepted: current, proposal: input.proposal });
+      if (!diff.changed) {
+        const decision = session.state.decisions.get(existing.decisionId);
+        if (decision) {
+          return { profile: current, decision, digest: existing.digest, alreadyAccepted: true };
+        }
       }
     }
 
