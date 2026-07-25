@@ -237,14 +237,21 @@ Each `agent` step of a Run additionally records an **Execution** — the model a
 effort chosen under a cheapest-adequate rule — and a **Composed Context** assembled
 from layered, versioned **Context Packs** (`core`, `extension`, `project`) scoped
 to the intervention's Area. The **Model Catalog** is an environment-resolved,
-replaceable resource; the core treats model ids as opaque, preserving vendor
-neutrality (a Procedure's `modelDefault` is a replaceable default beside a neutral
-capability requirement). The recorded choice is product truth; a derived relative
-cost is diagnostics; actual token cost is telemetry. Context composition, a
-per-instance context digest with authorization-by-digest, and actual-vs-planned
-accounting are runtime-deferred. Stage 0 models only the typed fixtures and Studio
-surfaces for these concepts (see ADR-0007); it composes, resolves, and costs
-nothing for real.
+replaceable resource whose entry id names a capability **tier** (the vendor's own
+product line — Opus, Sonnet, Fable, Haiku), never a model generation; the concrete
+generation lives only in the entry's `label` and its `answered_via.wire_model_id`,
+so a generation bump moves those two fields, not the id a Procedure binds. The
+core treats model ids as opaque, preserving vendor neutrality. A Procedure's
+`agent` step names one exact catalog id: **binding** when the entry routes to a
+live call Continuity itself makes, **advisory** (a `requested` catalog id/effort)
+when it routes to an external agent's own submission — never a replaceable
+default (ADR-0012 D2, ADR-0007 amended). The recorded choice, including the
+`catalog_version` snapshot captured at the routed invoke, is product truth; a
+derived relative cost is diagnostics; actual token cost is telemetry. Context
+composition, a per-instance context digest with authorization-by-digest, and
+actual-vs-planned accounting are runtime-deferred. Stage 0 models only the typed
+fixtures and Studio surfaces for context composition (see ADR-0007); it composes
+and costs nothing for real.
 
 ## Target source organization
 
