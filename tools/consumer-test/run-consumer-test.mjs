@@ -55,6 +55,7 @@ import {
   buildTwinSource,
   commit,
   commitTwinAcceptance,
+  commitTwinRunHistory,
   declareTwinTapVariant,
   createValidator,
   digestContinuityFiles,
@@ -2034,6 +2035,296 @@ function runCommittedAcceptanceScenario(tarball) {
   sidecarInstall.dispose();
 }
 
+/**
+ * Committed run history (increment 14). The twin's tree already carries both
+ * halves of its standing state; this scenario proves the record can move
+ * forward — run history committed by the owner's choice — with no new
+ * product code path: replay of a run-history ledger, fingerprint
+ * deduplication, and fresh Case ids per open are all designed behavior. What
+ * is new is harness machinery, pinned here before it touches a real
+ * repository: the capture of the post-run ledger, the commit-seam guard,
+ * and the moving-prefix judgment. Four movements:
+ *
+ * 1. the first run, remembered: the acceptance committed (the scenario-k
+ *    shape), the per-run arc verified per assertion in a disposable copy,
+ *    the post-run ledger's bytes captured, the commit-seam guard asserted —
+ *    the captured bytes begin byte-exactly with the committed ledger, `seq`
+ *    continuing — and then the twin-owner's hand commits them;
+ * 2. the second run, more determined: a fresh copy where the grown ledger
+ *    arrives at HEAD, the rescan proposes no change, the repeated Signal is
+ *    deduplicated to the original signal id, the Case opens from the same
+ *    committed proposal with a fresh Case id, the Run verifies per
+ *    assertion, and no acceptance act appears anywhere;
+ * 3. the coexistence proof with the moving prefix: the grown committed
+ *    ledger is the byte-exact prefix, `seq` continuing strictly from its
+ *    count, every other foreign file byte-identical, exactly one modified
+ *    tracked path;
+ * 4. the remedy's recovered set grew: a restore mid-suffix recovers exactly
+ *    the grown committed history — the first run's record included — and
+ *    the next appending command continues `seq` from it. What is lost is
+ *    only what was never committed.
+ */
+function runCommittedRunHistoryScenario(tarball) {
+  console.log('\n── Scenario l: committed run history — the record moves forward');
+  const source = buildTwinSource('l-source', { plantForeignIgnoreFile: false });
+  const sidecarInstall = installSidecar(tarball);
+  const ledgerPath = join('.continuity', 'ledger', 'events.jsonl');
+
+  // 1. The first run, remembered. Acceptance committed exactly as scenario k
+  //    proves it; the per-run arc in a disposable tracked-bytes copy; the
+  //    post-run ledger captured; the commit-seam guard; the owner's commit.
+  declareTwinTapVariant(source);
+  writeProjectProcedure(source, TWIN_TAP_PROCEDURE);
+  const proposalPath = writeCaseProposal(source, TWIN_TAP_PROPOSAL, 'level1-assertions.case.json');
+  commit(source, 'commit the per-assertion level-1 Procedure and definition of done');
+  const acceptance = commitTwinAcceptance(source, sidecarInstall.cliFor, 'l');
+  check(
+    'the acceptance is committed in the twin’s history (the scenario-k shape)',
+    acceptance.accepted.status === 0 && acceptance.procedureAccepted.status === 0,
+    acceptance.accepted.stderr || acceptance.procedureAccepted.stderr,
+  );
+
+  const firstCopy = prepareTrackedBytesCopy(source, 'l-run1');
+  const firstCli = sidecarInstall.cliFor(firstCopy);
+  const acceptancePrefix = readFileSync(join(firstCopy, ledgerPath), 'utf8');
+  const firstSubmitted = JSON.parse(
+    firstCli(['signal', 'submit', '-', '--format', 'json'], {
+      input: JSON.stringify(SIGNAL_ENVELOPE),
+    }).stdout,
+  );
+  check(
+    'the first run’s Signal is accepted — the committed history holds nothing to deduplicate against',
+    firstSubmitted.outcome === 'accepted',
+    JSON.stringify(firstSubmitted),
+  );
+  const firstSignalId = firstSubmitted.signal.signal_id;
+  const firstOpened = firstCli([
+    'case',
+    'open',
+    '--from-signal',
+    firstSignalId,
+    '--from',
+    proposalPath,
+    '--format',
+    'json',
+  ]);
+  check(
+    'the first Case opens from the committed definition of done',
+    firstOpened.status === 0,
+    firstOpened.stderr,
+  );
+  const firstCaseId = firstOpened.status === 0 ? JSON.parse(firstOpened.stdout).case.case_id : '';
+  firstCli(['case', 'accept', firstCaseId, '--reason', 'outcome-agreed']);
+  const firstStarted = firstCli([
+    'run',
+    'start',
+    '--case',
+    firstCaseId,
+    '--procedure',
+    TWIN_TAP_PROCEDURE_REF,
+    '--format',
+    'json',
+  ]);
+  const firstResult = firstStarted.stdout ? JSON.parse(firstStarted.stdout) : { checks: [] };
+  check(
+    'the first run verifies per assertion',
+    firstStarted.status === 0 &&
+      firstResult.outcome === 'verified' &&
+      firstResult.checks.length === TWIN_TEST_NAMES.length,
+    firstStarted.stderr,
+  );
+
+  // The capture: the post-run ledger's bytes, read from the copy before it
+  // is disposed — exactly what the opt-in runner's capture surface hands
+  // the operator.
+  const capturedBytes = readFileSync(join(firstCopy, ledgerPath), 'utf8');
+  disposeConsumer(firstCopy);
+
+  // The commit-seam guard, asserted before any hand commits: the captured
+  // bytes begin byte-exactly with the committed ledger, seq continuing.
+  const seam = appendOnlyContinuation(acceptancePrefix, capturedBytes);
+  check(
+    'the commit-seam guard holds: the captured bytes begin byte-exactly with the committed ledger',
+    seam.beginsWithPrefix && seam.appendedCount > 0 && seam.seqContinues,
+    JSON.stringify(seam),
+  );
+
+  const runHistoryCommit = commitTwinRunHistory(source, capturedBytes);
+  const committedAtHead = mustRun('git', ['show', `${runHistoryCommit}:${ledgerPath}`], {
+    cwd: source,
+  }).stdout;
+  const commitPaths = mustRun(
+    'git',
+    ['diff-tree', '--no-commit-id', '--name-only', '-r', runHistoryCommit],
+    { cwd: source },
+  )
+    .stdout.split('\n')
+    .filter(Boolean);
+  check(
+    'the twin-owner’s commit carries the captured bytes byte-unmodified, and only the ledger',
+    committedAtHead === capturedBytes &&
+      JSON.stringify(commitPaths) === JSON.stringify([ledgerPath]) &&
+      porcelain(source, { expand: true }).length === 0,
+    commitPaths.join(', '),
+  );
+  const sourceDigestAfterRunHistory = digestTree(source);
+
+  // 2. The second run, more determined: the grown ledger arrives at HEAD.
+  const copy = prepareTrackedBytesCopy(source, 'l-run2');
+  const cli = sidecarInstall.cliFor(copy);
+  const grownLedger = readFileSync(join(copy, ledgerPath), 'utf8');
+  const foreignBefore = digestContinuityFiles(copy);
+  check(
+    'the grown ledger arrived in the copy as tracked bytes at HEAD: acceptance plus the first run’s history',
+    grownLedger === capturedBytes && grownLedger.startsWith(acceptancePrefix),
+  );
+  const rescan = cli(['init', '--format', 'json']);
+  const rescanPayload = rescan.status === 0 ? JSON.parse(rescan.stdout) : {};
+  check(
+    'the rescan preview proposes no change against the grown committed state',
+    rescan.status === 0 && rescanPayload.diff?.changed === false,
+    rescan.stderr,
+  );
+  const resubmitted = JSON.parse(
+    cli(['signal', 'submit', '-', '--format', 'json'], {
+      input: JSON.stringify(SIGNAL_ENVELOPE),
+    }).stdout,
+  );
+  check(
+    'the repeated Signal is deduplicated, yielding the original signal id from the committed history',
+    resubmitted.outcome === 'deduplicated' && resubmitted.duplicate_of_signal_id === firstSignalId,
+    JSON.stringify(resubmitted),
+  );
+  const reopened = cli([
+    'case',
+    'open',
+    '--from-signal',
+    firstSignalId,
+    '--from',
+    proposalPath,
+    '--format',
+    'json',
+  ]);
+  check(
+    'the Case opens from the same committed proposal with a fresh Case id',
+    reopened.status === 0 && JSON.parse(reopened.stdout).case.case_id !== firstCaseId,
+    reopened.stderr,
+  );
+  const secondCaseId = reopened.status === 0 ? JSON.parse(reopened.stdout).case.case_id : '';
+  cli(['case', 'accept', secondCaseId, '--reason', 'outcome-agreed']);
+  const secondStarted = cli([
+    'run',
+    'start',
+    '--case',
+    secondCaseId,
+    '--procedure',
+    TWIN_TAP_PROCEDURE_REF,
+    '--format',
+    'json',
+  ]);
+  const secondResult = secondStarted.stdout ? JSON.parse(secondStarted.stdout) : { checks: [] };
+  check(
+    'the second run verifies per assertion on the same committed definition of done',
+    secondStarted.status === 0 &&
+      secondResult.outcome === 'verified' &&
+      secondResult.checks.length === TWIN_TEST_NAMES.length &&
+      secondResult.checks.every((entry) => entry.status === 'passed'),
+    secondStarted.stderr,
+  );
+  const afterLedger = readFileSync(join(copy, ledgerPath), 'utf8');
+  const appendedTypes = afterLedger
+    .slice(grownLedger.length)
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => JSON.parse(line).type);
+  check(
+    'the appended history records the deduplication and no second signal acceptance',
+    appendedTypes.includes('signal.deduplicated') && !appendedTypes.includes('signal.accepted'),
+    appendedTypes.join(', '),
+  );
+  check(
+    'no acceptance act appears anywhere in the appended history',
+    appendedTypes.length > 0 &&
+      !appendedTypes.includes('profile.accepted') &&
+      !appendedTypes.includes('procedure.accepted'),
+    appendedTypes.join(', '),
+  );
+
+  // 3. The coexistence proof with the moving prefix: the grown committed
+  //    ledger is the prefix now — the proof simply moved its beginning.
+  const continuation = appendOnlyContinuation(grownLedger, afterLedger);
+  check(
+    'the post-run ledger begins byte-exactly with the grown committed prefix',
+    continuation.beginsWithPrefix,
+  );
+  check(
+    'every appended event continues seq strictly from the grown prefix’s count',
+    continuation.appendedCount > 0 && continuation.seqContinues,
+    JSON.stringify(continuation),
+  );
+  const foreignAfter = digestContinuityFiles(copy);
+  check(
+    'every foreign file except the ledger is byte-identical — profile, ignore file, declaration',
+    Object.entries(foreignBefore).every(([file, digest]) =>
+      file === 'ledger/events.jsonl'
+        ? foreignAfter[file] !== digest
+        : foreignAfter[file] === digest,
+    ),
+    JSON.stringify(Object.keys(foreignBefore)),
+  );
+  const touched = porcelain(copy, { expand: true });
+  check(
+    'git status in the copy reports exactly one modified tracked path: the ledger',
+    JSON.stringify(touched) === JSON.stringify(['.continuity/ledger/events.jsonl']),
+    touched.join(', '),
+  );
+
+  // 4. The remedy's recovered set grew: a restore mid-suffix recovers the
+  //    grown committed history — the first run's record included.
+  mustRun('git', ['restore', '--', '.continuity/ledger/events.jsonl'], { cwd: copy });
+  const restored = readFileSync(join(copy, ledgerPath), 'utf8');
+  const recoveredTypes = restored
+    .slice(acceptancePrefix.length)
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => JSON.parse(line).type);
+  check(
+    'the restore recovers exactly the grown committed history — the first run’s record included',
+    restored === grownLedger &&
+      recoveredTypes.includes('case.opened') &&
+      recoveredTypes.includes('run.completed'),
+    recoveredTypes.join(', '),
+  );
+  const resubmittedAfterRestore = cli(['signal', 'submit', '-', '--format', 'json'], {
+    input: JSON.stringify(SIGNAL_ENVELOPE),
+  });
+  const recovered = appendOnlyContinuation(
+    grownLedger,
+    readFileSync(join(copy, ledgerPath), 'utf8'),
+  );
+  check(
+    'the next appending command continues seq from the grown committed prefix',
+    resubmittedAfterRestore.status === 0 &&
+      recovered.beginsWithPrefix &&
+      recovered.seqContinues &&
+      recovered.appendedSeqs[0] === recovered.prefixEventCount + 1,
+    JSON.stringify(recovered),
+  );
+
+  check(
+    'the twin source repository is byte-identical after everything since the owner’s commit',
+    digestTree(source) === sourceDigestAfterRunHistory && porcelain(source).length === 0,
+  );
+
+  if (KEEP) {
+    console.log(`  CONTINUITY_KEEP_FIXTURE=1 — preserved at ${copy}`);
+  } else {
+    disposeConsumer(copy);
+  }
+  disposeConsumer(source);
+  sidecarInstall.dispose();
+}
+
 async function main() {
   console.log('Continuity — isolated consumer test (ADR-0006)\n');
 
@@ -2055,6 +2346,7 @@ async function main() {
     runSpecTwinScenario(tarball);
     runTapMoveScenario(tarball);
     runCommittedAcceptanceScenario(tarball);
+    runCommittedRunHistoryScenario(tarball);
   } finally {
     rmSync(packDir, { recursive: true, force: true });
   }

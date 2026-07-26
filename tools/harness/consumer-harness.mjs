@@ -1094,6 +1094,28 @@ export function commitTwinAcceptance(source, cliFor, scenarioId) {
 }
 
 /**
+ * The capture-then-commit shape of run history, played on the twin
+ * (increment 14): given the post-run ledger's bytes captured from a
+ * disposable tracked-bytes copy, place them byte-unmodified over the
+ * source's `.continuity/ledger/events.jsonl`, stage exactly that one path,
+ * and commit as the twin-owner's own hand. Like `commitTwinAcceptance`, it
+ * asserts nothing itself; the scenario asserts the commit-seam guard —
+ * the captured bytes begin byte-exactly with the committed ledger, `seq`
+ * continuing — before it lets this hand commit.
+ */
+export function commitTwinRunHistory(source, postRunLedgerBytes) {
+  const ledgerPath = join('.continuity', 'ledger', 'events.jsonl');
+  writeFileSync(join(source, ledgerPath), postRunLedgerBytes, 'utf8');
+  mustRun('git', ['add', '--', ledgerPath], { cwd: source });
+  mustRun(
+    'git',
+    ['commit', '--quiet', '--no-gpg-sign', '-m', 'record the first verified continuity run'],
+    { cwd: source },
+  );
+  return mustRun('git', ['rev-parse', 'HEAD'], { cwd: source }).stdout.trim();
+}
+
+/**
  * The whole path, through the installed binary: propose, review, accept; one
  * Signal; a human-authored Case and its acceptance; one authorized Run. It
  * returns every raw result so a caller can assert on it or narrate it, and
