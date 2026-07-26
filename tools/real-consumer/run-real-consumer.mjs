@@ -4,22 +4,28 @@
 // declaration since increment 12, ADR-0020; reading its committed acceptance
 // since increment 13, ADR-0021).
 //
-// It drives the exact machinery consumer-test scenario k asserts and demo
-// scenario L narrates — the tracked-bytes archive copy, the sidecar install,
-// the rescan preview against the committed acceptance, the per-assertion
-// Case judged by the test Check, the append-only coexistence proof,
-// disposal — against the REAL consumer repository. It spends nothing and
-// invokes no model: every step is command + check only.
+// It drives the exact machinery consumer-test scenarios k and l assert and
+// demo scenarios L and M narrate — the tracked-bytes archive copy, the
+// sidecar install, the rescan preview against the committed acceptance, the
+// per-assertion Case judged by the test Check, the append-only coexistence
+// proof, the opt-in ledger capture, disposal — against the REAL consumer
+// repository. It spends nothing and invokes no model: every step is
+// command + check only.
 //
 // Both halves of the consumer's standing state are read from its own tracked
 // bytes at HEAD, committed by its owner-authorized hand: the DECLARATION
 // (the per-assertion Procedure and the definition of done, since ADR-0020)
 // and the ACCEPTANCE (the accepted Project Profile binding the TAP variant,
-// and the acceptance ledger, since ADR-0021). This runner writes no
-// declaration, performs no acceptance act, and selects nothing: it reads.
-// The only thing it accepts is the per-run human-floor Case Decision. If the
-// source does not carry either half, the runner refuses loudly — it never
-// quietly writes or re-accepts anything on the consumer's behalf.
+// and the committed ledger the per-run history appends after, since
+// ADR-0021). This runner writes no declaration, performs no acceptance act,
+// and selects nothing: it reads. The only thing it accepts is the per-run
+// human-floor Case Decision. If the source does not carry either half, the
+// runner refuses loudly — it never quietly writes or re-accepts anything on
+// the consumer's behalf. Since ADR-0022 the operator may also name a fresh
+// file OUTSIDE the source repository to receive the post-run ledger's bytes
+// before disposal — the record whose committing is the owner's choice and
+// the owner's hand, never this runner's; unset, the record evaporates with
+// the copy, and that evaporation stays the default.
 //
 // It is NEVER part of `verify`, `test`, `test:consumer`, or `demo`. It is
 // gated exactly as the live test is gated: it refuses loudly unless
@@ -42,8 +48,9 @@
 // deviation (a boundary violated, a foreign file changed, a write outside
 // `.continuity/`); 2 — the machinery held and the Run produced an honest
 // verdict that is not verified, which is not a failure of this runner.
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 
 import { EXIT_MACHINERY, runnerExitCode } from './exit-codes.mjs';
 
@@ -167,6 +174,58 @@ if (!existsSync(join(sourceRepo, '.git'))) {
   process.exit(EXIT_MACHINERY);
 }
 
+// The capture surface (ADR-0022 D-A), opt-in and the owner's choice: when
+// the operator names a file here, the post-run ledger's bytes are handed
+// over before disposal — the record the owner may then choose to commit,
+// by the owner's own hand. When unset, nothing changes: the post-run
+// ledger evaporates with the copy, and that evaporation stays the default.
+// The path is validated pre-copy, in the same family as the refusals
+// around it: it must not resolve inside the source repository (the runner
+// must never gain a way to write into the consumer's tree — that is the
+// line between the product's hand and the owner's), and it must not
+// already exist (never overwrite: the operator names a fresh file per
+// run). The refusals name the rule and never echo a path.
+const capturePath = process.env['CONTINUITY_REAL_CONSUMER_LEDGER_CAPTURE'];
+const captureRequested = capturePath !== undefined && capturePath.length > 0;
+if (captureRequested) {
+  const realIfPossible = (path) => {
+    try {
+      return realpathSync(path);
+    } catch {
+      return null;
+    }
+  };
+  const sourceRootForms = [resolve(sourceRepo), realIfPossible(sourceRepo)].filter(Boolean);
+  const captureTarget = resolve(capturePath);
+  const captureParentReal = realIfPossible(dirname(captureTarget));
+  const captureForms = [
+    captureTarget,
+    ...(captureParentReal ? [join(captureParentReal, basename(captureTarget))] : []),
+  ];
+  const insideSource = captureForms.some((candidate) =>
+    sourceRootForms.some((root) => candidate === root || candidate.startsWith(`${root}${sep}`)),
+  );
+  if (insideSource) {
+    console.error(
+      'CONTINUITY_REAL_CONSUMER_LEDGER_CAPTURE must name a file outside the source repository. ' +
+        'The capture hands the post-run ledger to the operator; committing it into the ' +
+        'consumer’s tree is the owner’s choice and the owner’s hand, and this runner never ' +
+        'gains a way to write into that tree — that line stays. Name a fresh file somewhere ' +
+        'else. This runner refuses loudly rather than skipping.',
+    );
+    process.exit(EXIT_MACHINERY);
+  }
+  if (existsSync(captureTarget)) {
+    console.error(
+      'CONTINUITY_REAL_CONSUMER_LEDGER_CAPTURE names a file that already exists. The capture ' +
+        'never overwrites: the operator names a fresh file per run, so no captured record can ' +
+        'silently replace another. Name a file that does not exist yet. This runner refuses ' +
+        'loudly rather than skipping.',
+    );
+    process.exit(EXIT_MACHINERY);
+  }
+}
+
 // The fourth refusal mode (ADR-0020 D-B), pre-copy and read-only: this
 // runner reads the consumer's own committed declaration and never writes it.
 // The check reads the source's HEAD tree only — never the index, never the
@@ -280,7 +339,7 @@ try {
         `${Object.keys(foreignBefore).length} files, digested before Continuity runs. The ` +
         `committed ledger's ${
           committedLedger.split('\n').filter(Boolean).length
-        } acceptance events are the prefix every per-run event must append after.`,
+        } committed events are the prefix every per-run event must append after.`,
       '  ',
     ),
   );
@@ -453,10 +512,8 @@ try {
   const changedForeign = Object.entries(foreignBefore).filter(
     ([file, digest]) => file !== 'ledger/events.jsonl' && foreignAfter[file] !== digest,
   );
-  const continuation = appendOnlyContinuation(
-    committedLedger,
-    readFileSync(join(copy, REAL_LEDGER_PATH), 'utf8'),
-  );
+  const postRunLedger = readFileSync(join(copy, REAL_LEDGER_PATH), 'utf8');
+  const continuation = appendOnlyContinuation(committedLedger, postRunLedger);
   const PRODUCT_PATHS =
     /^(\.gitignore|profile\.json|ledger\/events\.jsonl|lock|evidence\/|diagnostics\/)/;
   const unaccounted = Object.keys(foreignAfter).filter(
@@ -547,6 +604,58 @@ try {
     `  source after: HEAD ${headAfter === headBefore ? 'unchanged' : 'CHANGED'}, ` +
       `working tree ${statusAfter === statusBefore ? 'exactly as it was' : 'CHANGED'}.`,
   );
+
+  // ------------------------------------------------- the capture, last act --
+
+  // The capture is the machinery's last act, gated on the machinery alone
+  // (ADR-0022 D-A): only after every check above held, after the
+  // source-untouched checks, before disposal. The verdict is not a gate — a
+  // verified (exit 0) and an honestly non-verified (exit 2) record are
+  // equally the owner's to keep. A machinery deviation captures nothing:
+  // never hand the owner bytes from a broken boundary. A failure to write
+  // the capture file is itself a machinery deviation. The bytes are exactly
+  // what `appendOnlyContinuation` just judged — the byte-exact continuation
+  // of the committed prefix.
+  if (captureRequested) {
+    if (deviations.length === 0) {
+      say();
+      say('── The capture: the post-run ledger, handed to the owner’s keeping');
+      say();
+      try {
+        writeFileSync(resolve(capturePath), postRunLedger, { encoding: 'utf8', flag: 'wx' });
+        const captureDigest = createHash('sha256').update(postRunLedger).digest('hex');
+        say(wrap(`written to: ${resolve(capturePath)}`, '  '));
+        say(
+          wrap(
+            `${Buffer.byteLength(postRunLedger, 'utf8')} bytes — ` +
+              `${continuation.prefixEventCount} committed events, ` +
+              `${continuation.appendedCount} appended by this run — sha256:${captureDigest}`,
+            '  ',
+          ),
+        );
+        say(
+          wrap(
+            'Committing these bytes into the consumer’s tree is the owner’s choice and the ' +
+              'owner’s hand, never this runner’s. They hold the byte-exact continuation of ' +
+              'the committed prefix this run just proved; left uncommitted, the record simply ' +
+              'expires with the operator’s file — the default did not move.',
+            '  ',
+          ),
+        );
+      } catch (error) {
+        machinery('the capture file was written', false, error.message);
+      }
+    } else {
+      say();
+      say(
+        wrap(
+          'The capture was requested, but the machinery deviated, so nothing was captured: ' +
+            'never hand the owner bytes from a broken boundary.',
+          '  ',
+        ),
+      );
+    }
+  }
 } finally {
   disposeConsumer(copy);
   sidecarInstall.dispose();
@@ -566,10 +675,13 @@ say(
     'The machinery held: source untouched, secrets structurally excluded, both halves of the ' +
       "consumer's standing state — declaration and acceptance — read from its own tracked " +
       'bytes at HEAD, every committed file byte-identical except the ledger, which appended ' +
-      'per-run history after its committed prefix in a copy that no longer exists. This ' +
-      'runner accepted nothing but the per-run Case Decision. The verdict reported above is ' +
-      'the record; this runner reports it as its documented exit status (0 verified, 2 ' +
-      'otherwise) without changing it.',
+      'per-run history after its committed prefix in a copy that no longer exists — unless ' +
+      "the operator asked for the capture, in which case that ledger's bytes left first, to " +
+      "the owner's keeping: committing run history is the owner's per-run choice, nothing " +
+      'here commits, and evaporation stays the default. This runner accepted nothing but ' +
+      'the per-run Case Decision. The verdict reported above is the record; this runner ' +
+      'reports it as its documented exit status (0 verified, 2 otherwise) without changing ' +
+      'it.',
     '',
   ),
 );

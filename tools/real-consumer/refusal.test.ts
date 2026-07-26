@@ -7,13 +7,17 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 
 /**
- * The opt-in runner's five refusal modes, proven hermetically (ADR-0019 D-E;
- * the fourth since ADR-0020 D-B, the fifth since ADR-0021 D-B). Every mode
- * refuses loudly — never silently skips — before building anything: no pack,
- * no copy, no scan happens ahead of the gate. The runner takes the source
- * repository from the environment only; no default path exists, and its
+ * The opt-in runner's refusal modes, proven hermetically: the five standing
+ * modes (ADR-0019 D-E; the fourth since ADR-0020 D-B, the fifth since
+ * ADR-0021 D-B) plus the two capture-path refusals of the opt-in ledger
+ * capture (ADR-0022 D-A — the named file must not resolve inside the source
+ * repository and must not already exist). Every mode refuses loudly — never
+ * silently skips — before building anything: no pack, no copy, no scan
+ * happens ahead of the gate. The runner takes the source repository and the
+ * capture path from the environment only; no default path exists, and its
  * refusals name the variables (or the relative product paths of the missing
- * half), never a path into an evidence repository.
+ * half, or the capture rule), never a path into an evidence repository and
+ * never an echoed operator path.
  */
 
 const repositoryRoot = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
@@ -71,22 +75,30 @@ declaredOnly.git([
   'the declaration, but no acceptance',
 ]);
 
+// A scratch directory outside every repository, holding one pre-existing
+// file — the already-exists capture refusal's target.
+const captureScratch = mkdtempSync(join(tmpdir(), 'continuity-refusal-capture-'));
+const existingCaptureFile = join(captureScratch, 'already-there.jsonl');
+writeFileSync(existingCaptureFile, 'occupied\n');
+
 afterAll(() => {
   rmSync(notARepository, { recursive: true, force: true });
   rmSync(undeclared.root, { recursive: true, force: true });
   rmSync(declaredOnly.root, { recursive: true, force: true });
+  rmSync(captureScratch, { recursive: true, force: true });
 });
 
 function invoke(env: Record<string, string>) {
   return spawnSync('node', [runner], {
     cwd: repositoryRoot,
     encoding: 'utf8',
-    // Blank both gate variables first, so the proof holds on a machine where
+    // Blank the gate variables first, so the proof holds on a machine where
     // an operator exported them; each mode then sets exactly what it needs.
     env: {
       ...process.env,
       CONTINUITY_REAL_CONSUMER: '',
       CONTINUITY_REAL_CONSUMER_ROOT: '',
+      CONTINUITY_REAL_CONSUMER_LEDGER_CAPTURE: '',
       ...env,
     },
   });
@@ -145,6 +157,38 @@ describe('the opt-in real-consumer runner refuses loudly', () => {
     expect(result.stderr).toContain('never re-accepts in the copy');
   });
 
+  it('with a capture path inside the source repository, naming the rule and echoing no path', () => {
+    const insidePath = join(undeclared.root, 'captured-ledger.jsonl');
+    const result = invoke({
+      CONTINUITY_REAL_CONSUMER: '1',
+      CONTINUITY_REAL_CONSUMER_ROOT: undeclared.root,
+      CONTINUITY_REAL_CONSUMER_LEDGER_CAPTURE: insidePath,
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('CONTINUITY_REAL_CONSUMER_LEDGER_CAPTURE');
+    expect(result.stderr).toContain('outside the source repository');
+    // The line between the product's hand and the owner's: the runner never
+    // gains a way to write into the consumer's tree.
+    expect(result.stderr).toContain('never gains a way to write into');
+    // The refusal names the rule, not the operator's path.
+    expect(result.stderr).not.toContain(insidePath);
+    expect(result.stdout).toBe('');
+  });
+
+  it('with a capture path that already exists, refusing to overwrite', () => {
+    const result = invoke({
+      CONTINUITY_REAL_CONSUMER: '1',
+      CONTINUITY_REAL_CONSUMER_ROOT: undeclared.root,
+      CONTINUITY_REAL_CONSUMER_LEDGER_CAPTURE: existingCaptureFile,
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('CONTINUITY_REAL_CONSUMER_LEDGER_CAPTURE');
+    expect(result.stderr).toContain('already exists');
+    expect(result.stderr).toContain('never overwrites');
+    expect(result.stderr).not.toContain(existingCaptureFile);
+    expect(result.stdout).toBe('');
+  });
+
   it('never names a path into an evidence repository in any refusal', () => {
     const refusals = [
       invoke({}),
@@ -157,6 +201,16 @@ describe('the opt-in real-consumer runner refuses loudly', () => {
       invoke({
         CONTINUITY_REAL_CONSUMER: '1',
         CONTINUITY_REAL_CONSUMER_ROOT: declaredOnly.root,
+      }),
+      invoke({
+        CONTINUITY_REAL_CONSUMER: '1',
+        CONTINUITY_REAL_CONSUMER_ROOT: undeclared.root,
+        CONTINUITY_REAL_CONSUMER_LEDGER_CAPTURE: join(undeclared.root, 'captured.jsonl'),
+      }),
+      invoke({
+        CONTINUITY_REAL_CONSUMER: '1',
+        CONTINUITY_REAL_CONSUMER_ROOT: undeclared.root,
+        CONTINUITY_REAL_CONSUMER_LEDGER_CAPTURE: existingCaptureFile,
       }),
     ];
     for (const result of refusals) {
