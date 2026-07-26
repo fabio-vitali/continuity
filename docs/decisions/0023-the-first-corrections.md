@@ -36,7 +36,25 @@ single easiest way to make this increment dishonest:
 
 ## Context
 
-_(completed at checkpoint 6)_
+Product code had not changed since increment 11. Three increments of harness,
+consumer and record work — the declared boundary, real adoption, the acceptance
+half, committed run history — left `packages/` and `apps/` alone, and that is a
+good sign about the product's shape. It is also how two places in the shipped
+code went three increments without being looked at.
+
+Two documents produced after increment 14 looked at them.
+`continuity-refactor-spec.md` is a completed-product specification derived from a
+Factory comparison (ten refactors R1–R10). `continuity-core-spec.md` is the
+simplicity answer to it: eight nouns, five invariants, eighteen deferrals behind
+named triggers, thirteen deletions, and a §5 list of eight course corrections
+C1–C8 verified against this repository's baseline code. Three of those eight are
+not defenses against an absent future at all — they are fixes to something the
+shipped code gets wrong **today**, on the real path, on one machine, with one
+user, with no adversary anywhere. This increment took two of them, cut the third
+for a reason the code itself supplies, and filed the remaining five as one format
+revision.
+
+That is the whole increment. It builds nothing else.
 
 ## Decision
 
@@ -301,7 +319,48 @@ exists nowhere in this repository's history.
 
 ### D-D. The format revision does not start here, and fact eleven stays absolute
 
-_(completed at checkpoint 6)_
+**C1, C2, C4, C5, C6b and C8 are one format revision to an append-only file, and
+none of it started here.** They are filed together as one later increment:
+
+- **C1** — make the ledger's persisted unit the transition rather than the
+  event, so tail truncation is transition-atomic by construction. Today one
+  transition is serialized into one buffer, one append and one `fsync`
+  (`ledger.ts:93-125`), but `#replay` drops only an _incomplete final line_ and
+  every complete line decodes independently (`ledger.ts:156-198`), so a torn
+  write can half-apply a transition.
+- **C2** — split `Case.stage` into acceptance and lifecycle, and `Run.status`
+  into execution outcome and verification outcome. Both are one enum today
+  (`packages/contracts/src/runtime/generated/records.ts:219, 324`).
+- **C4** — record the source revision a Run ran against. `run.schema.json` pins
+  `procedure_digest` and `resolved_checks` and nothing about the tree.
+- **C5** — `signal.accepted` → `signal.captured`, and the `agent` executor →
+  `inference`. Both names are exactly as described
+  (`event-envelope.schema.json:38`; `runs.ts:418`).
+- **C6b** — record the Profile's canonical bytes in the acceptance event, so the
+  accepted artifact is reconstructible rather than merely detectable.
+- **C8** — how that revision lands: the conversion of both committed ledgers,
+  and teaching self-hosting fact eleven its seam.
+
+**The deadline, stated honestly.** These are cheap only while both committed
+ledgers are owned and unpushed — this repository's and Nestfolio's. **A consumer
+not owned by us committing a ledger is the event that turns this from a
+conversion of two owned files into a migration project.** That event has not
+happened, and it is the thing to watch.
+
+**Fact eleven stays absolute — no epoch-awareness.** The brief asked whether to
+teach self-hosting fact eleven now that prefix-continuity holds _within a format
+epoch_, before any format change exists to break it. It is not prudent
+sequencing, for two reasons that belong on the record so the increment that lands
+C1 inherits them rather than re-deriving them:
+
+- There is no second epoch, so the clause has no observable effect today — a
+  mechanism defending an event that has not happened.
+- It strictly **weakens** the strongest fact this repository has. Today the fact
+  is "every committed revision is a byte-prefix of its successor." Adding "within
+  an epoch" makes the fact satisfiable by declaring an epoch. Adding the escape
+  hatch before it is needed is a bad trade at any price, and C8 already names
+  teaching the fact its seam as work belonging to the increment that lands the
+  revision.
 
 ### D-E. Both documents enter the repository, at Review Draft
 
@@ -458,36 +517,251 @@ unpushed commits, not one byte changed** — verified read-only after the run.
 
 ### D-G. Self-hosting: eleven facts, a twelfth deliberately declined
 
-_(completed at checkpoint 6)_
+**Eleven facts, unchanged.** The self-host tooling derived the increment from the
+operating contract's phase heading and the ADR at increment + 8 → increment 15 /
+ADR-0023, with no constant change anywhere in `tools/self-host/`. `pnpm test:tap`
+published eleven facts throughout this increment.
+
+**A twelfth fact was deliberately declined, and the reason is recorded.**
+Increment 15's changes are behavioural corrections to product code, proven by
+falsifiable tests at the exact seams they fix — a process group that is
+terminated, a file that is replaced whole, a lock that stays held. None of them
+is a decidable property of this repository's _committed records_, which is what a
+self-hosting fact reads. A fact invented to reach twelve would have been about
+documentation hygiene (that two Review Drafts carry status headers, say), not
+about this increment. Increment 13 declined one, increment 14 earned one; this is
+the third deliberate choice, and stating it plainly is the point. The fact count
+is not a score.
+
+**This repository's own increment-15 Case:** committed proposal
+`.continuity/cases/increment-15.case.json` (eleven conditions, the same eleven
+facts, reading ADR-0023 and the phase heading), opened with `case open --from`,
+accepted with the human-floor Decision, and run on the already-accepted
+`project.increment-is-complete@1.0.0` — the Procedure's bytes and digest
+untouched, exactly as the fact count grew across increments 6→8→14. Records
+committed.
 
 ## The re-verified evidence
 
-_(completed at checkpoint 6)_
+The core spec's own method is that a claim about the code is worth exactly what
+its verification is worth. Every §5 claim this increment relies on was
+re-verified line by line against `cae26ff` **before anything changed**, because a
+fix for a defect that is not there is a regression. All seven held:
+
+| Claim                                               | Where                                                                                                    | What was there                                                                                                                                                                    |
+| --------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| C7 — a timeout kills the child only                 | `packages/runtime/src/command-executor.ts:99-113`                                                        | `spawn(...)` without `detached`; `child.kill('SIGTERM')` then `child.kill('SIGKILL')` on the direct child. Grandchildren never signalled.                                         |
+| C6a — the accepted Profile is not written durably   | `packages/core/src/application/onboarding.ts:249-259`, `packages/storage/src/profile.ts:54-66`           | `session.apply(acceptProfile(...))` carrying the digest, **then** `ports.profiles.write(profile)` as a plain `writeFile` — no temp, no rename, no fsync.                          |
+| C3's premise — the interruption rule needs the lock | `packages/core/src/application/context.ts:110-130, 146-184`, `packages/core/src/application/runs.ts:232` | `withWriteSession` acquires the lock, then `recordInterruptedRuns` marks **every** `running` Run interrupted; `startRunCommand` runs the whole Procedure inside that one session. |
+| C1 — the ledger's atomic unit is the line           | `packages/storage/src/ledger.ts:93-125, 156-198`                                                         | One buffer, one append, one `fsync`; but `#replay` drops only an incomplete final line and every complete line decodes independently.                                             |
+| C2 — Case stage and Run status are each one enum    | `packages/contracts/src/runtime/generated/records.ts:219, 324`                                           | `stage: 'proposed' \| 'ready' \| 'running' \| 'complete' \| 'blocked'`; `status: 'running' \| 'complete' \| 'failed' \| 'interrupted'`.                                           |
+| C4 — no Run names its source revision               | `packages/contracts/schemas/run.schema.json`                                                             | The record pins `procedure_digest` and `resolved_checks`; no field for the state of the tree the Run targeted.                                                                    |
+| C5 — `signal.accepted`, `agent`                     | `packages/contracts/schemas/event-envelope.schema.json:38`, `packages/core/src/application/runs.ts:418`  | Both names exactly as described.                                                                                                                                                  |
+
+Two further facts, load-bearing above and re-verified with them: **no product
+surface describes what a timeout does** (`README.md`, `docs/product/`,
+`docs/architecture/` say nothing about termination — checked again after the fix
+landed, and recorded in D-A), and **the lock file already carries process
+liveness** (`packages/storage/src/lock.ts:26-33, 79-84, 134`: pid, host, and a
+`kill(pid, 0)` probe), which is why D-C cuts C3 rather than reshaping it.
 
 ## The red-first records
 
-_(completed at checkpoints 2 and 3)_
+All three new falsifiable tests were run against the unmodified code first, and
+none of them was green there — which is the only thing that makes them evidence
+rather than decoration. The failures are recorded verbatim in D-A (the process
+tree, both halves), D-B (atomicity, and the failed write that replaced the
+accepted bytes anyway) and D-C (the lock premise, against a temporary simulation
+of C3 that was reverted immediately).
 
 ## The seventh recorded run (D-F, recorded verbatim)
 
-_(completed at checkpoint 5)_
+Recorded in D-F above, the moment it happened, with Nestfolio's state verified
+read-only before and after: HEAD `5f986a698842a8d274e9fd2b94c8fa87afdff8f9`,
+working tree clean, 3,749 tracked files, four unpushed commits, both before the
+run and after it. Nothing in that repository changed, and nothing was pushed,
+tagged, or opened as a pull request in either repository.
 
 ## Mechanical deviations from the implementation handoff
 
-_(completed at checkpoint 6)_
+The handoff's design outcomes were binding; mechanical detail was this session's.
+On the record:
+
+1. **The executor resolves from `exit` one second after the hard kill.** The
+   handoff required that the promise resolve "rather than waiting on a
+   grandchild that still holds the piped stdio open". Terminating the process
+   group achieves that on POSIX by itself, since the survivor dies. The bounded
+   settle is what makes the requirement true on the fallback path too — Windows,
+   a refused group signal, or a descendant that called `setsid` — and it costs
+   one timer. `STDIO_SETTLE_MS` is 1000 ms and is not a declared bound.
+2. **A failed Profile write now raises `PersistenceError` rather than the raw
+   filesystem error**, saying the profile was not replaced and the previously
+   accepted bytes are unchanged. The handoff fixed the outcome, not the error
+   type; this is the honest report of that outcome, and `PersistenceError` was
+   already the type this store raises for a profile it refuses to write.
+3. **Test 1's atomicity assertion samples file size, not parsed content.** The
+   handoff allowed a structural substitute if the sampling could not be made
+   deterministic. It could: every revision serializes to the same byte length, so
+   any other size is an incomplete document, and `statSync` is cheap enough to
+   sample hundreds of times across twenty rewrites. Against the unmodified store
+   the reader saw two incomplete sizes; the substitute was not needed and was not
+   taken.
+4. **Two in-§5 cross-references to C3 were corrected alongside its paragraph.**
+   The handoff authorized "one short paragraph"; leaving the two sentences that
+   listed C3 among the corrections landing first would have left §5 contradicting
+   its own corrected entry. Both edits are itemized in D-E.
+5. **The lock premise needed one addition to the shared test doubles** —
+   `RecordingLock` and a `lock` entry in `TestPortsOverrides` — because
+   `createTestPorts` hard-coded `NoopLock`. The handoff left the double's shape
+   to this session; the ledger wrapper that stamps each append with the lock's
+   state stayed local to the test.
+6. **Checkpoint 6 landed as two green commits** — the ADR and the Case proposal
+   first, then the Case records — the increment-13/14 precedent the handoff
+   allows: the increment Case's own nothing-uncommitted-outside-`.continuity`
+   fact requires the ADR committed before the Run that judges it can go green.
 
 ## Consequences
 
-_(completed at checkpoint 6)_
+### Positive
+
+- **The record stops being able to say two things that were not true.** A
+  timeout now terminates what the command started, so "the command was
+  terminated" means it. An acceptance now leaves either the whole new profile or
+  the whole old one on disk, so the drift refusal stops being reachable by the
+  product's own half-finished write. Invariant 8's enforcement — reviewed
+  configuration takes its authority from the recorded Decision, and drift is
+  refused — became durable rather than best-effort, with the state contract's
+  ordering (product truth before the configuration it authorizes) preserved
+  intact.
+- **The correction was proven on the real path, not only hermetically.** The
+  seventh recorded run put a real package script through the newly detached spawn
+  and changed nothing observable about it: 14/14 verified, 40/40 foreign files
+  byte-identical, exit 0.
+- **A wrong correction was caught before it shipped.** C3 read as the smallest of
+  the three and was the one that would have corrupted the record of a live Run.
+  What made the difference was re-verifying the claim in the code instead of
+  trusting the document — and the outcome is now a test that makes the mistake
+  loud for whoever attempts it next.
+- **Two documents that governed nothing now govern planning.** The deferral
+  ledger's eighteen triggers are citable, the catalog's eighteen section
+  references resolve, and the distinction between adopted-as-direction and
+  adopted-as-runtime is written where the next session will read it.
+- **Scenarios a–l and demos A–M stayed byte-untouched and green.** That is not an
+  absence of work: it is the regression proof that two internal corrections
+  changed no public behaviour.
+
+### Costs and risks
+
+- **C6a narrows the window; C6b closes it.** A crash between `profile.accepted`
+  and the file still leaves an accepted digest whose artifact is the _previous_
+  profile, and the next command still refuses with drift — correctly now, and
+  with a rescan as the remedy, but it refuses. The half that makes the artifact
+  reconstructible is a schema change and rides the filed format revision.
+- **`detached` is a real behavioural change to every spawn**, not only to the
+  timeout path. Nothing observed differed — the hermetic suite, the consumer
+  scenarios, the demos and one real run all agree — but the command now runs
+  without a controlling terminal in its own session, and a command that behaves
+  differently for that reason would be discovered by a consumer, not by us.
+- **The process-group mechanism has named limits**: Windows falls back, a
+  `setsid` descendant escapes, and the one-second settle means a truly
+  unkillable survivor is reported as terminated after one second rather than
+  never. All three are stated in D-A rather than hidden behind new vocabulary.
+- **The format revision now has a deadline it did not have before.** Naming C1,
+  C2, C4, C5, C6b and C8 as one increment makes the cost of waiting explicit: it
+  is cheap only while both committed ledgers are owned and unpushed.
+- **Two Review Drafts describing overlapping targets now sit in `docs/`.** One
+  status note each way is thin reconciliation. The four differences are filed
+  rather than resolved, and one sentence in the core spec's §6 still reads as
+  though C3 had landed.
 
 ## Review prompts
 
-_(completed at checkpoint 6)_
+- Should `docs/architecture/target-architecture.md` eventually be superseded by
+  the core spec rather than cross-referenced to it? Two Review Drafts describing
+  the same target is honest today because both are proposals, but it is one
+  document too many the moment either becomes the plan of record.
+- The runner's arc code is still exercised only by recorded acts. (Carried from
+  ADR-0022; the deferral's named trigger is stated below, in family A's disposal.)
+- Should the runner's two declaration paths stay hard-coded product paths, or
+  should the product grow a way for a consumer to name its definition-of-done
+  files once a second real declaration exists? (Carried from ADR-0020, candidate
+  2, still filed.)
+- Should the ignore-file yield ever land as a field in the acceptance JSON
+  record, once anything machine-readable needs to know it? (Carried from
+  ADR-0019/0020/0021/0022, still open, still without weight.)
 
 ## What this increment does not demonstrate
 
-_(completed at checkpoint 6)_
+Increment 15 invokes no model anywhere and spends nothing. **It exercises no
+invariant newly**; it repairs two places where the shipped code could record what
+did not happen. It does not demonstrate: the mutation-approval gate, the feedback
+loop and its guards (invariant 7), Run resume, semantic scan suggestions, Context
+Packs or Areas, escalation or retry, promotion or learning,
+HTTP/SSE/MCP/Studio-on-runtime, the SQLite read model, OTLP export, or
+multi-writer concurrency. The grounding Check still verifies quotation only.
+**No unattended consumer exists:** every Signal and every Run in every ledger was
+started by a human at a keyboard, and every commit in every tree was made by a
+human hand. The consumer's tree carries declaration, acceptance, and its first
+run's committed history, never pushed; this increment added nothing to it, and
+the seventh run's evaporated suffix is one more standing proof that the default
+did not move. A committed ledger records what was verified _then_, at those
+digests; nothing here makes any tree's current state verified.
+
+Two things this increment specifically does **not** prove about its own
+corrections. C7 is proven on macOS only: the group-termination path has never run
+on Linux or Windows in this repository, and the Windows fallback is reasoned, not
+tested. And no test here proves durability against actual power loss — `fsync`
+was called, and that is a different claim from having pulled the plug.
 
 ## The increment-16 candidates
 
-_(completed at checkpoint 6)_
+Named from what this increment actually surfaced, not invented.
+
+1. **The format revision: C1, C2, C4, C5, C6b and C8, as one increment.** This is
+   the largest thing this increment filed and the only one with a deadline. It
+   converts both committed ledgers once, by their owners' hands, teaches
+   self-hosting fact eleven its seam (C8), and records in its own ADR what the
+   append-only guarantee is scoped to and why this epoch ended. Every hour it
+   waits is cheap; the hour a consumer we do not own commits a ledger, it stops
+   being cheap forever.
+2. **C6b alone, if the whole revision is too large.** Recording the Profile's
+   canonical bytes in the acceptance event is the half that actually closes the
+   acceptance window C6a only narrowed, and it is one field on one event. It
+   would land the schema change without the ledger-format change — smaller, and
+   honestly less coherent, since C8's conversion has to happen eventually
+   regardless.
+3. **A hermetic full-arc proof for the opt-in runner** (carried from ADR-0022,
+   candidate 1, with its trigger now named — see family A below).
+4. **The declaration paths as product surface** (carried from ADR-0020 via 0021
+   and 0022): a consumer's way to name its own definition-of-done files, once a
+   second real declaration makes the hard-coded pair visibly parochial. Its
+   condition has still not arrived; it stays filed.
+5. **Retained evidence, when a consumer needs it** (carried from ADR-0022,
+   candidate 3): the committed record cites Proof whose payloads a fresh clone
+   reads as `not-retained`. Condition-gated; nothing this increment saw supplied
+   the condition.
+
+**Family A's disposal, on the record.** Candidate 3 above — a hermetic full-arc
+proof for the opt-in runner — is deferred again, and the event that would make it
+win is now named rather than left to drift: **a second crash of the runner's arc
+on designed product behaviour, or the arc growing a new branch** (a product
+outcome it has never had to narrate). One crash is an incident; two is a pattern;
+a new branch is a new untested path. Until then, recorded acts remain the honest
+proof for a surface whose whole point is the real repository — and D-F is one more
+recorded act over the fixed arc, which this time narrated the deduplication
+instead of crashing on it.
+
+**The catalog's standing exception, recorded as provenance.** The corrections
+this increment adopted were found by a read of the _shipped_ code: the catalog's
+baseline-hazard table, §16.2 — a ten-row audit attached to no trigger, which is
+why the core spec exempts it from the catalog's demotion and says to re-read it
+whenever the shipped code near one of its rows changes. Its rows not yet disposed
+of are named here so none of them is quietly lost: `evidence.ts` accepts and
+later reads raw paths (harmless while every path is the runtime's own — revisit
+when entry 4 lets a worker name one); `projection.ts` copies whole maps per event
+(entry 18's replay budget in different clothes); `lock.ts` is a PID file and not
+a lease (deferred with the supervisor, entry 2); `--actor` is an unauthenticated
+display claim and the product should never call it more (true at one OS user,
+entry 11); and the fixture Studio's states prove nothing about a runtime (entry
+12). This is provenance and the core spec's own standing exception. It is
+deliberately **not** promoted to a rule in the operating contract.
