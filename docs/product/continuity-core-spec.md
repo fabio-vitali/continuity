@@ -1,0 +1,598 @@
+# The Continuity Core
+
+> Status: **Review Draft.** This document describes proposed direction. Per the
+> agent operating contract, preserve its scope controls, but do not present it as
+> accepted or silently turn a proposal into runtime behavior.
+>
+> It entered the repository at increment 15 (ADR-0023 D-E), adopted **as
+> direction**: it governs planning — which mechanism is consulted, and when — and
+> authorizes **no implementation whatsoever**. The only parts of it adopted as
+> runtime behaviour are C7 and C6's first half (§5), landed by increment 15.
+>
+> **What it supersedes: nothing.** It is the later read, after fourteen
+> increments, of the same target `docs/architecture/target-architecture.md`
+> describes. Where the two differ, both stand as proposals and the difference is
+> filed in ADR-0023 rather than resolved. `docs/product/vision.md`'s product
+> position is unchanged — this document restates it. §6's destination, "Flow 1",
+> whose step 3 has Continuity itself pushing a branch and opening a pull request,
+> is **not adopted** and needs its own increment and its own ADR before one line
+> is built toward it.
+
+- **Status:** Review Draft — proposed simplicity baseline; direction, not an authorization.
+- **Entered this repository:** increment 15, 2026-07-26 (ADR-0023 D-E). The reference
+  catalog it names now lives at `docs/reference/continuity-refactor-spec.md`.
+- **Date:** 2026-07-26
+- **Continuity baseline:** `cae26ff` (increments 1–14, `pnpm verify` green)
+- **Relationship to `continuity-refactor-spec.md`:** that document is **demoted to a
+  reference catalog**. It is not the plan of record. It is consulted only when a trigger
+  in the deferral ledger (§7) fires, and then only for the mechanism whose trigger fired.
+  One section is exempt and standing: §16.2's baseline-hazard table is a read of the
+  _shipped_ code, tied to no trigger, and it is where several of the course corrections
+  in §5 came from. It stays on the desk (see the standing exception at the end of §5).
+- **Relationship to the increment loop:** the loop continues on the current baseline.
+  This document describes the mature shape the increments are already converging on; it
+  authorizes no new program and no rewrite.
+
+Method note: this document was produced under an explicit anti-ratchet rule — credit
+only for removals that survive scrutiny, none for new risks or new concepts. No concept
+in §3 or §4 is new; every one exists in the shipped implementation today. Every claim in
+§4 was re-verified line by line against the baseline code, and wherever §4 described a
+better product than the one that exists, §4 was corrected to the code and the difference
+moved to §5, where it has to pay for itself like every other change.
+
+---
+
+## 1. The product, and the five rules
+
+> Trackers coordinate what teams _want_ to do. Continuity records what was _accepted_,
+> what was _authorized_, what _actually ran_, and *why the result is (or is not)
+> verified.
+
+Five invariants are identity, not features. Every mechanism below exists to hold one of
+them, and nothing below is allowed to exist for any other reason:
+
+1. **The accepted record is append-only.** Facts are added, never rewritten.
+2. **Observation is not authority.** A signal, label, model answer, or agent report can
+   propose; it can never authorize or complete anything.
+3. **Execution success is not verification.** An exit code 0 and a cheerful "done!" are
+   observations. Only independently run Checks verify.
+4. **What was reviewed is what runs.** Exact content is pinned by digest, and drift from
+   it is refused, not absorbed.
+5. **Failure is recorded, never erased.** A failed run stays in history; you plan a new
+   one.
+
+## 2. The scale this is built for
+
+Continuity has one user (the owner) and two consumers (itself and Nestfolio, both his).
+Every mechanism in the core is justified against that reality plus, at most, the first
+five real users. Nothing in the core defends against teams, attackers, second machines,
+stale clones, or hostile agents — those threats have named triggers in §7 and a
+reference catalog to consult when a trigger fires. The question the core answers is
+never "could this go wrong?" It is "has this hurt in 14 increments, or will its absence
+demonstrably hurt the first five users?"
+
+## 3. The eight nouns
+
+A generic developer must learn exactly these. (The refactor spec needed sixteen;
+§8 shows where they went.)
+
+| Noun          | Meaning                                                                                                |
+| ------------- | ------------------------------------------------------------------------------------------------------ |
+| **Case**      | A unit of work: an accepted goal with explicit completion conditions                                   |
+| **Signal**    | Something observed (a note, an external event, a human-performed act). Information, never permission   |
+| **Decision**  | A recorded approval by the owner, naming exactly what it approves                                      |
+| **Procedure** | The typed, ordered recipe of steps a run executes; accepted by digest                                  |
+| **Run**       | One execution attempt of a Procedure for a Case                                                        |
+| **Check**     | An independent verification with a recorded result                                                     |
+| **Proof**     | The content-addressed evidence a Check result cites: what the Check read, bound by digest              |
+| **Profile**   | A project's accepted configuration: which Procedures, Checks, and bindings this repository has adopted |
+
+That is the whole ontology of the core. Everything else in the product is a query over
+these, a file on disk, or a CLI command.
+
+The ledger is deliberately _not_ on that list, though the owner sees it and commits it.
+It is where accepted facts are kept — a mechanism, described in §4.1, which the
+operating contract's public vocabulary keeps behind progressive disclosure alongside
+adapter, projection and trace. Proof takes the slot instead, because invariants 3 and 6
+are stated in terms of it: a Check that verifies nothing you can point at is a claim,
+not a verification. §6's destination adds a small number of supporting records on top of
+these eight; they are named where they enter and none of them becomes a destination.
+
+## 4. How the core works
+
+### 4.1 State: one append-only file
+
+The ledger is `.continuity/ledger/events.jsonl` in the consumer's repository — one JSON
+event per line, appended atomically, never edited. Reads replay the file into memory.
+There is no database, no daemon-owned state repository, and no projection store.
+
+Durability and history come from Git the way developers already use Git: the **owner**
+commits the ledger when they choose to. The runtime never commits, so the charge that
+"the runtime authors source commits" does not apply — increment 14 proved the model:
+committed ledger revisions form a byte-prefix chain across git history (ADR-0022), so
+every committed revision is a verifiable recovery point, and a corrupt tail can be
+diagnosed against the last committed prefix. A corrupt line anywhere but the tail fails
+the read closed rather than being repaired — a product refusal, shipped, and not to be
+confused with the five refusal modes of the opt-in real-consumer runner, which guard a
+harness and not the ledger. The one piece the mechanism still lacks is a size bound on
+the file; it is small, it is not built, and entry 1's replay budget is where it earns
+its way in.
+
+This protects invariant 1 at this scale. Fourteen increments, two consumers, six real
+Nestfolio runs, and forty-plus byte-identical foreign-file verifications have not
+produced one lost or corrupted fact.
+
+### 4.2 Process model: a short-lived CLI and one lock
+
+Continuity is a CLI process that starts, takes one lock, does one thing, appends facts,
+and exits. Concurrent invocations are excluded by the existing writer lock. If a run is
+long, it may execute as a detached process that reports its outcome back through a
+normal command — an observation like any other. There is no supervisor daemon, no
+queue, no lease, no fencing epoch, and no heartbeat, because there is no concurrency to
+coordinate: one human, one machine, one thing at a time. This has not hurt once in 14
+increments.
+
+### 4.3 Authority: two approvals, and what actually binds them
+
+Two approvals exist, both already shipped. It is worth being exact about what carries
+the binding, because it is not the Decision record:
+
+- **Accepting a Case** — `case open --from` copies the reviewed proposal's content into
+  the ledger at `case.opened`, and `case accept` records a `case-acceptance` Decision
+  naming that Case. The Case's content is immutable by _append_, not by digest: the
+  proposal is not digest-pinned (`cases.ts` says so in as many words), and the Decision
+  names a target, not a digest. There is no separate CaseSpecRevision object and no
+  proposal chain — a revised proposal opens a new Case. (Superseding acceptance does
+  exist and is worth keeping, but it is the **Profile's**, from increment 8, not the
+  Case's.)
+- **Authorizing a run** — the per-run Case Decision (increment 13: the runner performs
+  no other act). What is pinned by digest is pinned at _load_ time, by three separate
+  mechanisms: the Profile refuses to load unless its bytes still match the digest its
+  acceptance event recorded; an accepted Procedure refuses to load unless its file's
+  bytes still match; and the Run record writes the Procedure and Check digests it
+  resolved, so the attempt stays explainable after the definitions move. Drift is
+  refused at each of the three.
+
+So invariant 4 holds today — but it holds because the loaders recompute, not because the
+authorization record says what it authorized. That residue is real, and it is entry 3's
+trigger: a Decision carrying its digest set would make the binding structural instead of
+reconstructed. It is one field, and it is deliberately not taken yet — at one owner
+reviewing his own plan the reconstruction has never been ambiguous, and the anti-ratchet
+rule gives no credit for adding a mechanism before it has been needed.
+
+There is no RunPlan record and no ReviewPackage record. The digests the loaders
+recompute _are_ the plan; the review is a plain rendering of them and their content. One
+owner reviewing his own plan does not need a canonical server-generated review artifact
+to protect him from a UI assembling a misleading summary — there is no server and no
+second party.
+
+### 4.4 Runs and agents
+
+A Procedure's steps are typed: commands, agent steps, checks. An `agent` step today is
+one bounded, structured model answer — that is all that has ever run, and it stays that
+way in the core. When the first real delegated coding-agent run arrives (a named
+trigger, §7 entry 4), it runs in a standalone clone of the repository — honestly
+labeled **workspace isolation, not a security boundary** — with no credentials
+deliberately injected, and its exit is recorded as an observation. The product never
+claims containment it does not enforce; the claim ships when enforcement does.
+
+A run's recorded status today is one enum — `running | complete | failed | interrupted`
+— which mixes lifecycle with execution outcome, while verification lives on the Case: a
+run whose Check failed still _completes_, and the Case is `blocked`. So "the agent
+finished but verification failed" is already representable, as two records rather than
+as two facts on the Run. That representability is the insight worth keeping from the
+refactor spec's three-axis design; carrying an **execution outcome** (succeeded, failed,
+interrupted) and a **verification outcome** (pending, passed, failed) as separate fields
+on the Run, with lifecycle derived, is a schema change rather than a naming, and it
+rides C2. What the core deletes outright is the `unknown`/`inconclusive`/reconciliation
+vocabulary: a synchronous runner observes its own child, and a crash is `interrupted`
+with the human present.
+
+### 4.5 Verification
+
+Checks are run by the runner against pinned commands, never by the agent whose work is
+being checked — and at this scale that independence is **structural rather than
+recorded**: the CheckResult schema offers no path by which anything but the runner's own
+evaluator can produce a result, so there is no producer field because there is no second
+possible producer. That stops being true the day a delegated worker can submit
+observations of its own, which is exactly why entry 4 carries producer identity with it
+rather than leaving it to be retrofitted. Each result binds two things by digest: the
+Check _definition_ it evaluated, and — through its Proof references — the exact evidence
+it read. What it does
+not bind is the state of the tree that evidence describes; that is C4, and until it
+lands "verified" is bound to a moment rather than to a revision. Structural
+independence plus those two bindings are the whole assurance model at this scale; the
+six-dimension assurance profile is deferred behind a dispute that has never happened
+(§7 entry 14). Execution success completing a Case is already structurally impossible in
+the shipped chain: the engine reaches `case.completed` only through Check results, never
+through an exit code.
+
+### 4.6 External effects: the human's hands
+
+Pushing, opening PRs, commenting, merging — the human performs them, and Continuity
+records that they happened, as Signals/facts. This is exactly what happens today (every
+Nestfolio adoption commit was made by the owner; nothing was ever pushed). There is no
+Effect Broker, no outbox, no reconciliation machinery, and no capability grant
+vocabulary, because the product performs no external writes. The day the user asks
+Continuity — rather than themselves — to perform one is the named trigger (§7 entry 6).
+
+A consequence worth stating because it is about to stop being true: Continuity holds no
+credential at all today, which is why nothing here needs a secret store. That changes at
+§6 step 3, and the rule that arrives with it is one line — the owner's credentials live
+where the OS keeps them, and never enter the ledger, the Profile, logs, prompts, or any
+agent's environment.
+
+### 4.7 Signals without trackers
+
+A Signal is recorded manually (a human observation, an external event worth keeping,
+including deduplication — shipped in increment 14). No connector, webhook, cursor, or
+polling loop exists in the core. Connector-shaped intake was proven feasible against
+the real Nestfolio declaration hermetically; it stays on the shelf until a user
+connects a tracker (§7 entry 7).
+
+### 4.8 The surface: the CLI
+
+The CLI is the product surface: propose, accept, decide, run, rescan, capture, state
+queries. Because every fact is in the ledger, a derived "needs your judgment" listing
+(proposals awaiting review, runs that failed verification, drift refusals) is a query,
+not a store — if added, it adds no noun. The fixture Studio remains what it is: design
+evidence and a scenario library, not a runtime commitment. There is no HTTP server, so
+there is no local-web-auth problem to solve — the OS user boundary is the security
+model, stated plainly.
+
+### 4.9 The core is already built
+
+This is the load-bearing claim of this document: **the mature simple Continuity is not
+a redesign of the increments — it is the increments, named.** Digest-pinned Procedures
+(inc 5), reviewed Case proposals (inc 6), superseding Profile acceptance, drift refusal
+and the widening (inc 8), tier-based model bindings (inc 9), real-consumer onboarding
+and adoption (inc 10–12), the per-run Case Decision as sole authority and the exit
+contract 0/1/2 (inc 12–13), append-only coexistence and the committed-prefix chain
+(inc 13–14), capture (inc 14). The refactor spec's genuine insights — acceptance vs.
+authorization, execution vs. verification, honest isolation labels — are all present in
+minimal form above. What the spec adds beyond this is scaffolding for scale that has not
+arrived, and it waits in the catalog behind the triggers below.
+
+The claim is that the core is _already built_, not that it is already finished. §4 above
+describes the code as it is, including three places where the shape is cruder than the
+concept — the Case's content is immutable by append rather than by digest, the Run's
+status is one enum, and no record names the tree a Run ran against. §5 is the short,
+costed list of what closes them.
+
+---
+
+## 5. Course corrections — conceptual fixes adopted now
+
+Re-reading the refactor's conceptual layer with one instruction in mind — _do not
+over-weight how Continuity has been used so far; it is being developed now_ — a small
+set of its ideas are not defenses against an absent future at all. They are corrections
+of concept, naming, format, or shape that add **zero nouns**, and each one either costs
+little only while both consumers are owned and unpushed (C1, C2, C4, C5, C6, C8) or is
+a fix to something the shipped code gets wrong today, on the real path, with no
+adversary anywhere (C6's first half, C7; and C3, which turned out to be wrong as
+stated — see its entry). Each was verified line by line against the
+baseline code before being listed; none is speculative, and none is here because it
+might one day matter.
+
+**C1. The ledger's atomic unit is the transition, not the event.**
+`packages/storage/src/ledger.ts` states "a transition can never be partially applied"
+and serializes a multi-event transition into one buffered append — but recovery only
+truncates an invalid _final line_, and each event line is independently acceptable. A
+torn write can therefore half-apply a transition, exactly the hazard the catalog names
+(§6.2, §16.2). Correction: make the persisted unit the transition — one line carries
+one transition and its events (or a transition id + count that recovery honors), so
+tail-truncation is transition-atomic by construction. This is a one-time format
+revision that breaks the committed byte-prefix chain once — which is precisely why it
+belongs now, in the last moment when every committed ledger is owned. What that break
+costs, and what has to land with it, is C8.
+
+**C2. Split the Case stage, and the Run's.**
+`Case.stage` today is one enum — `proposed | ready | running | complete | blocked`
+(generated records) — mixing acceptance, execution, and a dead-end `blocked` state,
+with `case.blocked` events emitted by the engine. `Run.status` has the same shape
+problem one level down: `running | complete | failed | interrupted` mixes lifecycle with
+execution outcome, and verification is inferred from what happened to the Case.
+Correction (catalog §8.2 and §8.5, minimal form): on the Case, acceptance
+(`proposed | accepted | rejected`) and lifecycle (`open | completed | cancelled`) as
+separate facts, with `blocked` demoted to a derived attention reason; on the Run, an
+execution outcome and a verification outcome as separate fields, lifecycle derived.
+A failed run then leaves the Case open _by schema construction_, making invariant 5
+structural instead of behavioral, and "the process finished, the verification did not
+pass" becomes one Run's two fields instead of a join the reader has to perform.
+
+**C3. No long work under the writer lock — filed with entry 4, not adopted.**
+`run start` already records `run.started` durably before executing, but the whole
+procedure — model calls, command execution, Check evaluation — runs inside
+`withWriteSession`, holding the writer lock throughout (`runs.ts`). The obvious
+correction — keep the transitions exactly as they are and release the lock between
+them — is **wrong as stated**, and increment 15 established why in the code (ADR-0023
+D-C): `recordInterruptedRuns` (`context.ts`) treats status `running` as proof that a
+process is gone, and that inference is sound _only_ because the lock is held for the
+whole Run. Release the lock between transitions and a second `continuity` invocation
+acquires it, sees a Run that is genuinely executing, and records it as interrupted —
+corrupting the record of a live Run, which is worse than the constraint C3 removes.
+Making it sound needs evidence of process liveness that survives lock release; the lock
+file already carries pid, host and a `kill(pid, 0)` probe, but that evidence _is_ the
+lock, and moving it onto the Run record means a new persisted field — and a persisted
+pid is _weaker_ evidence, since it outlives the process and is subject to pid reuse.
+C3 is therefore filed with **entry 4** (the delegated-run loop), not entry 2 (the
+supervisor): it lands _with_ the first delegated-run increment, where detached execution
+makes a liveness marker meaningful and where a schema revision is happening anyway.
+Filing it against the supervisor would bury it behind a trigger that will never fire.
+Increment 15 pinned the premise instead — a test asserts the writer lock is held across
+the entire Run, so whoever later lands C3 trips a red test rather than silently
+corrupting a live Run's record.
+
+**C4. A Run names the source revision it ran against.**
+No persisted record carries a source baseline: `run.schema.json` pins Procedure and
+Check digests but not the state of the tree the run targeted, and `check-result.digest`
+is the Check _definition_ digest, not the subject. "Verified" is currently bound to a
+moment, not to a state. Correction: record the source revision (HEAD commit plus a
+dirty flag, or a tree digest) at `run.started`; Check results inherit that subject.
+This gives "verified at X; current tree differs" — the catalog's most valuable
+Proof idea — a referent, with one field.
+
+**C5. Two renames while words are cheap.**
+`signal.accepted` contradicts invariant 2's vocabulary — capture is observation, and
+nothing about a Signal is "accepted"; rename to `signal.captured` (catalog §8.6). The
+single `agent` executor names what it is not yet; rename to `inference`, reserving
+`delegation` for the coding-worker step, so the two risk profiles can never be silently
+conflated when entry 4 fires. Both ride the same format revision as C1.
+
+**C6. The accepted Profile is written durably, and is reconstructible.**
+`acceptProfileProposal` appends `profile.accepted` carrying the Profile's digest and
+_then_ writes `profile.json` with a plain `writeFile` — no temporary file, no rename, no
+fsync (`onboarding.ts`, `profile.ts`). The ordering is deliberate and right: product
+truth before the configuration it authorizes. The window is not. A crash between the two
+leaves an accepted digest that no artifact ever matched, and the next command refuses
+with a drift message blaming an edit nobody made — the product accusing the user of the
+product's own half-finished write. This is the catalog's dual-write hazard (§6.3, §16.2)
+at file scale, and it is reachable today, on one machine, by one user, with no adversary
+anywhere. Correction, in two halves: write through a temporary file, fsync, rename —
+one function, no format change, landable immediately; and, because a Profile is small,
+record its canonical bytes in the acceptance event, so the accepted artifact is
+_reconstructible_ from the record instead of merely detectable against it. The second
+half is the one that actually closes the window, and it rides C1's format revision.
+
+**C7. A timeout terminates the process tree, not the process.**
+`command-executor.ts` sends SIGTERM and then SIGKILL to the direct child only. Every
+real consumer command is a package script that spawns its own children, so a timeout
+today leaves grandchildren running while the record says the command was terminated —
+which is not what happened, and invariant 3 is about not saying things that are not what
+happened. The catalog names this three times (§9.8, §15.5, §18.6); the core files
+process-tree control under entry 4, whose trigger has not fired — but the hazard is on
+the _shipped_ path, in every real run against Nestfolio. Correction: spawn detached,
+signal the process group, reap. Zero nouns, zero concepts, no format change, and entry 4
+needs it regardless.
+
+**C8. The revision's own seam.**
+C1, C2, C4, C5 and C6's second half are one format revision, and a format revision to an
+append-only file needs its migration stated rather than assumed. Two committed ledgers
+exist — this repository's (308 events) and Nestfolio's (~40) — both owned, neither
+pushed. Two consequences follow, and both belong to the increment that lands the
+revision, not to a later one:
+
+- self-hosting fact eleven (`tools/self-host/records.test.ts`: every committed revision
+  of the ledger is a byte-prefix of its successor) cannot hold across the seam. Either
+  it is taught the seam — prefix-continuity holds _within_ a format epoch — or it goes
+  red the day C1 lands, and a red self-hosting fact is not a detail;
+- either the new binary reads v1 lines, or both ledgers are converted once. The honest
+  form is the second, done deliberately: the v1 bytes already survive in git history,
+  the converted ledger is committed as the next revision by the owner's own hand, and
+  the seam is recorded in an ADR that says plainly what the append-only guarantee is
+  scoped to and why this epoch ended.
+
+What is _not_ taken from the catalog is its migration programme: no seal record, no
+forward-write barrier, no rollback window, no stale-clone quarantine. §8 deletes them and
+the deletion stands — they defend a second writer and an unowned clone, neither of which
+exists. This is a conversion of two files whose owner is in the room, and being in the
+room is precisely the property that expires.
+
+**Considered and rejected: replacing the seeded deterministic IDs.** The catalog charges
+that order-sensitive IDs are unsafe (§16.2), but misses that the determinism is
+load-bearing: a retried command re-mints identical IDs and lands on the engine's
+existing-state guards, which _is_ the idempotency mechanism (`identity.ts`). Replacing
+them requires the command-receipt machinery, which is deferred with the supervisor
+(§7 entry 2). No change now.
+
+These eight are increment-sized and sequence naturally. C7 and C6's first half are
+code-shape changes that need no format at all and landed first, on their own, in
+increment 15; C3 was cut there and filed with entry 4. C1, C5
+and C6's second half are one format revision; C2 and C4 are schema changes riding it;
+C8 is how that revision lands. Everything with a format in it should be done before the
+first consumer not owned by us commits a ledger — that event is the deadline that makes
+this cheap today and a migration project afterward.
+
+**A standing exception to the catalog's demotion.** C1, C3, C6 and the rejected
+ID change all came from one place: the catalog's baseline-hazard table (§16.2), a
+ten-row read of the _shipped_ code. That table is attached to no trigger, so a rule
+that consults the catalog only when a trigger fires would guarantee its remaining rows
+are never read again — and those rows are the closest thing this project has to a
+standing audit of its own foundations. It is therefore exempt: re-read §16.2 whenever
+the shipped code near one of its rows changes, and treat what it finds as a candidate in
+this C-series, not as a deferred mechanism waiting for permission.
+
+Its rows not yet disposed of, so that none of them is quietly lost: `evidence.ts` accepts
+and later reads raw paths (harmless while every path is the runtime's own — revisit when
+entry 4 lets a worker name one); `projection.ts` copies whole maps per event (this is
+entry 18's replay budget wearing different clothes); `lock.ts` is a PID file and not a
+lease (deferred with the supervisor, entry 2); `--actor` is an unauthenticated display
+claim and the product should never call it more (true at one OS user, and the sentence
+that says so belongs in the CLI's own help before a second surface exists, entry 11);
+the fixture Studio's states prove nothing about a runtime (entry 12, already stated in
+§4.8).
+
+## 6. The destination — Flow 1 in core form
+
+The catalog's "Flow 1 — from GitHub issue to verified PR" is not a defense, and the
+calibration rule must not be allowed to cut it: it is the product's own definition of
+done, the loop the one-line product position describes. The §2 question — "has this
+hurt in 14 increments?" — correctly filters _defenses_, but it cannot distinguish a
+not-yet-needed defense from a not-yet-built product. Four deferral entries are
+therefore of a different kind than the rest: their triggers are **owner-fireable
+product decisions**, not external pain, and together — each in its simplest form —
+they are Flow 1. In build order:
+
+1. **Delegation** (§7 entry 4). The minimal Factory-derived loop already described
+   there: a coding agent in a standalone clone, process-tree control (already in hand if
+   C7 landed first), a digest-pinned Brief, an independently computed workspace diff on
+   handoff, exit as observation, Checks as the only verification.
+
+2. **GitHub intake, polling only** (§7 entry 7). A `continuity poll` command reads
+   issues by immutable node id, records Signals, and deterministically proposes Cases —
+   propose-only, exactly as invariant 2 requires. This is the product's front door: the
+   sentence "trackers coordinate what teams want to do" is empty until Continuity can
+   see a tracker. No webhook, inbox, or cursor machinery (entry 8 stands); a poll is a
+   command like any other.
+
+3. **Minimal external effects** (§7 entry 6). After verification the **runner — never
+   the agent — pushes the candidate branch and opens the PR** with the owner's
+   credentials, recording three facts: intent, act, observed result. The agent never
+   holds a token at any point, and the credentials live where the OS keeps them, never
+   in the ledger, the Profile, logs, prompts, or any agent's environment (§4.6). The
+   authority for the push is not new and is not unattended: it is the **same per-run
+   Decision that authorized the run**, shown at review in those words — _may publish a
+   candidate branch and open a pull request; may not merge_ — so the human floor stays
+   where invariant 2 and the operating contract put it, before the run rather than after
+   it. Saying that explicitly is the whole safeguard: a push that inherited its
+   permission from "the Checks passed" would be execution success granting authority,
+   which is the one thing this product exists to refuse. That is the Effect Broker's
+   conceptual kernel at zero machinery cost — "agent requests, runner performs" — and it
+   is what makes the unenforced-sandbox label (entry 5) tolerable inside Flow 1. Outbox,
+   reconciliation, and capability grants stay in the catalog. The merge stays human, on
+   GitHub, always; the merge — and Continuity's own branch and PR — are later _observed_
+   by the next poll as Signals, which is why step 2 leans on the deduplication increment
+   14 already proved on the real path.
+
+4. **Continuous operation** (§7 entry 2). When intake and runs should happen while
+   nobody is typing, the same commands run on a timer — cron/launchd first. A small
+   resident process after that is **packaging, not architecture**: course-correction C3
+   already moves every long-running thing outside the writer lock, so a daemon adds a
+   scheduler around existing short commands, nothing more. Leases, fences, queues, and
+   heartbeats remain behind the observed-concurrency trigger even then.
+
+Flow 1 does not stay at eight nouns, and should not pretend to: step 1 adds a
+digest-pinned Brief, step 2 an external reference (an immutable provider id, not a
+mutable issue number), step 3 an effect's three facts. Each is named where it enters,
+none becomes a destination or grows a lifecycle of its own, and the budget in §3
+describes the core rather than the destination. Naming the growth is what keeps it from
+happening by accident.
+
+What stays out of Flow 1 even at its end state: the webhook inbox (polling suffices for
+one-to-five users), the Effect Broker apparatus, the private Git state channel and
+SQLite (§7 entries 1 and 18 — storage _placements_ with no user-visible gain at any
+step of this flow; the JSONL ledger carries all of it), and the enforced sandbox
+(entry 5's trigger stands, honestly labeled). When steps 1–4 have landed, the product
+sentence is true end to end: a tracker coordinated, Continuity recorded the acceptance,
+the authorization, the run, and the verified PR — and a human merged it.
+
+## 7. The deferral ledger
+
+Everything here is **EARN LATER**: deferred with a concrete, observable trigger. A
+trigger is an event, not a feeling. When one fires, consult the named section of the
+reference catalog (`continuity-refactor-spec.md`) — for that mechanism only. Nothing
+deferred is forgotten; nothing deferred returns without its trigger.
+
+Entries **2, 4, 6, and 7** are of a different kind, per §6: they are steps on the
+product path to Flow 1, their triggers are owner-fireable, and what enters when they
+fire is the _minimal form_ described in §6 — the full catalog machinery in the same
+row keeps its own observed trigger.
+
+| #   | Deferred mechanism (catalog ref)                                                                                  | Simplest stand-in today                                                                                                                                                                             | Trigger that re-admits it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| --- | ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | Private bare-Git state channel, CAS acceptance, 20-gate Stage-0 spike, migration seal/genesis (R1 §6, §16, §19.1) | JSONL ledger + atomic append + fail-closed replay + owner-committed byte-prefix chain (ADR-0022); the size bound named in §4.1 is not yet built                                                     | An accepted fact is lost or corrupted; **or** a consumer not owned by us declines to carry `.continuity/` in its tree; **or** append/replay exceeds one second on real history                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| 2   | Supervisor daemon, queues, leases, fencing, heartbeats, cancellation states (R2 §7)                               | Short-lived CLI + writer lock; long runs as detached processes reporting back                                                                                                                       | **Product path (§6 step 4, owner-fireable):** continuous operation — first a timer over existing commands, then a resident process as packaging over C3. The daemon's _machinery_ (leases, fences, queues, heartbeats) keeps its observed trigger: a user blocked by the lock during a real run, **or** two runs genuinely needing to execute concurrently                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| 3   | CaseSpecRevision + RunPlan + ReviewPackage records (R3 §8)                                                        | The reviewed proposal copied into the ledger at `case.opened`, a Decision naming its target, and digests recomputed and refused on drift at every load — three mechanisms, not one record (§4.3)    | An authorized run demonstrably executes something its approver did not review; **or** the binding stops being reconstructible — the day re-deriving _what the approver saw_ is ambiguous or wrong, the Decision starts carrying its own digest set (one field, §4.3)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| 4   | Typed inference/delegation split, worker profiles, structured handoff, checkpoints (R4 §9)                        | `agent` = one bounded structured answer (all that has ever run)                                                                                                                                     | The first real delegated coding-agent run through Continuity. Arrives with: standalone-clone workspace, an independently computed workspace diff after handoff, producer identity on its observations, cancel basics — still no enforced sandbox. The diff is not optional garnish: it is the only thing that can ever make entry 5's trigger fire, and an unenforced boundary with no observation of what crossed it is a label protecting nothing. **Note: unlike every other entry, this trigger is owner-fireable — it is a product decision, not an external event.** Factory's contribution to Continuity is precisely the proof that this loop is buildable small: a detached run in a standalone clone, process-tree kill on cancel/timeout, bounded output streams, and a digest-pinned Markdown Brief (through the same artifact-acceptance path as Procedures). On Continuity's existing authority/verification substrate, that minimal loop is Factory's demo with guarantees Factory lacks. It is the natural candidate for a future increment and fits the loop without touching anything else in the core |
+| 5   | Enforced sandbox / microVM isolation profiles (R4 §9.5, §19.14)                                                   | Standalone clone, no injected credentials, honestly labeled "workspace isolation, not a security boundary"                                                                                          | An agent run mutates something outside its workspace — observable only because entry 4 arrives with the independent workspace diff, and unfalsifiable without it; **or** Continuity first executes code not authored or reviewed by its operator                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| 6   | Effect Broker, transactional outbox, reconciliation, capability grants (R5 §10)                                   | The human performs external effects; Continuity records them as facts                                                                                                                               | **Product path (§6 step 3, owner-fireable):** the runner pushes the candidate branch and opens the PR after verification, recording intent/act/observation; the agent never holds a token, and the authority is the same per-run Decision, which says so in words before the run rather than being inferred from its success. The broker _apparatus_ (outbox, reconciliation, grants) keeps its observed trigger: the first effect whose outcome was lost or double-applied, or unattended dispatch                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| 7   | GitHub connector — polling intake, stable external refs, correlation policy (R6 §11)                              | Manual Signal recording                                                                                                                                                                             | **Product path (§6 step 2, owner-fireable):** `continuity poll` — issues by immutable node id, Signals recorded, deterministic propose-only correlation. Webhooks and cursor machinery remain entry 8                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| 8   | Webhook inbox, delivery receipts, cursor machinery (R6 §11.4)                                                     | Polling only, once entry 7 has landed                                                                                                                                                               | Polling latency demonstrably hurts a connected user (a proposal arrived too late to matter, reported by that user)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| 9   | Jira connector (Stage 8)                                                                                          | —                                                                                                                                                                                                   | The first real Jira-using consumer asks                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| 10  | Cross-project federation, multi-project queries and views (§11.8)                                                 | One project at a time; typed Case references only                                                                                                                                                   | A user operates two or more projects and reports needing a cross-project view                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| 11  | One authenticated local API: sessions, CSRF, origin checks, MCP surfaces (R7 §12)                                 | The CLI is the only surface; no server exists, so no local-web-auth surface exists                                                                                                                  | The first non-CLI surface ships (runtime Studio or MCP)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| 12  | Runtime-backed Studio rebuild (R8 §13)                                                                            | CLI; the fixture Studio stays as design evidence                                                                                                                                                    | The first user who will not operate a CLI; **or** the owner explicitly makes the GUI the next product bet                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| 13  | WCAG 2.2 AA gate program, 400% zoom, virtualized logs, the 17-kind Attention taxonomy (R8 §13.3, §13.10)          | Keyboard operability and readable contrast as practice; attention kinds enumerated from facts the core actually emits (about five)                                                                  | The first assistive-technology user; **or** distribution beyond the first five users                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| 14  | Six-dimension Proof assurance profile (R9 §14.2)                                                                  | Structural independence (only the runner's evaluator can produce a Check result) + the Check definition digest + content-addressed Proof for the evidence read; the source revision arrives with C4 | The first dispute about what a passed Check proved; **or** the first external/attested verifier integration                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| 15  | Retention profiles, content-addressed blob store, quotas (R9 §14.3–14.4)                                          | Evidence as plain files with a size bound; manual deletion                                                                                                                                          | Evidence size actually hurts (disk pressure reported); **or** the first consumer with confidentiality requirements                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| 16  | OpenTelemetry pipeline (R9 §14.6)                                                                                 | The ledger and exit codes are the record                                                                                                                                                            | The first operational question the ledger cannot answer                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| 17  | Architecture-enforcement apparatus: Nx tags, forbidden-import CI, generated schema manifest pipeline (R10 §15)    | The existing package layout plus review                                                                                                                                                             | The first shipped defect traced to a package-boundary violation                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| 18  | SQLite projections                                                                                                | In-memory replay of the ledger per command (current behavior)                                                                                                                                       | Replay time becomes noticeable in normal use on real history                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+
+On §19.1 specifically, as instructed: the catalog's rejection of alternative C
+(SQLite-as-authority with Git export) is a principle — "contradicts Git-native accepted
+truth" — not a user need. Re-examined on single-user grounds, the honest answer is that
+_neither_ B nor C is needed now: the shipped A-variant (ledger in the tree, committed
+by the owner, runtime never commits) is proven, and the charged weakness of A —
+"runtime authors source commits" — does not apply to it. If entry 1's trigger fires,
+re-run the §19.1 comparison against the _observed_ failure, with C admitted as a live
+candidate rather than dismissed on principle.
+
+## 8. The deletion list
+
+**DELETE** — not needed at any plausible scale, or duplicative. These do not enter the
+deferral ledger and have no trigger.
+
+- **ReviewPackage as a record** — duplicative: the digests the loaders recompute, plus a
+  plain rendering of them, _are_ the review; a second canonical artifact adds a noun, not
+  authority.
+- **Monotonic fencing floors across operational-DB restores (§7.4)** — defends restores
+  of an operational database the core does not have.
+- **Migration barrier / rollback-window rules / stale-clone quarantine (§16)** — defends
+  a second clone and a second writer that do not exist. The deletion survives C8: a
+  format revision does arrive, and it is a conversion of two owned files, not a
+  migration programme. If the _storage placement_ ever changes (entry 1), design that
+  migration then, from the catalog.
+- **`unknown` / `inconclusive` / `needs_reconciliation` status vocabulary** — meaningful
+  only under detached async execution; a synchronous runner observes its own child, and
+  `interrupted` covers crashes with the human present.
+- **The fixed 17-kind Attention taxonomy** — kinds are enumerated from facts the core
+  emits (~5), not designed in advance; a taxonomy of states the product cannot produce
+  is documentation debt.
+- **CloudEvents observation envelope (§11.4)** — an interop standard with no second
+  party to interoperate with.
+- **The 16-term glossary** — displaced by the eight nouns (§3, §8-table below).
+- **Generic bidirectional sync engine (§19.3)** — the catalog itself rejects it; the
+  rejection is confirmed at every scale.
+- **Workflow-DAG platform, expression language (§19.5)** — same.
+- **Plugin marketplace / in-process extension loading (§19.6)** — same.
+- **Team server, multi-host writers, org identity claims (§19.9, §19.16)** — a
+  different product, requiring its own design.
+- **Autonomous merge or deployment (§19.15)** — same.
+- **Confidence scores and global assurance percentages (§19.13)** — same.
+
+Where the sixteen glossary terms went: Case, Signal, Decision, Run, Procedure, Check and
+Proof kept; Case spec → folded into Case (the reviewed proposal, copied into the ledger
+at `case.opened`); Run Plan → folded into the digests the loaders recompute and the Run
+record pins; Effect → folded into Signal (a human-performed act, recorded); State
+channel → the ledger file, a mechanism rather than a noun (§3); Supervisor → deleted (no
+daemon); Worker/agent → an executor kind inside Procedure steps, not a top-level noun;
+Verifier → the runner executing Checks, independent by construction; Attention → a
+derived query; Studio → a deferred surface (entry 12).
+
+## 9. What the core knowingly gives up
+
+The trade should be accepted with open eyes. The ledger's tail between owner commits is
+protected only by atomic-append discipline and the committed byte-prefix behind it: a
+disk failure at the wrong moment can lose uncommitted facts, and recovery is "diagnose
+against the last committed prefix," not automatic. One lock means one thing at a time:
+a long run blocks other writes until it finishes or is detached, and nothing fences a
+detached run that misbehaves. Agents run under the owner's OS user with workspace
+isolation only — a buggy or malicious agent process _can_ read the owner's files and
+credentials, and the product's honesty about that is a label, not a boundary; §4.6's
+credential rule does not change it, because keeping tokens out of the ledger and out of
+an agent's environment is hygiene against accident and leak, not a wall against a
+process running as the owner. Verification independence is structural in the schema (only
+the runner produces Check results), not enforced by isolation. External effects are as
+trustworthy as the human's discipline in recording them. Local-only state means a lost
+machine loses whatever was never pushed. Every one of these is a real weakness — and
+every one is either survivable at one-to-five users who are also the operators, or has a
+named trigger in §7 that re-admits the defense the moment reality demands it. What the
+core refuses to do is pay, today, the complexity cost of defending against users,
+machines, and adversaries that do not exist.
+
+Two of them narrow when §5 lands: C1 makes a truncated tail transition-atomic rather
+than merely line-atomic, and C6 closes the acceptance window. Neither removes the
+underlying trade — between owner commits, the record is still only as durable as the
+disk — and nothing else in §5 buys safety at all. C2, C4, C5 and C8 buy honesty, which
+is the currency this product is actually denominated in.

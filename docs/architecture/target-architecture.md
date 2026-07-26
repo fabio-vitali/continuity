@@ -4,6 +4,14 @@
 > direction and scope boundaries; it is not an implementation claim or
 > immutable governance. The decision records in `docs/decisions/` remain
 > proposed until product review is incorporated.
+>
+> Status note added at increment 15 (ADR-0023 D-E): this document is the Stage 0
+> read of the target. `docs/product/continuity-core-spec.md` is the **later read
+> of the same target**, written after fourteen increments, and entered as a
+> Review Draft alongside it. Neither supersedes the other; both are proposals.
+> Where they differ — chiefly on what is deferred behind a named trigger rather
+> than on what is authoritative — the difference is filed in ADR-0023 rather than
+> resolved, and nothing below is rewritten to match.
 
 ## Scope of this document
 
