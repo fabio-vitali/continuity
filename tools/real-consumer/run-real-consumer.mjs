@@ -417,11 +417,33 @@ try {
     input: JSON.stringify(REAL_SIGNAL),
   });
   machinery(
-    '`continuity signal submit` accepts the envelope',
+    '`continuity signal submit` accepts or deduplicates the envelope',
     submitted.status === 0,
     submitted.stderr,
   );
-  const signalId = JSON.parse(submitted.stdout).signal.signal_id;
+  // Once a run's history is committed, this ask's fingerprint already lives
+  // in the committed prefix, and the Signal Gateway deduplicates — yielding
+  // the ORIGINAL signal id, recording `signal.deduplicated`, and granting
+  // no authority (invariant 3, visible on the real path). Both outcomes are
+  // designed behavior — the same shape scenario l pins hermetically — and
+  // the arc continues on the id either way.
+  const submission = JSON.parse(submitted.stdout);
+  const signalId =
+    submission.outcome === 'deduplicated'
+      ? submission.duplicate_of_signal_id
+      : submission.signal.signal_id;
+  if (submission.outcome === 'deduplicated') {
+    say();
+    say(
+      wrap(
+        'The Signal Gateway recognized this ask: its fingerprint already lives in the ' +
+          `committed history, so it was deduplicated to ${signalId} — the committed run's own ` +
+          'Signal — recording signal.deduplicated and gaining no authority. A remembered ask ' +
+          'is still only an ask.',
+        '  ',
+      ),
+    );
+  }
   const opened = cli([
     'case',
     'open',

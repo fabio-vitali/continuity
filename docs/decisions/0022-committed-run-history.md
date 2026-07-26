@@ -156,11 +156,100 @@ recorded-answers file.
 
 ## The sixth recorded run (D-D, recorded verbatim)
 
-_(Recorded at checkpoint 6, the moment it happens, whatever the outcome.)_
+**The first attempt crashed, and the crash is part of this record.**
+`CONTINUITY_REAL_CONSUMER=1 CONTINUITY_REAL_CONSUMER_ROOT=~/WebstormProjects/nestfolio
+pnpm test:real-consumer` (capture deliberately unset), 2026-07-26, source at
+HEAD `5f986a698842a8d274e9fd2b94c8fa87afdff8f9` (the run-history commit),
+tree clean. The gates passed, the copy was built, the rescan preview
+reported **the committed acceptance is current — the rescan proposes no
+change** with the 40-event committed prefix narrated — and then the product
+did exactly what the design predicted: it recognized the repeated Signal's
+fingerprint in the committed run-5 history and **deduplicated it, exiting 0
+with its documented dedup JSON** (`outcome: "deduplicated"`,
+`duplicate_of_signal_id`). The runner's own arc code, written in increment
+13 against a committed prefix that could not yet contain a Signal, had
+never been taught that branch: it crashed unhandled at
+`JSON.parse(submitted.stdout).signal.signal_id`
+(`TypeError: Cannot read properties of undefined (reading 'signal_id')`),
+pnpm reporting exit 1. This was not a product deviation — the product
+behaved by design, and scenario l had already pinned the identical dedup
+handling hermetically at checkpoint 2 — but a harness gap in the runner's
+own narration arc, exposed the first time a real committed prefix carried
+run history. The disposable copy was disposed by the runner's own cleanup;
+the source was verified untouched (HEAD unchanged, tree clean). The
+mechanical fix — the runner reads the documented dedup outcome, continues
+the arc on the original signal id, and narrates the deduplication
+visibly — is recorded in the deviations below; the run was then repeated.
+
+**The sixth recorded run, after the fix:**
+`CONTINUITY_REAL_CONSUMER=1 CONTINUITY_REAL_CONSUMER_ROOT=~/WebstormProjects/nestfolio
+pnpm test:real-consumer`, run on 2026-07-26 — both standard variables set
+explicitly at the keyboard, **the capture variable deliberately unset**. No
+model was invoked and nothing was spent.
+
+- Source at the run: HEAD `5f986a698842a8d274e9fd2b94c8fa87afdff8f9` (the
+  run-history commit), working tree clean, 3,749 tracked files. The foreign
+  `.continuity/` rode along as 41 files; the committed ledger's **40
+  committed events** — acceptance plus the fifth run's history — were the
+  prefix, replayed from tracked bytes at HEAD by every product command.
+- The rescan preview reported: **the committed acceptance is current — the
+  rescan proposes no change.**
+- **The Signal was deduplicated against the committed run-5 signal** —
+  invariant 3, visible on the real path for the first time: the Gateway
+  recognized the fingerprint in the committed history and yielded the
+  original id `sig-60edb057dfb1`, recording `signal.deduplicated`, granting
+  no authority, and the arc continued on that id. No second
+  `signal.accepted` exists.
+- A **fresh per-run Case** opened from the same committed proposal,
+  accepted with the per-run human-floor Decision; the real declared level-1
+  suite exited 0 and the test Check judged **14 of 14** declared assertions
+  passed. The Case is **verified**, per assertion. Run `run-9d82447a6178`,
+  evidence digest `sha256:24043820ac030224…`.
+- Coexistence with the moving prefix, on real bytes: **40/40 foreign files
+  byte-identical**, the grown committed ledger **still the byte-exact
+  prefix, 36 events appended, `seq` continuing without a gap from event
+  40**, git status reporting exactly one modified tracked path — the
+  ledger.
+- Source after: HEAD unchanged, working tree exactly as it was; no
+  deviation; **the runner exited 0**.
+- **Its suffix evaporated with the copy, deliberately.** The committed
+  history made this run more determined — a 40-event known prefix instead
+  of 4 — and this run's non-commitment is itself the record that the
+  owner's choice is per-run and nothing auto-commits. Nestfolio ends the
+  increment at exactly four unpushed commits, tree clean.
 
 ## Mechanical deviations from the implementation handoff
 
-_(Recorded as they are taken; completed at checkpoint 7.)_
+The handoff's design outcomes were binding; mechanical detail was this
+session's. On the record:
+
+1. **The two capture-path refusals sit in the operator-input family** —
+   immediately after the not-a-git-repository gate and before the
+   declaration and acceptance gates — so operator input is validated
+   before the source's content is inspected. The handoff placed them "in
+   the same family as the five existing refusal modes" without fixing an
+   order; this order was the mechanical choice. Inside-source is checked
+   before already-exists, so a path inside the source is refused for being
+   inside it even when no file exists there yet. The refusals name the
+   variable and the rule and never echo an operator path.
+2. **The runner's arc learned the documented dedup outcome** — a harness
+   fix the sixth run forced, recorded verbatim in the sixth-run section:
+   the runner, written in increment 13 against a committed prefix that
+   could not yet contain a Signal, read `signal.accepted` JSON
+   unconditionally and crashed on the product's documented
+   `outcome: "deduplicated"` shape the first time a real committed prefix
+   carried run history. The fix reads the documented outcome, continues
+   the arc on the original signal id, and narrates the deduplication
+   visibly — exactly the handling scenario l had already pinned
+   hermetically at checkpoint 2. `packages/` and `apps/` are untouched:
+   the product behaved by design on both attempts.
+3. **The sixth run's operator also fumbled twice before the runner ever
+   started**: `pnpm test:real-consumer` was twice invoked from the wrong
+   working directory (the consumer's, where no such script exists), and
+   pnpm exited with "command not found" without starting the runner or
+   touching anything. Recorded for completeness: the two recorded acts
+   remain the two runs the runner actually performed to a verdict, and
+   the source was verified untouched after every attempt.
 
 ## Consequences
 

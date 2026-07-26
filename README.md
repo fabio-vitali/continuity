@@ -70,8 +70,8 @@ pnpm install --frozen-lockfile
 pnpm demo
 ```
 
-`pnpm demo` packs the real artefact, installs it into twelve throwaway projects — seven copies of
-Tiny Orders, two shaped like Nestfolio's real declaration, and three synthetic twins built on the
+`pnpm demo` packs the real artefact, installs it into thirteen throwaway projects — seven copies of
+Tiny Orders, two shaped like Nestfolio's real declaration, and four synthetic twins built on the
 spot as git repositories — and narrates what happens: a Signal arrives, a human writes and accepts a
 Case, one authorized Run executes the project's own declared test command, and a Check decides the
 outcome.
@@ -125,9 +125,18 @@ outcome.
   appended file** — the ledger continuing its committed prefix. A committed ledger line is then
   corrupted by hand: the next command **refuses loudly**, naming the line and the version-control
   remedy, repairing nothing — a `git restore` recovers exactly the committed history, and the next
-  command continues the sequence. The demo closes with the packed binary pointed at this
-  repository itself, whose rescan proposes **no change** — the stability half of the same promise,
-  free.
+  command continues the sequence.
+- **M** — **the record moves forward**: the owner's choice to commit run history, made. The first
+  run's post-run ledger leaves its disposable copy with the operator; the **commit seam** is
+  checked — the captured bytes begin byte-exactly with what the tree already carries, the
+  sequence continuing — and the owner commits them: one file, one commit, by a human hand. The
+  second run starts from a tree that remembers more: the repeated ask is **deduplicated** against
+  the committed history without gaining authority, a **fresh Case** opens from the same committed
+  definition of done and is **verified per assertion**, and the append-only proof simply **moves
+  its prefix** forward. A restore now recovers the first run's record too — **what is lost is
+  only what was never committed** — and the second run's history still evaporates with its copy,
+  deliberately. The demo closes with the packed binary pointed at this repository itself, whose
+  rescan proposes **no change** — the stability half of the same promise, free.
 
 No model is called anywhere: the answers of C and D were written by hand and replayed, and those of
 E and F were submitted by the demo script playing the external coding agent, labeled as exactly
@@ -141,26 +150,33 @@ and a **human accepts** — nothing is invented. A rung-1 Case then verifies onl
 can decide from that bound command; it does not decide that the project's real suite passes, that the
 code is good, or that the work is done — those remain a person's word — and **the coding agent still
 writes the assertions that judge the coding agent** (ADR-0014, D7). The ceiling moved again in
-increments 12 and 13, and its new honest form is: **the real consumer's tree carries both halves
-of its standing state — the declaration and the acceptance — as committed configuration**.
-Nestfolio's tree carries, by its owner's authorization, the per-assertion Procedure, the
-14-condition definition of done, the accepted Project Profile binding its own TAP variant, and
-the ledger of acceptance events (ADR-0020, ADR-0021; the TAP variant itself was the owner's
-signposted one-line move, ADR-0019). The fourth recorded run read both halves from the
-consumer's own tracked bytes at HEAD, performed no acceptance act and selected nothing, verified
-all fourteen assertions from exactly those committed bytes, and left as its entire visible
-footprint one appended file — the ledger continuing its committed prefix, `seq` without a gap.
-Per-run human acts are reduced to starting the runner and the Case-acceptance Decision; per-run
-history still lives and dies with each disposable copy until the owner chooses to commit it. The
-run stays opt-in (`pnpm test:real-consumer`, gated behind `CONTINUITY_REAL_CONSUMER=1` and an
-explicit `CONTINUITY_REAL_CONSUMER_ROOT`, never part of the verification chain), against a
-disposable copy built from the repository's git-tracked bytes at HEAD; when the source's HEAD
-does not carry the committed declaration or the committed acceptance, the runner refuses loudly
-rather than writing or re-accepting anything on the consumer's behalf. Nestfolio's real
-`nx run-many -t test` fan-out and its dependency install remain out, here and in the runner. The runner's exit status is a documented three-value contract
-(ADR-0020): 0 — the machinery held and the Case is verified; 1 — a refusal or a machinery
-deviation; 2 — the machinery held and the Run recorded an honest verdict that is not verified,
-which is the record, never a failure of the runner.
+increments 12 through 14, and its new honest form is: **the real consumer's tree carries its
+standing state — the declaration and the acceptance — and its first run's history, committed by
+its owner's choice**. Nestfolio's tree carries, by its owner's authorization, the per-assertion
+Procedure, the 14-condition definition of done, the accepted Project Profile binding its own TAP
+variant, the ledger of acceptance events, and — since the fifth recorded run — that run's 36
+events, captured from the disposable copy and committed by the owner's own hand (ADR-0020,
+ADR-0021, ADR-0022; the TAP variant itself was the owner's signposted one-line move, ADR-0019).
+A committed ledger records **what was verified then, at those digests** — it is history, never a
+badge on the tree's current state. The sixth recorded run read the grown, 40-event committed
+prefix back from tracked bytes at HEAD: the repeated Signal was deduplicated against the
+committed run-5 signal without gaining authority, a fresh per-run Case verified all fourteen
+assertions, and its own history evaporated with its copy, deliberately — the owner's choice is
+per-run, and nothing auto-commits. Per-run human acts remain starting the runner and the
+Case-acceptance Decision; runs remain opt-in and human-started
+(`pnpm test:real-consumer`, gated behind `CONTINUITY_REAL_CONSUMER=1` and an explicit
+`CONTINUITY_REAL_CONSUMER_ROOT`, never part of the verification chain), against a disposable
+copy built from the repository's git-tracked bytes at HEAD; when the source's HEAD does not
+carry the committed declaration or the committed acceptance, the runner refuses loudly rather
+than writing or re-accepting anything on the consumer's behalf. When the operator additionally
+names a fresh file outside the source repository in `CONTINUITY_REAL_CONSUMER_LEDGER_CAPTURE`,
+the runner's last act — machinery clean, before disposal — hands the post-run ledger's bytes to
+that file, for the owner to commit or to let expire; unset, the record evaporates with the copy,
+and that evaporation is the default (ADR-0022). Nestfolio's real `nx run-many -t test` fan-out
+and its dependency install remain out, here and in the runner. The runner's exit status is a
+documented three-value contract (ADR-0020): 0 — the machinery held and the Case is verified;
+1 — a refusal or a machinery deviation; 2 — the machinery held and the Run recorded an honest
+verdict that is not verified, which is the record, never a failure of the runner.
 
 Scenario K states the boundary that made that move necessary, and it is a product decision, not a
 gap: **Continuity reads exactly one machine-readable test-report format — TAP** (ADR-0019). Node's
@@ -429,8 +445,9 @@ tools/consumer-test/  The isolated ladder's assertions
 tools/demo/           The same ladder, narrated (`pnpm demo`)
 tools/real-consumer/  The opt-in, env-gated runner against the real consumer repository; it
                       reads the consumer's committed declaration and committed acceptance,
-                      accepts nothing but the per-run Case Decision, and exits by a
-                      documented three-value contract (ADR-0020)
+                      accepts nothing but the per-run Case Decision, hands the post-run
+                      ledger to an operator-named file outside the source only when asked
+                      (ADR-0022), and exits by a documented three-value contract (ADR-0020)
 tools/self-host/      The declared assertions over this repository's own committed records
 tools/guards/         Boundary guards a type checker cannot express
 ```
