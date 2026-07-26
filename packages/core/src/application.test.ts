@@ -1,4 +1,4 @@
-import type { Case, Decision } from '@continuity/contracts/runtime';
+import type { Case, Decision, DomainEvent, PendingEvent } from '@continuity/contracts/runtime';
 import { validateRecord } from '@continuity/contracts/runtime';
 import { describe, expect, it } from 'vitest';
 
@@ -22,6 +22,7 @@ import type {
   CheckEvaluation,
   CheckEvaluationRequest,
   CheckEvaluatorPort,
+  LedgerPort,
   ModelInvocationPort,
 } from './ports.js';
 import { project } from './projection.js';
@@ -34,11 +35,13 @@ import {
   EXTERNAL_AGENT_PROCEDURE,
   FailingLedger,
   FakeTelemetry,
+  FixedClock,
   GROUNDING_CHECK,
   InMemoryLedger,
   InMemoryProfileStore,
   InMemorySubmissionStore,
   OFFICIAL_PROCEDURE,
+  RecordingLock,
   SIGNAL_ENVELOPE,
   StubCheckEvaluator,
   StubCommandRunner,
@@ -709,6 +712,67 @@ describe('fail-closed persistence', () => {
     // The reviewed configuration is written only after its Decision is durable.
     await expect(failing.profiles.read()).resolves.toBeNull();
     await expect(failing.ledger.read()).resolves.toEqual([]);
+  });
+});
+
+describe('the interruption rule rests on the writer lock being held for the whole Run', () => {
+  /** Stamps every append with whether the writer lock was held at that moment. */
+  class LockWitnessLedger implements LedgerPort {
+    readonly appends: { type: string; lockHeld: boolean; releasesSoFar: number }[] = [];
+    constructor(
+      private readonly delegate: LedgerPort,
+      private readonly lock: RecordingLock,
+    ) {}
+    read(): Promise<DomainEvent[]> {
+      return this.delegate.read();
+    }
+    async append(events: readonly PendingEvent[]): Promise<DomainEvent[]> {
+      for (const event of events) {
+        this.appends.push({
+          type: event.type,
+          lockHeld: this.lock.held,
+          releasesSoFar: this.lock.released,
+        });
+      }
+      return this.delegate.append(events);
+    }
+  }
+
+  it('holds the lock from run.started to the transition that ends the Run', async () => {
+    // `recordInterruptedRuns` reads a Run left `running` as proof that the
+    // process which started it is gone. That is sound only while the lock is
+    // held for the whole Run: release it between transitions and a second
+    // invocation acquires it, sees a Run that is genuinely executing, and
+    // records it as interrupted — corrupting the record of a live Run. C3 was
+    // cut for that reason (ADR-0023 D-C) and filed with deferral entry 4; this
+    // test is what makes whoever lands it trip a red assertion instead.
+    const lock = new RecordingLock();
+    const witness = new LockWitnessLedger(
+      new InMemoryLedger({ ids: countingIds(1000), clock: new FixedClock() }),
+      lock,
+    );
+    const ports = await acceptedProject({ lock, ledger: witness });
+    const { case: opened } = await walkToAcceptedCase(ports);
+    const result = await startOfficialRun(ports, opened.caseId);
+    expect(result.outcome).toBe('verified');
+
+    const started = witness.appends.findIndex((append) => append.type === 'run.started');
+    const ended = witness.appends.findIndex(
+      (append) => append.type === 'run.completed' || append.type === 'run.failed',
+    );
+    expect(started).toBeGreaterThanOrEqual(0);
+    expect(ended).toBeGreaterThan(started);
+
+    const acrossTheRun = witness.appends.slice(started, ended + 1);
+    expect(acrossTheRun.map((append) => append.lockHeld)).toEqual(acrossTheRun.map(() => true));
+    // Not merely held at both ends: never released and re-acquired between them.
+    expect(witness.appends[ended]?.releasesSoFar).toBe(witness.appends[started]?.releasesSoFar);
+    // And the Run's own session took the lock exactly once and gave it back.
+    expect(
+      lock.operations.filter((entry) => entry === 'acquire:continuity.run.start'),
+    ).toHaveLength(1);
+    expect(lock.operations.at(-1)).toBe('release:continuity.run.start');
+    expect(lock.released).toBe(lock.acquired);
   });
 });
 

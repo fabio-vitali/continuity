@@ -187,6 +187,37 @@ export class NoopLock implements LockPort {
   }
 }
 
+/**
+ * A writer lock that remembers what it did. The interruption rule
+ * (`recordInterruptedRuns`) treats a Run left `running` as proof that the
+ * process which started it is gone, and that inference is sound only because
+ * the lock is held for the whole Run. This double is what lets a test pin that
+ * premise rather than leave it to a comment (ADR-0023 D-C).
+ */
+export class RecordingLock implements LockPort {
+  acquired = 0;
+  released = 0;
+  readonly operations: string[] = [];
+
+  get held(): boolean {
+    return this.acquired > this.released;
+  }
+
+  async acquire(operation: string) {
+    this.acquired += 1;
+    this.operations.push(`acquire:${operation}`);
+    return {
+      release: async () => {
+        this.released += 1;
+        this.operations.push(`release:${operation}`);
+      },
+    };
+  }
+  async inspect() {
+    return null;
+  }
+}
+
 export class FakeTelemetry implements TelemetryPort {
   readonly spans: { name: string; attributes: Record<string, unknown> }[] = [];
   constructor(private readonly traceId = '0af7651916cd43dd8448eb211c80319c') {}
@@ -503,6 +534,7 @@ export class StubScanner implements ProjectScannerPort {
 export interface TestPortsOverrides {
   readonly ids?: IdGenerator;
   readonly ledger?: LedgerPort;
+  readonly lock?: LockPort;
   readonly commands?: CommandRunnerPort;
   readonly checks?: CheckEvaluatorPort;
   readonly definitions?: DefinitionSourcePort;
@@ -524,7 +556,7 @@ export function createTestPorts(overrides: TestPortsOverrides = {}): Application
     ledger,
     profiles: new InMemoryProfileStore(),
     evidence: new InMemoryEvidenceStore(),
-    lock: new NoopLock(),
+    lock: overrides.lock ?? new NoopLock(),
     telemetry: overrides.telemetry ?? new FakeTelemetry(),
     diagnostics: new NoDiagnostics(),
     scanner: overrides.scanner ?? new StubScanner(),

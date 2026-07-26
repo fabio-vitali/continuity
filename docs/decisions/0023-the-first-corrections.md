@@ -229,7 +229,75 @@ After the fix the whole storage file is green: **23 tests passed**.
 
 ### D-C. C3 is cut, and its premise is pinned instead
 
-_(completed at checkpoint 4)_
+**The finding.** C3 as the core spec stated it — "keep the transitions exactly
+as they are, release the lock between them" — is wrong as stated, and the code
+says why. `recordInterruptedRuns`
+(`packages/core/src/application/context.ts:115-130`) marks **every** Run whose
+status is `running` as interrupted, and its justification, in the code's own
+words, is that "a Run left `running` while no process holds the lock belonged to
+a process that is gone." That inference is sound only because the lock is held
+for the whole Run: `withWriteSession` acquires it (`context.ts:153`) and
+`startRunCommand` runs the entire Procedure inside that one session
+(`runs.ts:232`). Release the lock between transitions and a second `continuity`
+invocation acquires it, sees a Run that is genuinely executing, and records it
+as interrupted — corrupting the record of a live Run, which is worse than the
+constraint C3 removes.
+
+**Decision: C3 is not adopted in any form this increment**, for three reasons:
+
+1. It trades a constraint that has never bitten for a corruption that can.
+2. Making it sound needs evidence of process liveness that survives lock
+   release. The lock file already carries pid, host and a `kill(pid, 0)` probe
+   (`packages/storage/src/lock.ts:26-33, 79-84, 134`) — but that evidence _is_
+   the lock, and releasing the lock takes it with it. Moving it onto the Run
+   record means a new persisted field in `run.schema.json` (the filed format
+   revision, D-D), and a persisted pid is _weaker_ evidence than a lock file: it
+   outlives the process and is subject to pid reuse. Closing that gap is a
+   lease, which is the supervisor — deferral entry 2, whose trigger has not
+   fired.
+3. C3's present benefit is zero. Entry 2's own observed trigger — a user blocked
+   by the lock during a real run — has not fired in fifteen increments. Its only
+   justification is as foundation for the delegated-run loop (entry 4), an
+   owner-fireable product decision that has not been made.
+
+**C3 is therefore filed with entry 4, not entry 2.** It lands _with_ the first
+delegated-run increment, where detached execution makes a liveness marker
+meaningful and where a schema revision is happening anyway. Filing it against
+the supervisor would bury it behind a trigger that will never fire. The core
+spec's §5 now says exactly this, in place (D-E).
+
+**What landed instead: the premise, pinned.** One test in
+`packages/core/src/application.test.ts` — "holds the lock from run.started to
+the transition that ends the Run" — asserts that the writer lock is held across
+the **entire** Run: at the append of `run.started`, at every append between, and
+at the append of the transition that completes or fails it; that the release
+count is identical at both ends, so the lock was never released and re-acquired
+between them; that the Run's session acquired `continuity.run.start` exactly
+once; and that it released it last. It needed one new test double — `RecordingLock`
+in `packages/core/src/test-doubles.ts`, and a `lock` entry in
+`TestPortsOverrides`, because the application doubles composed a `NoopLock` that
+remembers only counts — plus a ledger wrapper local to the test that stamps
+every append with whether the lock was held at that moment. **No product code
+changed at this checkpoint.**
+
+**The pin was proven falsifiable, not merely asserted.** `withWriteSession` was
+temporarily patched to release and re-acquire the lock around every append —
+literally C3's "release the lock between them" — the test was run, and it failed:
+
+```text
+ FAIL  packages/core/src/application.test.ts > the interruption rule rests on the writer lock being held for the whole Run > holds the lock from run.started to the transition that ends the Run
+AssertionError: expected 11 to be 8 // Object.is equality
+
+- Expected
++ Received
+
+- 8
++ 11
+```
+
+Three releases between `run.started` and `run.completed` where there must be
+none. The patch was reverted immediately and the working tree verified clean; it
+exists nowhere in this repository's history.
 
 ### D-D. The format revision does not start here, and fact eleven stays absolute
 
