@@ -401,6 +401,11 @@ session's. On the record:
    touching anything. Recorded for completeness: the two recorded acts
    remain the two runs the runner actually performed to a verdict, and
    the source was verified untouched after every attempt.
+4. **Checkpoint 7 landed as two green commits** — the eleventh fact and
+   the completed ADR first, then the Case records — the increment-13
+   precedent the handoff itself allows: the increment Case's own
+   nothing-uncommitted-outside-`.continuity/` fact requires the ADR and
+   the fact committed before the Run that judges them can go green.
 
 ## Consequences
 
