@@ -67,11 +67,92 @@ _(To be completed at checkpoint 7.)_
 
 ## The fifth recorded run and the capture (D-C, recorded verbatim)
 
-_(Recorded at checkpoint 5, the moment it happens, whatever the outcome.)_
+`CONTINUITY_REAL_CONSUMER=1 CONTINUITY_REAL_CONSUMER_ROOT=~/WebstormProjects/nestfolio
+CONTINUITY_REAL_CONSUMER_LEDGER_CAPTURE=<a fresh file in the session scratchpad>
+pnpm test:real-consumer`, run once on 2026-07-26 — all three variables set
+explicitly at the keyboard, the capture file named fresh in the session
+scratchpad, outside both repositories, after D-A and D-B were green
+(checkpoints 2–4). No model was invoked and nothing was spent.
+
+- Source at the run: HEAD `8b9d045a40fe92ed490081887bf2ea312322d3c8` (the
+  acceptance commit), working tree clean, 3,749 tracked files, pnpm 10.30.3
+  on PATH. The ignored `.env` was present at the source and structurally
+  absent from the tracked-bytes copy. The sidecar install left no
+  `node_modules` and no lockfile rewrite in the copy.
+- The foreign `.continuity/` rode along in the tracked bytes as 41 files,
+  all digested before Continuity ran; the committed ledger's **4 committed
+  events** were captured as the prefix every per-run event must append
+  after.
+- **The runner performed no acceptance act and selected nothing.** The
+  bound test command (`pnpm run --silent test:continuity-level1:tap`) was
+  read from the consumer's committed profile. The rescan preview reported:
+  **the committed acceptance is current — the rescan proposes no change.**
+- The real declared level-1 suite exited 0, and the test Check judged all
+  14 declared assertions on the TAP evidence: **14 of 14 passed. The Case
+  is verified**, per assertion. Run `run-4039a27a12f7`, evidence digest
+  `sha256:93159670b093a6fb…`.
+- Coexistence, in its two-class form: **40/40 foreign files
+  byte-identical**, and the committed ledger **still the byte-exact prefix
+  of the post-run ledger, 36 events appended, `seq` continuing without a
+  gap from event 4**. Git status in the copy reported exactly one modified
+  tracked path: `.continuity/ledger/events.jsonl`.
+- Source after: HEAD unchanged, working tree exactly as it was. The
+  machinery reported no deviation; **the runner exited 0**.
+- **The capture, the machinery's last act:** the post-run ledger's bytes
+  were written to the operator-named scratchpad file — **42,736 bytes, 4
+  committed events, 36 appended by this run, SHA-256
+  `ab6a9b002056009e2e52c4f1a35eae6660a409fccbcd617f63e9495bb6d693c2`** —
+  and the runner said what they are: the byte-exact continuation of the
+  committed prefix this run just proved, the owner's to commit or to let
+  expire.
 
 ## The run-history commit (D-C, recorded verbatim)
 
-_(Recorded at checkpoint 5, after the commit-seam check.)_
+Made on 2026-07-26 by this session acting as Nestfolio's authorized
+contributor, under the owner's standing authorization (Fabio, live request,
+2026-07-25; recorded in ADR-0019), immediately after the fifth recorded
+run.
+
+The commit-seam check, first: a throwaway driver in the session scratchpad
+(never in this repository, read-only against the source) verified that the
+captured bytes **begin byte-exactly with Nestfolio's committed ledger at
+HEAD** (`8b9d045a40fe92ed490081887bf2ea312322d3c8`) and that every appended
+line parses as JSON with `seq` continuing strictly from the committed
+prefix's count. Its output, verbatim: committed prefix events 4, appended
+events 36, capture bytes 42,736, capture SHA-256
+`ab6a9b002056009e2e52c4f1a35eae6660a409fccbcd617f63e9495bb6d693c2` —
+**SEAM CHECK PASSED**.
+
+Then the commit, by the owner-authorized hand: the captured bytes were
+placed byte-unmodified over `.continuity/ledger/events.jsonl` (the placed
+file hashed to the capture's exact digest before staging), exactly that one
+path staged, one minimal consumer-plausible commit:
+
+- Commit `5f986a698842a8d274e9fd2b94c8fa87afdff8f9`
+  ("record the first verified continuity run"), on top of
+  `8b9d045a40fe92ed490081887bf2ea312322d3c8`, with a two-sentence body
+  naming both hands — the product wrote these 36 run events in a disposable
+  tracked-bytes copy during an operator-started run, appending after the
+  four committed acceptance events; the owner's authorized hand commits the
+  captured bytes, byte-unmodified, as the project's own record of its first
+  verified run — and the co-author trailer (the increment-11/12/13
+  precedent).
+- Diffstat: `1 file changed, 36 insertions(+)` — the ledger and nothing
+  else. The working tree was clean before and after; nothing was pushed.
+- Nestfolio's committed ledger now holds **40 events**: the four
+  acceptance events, then the fifth recorded run's 36 events — Signal,
+  Case, the per-run Decision, the Run, its steps, its Check verdicts, its
+  completion — `seq` 1–40 without a gap.
+
+**Deliberately not committed: evidence — and that is the design.** The
+committed run events cite content-addressed Proof; the payloads stay local
+and expiring under the committed ignore file, and a fresh clone reads them
+honestly as `not-retained` (the state contract: evidence remains
+optional/local until explicitly retained or exported). The committed record
+says what was verified, when, at which digests; it does not carry the raw
+bytes that proved it. Revisit only when a consumer needs retained
+evidence — the same discipline as chaining. No ignore-file change; no
+recorded-answers file.
 
 ## The sixth recorded run (D-D, recorded verbatim)
 
