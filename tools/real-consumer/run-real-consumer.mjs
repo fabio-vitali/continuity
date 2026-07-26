@@ -23,11 +23,16 @@
 //
 // The verdict of the real suite is the RECORD, not this runner's pass/fail.
 // A genuine failure of the real suite is a valid demonstration — the product
-// recorded an honest verdict on real evidence. This runner exits non-zero
-// only when the machinery itself deviates: a boundary violated, a foreign
-// file changed, a write outside `.continuity/`.
+// recorded an honest verdict on real evidence. The exit status reports both
+// halves as a documented three-value contract (ADR-0020 D-C): 0 — the
+// machinery held and the Case is verified; 1 — a refusal or a machinery
+// deviation (a boundary violated, a foreign file changed, a write outside
+// `.continuity/`); 2 — the machinery held and the Run produced an honest
+// verdict that is not verified, which is not a failure of this runner.
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+
+import { EXIT_MACHINERY, runnerExitCode } from './exit-codes.mjs';
 
 import {
   TWIN_TAP_PROCEDURE,
@@ -163,7 +168,7 @@ if (!acknowledged) {
       'and invokes no model, but it is a deliberate act against a real repository’s bytes, ' +
       'so it is opt-in exactly as the live test is.',
   );
-  process.exit(1);
+  process.exit(EXIT_MACHINERY);
 }
 if (sourceRepo === undefined || sourceRepo.length === 0) {
   console.error(
@@ -173,14 +178,14 @@ if (sourceRepo === undefined || sourceRepo.length === 0) {
       'CONTINUITY_REAL_CONSUMER_ROOT=/path/to/the-real-consumer. This runner refuses loudly ' +
       'rather than skipping.',
   );
-  process.exit(1);
+  process.exit(EXIT_MACHINERY);
 }
 if (!existsSync(join(sourceRepo, '.git'))) {
   console.error(
     'CONTINUITY_REAL_CONSUMER_ROOT does not point at a git repository. Point it at the real ' +
       'consumer repository’s root. This runner refuses loudly rather than skipping.',
   );
-  process.exit(1);
+  process.exit(EXIT_MACHINERY);
 }
 
 // -------------------------------------------------- the source, read-only --
@@ -220,6 +225,9 @@ say(`Packed continuity@${version}`);
 const copy = prepareTrackedBytesCopy(sourceRepo, 'real');
 const sidecarInstall = installSidecar(tarball);
 const cli = sidecarInstall.cliFor(copy);
+
+/** The Case outcome the Run records — the verdict the exit status reports. */
+let caseOutcome;
 
 try {
   const envAtSource = existsSync(join(sourceRepo, '.env'));
@@ -364,6 +372,7 @@ try {
     'json',
   ]);
   const result = started.stdout ? JSON.parse(started.stdout) : { checks: [], steps: [] };
+  caseOutcome = result.outcome;
   const commandStep = (result.steps ?? []).find((step) => step.executor === 'command');
   const checkResults = result.checks ?? [];
 
@@ -476,14 +485,16 @@ try {
 if (deviations.length > 0) {
   console.error('\nThe machinery deviated (this is about the boundary, never the verdict):');
   for (const deviation of deviations) console.error(`  - ${deviation}`);
-  process.exit(1);
+  process.exit(EXIT_MACHINERY);
 }
 say();
 say(
   wrap(
     'The machinery held: source untouched, secrets structurally excluded, foreign files ' +
       'byte-identical, writes confined to .continuity/ in a copy that no longer exists. The ' +
-      'verdict reported above is the record.',
+      'verdict reported above is the record; this runner reports it as its documented exit ' +
+      'status (0 verified, 2 otherwise) without changing it.',
     '',
   ),
 );
+process.exit(runnerExitCode({ deviationCount: deviations.length, outcome: caseOutcome }));

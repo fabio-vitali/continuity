@@ -139,7 +139,10 @@ exactly the signposted one-line move (ADR-0019). The run stays opt-in (`pnpm tes
 gated behind `CONTINUITY_REAL_CONSUMER=1` and an explicit `CONTINUITY_REAL_CONSUMER_ROOT`, never
 part of the verification chain), against a disposable copy built from the repository's git-tracked
 bytes at HEAD. Nestfolio's real `nx run-many -t test` fan-out and its dependency install remain
-out, here and in the runner.
+out, here and in the runner. The runner's exit status is a documented three-value contract
+(ADR-0020): 0 — the machinery held and the Case is verified; 1 — a refusal or a machinery
+deviation; 2 — the machinery held and the Run recorded an honest verdict that is not verified,
+which is the record, never a failure of the runner.
 
 Scenario K states the boundary that made that move necessary, and it is a product decision, not a
 gap: **Continuity reads exactly one machine-readable test-report format — TAP** (ADR-0019). Node's
