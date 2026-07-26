@@ -1,6 +1,7 @@
 # ADR-0021: Real Adoption, the Acceptance Half — the Consumer's Committed Profile and Ledger
 
-- Status: **Proposed** (2026-07-26, awaiting the increment-13 completion report)
+- Status: **Accepted** (2026-07-26 — Fabio approved the increment-13 closing
+  report by starting the increment-14 design session)
 - Date: 2026-07-26
 - Scope: increment 13 — real adoption in its acceptance half: Nestfolio
   commits, in its own tree and by its owner's standing authorization, the

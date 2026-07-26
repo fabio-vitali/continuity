@@ -225,39 +225,35 @@ recommended next operation.
 
 ---
 
-## Current phase: Runtime increment 13 — real adoption, the acceptance half: the consumer's committed profile and ledger
+## Current phase: Runtime increment 14 — committed run history, by the owner's choice
 
 **Replaced wholesale when a human opens the next phase.**
 
-Increment 12 is complete on its branch and ADR-0020 is Accepted. The first
-candidate it filed is this increment, resolved by the increment-13 design
-session (design outcomes in `~/continuity-handoffs/inc13-implement.md`,
-recorded in ADR-0021): real adoption completes in its **acceptance half** —
-Nestfolio commits, in its own tree and by its owner's standing
-authorization, exactly the three product-written files its own
-`.continuity/.gitignore` has called portable truth since increment 2: the
-accepted Project Profile binding the TAP variant script, the acceptance
-ledger (the acceptance events and nothing else), and that courtesy ignore
-file itself — and the opt-in runner retires the per-run acceptance acts,
-reading the consumer's committed acceptance from tracked bytes at HEAD,
-refusing loudly (a fifth pre-copy refusal mode) when the source does not
-carry it, and accepting nothing per run but the human-floor Case Decision.
-The coexistence proof changes class for exactly one file: the committed
-ledger is asserted append-only — the post-run ledger begins byte-exactly
-with the committed prefix and every appended line continues `seq` strictly
-— while every other foreign file keeps strict byte-identity. The chain
-grows scenario k and demo L, which also pin, for the first time through the
-packed CLI, the product's corrupt-ledger fail-closed refusal and its
-version-control remedy.
+Increment 13 is complete on its branch and ADR-0021 is Accepted. The first
+candidate it filed is this increment, resolved by the increment-14 design
+session (design outcomes in `~/continuity-handoffs/inc14-implement.md`,
+recorded in ADR-0022): the consumer's committed run history, by the owner's
+per-run choice. The product needs nothing for it — in genuine adoption the
+ledger appends in place and committing it is plain `git add` by the owner —
+so `packages/` and `apps/` change not at all. What changes is the harness:
+the opt-in runner gains one opt-in capture surface that hands the operator
+the post-run ledger's bytes in a file outside the source repository (two new
+pre-copy refusal modes guard it; evaporation stays the default), scenario l
+and demo M pin the moving committed prefix hermetically (capture, the
+commit-seam guard, the second more-determined run, the grown remedy),
+Nestfolio's owner-authorized hand commits its first run's history after the
+fifth recorded run, the sixth recorded run reads the grown prefix back with
+the capture deliberately unset, and this repository earns an eleventh
+self-hosting fact — the across-commits append-only property of its own
+committed ledger, the first fact that reads git history.
 
-**The invariant statement:** this increment demonstrates, for the first
-time on a real consumer, the state contract's full first sentence —
-reviewed Git-portable configuration **and the immutable accepted-event
-ledger** are authoritative in the consumer's own tree — and continues
-invariant 6 through the same per-assertion Case on the real declared
-level-1 suite. Invariant 8's rescan surface is exercised as the runner's
-staleness narration: a proposed diff is the consumer's visible staleness,
-never a machinery deviation.
+**The invariant statement:** this increment extends the state contract's
+demonstration across time — the consumer's committed ledger is authoritative
+standing state that grows only by the owner's committed appends — continues
+invariant 6 through per-assertion Cases on the real declared suite in both
+recorded runs, and exercises invariant 3 visibly on the real path for the
+first time: the sixth run's Signal is deduplicated against the committed
+run-5 signal without gaining authority.
 
 **This increment invokes no model on any path, makes no live call, and
 spends nothing.** Every Procedure in it is command + check only, both
@@ -267,104 +263,155 @@ ask about.
 ### Authorized in this phase
 
 The design outcomes D-A through D-F, resolved in
-`~/continuity-handoffs/inc13-implement.md` and recorded in ADR-0021:
+`~/continuity-handoffs/inc14-implement.md` and recorded in ADR-0022:
 
-- **D-A, the acceptance commit**: Nestfolio commits, in its own tree,
-  exactly three product-written files — `.continuity/profile.json` (the
-  accepted Project Profile binding `test:continuity-level1:tap`, observe
-  mode), `.continuity/ledger/events.jsonl` (the entire ledger as of the
-  acceptance moment: the acceptance events and nothing else), and
-  `.continuity/.gitignore` (the product's write-if-absent courtesy file,
-  byte-exactly as `init --accept` wrote it) — captured from a disposable
-  tracked-bytes copy where the product wrote them under the operator's
-  review, then committed by the owner-authorized hand in one minimal,
-  consumer-plausible local commit on top of `d35d609a`, never pushed.
-  Deliberately not committed: no evidence, no per-run history, no
-  recorded-answers file. No cryptographic event-chaining is added. **This
-  increment's entire Nestfolio modification scope is D-A: the three files,
-  their single local commit, and the read-only capture against the
-  source.** The act — hash, diffstat, the three digests, HEAD-before — is
-  recorded verbatim in ADR-0021;
-- **D-B, the runner reads the committed acceptance and accepts nothing but
-  the Case**: `tools/real-consumer/run-real-consumer.mjs` gains a fifth,
-  pre-copy, read-only refusal mode (the source at HEAD does not carry
-  `.continuity/profile.json` and `.continuity/ledger/events.jsonl` — exit
-  1 via `EXIT_MACHINERY`, naming the two relative product paths and never
-  a path into an evidence repository, covered hermetically); deletes
-  `init --accept`, `procedure accept`, and `REAL_TEST_SCRIPT` with no
-  fallback; narrates the rescan preview (`init --format json`) in place of
-  the proposal narration — a proposed diff is the consumer's visible
-  staleness, never a machinery deviation; keeps `case accept` as the
-  per-run human-floor Decision; moves `ledger/events.jsonl` to the
-  append-only coexistence class via a shared harness helper while every
-  other foreign file keeps byte-identity; asserts the only modified
-  tracked path in the copy is the ledger; and rewrites its header and
-  narration honestly. The exit contract is untouched (ADR-0020 D-C:
-  decided);
-- **D-C, scenario k and demo L**: the shared append-only-continuation
-  helper in `tools/harness/consumer-harness.mjs`; scenario k's five
-  movements (the acceptance committed in the twin's history, the per-run
-  arc from tracked bytes at HEAD, the sharpened coexistence with exactly
-  one modified tracked path, the corrupt-ledger fail-closed refusal at the
-  packed-CLI surface — a middle committed line, refused loudly and never
-  repaired — and the version-control remedy recovering exactly the
-  committed history); demo L ("the tree that remembers") mirroring it with
-  narration. Scenarios a–j, demo scenarios A–K, both fixtures, and all
-  twin constants stay byte-untouched;
-- **D-D, the fourth recorded real run**: after D-A's commit exists and
-  D-B/D-C are green, `pnpm test:real-consumer` exactly once, both
-  environment variables set explicitly. It proves what no hermetic twin
-  can: the product reading a real consumer's committed acceptance —
-  profile and ledger — from its own tree's tracked bytes at HEAD,
-  appending real per-run history after a real committed prefix,
-  per-assertion Case verified on the real level-1 suite, the run's entire
-  visible footprint in the consumer's tree one appended file. The outcome
-  is recorded verbatim in ADR-0021 the moment it happens, whatever it is;
-- **D-E, the word surfaces after the run**: the README's ceiling statement
-  moves to its new honest form — the real consumer's tree carries both
-  halves of its standing state, declaration and acceptance, committed by
-  its owner's authorization; per-run acts are the opt-in runner start and
-  the Case Decision; runs remain opt-in and human-started — and the
-  README's structure listing and opt-in-runner paragraph absorb D-B in a
-  sentence each. ADR-0020 is history: no edit beyond its Status line.
-  ADR-0020's candidate 2 (the declaration paths as product surface) stays
-  filed, disposed on the record in ADR-0021;
-- **D-F, self-hosting**: the same ten facts, no eleventh (committed-ledger
-  integrity has been published as the first fact since increment 2 —
-  weighed and declined as duplicative, on the record); this repository's
-  own increment-13 Case opened from the committed proposal
-  `.continuity/cases/increment-13.case.json` (`case open --from`, ten
-  conditions reading ADR-0021 and the phase heading), accepted with the
-  human-floor Decision, run green on the already-accepted
-  `project.increment-is-complete@1.0.0`, records committed;
-- **ADR-0021** and `~/continuity-handoffs/inc14-design.md`;
+- **D-A, the capture surface**: `tools/real-consumer/run-real-consumer.mjs`
+  gains a third environment variable (operator-named at the moment of use)
+  holding a file path outside the source repository; when unset the runner's
+  behavior is byte-for-byte today's — evaporation stays the default. The
+  path is validated pre-copy with two new refusal modes in the family of the
+  existing five (inside the source repository; already exists), exit 1 via
+  `EXIT_MACHINERY`, nothing on stdout, no evidence-repository path named,
+  both hermetically tested. The capture is the machinery's last act, gated
+  on the machinery alone (`deviations.length === 0`, after the
+  source-untouched checks, before disposal): the post-run ledger's bytes are
+  written to the named file and narrated — path, byte count,
+  committed-prefix event count, appended event count, SHA-256 digest. The
+  verdict is not a gate: exit 0 and exit 2 records are equally the owner's
+  to keep; a machinery deviation captures nothing, and a failed capture
+  write is itself a machinery deviation. The committed-events narration
+  generalizes ("N committed events"), the header and closing summary absorb
+  the owner's-choice story, and everything else — the five refusal
+  messages, the exit contract (0/1/2), the rescan narration, the
+  coexistence machinery, the executor's three-variable env allowlist — is
+  untouched. What pins the prefix's growth across commits is three layers,
+  each at its own seam: `appendOnlyContinuation` per run, the commit-seam
+  check at the committing hand, and git history as the consumer's own
+  concern — audited here as the eleventh self-hosting fact, never by the
+  runner;
+- **D-B, scenario l and demo M**: no new product code path (replay of a
+  run-history ledger, fingerprint dedup, and fresh Case ids are all
+  designed behavior already recorded in this repository's own committed
+  ledger); the new harness machinery is demonstrated hermetically before it
+  touches a real repository. A shared helper in
+  `tools/harness/consumer-harness.mjs` plays the capture-then-commit shape
+  of run history on the twin. Scenario l's four movements: the first run
+  remembered (capture, the commit-seam guard — captured bytes begin
+  byte-exactly with the committed ledger — then the twin-owner's commit);
+  the second run more determined (the grown ledger at HEAD, rescan
+  proposing no change, the repeated Signal deduplicated with no second
+  acceptance, a fresh Case id from the same committed proposal, verified
+  per assertion, no acceptance act anywhere); the coexistence proof with
+  the moving prefix (the grown committed ledger as the prefix, every other
+  foreign file byte-identical, exactly one modified tracked path); and the
+  remedy's recovered set grown (restore recovers the first run's record
+  too; what is lost is only what was never committed). No new corruption
+  movement — scenario k already pins the fail-closed refusal. Demo M ("the
+  record moves forward") mirrors it with narration. Scenarios a–k, demo
+  scenarios A–L, both fixtures, and all existing twin constants stay
+  byte-untouched;
+- **D-C, the fifth recorded run and the owner's run-history commit**: after
+  D-A/D-B are green, `pnpm test:real-consumer` once with all three
+  variables set explicitly at the keyboard, the capture file named fresh in
+  the session scratchpad, outside both repositories; the outcome recorded
+  verbatim in ADR-0022 the moment it happens, whatever it is. Deliberately
+  not committed: evidence — the run events cite content-addressed Proof
+  whose payloads stay local and expiring under the committed ignore file,
+  and a fresh clone reads them honestly as `not-retained`; that is the
+  state contract, stated on the record. Then the commit-seam check
+  (throwaway driver in the session scratchpad, never in this repository):
+  the captured bytes must begin byte-exactly with Nestfolio's committed
+  ledger at HEAD; on failure, never commit — record verbatim and stop.
+  Then the owner-authorized hand places the captured bytes byte-unmodified
+  over `.continuity/ledger/events.jsonl`, stages exactly that one path, and
+  makes one minimal consumer-plausible commit on top of `8b9d045a`, with a
+  two-sentence body naming both hands and the co-author trailer, never
+  pushed. The act — capture digest and event counts, commit hash, diffstat,
+  HEAD-before — is recorded verbatim in ADR-0022. **This increment's entire
+  Nestfolio modification scope is D-C: the one file, its single local
+  commit, and the read-only runs against the source**;
+- **D-D, the sixth recorded run**: after D-C's commit exists,
+  `pnpm test:real-consumer` once more, both standard variables set, the
+  capture variable deliberately unset — the product reading a real
+  consumer's committed ledger that already contains run history: ~40
+  committed events replayed from tracked bytes at HEAD, the rescan
+  proposing no change, the Signal deduplicated against the committed run-5
+  signal, a fresh per-run Case verified on the real suite, appended events
+  continuing `seq` from the grown prefix, footprint exactly one modified
+  tracked path. Its suffix evaporates with the copy, deliberately: this
+  run's non-commitment is itself the record that the owner's choice is
+  per-run and nothing auto-commits. The outcome is recorded verbatim in
+  ADR-0022 whatever it is. Nestfolio ends the increment at exactly four
+  unpushed commits, tree clean;
+- **D-E, the word surfaces after the runs**: the increment-11 timing rule —
+  after both recorded runs, the README's ceiling statement moves to its new
+  honest form (the real consumer's tree carries its standing state,
+  declaration and acceptance, and its first run's history, committed by
+  its owner's choice; per-run acts remain the opt-in runner start and the
+  Case Decision; runs remain opt-in and human-started), with the wording
+  guard, binding: a committed ledger records what was verified _then_, at
+  those digests — no "this tree is verified" phrasing anywhere. The
+  opt-in-runner paragraph absorbs the capture surface in a sentence; the
+  demo listing gains scenario M. ADR-0021 is history: no edit beyond its
+  Status line. ADR-0020's candidate 2 (the declaration paths as product
+  surface) stays filed — its condition, a second real declaration, has
+  still not arrived — disposed on the record in ADR-0022;
+- **D-F, self-hosting**: an eleventh fact, this time earned — no existing
+  fact reads git history, so the across-commits property is not
+  duplicative of fact one: every committed revision of this repository's
+  own `.continuity/ledger/events.jsonl` is a byte-prefix of its successor,
+  implemented in `tools/self-host/records.test.ts` as a pure decision
+  function with its own falsifiability test. `test:tap` publishes eleven
+  facts from checkpoint 7 on. This repository's own increment-14 Case:
+  committed proposal `.continuity/cases/increment-14.case.json` (eleven
+  conditions, the same eleven facts), `case open --from`, accepted with
+  the human-floor Decision, run green on the already-accepted
+  `project.increment-is-complete@1.0.0` — the Procedure's bytes and digest
+  untouched. Records committed;
+- **ADR-0022** and `~/continuity-handoffs/inc15-design.md`;
 - local commits on the increment branch, one per green checkpoint.
 
 ### Not authorized in this phase
 
 - **no push, tag, or pull request** — in this repository **and in
   Nestfolio** — ever, without Fabio's explicit request;
-- **Nestfolio modification beyond D-A**: exactly the three files and their
-  single local commit on top of `d35d609a`; the capture act read-only
-  against the source; nothing else in its tree, no history rewrite, no
-  `.env` read or write, no dependency install in the source, no suite run
-  in the source. `~/WebstormProjects/continuity-lab` remains read-only
-  evidence. `test:real-consumer` runs exactly once, at checkpoint 5;
-- **no committed run history, evidence, or recorded-answers in
-  Nestfolio** — the acceptance prefix only; committing run history is the
-  owner's later choice, not this increment's stretch goal;
+- **Nestfolio modification beyond D-C**: exactly one file
+  (`.continuity/ledger/events.jsonl`, captured bytes placed
+  byte-unmodified) and its single local commit on top of `8b9d045a`; the
+  runs read-only against the source; nothing else in its tree, no history
+  rewrite, no `.env` read or write, no dependency install in the source,
+  no suite run in the source. The sixth run commits nothing.
+  `~/WebstormProjects/continuity-lab` remains read-only evidence,
+  untouched;
+- **no product code change**: `packages/` and `apps/` are untouched this
+  increment. If a change there ever seems necessary, stop — the design's
+  premise (the product needs nothing for committed run history) would be
+  wrong, and Fabio must hear that, not have it patched around;
+- **no runner-commits surface, ever, in any form**: the capture file must
+  lie outside the source repository, and no flag, variable, or code path
+  may make the runner — or any product command — commit, stage, or write
+  into the consumer's tree. A human starts every run; a human makes every
+  commit (the ADR-0014 D10 list stays closed);
+- **no evidence, no recorded-answers in the committed set; no ignore-file
+  change** — `not-retained` on a fresh clone is the design, stated on the
+  record;
+- **no runner audit of the consumer's git history** — the across-commits
+  property is the consumer's own concern; a runner walk of the consumer's
+  history is chaining-adjacent surface nobody needs;
 - **no cryptographic chaining, signing, or new integrity field on the
   ledger** — schema + seq + fail-closed replay + git history, stated
-  honestly, is this increment's guarantee;
+  honestly, remains the guarantee (declined in ADR-0021 until a consumer
+  needs it);
 - **no model invoked on any path, no live call, no spend**;
 - **no new Check** (the count stays three), no spec-reporter Check, no
   1.1.0 of the test Check, no report-format auto-detection (ADR-0019 D-A
   is a resolution, not a deferral). No change to the bytes of any official
   definition JSON or the model catalog. No change to the bytes of any file
   whose digest a committed ledger cites (this repository's two committed
-  Procedures; Nestfolio's committed Procedure and profile once D-A lands),
-  and no change to either repository's `.continuity/profile.json` outside
-  D-A — this repository's rescan proposes no change;
+  Procedures; Nestfolio's committed Procedure and profile — the ledger
+  file itself changes only by D-C's append-only commit), and no change to
+  either repository's `.continuity/profile.json` (both rescans propose no
+  change);
 - **no reopening the exit-code contract** (ADR-0020 D-C: decided) — no
   fourth value, no split of refusal from deviation;
 - **no declaration-paths product surface** (ADR-0020's candidate 2 stays
@@ -372,17 +419,16 @@ The design outcomes D-A through D-F, resolved in
   fixed relative paths, named in the runner only;
 - **no new allowlist in guard 1, ever** (ADR-0019 D-E), and no widening of
   the executor's command bounds (120 s timeout, 1 MiB output cap,
-  three-variable env allowlist);
+  three-variable env allowlist — the capture variable is the runner's,
+  not the executor's);
 - no rung 2, no rung 3, no checkpoint manifest, no commit-subject Check,
   no escalation or failover (ADR-0013 D3), no unattended entry point
-  before the ADR-0014 D10 seven-item list — committed acceptance is
-  standing state a human-started run reads, not an invitation to wire the
-  runner into anything, and the per-run Case Decision stays a per-run
-  human act — no mutation of any working tree by Continuity, no mutating
-  Procedure, no mutation-approval gate, no monetary figure on any product
-  surface, no MCP/HTTP/SSE/Studio-on-runtime, Context Packs, Recipes,
-  Areas, Run resume, feedback Signal emission, promotion or learning,
-  SQLite read model, OTLP export, or multi-writer concurrency;
+  before the ADR-0014 D10 seven-item list, no mutation of any working tree
+  by Continuity, no mutating Procedure, no mutation-approval gate, no
+  monetary figure on any product surface, no
+  MCP/HTTP/SSE/Studio-on-runtime, Context Packs, Recipes, Areas, Run
+  resume, feedback Signal emission, promotion or learning, SQLite read
+  model, OTLP export, or multi-writer concurrency;
 - **the four 2026-07-25 process-findings gaps stay cut** (each reason is
   in ADR-0017 D8).
 
@@ -393,43 +439,46 @@ The design outcomes D-A through D-F, resolved in
 3. `pnpm lint`
 4. `pnpm typecheck`
 5. `pnpm contracts:check`
-6. `pnpm test` — the refusal suite five modes from checkpoint 3, the
-   exit-mapping tests unchanged
-7. `pnpm test:tap` — still publishing the same ten facts
+6. `pnpm test` — the refusal suite: five modes plus the two capture-path
+   refusals from checkpoint 4; the exit-mapping tests unchanged
+7. `pnpm test:tap` — ten facts through checkpoint 6, **eleven** from
+   checkpoint 7
 8. `pnpm build`
 9. `pnpm test:e2e`
-10. `pnpm test:consumer` — scenarios a–j unchanged, plus k from
+10. `pnpm test:consumer` — scenarios a–k unchanged, plus l from
     checkpoint 2
 11. `pnpm guards` — guard 1 still at zero exceptions
-12. `pnpm demo` — scenarios A–K unchanged, plus L from checkpoint 2, each
+12. `pnpm demo` — scenarios A–L unchanged, plus M from checkpoint 3, each
     ending as narrated
 13. report the exact commands and results plus `git status --short`, the
     branch, that nothing was pushed, tagged, or opened as a pull request
-    anywhere, and (from checkpoint 4 on) the Nestfolio commit hash, its
+    anywhere, and (from checkpoint 5 on) the Nestfolio commit hash, its
     diffstat, and that Nestfolio was not pushed
 
 Steps 2–12 are `pnpm verify`, hermetic. `test:live` stays opt-in,
 env-gated, untouched, and not run. `test:real-consumer` stays outside
-every chain script; checkpoint 5 runs it exactly once, deliberately — a
-recorded act, not a chain step.
+every chain script; this increment runs it **exactly twice, deliberately**
+— checkpoint 5 with capture, checkpoint 6 without — two recorded acts,
+never chain steps.
 
 ### Invariants this increment does not exercise
 
-State this plainly in every report. Increment 13 invokes no model anywhere
+State this plainly in every report. Increment 14 invokes no model anywhere
 and spends nothing. It does not demonstrate: the mutation-approval gate,
 the feedback loop and its guards (invariant 7), Run resume, semantic scan
 suggestions, Context Packs or Areas, escalation or retry, promotion or
 learning, HTTP/SSE/MCP/Studio-on-runtime, the SQLite read model, OTLP
 export, or multi-writer concurrency. The grounding Check still verifies
 quotation only. **No unattended consumer exists:** every Signal and every
-Run in every ledger was started by a human at a keyboard. Real adoption is
-now demonstrated in both halves — declaration and acceptance — as
-committed standing state in the consumer's own tree, never pushed; the
-per-run Case-acceptance Decision remains a per-run human act in the
-disposable copy, and per-run history still lives and dies with each copy.
+Run in every ledger was started by a human at a keyboard, and every commit
+in every tree was made by a human hand. The consumer's tree now carries
+declaration, acceptance, and its first run's committed history, never
+pushed; later runs' history remains the owner's per-run choice, and the
+sixth run's evaporated suffix is the standing proof that the default did
+not move.
 
 ### Recommended next operation
 
 When this increment is complete and Fabio has approved its closing report,
-the next operation is the increment-14 design session, started with
-`Run ~/continuity-handoffs/inc14-design.md`.
+the next operation is the increment-15 design session, started with
+`Run ~/continuity-handoffs/inc15-design.md`.
