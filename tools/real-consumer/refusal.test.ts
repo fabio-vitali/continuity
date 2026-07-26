@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,12 +7,13 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 
 /**
- * The opt-in runner's four refusal modes, proven hermetically (ADR-0019 D-E;
- * the fourth since ADR-0020 D-B). Every mode refuses loudly — never silently
- * skips — before building anything: no pack, no copy, no scan happens ahead
- * of the gate. The runner takes the source repository from the environment
- * only; no default path exists, and its refusals name the variables (or the
- * two relative declaration paths), never a path into an evidence repository.
+ * The opt-in runner's five refusal modes, proven hermetically (ADR-0019 D-E;
+ * the fourth since ADR-0020 D-B, the fifth since ADR-0021 D-B). Every mode
+ * refuses loudly — never silently skips — before building anything: no pack,
+ * no copy, no scan happens ahead of the gate. The runner takes the source
+ * repository from the environment only; no default path exists, and its
+ * refusals name the variables (or the relative product paths of the missing
+ * half), never a path into an evidence repository.
  */
 
 const repositoryRoot = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
@@ -20,20 +21,60 @@ const runner = join(repositoryRoot, 'tools', 'real-consumer', 'run-real-consumer
 
 const notARepository = mkdtempSync(join(tmpdir(), 'continuity-refusal-'));
 
+function tinyRepository(prefix: string): { root: string; git: (args: string[]) => void } {
+  const root = mkdtempSync(join(tmpdir(), prefix));
+  const git = (args: string[]) => {
+    spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+  };
+  git(['init', '--quiet', '--initial-branch=main']);
+  git(['config', 'user.email', 'consumer@example.invalid']);
+  git(['config', 'user.name', 'Tiny Consumer']);
+  return { root, git };
+}
+
 // A tiny throwaway git repository with one commit and no `.continuity/`
 // declaration — the fourth mode's source: a real repository whose HEAD does
 // not carry the consumer's committed declaration.
-const undeclaredRepository = mkdtempSync(join(tmpdir(), 'continuity-refusal-undeclared-'));
-const inRepo = (args: string[]) =>
-  spawnSync('git', args, { cwd: undeclaredRepository, encoding: 'utf8' });
-inRepo(['init', '--quiet', '--initial-branch=main']);
-inRepo(['config', 'user.email', 'consumer@example.invalid']);
-inRepo(['config', 'user.name', 'Undeclared Consumer']);
-inRepo(['commit', '--quiet', '--no-gpg-sign', '--allow-empty', '-m', 'one commit, no declaration']);
+const undeclared = tinyRepository('continuity-refusal-undeclared-');
+undeclared.git([
+  'commit',
+  '--quiet',
+  '--no-gpg-sign',
+  '--allow-empty',
+  '-m',
+  'one commit, no declaration',
+]);
+
+// A tiny throwaway repository whose HEAD carries both declaration files
+// (dummy bytes suffice — the gate is `ls-tree` existence, pre-copy) but no
+// committed profile or ledger — the fifth mode's source: a consumer that
+// declared what done means but never committed its acceptance.
+const declaredOnly = tinyRepository('continuity-refusal-declared-only-');
+mkdirSync(join(declaredOnly.root, '.continuity', 'procedures'), { recursive: true });
+mkdirSync(join(declaredOnly.root, '.continuity', 'cases'), { recursive: true });
+writeFileSync(
+  join(
+    declaredOnly.root,
+    '.continuity',
+    'procedures',
+    'project.verify-declared-level1-tests.1.0.0.procedure.json',
+  ),
+  '{}\n',
+);
+writeFileSync(join(declaredOnly.root, '.continuity', 'cases', 'level1.case.json'), '{}\n');
+declaredOnly.git(['add', '-A']);
+declaredOnly.git([
+  'commit',
+  '--quiet',
+  '--no-gpg-sign',
+  '-m',
+  'the declaration, but no acceptance',
+]);
 
 afterAll(() => {
   rmSync(notARepository, { recursive: true, force: true });
-  rmSync(undeclaredRepository, { recursive: true, force: true });
+  rmSync(undeclared.root, { recursive: true, force: true });
+  rmSync(declaredOnly.root, { recursive: true, force: true });
 });
 
 function invoke(env: Record<string, string>) {
@@ -78,7 +119,7 @@ describe('the opt-in real-consumer runner refuses loudly', () => {
   it('with a source whose HEAD carries no committed declaration, naming the two product paths', () => {
     const result = invoke({
       CONTINUITY_REAL_CONSUMER: '1',
-      CONTINUITY_REAL_CONSUMER_ROOT: undeclaredRepository,
+      CONTINUITY_REAL_CONSUMER_ROOT: undeclared.root,
     });
     expect(result.status).toBe(1);
     expect(result.stderr).toContain(
@@ -90,6 +131,20 @@ describe('the opt-in real-consumer runner refuses loudly', () => {
     expect(result.stderr).toContain('never writes the declaration as a played hand');
   });
 
+  it('with a source whose HEAD carries no committed acceptance, naming the two product paths', () => {
+    const result = invoke({
+      CONTINUITY_REAL_CONSUMER: '1',
+      CONTINUITY_REAL_CONSUMER_ROOT: declaredOnly.root,
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('.continuity/profile.json');
+    expect(result.stderr).toContain('.continuity/ledger/events.jsonl');
+    expect(result.stderr).toContain('reads the consumer’s own committed acceptance');
+    expect(result.stderr).toContain('Commit the accepted profile and the acceptance ledger');
+    // The per-run acceptance acts are retired, not kept in reserve.
+    expect(result.stderr).toContain('never re-accepts in the copy');
+  });
+
   it('never names a path into an evidence repository in any refusal', () => {
     const refusals = [
       invoke({}),
@@ -97,7 +152,11 @@ describe('the opt-in real-consumer runner refuses loudly', () => {
       invoke({ CONTINUITY_REAL_CONSUMER: '1', CONTINUITY_REAL_CONSUMER_ROOT: notARepository }),
       invoke({
         CONTINUITY_REAL_CONSUMER: '1',
-        CONTINUITY_REAL_CONSUMER_ROOT: undeclaredRepository,
+        CONTINUITY_REAL_CONSUMER_ROOT: undeclared.root,
+      }),
+      invoke({
+        CONTINUITY_REAL_CONSUMER: '1',
+        CONTINUITY_REAL_CONSUMER_ROOT: declaredOnly.root,
       }),
     ];
     for (const result of refusals) {

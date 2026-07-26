@@ -1,21 +1,25 @@
 #!/usr/bin/env node
 // The opt-in real-consumer runner (increment 10, ADR-0018; per-assertion
 // shape since increment 11, ADR-0019; reading the consumer's own committed
-// declaration since increment 12, ADR-0020).
+// declaration since increment 12, ADR-0020; reading its committed acceptance
+// since increment 13, ADR-0021).
 //
-// It drives the exact machinery consumer-test scenario j asserts and demo
-// scenario K narrates — the tracked-bytes archive copy, the sidecar install,
-// the real scan, the reviewed acceptance binding the consumer's own declared
-// TAP variant, the per-assertion Case judged by the test Check, the
-// coexistence proof, disposal — against the REAL consumer repository. It
-// spends nothing and invokes no model: every step is command + check only.
+// It drives the exact machinery consumer-test scenario k asserts and demo
+// scenario L narrates — the tracked-bytes archive copy, the sidecar install,
+// the rescan preview against the committed acceptance, the per-assertion
+// Case judged by the test Check, the append-only coexistence proof,
+// disposal — against the REAL consumer repository. It spends nothing and
+// invokes no model: every step is command + check only.
 //
-// This runner writes no declaration and plays no hand. The per-assertion
-// Procedure and the definition of done are the consumer's own committed
-// files, read from its tracked bytes at HEAD; if the source does not carry
-// them, the runner refuses loudly — it never quietly writes them again
-// (ADR-0020 D-B). Acceptance remains a per-run human act in the disposable
-// copy.
+// Both halves of the consumer's standing state are read from its own tracked
+// bytes at HEAD, committed by its owner-authorized hand: the DECLARATION
+// (the per-assertion Procedure and the definition of done, since ADR-0020)
+// and the ACCEPTANCE (the accepted Project Profile binding the TAP variant,
+// and the acceptance ledger, since ADR-0021). This runner writes no
+// declaration, performs no acceptance act, and selects nothing: it reads.
+// The only thing it accepts is the per-run human-floor Case Decision. If the
+// source does not carry either half, the runner refuses loudly — it never
+// quietly writes or re-accepts anything on the consumer's behalf.
 //
 // It is NEVER part of `verify`, `test`, `test:consumer`, or `demo`. It is
 // gated exactly as the live test is gated: it refuses loudly unless
@@ -25,9 +29,10 @@
 //
 // The boundary, stated once and enforced structurally: the only commands ever
 // run against the source repository are read-only (`git rev-parse`,
-// `git status`, `git archive`, `git ls-files`). The copy is a `git archive`
-// extraction of tracked bytes at HEAD — never `cp -R` of the working tree —
-// so `.env` and every other ignored or untracked file cannot reach it.
+// `git status`, `git archive`, `git ls-files`, `git ls-tree`). The copy is a
+// `git archive` extraction of tracked bytes at HEAD — never `cp -R` of the
+// working tree — so `.env` and every other ignored or untracked file cannot
+// reach it.
 //
 // The verdict of the real suite is the RECORD, not this runner's pass/fail.
 // A genuine failure of the real suite is a valid demonstration — the product
@@ -43,6 +48,7 @@ import { join } from 'node:path';
 import { EXIT_MACHINERY, runnerExitCode } from './exit-codes.mjs';
 
 import {
+  appendOnlyContinuation,
   digestContinuityFiles,
   disposeConsumer,
   installSidecar,
@@ -54,28 +60,31 @@ import {
 } from '../harness/consumer-harness.mjs';
 
 /**
- * The real declared script a human selects at acceptance — since increment 11
- * the TAP-emitting variant the consumer's owner declared himself
- * (`node --test --test-reporter=tap tests/continuity-level-1.test.mjs`),
- * exactly the one-line move the product's signpost promises every consumer.
- * With readable declared evidence, the per-assertion shape — the product's
- * preferred evidence — is available on the real project (ADR-0019 D-C).
- */
-const REAL_TEST_SCRIPT = 'test:continuity-level1:tap';
-
-/**
  * The consumer's committed declaration — two relative product paths this
  * runner reads and never writes (ADR-0020 D-A/D-B): the per-assertion
  * Procedure and the definition of done, committed in the consumer's own tree
  * by its owner-authorized hand. The Procedure reference passed to the Run
  * and the completion-condition count come from these files' own content; the
  * runner performs no byte or content check of them against anything — the
- * product's own validation (`procedure accept`, `case open --from`) is the
- * gate, and whose declaration this is stays the consumer's.
+ * product's own validation (`case open --from`, the acceptance digest pinned
+ * at load) is the gate, and whose declaration this is stays the consumer's.
  */
 const REAL_PROCEDURE_PATH =
   '.continuity/procedures/project.verify-declared-level1-tests.1.0.0.procedure.json';
 const REAL_PROPOSAL_PATH = '.continuity/cases/level1.case.json';
+
+/**
+ * The consumer's committed acceptance — two relative product paths this
+ * runner reads and never writes (ADR-0021 D-A/D-B): the accepted Project
+ * Profile (which binds the operator's selected test script, so the runner
+ * no longer selects one) and the acceptance ledger the per-run history
+ * appends after. The product's own gates hold: the profile is validated on
+ * read, the ledger replay fails closed on corruption, and the Procedure
+ * digest is pinned at load. The `.gitignore` beside them is hygiene, not
+ * acceptance state, and is not required at HEAD.
+ */
+const REAL_PROFILE_PATH = '.continuity/profile.json';
+const REAL_LEDGER_PATH = '.continuity/ledger/events.jsonl';
 
 const say = (line = '') => console.log(line);
 
@@ -179,6 +188,29 @@ if (missingDeclaration.length > 0) {
   process.exit(EXIT_MACHINERY);
 }
 
+// The fifth refusal mode (ADR-0021 D-B), pre-copy and read-only: this runner
+// reads the consumer's own committed acceptance and performs no acceptance
+// act itself. Same `git ls-tree` against the source's HEAD tree only. No
+// fallback path exists: the per-run acceptance acts are retired, not kept in
+// reserve — on a drifted tree a per-run `init --accept` would silently mint
+// an unreviewed superseding profile inside the copy, masking the consumer's
+// staleness behind a script's acceptance.
+const missingAcceptance = [REAL_PROFILE_PATH, REAL_LEDGER_PATH].filter((path) => {
+  const listed = run('git', ['ls-tree', '--name-only', 'HEAD', '--', path], { cwd: sourceRepo });
+  return listed.status !== 0 || listed.stdout.trim().length === 0;
+});
+if (missingAcceptance.length > 0) {
+  console.error(
+    'This runner reads the consumer’s own committed acceptance — the accepted Project Profile ' +
+      'and the acceptance ledger — and performs no acceptance act itself. The source ' +
+      `repository at HEAD does not carry: ${missingAcceptance.join(', ')}. Commit the accepted ` +
+      'profile and the acceptance ledger in the consumer’s own tree, then run again. This ' +
+      'runner refuses loudly rather than skipping, and it never re-accepts in the copy on the ' +
+      'consumer’s behalf.',
+  );
+  process.exit(EXIT_MACHINERY);
+}
+
 // -------------------------------------------------- the source, read-only --
 
 const readGit = (args) => mustRun('git', args, { cwd: sourceRepo }).stdout.trim();
@@ -236,61 +268,69 @@ try {
     !existsSync(join(copy, 'node_modules')),
   );
 
+  // The committed ledger's bytes, captured before the first product command:
+  // the coexistence proof holds this file to the append-only class — the
+  // post-run ledger must begin byte-exactly with this prefix, `seq`
+  // continuing strictly — while every other foreign file keeps byte-identity.
   const foreignBefore = digestContinuityFiles(copy);
+  const committedLedger = readFileSync(join(copy, REAL_LEDGER_PATH), 'utf8');
   say(
     wrap(
       `The project's own foreign .continuity/ rode along in the tracked bytes: ` +
-        `${Object.keys(foreignBefore).length} files, digested before Continuity runs.`,
+        `${Object.keys(foreignBefore).length} files, digested before Continuity runs. The ` +
+        `committed ledger's ${
+          committedLedger.split('\n').filter(Boolean).length
+        } acceptance events are the prefix every per-run event must append after.`,
       '  ',
     ),
   );
 
-  // ------------------------------------------------------- the real scan --
+  // -------------------- the committed acceptance, and the rescan preview --
+
+  const committedProfile = JSON.parse(readFileSync(join(copy, REAL_PROFILE_PATH), 'utf8'));
+  const boundCommand = (committedProfile.commands?.test?.argv ?? []).join(' ');
 
   say();
-  say('── The real scan, and the reviewed acceptance');
+  say('── The committed acceptance, and the rescan preview');
   say();
-  const proposal = cli(['init', '--test-script', REAL_TEST_SCRIPT, '--format', 'json']);
-  machinery(
-    '`continuity init` succeeds against the real declaration',
-    proposal.status === 0,
-    proposal.stderr,
+  say(
+    wrap(
+      'This runner performed no acceptance act: the accepted Project Profile and the ' +
+        "acceptance ledger were read from the consumer's own tracked bytes at HEAD, committed " +
+        'by its owner-authorized hand. The bound test command comes from the committed ' +
+        `profile: ${boundCommand}. The declared \`test\` fan-out stays a fact on the profile ` +
+        'and is never run.',
+      '  ',
+    ),
   );
-  const proposed =
-    proposal.status === 0 ? JSON.parse(proposal.stdout) : { facts: [], commands: {} };
-  say('  Continuity read the real declaration and proposed:');
+
+  const rescan = cli(['init', '--format', 'json']);
+  machinery(
+    '`continuity init` (the rescan preview) succeeds against the committed acceptance',
+    rescan.status === 0,
+    rescan.stderr,
+  );
+  const rescanPayload = rescan.status === 0 ? JSON.parse(rescan.stdout) : {};
+  const proposed = rescanPayload.proposal ?? { facts: [], commands: {} };
+  say();
+  say('  The rescan preview re-applied the accepted selections and proposed:');
   say(`    project: ${proposed.project_name}`);
   for (const fact of proposed.facts ?? []) {
     say(
       `    fact: ${fact.kind} = ${JSON.stringify(fact.value)}  (${fact.source}, confidence ${fact.confidence})`,
     );
   }
-  say(`    bound test command: ${proposed.commands.test?.argv.join(' ')}`);
-  machinery(
-    'the proposed bound command is the selected level-1 script, run by pnpm',
-    JSON.stringify(proposed.commands.test?.argv) ===
-      JSON.stringify(['pnpm', 'run', '--silent', REAL_TEST_SCRIPT]),
-    JSON.stringify(proposed.commands.test?.argv),
-  );
-
-  const accepted = cli([
-    'init',
-    '--accept',
-    '--reason',
-    'reviewed-and-accepted',
-    '--test-script',
-    REAL_TEST_SCRIPT,
-  ]);
-  machinery('`continuity init --accept` succeeds', accepted.status === 0, accepted.stderr);
+  say(`    bound test command: ${proposed.commands?.test?.argv.join(' ')}`);
   say();
-  say(
-    wrap(
-      `A person selected "${REAL_TEST_SCRIPT}" from the project's own declared scripts and ` +
-        'accepted the profile. The declared `test` fan-out stays a fact on the profile and is ' +
-        'never run.',
-      '  ',
-    ),
-  );
+  if (rescanPayload.diff?.changed === false) {
+    say('  the committed acceptance is current — the rescan proposes no change.');
+  } else {
+    // A proposed diff is the consumer's visible staleness, never a machinery
+    // deviation: the committed acceptance no longer matches the declaration,
+    // and the owner sees it here, verbatim.
+    say("  THE RESCAN PROPOSES A CHANGE — the consumer's own staleness, verbatim:");
+    say(wrap(JSON.stringify(rescanPayload.diff), '    '));
+  }
 
   // ------------------ the definition of done, the consumer's own commit --
 
@@ -300,31 +340,18 @@ try {
   const conditionCount = (declaredProposal.completion_conditions ?? []).length;
 
   say();
-  say("── The definition of done, committed by the consumer's own hand");
+  say("── The standing state, committed by the consumer's own hand — both halves");
   say();
   say(
     wrap(
       'This runner wrote no declaration and played no hand: the per-assertion Procedure ' +
         `(${declaredProcedureRef}) and the definition of done naming the suite's ` +
         `${conditionCount} declared tests were read from the consumer's own tracked bytes at ` +
-        'HEAD, committed by its owner-authorized hand. The consumer declared the TAP variant ' +
-        'the same way — the signposted one-line move — so the declared evidence is readable ' +
-        'and each assertion is judged by the test Check. Acceptance stays a per-run human act ' +
-        'here in the disposable copy.',
+        'HEAD, exactly as the profile and the ledger were. The Procedure was accepted once, ' +
+        'in the committed ledger, its digest pinned at load; nothing is re-accepted per run. ' +
+        'The only thing accepted below is the per-run human-floor Case Decision.',
       '  ',
     ),
-  );
-  const procedureAccepted = cli([
-    'procedure',
-    'accept',
-    REAL_PROCEDURE_PATH,
-    '--reason',
-    'reviewed-and-accepted',
-  ]);
-  machinery(
-    '`continuity procedure accept` succeeds',
-    procedureAccepted.status === 0,
-    procedureAccepted.stderr,
   );
 
   const submitted = cli(['signal', 'submit', '-', '--format', 'json'], {
@@ -412,28 +439,44 @@ try {
   // ------------------------------------------------- the coexistence proof --
 
   say();
-  say('── The coexistence proof, over the real foreign .continuity/');
+  say('── The coexistence proof: byte-identity, and the ledger that appends');
   say();
+  // The committed declaration and the committed acceptance ride along in the
+  // tracked bytes, so they sit in `foreignBefore` and the byte-identity
+  // assertion covers them — with exactly one designed exception: the
+  // committed ledger belongs to the append-only class. The product appends
+  // per-run history after the committed prefix, so the proof for that one
+  // file is the shared continuation proof, the same one scenario k pins
+  // hermetically. Everything new under `.continuity/` must sit at a known
+  // product path — no played-hand category exists any more (ADR-0020 D-B).
   const foreignAfter = digestContinuityFiles(copy);
   const changedForeign = Object.entries(foreignBefore).filter(
-    ([file, digest]) => foreignAfter[file] !== digest,
+    ([file, digest]) => file !== 'ledger/events.jsonl' && foreignAfter[file] !== digest,
   );
-  // The consumer's committed declaration rides along in the tracked bytes,
-  // so it sits in `foreignBefore` and the byte-identity assertion covers it:
-  // the product must read it and leave it byte-untouched. Everything new
-  // under `.continuity/` must sit at a known product path — no played-hand
-  // category exists any more (ADR-0020 D-B).
+  const continuation = appendOnlyContinuation(
+    committedLedger,
+    readFileSync(join(copy, REAL_LEDGER_PATH), 'utf8'),
+  );
   const PRODUCT_PATHS =
     /^(\.gitignore|profile\.json|ledger\/events\.jsonl|lock|evidence\/|diagnostics\/)/;
   const unaccounted = Object.keys(foreignAfter).filter(
     (file) => !(file in foreignBefore) && !PRODUCT_PATHS.test(file),
   );
+  const identityCount = Object.keys(foreignBefore).length - 1;
   say(
-    `  foreign files byte-identical: ${Object.keys(foreignBefore).length - changedForeign.length}` +
-      `/${Object.keys(foreignBefore).length}` +
+    `  foreign files byte-identical: ${identityCount - changedForeign.length}/${identityCount}` +
       (changedForeign.length > 0
         ? ` — CHANGED: ${changedForeign.map(([file]) => file).join(', ')}`
-        : ''),
+        : ' (every committed file except the ledger)'),
+  );
+  say(
+    wrap(
+      `the committed ledger: ${continuation.beginsWithPrefix ? 'still the byte-exact prefix' : 'PREFIX BROKEN'}` +
+        `, ${continuation.appendedCount} events appended, seq ` +
+        `${continuation.seqContinues ? 'continuing without a gap' : 'BROKEN'} from event ` +
+        `${continuation.prefixEventCount}.`,
+      '  ',
+    ),
   );
   say(
     wrap(
@@ -444,18 +487,53 @@ try {
       '  ',
     ),
   );
-  const touched = porcelain(copy, { expand: true });
-  say(wrap(`git status in the copy reports: ${touched.join(', ')}`, '  '));
-  machinery('every foreign .continuity/ file is byte-identical', changedForeign.length === 0);
+  machinery(
+    'every foreign .continuity/ file except the ledger is byte-identical',
+    changedForeign.length === 0,
+  );
+  machinery(
+    'the post-run ledger begins byte-exactly with the committed prefix',
+    continuation.beginsWithPrefix,
+  );
+  machinery(
+    "every appended ledger event continues seq strictly from the committed prefix's count",
+    continuation.appendedCount > 0 && continuation.seqContinues,
+    JSON.stringify(continuation),
+  );
   machinery(
     'everything the product wrote sits at a known product path',
     unaccounted.length === 0,
     unaccounted.join(', '),
   );
+
+  // The run's entire visible footprint in the consumer's tree, honestly: one
+  // appended file. The committed ignore file keeps the product's local
+  // categories out of git status; untracked additions at known product paths
+  // remain legitimate either way.
+  const statusLines = run('git', ['status', '--porcelain', '--untracked-files=all'], { cwd: copy })
+    .stdout.split('\n')
+    .filter(Boolean);
+  const modifiedTracked = statusLines
+    .filter((line) => !line.startsWith('??'))
+    .map((line) => line.slice(3).trim());
+  const untrackedAdditions = statusLines
+    .filter((line) => line.startsWith('??'))
+    .map((line) => line.slice(3).trim());
+  const touched = porcelain(copy, { expand: true });
+  say(wrap(`git status in the copy reports: ${touched.join(', ')}`, '  '));
+  say("  the run's entire visible footprint is one appended file: the ledger.");
   machinery(
-    'git status in the copy lists only .continuity/ paths',
-    touched.length > 0 && touched.every((path) => path.startsWith('.continuity')),
-    touched.join(', '),
+    'the only modified tracked path in the copy is the ledger',
+    JSON.stringify(modifiedTracked) === JSON.stringify(['.continuity/ledger/events.jsonl']),
+    modifiedTracked.join(', '),
+  );
+  machinery(
+    'every untracked addition sits at a known product path under .continuity/',
+    untrackedAdditions.every(
+      (path) =>
+        path.startsWith('.continuity/') && PRODUCT_PATHS.test(path.slice('.continuity/'.length)),
+    ),
+    untrackedAdditions.join(', '),
   );
 
   // ------------------------------------------------- the source, untouched --
@@ -485,10 +563,13 @@ if (deviations.length > 0) {
 say();
 say(
   wrap(
-    'The machinery held: source untouched, secrets structurally excluded, foreign files ' +
-      'byte-identical, writes confined to .continuity/ in a copy that no longer exists. The ' +
-      'verdict reported above is the record; this runner reports it as its documented exit ' +
-      'status (0 verified, 2 otherwise) without changing it.',
+    'The machinery held: source untouched, secrets structurally excluded, both halves of the ' +
+      "consumer's standing state — declaration and acceptance — read from its own tracked " +
+      'bytes at HEAD, every committed file byte-identical except the ledger, which appended ' +
+      'per-run history after its committed prefix in a copy that no longer exists. This ' +
+      'runner accepted nothing but the per-run Case Decision. The verdict reported above is ' +
+      'the record; this runner reports it as its documented exit status (0 verified, 2 ' +
+      'otherwise) without changing it.',
     '',
   ),
 );
