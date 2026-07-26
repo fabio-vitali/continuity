@@ -5,7 +5,7 @@
 // It is not a mock-up: every line below reports something the installed
 // `continuity` binary actually did, in throwaway copies of the example fixtures
 // (Tiny Orders; one shaped like Nestfolio's real declaration for scenarios H
-// and I; and the synthetic twin of scenarios J, K, and L, built on the spot as
+// and I; and the synthetic twin of scenarios J through M, built on the spot as
 // a git repository). If any scenario ends differently from the story, the demo
 // exits non-zero, so it doubles as a smoke check.
 import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -46,6 +46,7 @@ import {
   buildTwinSource,
   commit,
   commitTwinAcceptance,
+  commitTwinRunHistory,
   declareTwinTapVariant,
   digestContinuityFiles,
   disposeConsumer,
@@ -1680,6 +1681,234 @@ function playScenarioL(tarball) {
 }
 
 /**
+ * Scenario M: the record moves forward. The same synthetic twin, whose tree
+ * carries declaration and acceptance; now its owner chooses to remember a
+ * run. The first run's post-run ledger is captured from the disposable copy
+ * before disposal, the commit seam is checked — the captured bytes begin
+ * byte-exactly with what the tree already carries — and the owner's hand
+ * commits them. The second run then starts from a tree that remembers more:
+ * the repeated ask is deduplicated against the committed history, a fresh
+ * Case opens from the same committed definition of done, and the
+ * append-only proof simply moves its prefix. A restore now recovers the
+ * first run's record too — what is lost is only what was never committed.
+ */
+function playScenarioM(tarball) {
+  const source = buildTwinSource('demo-m', { plantForeignIgnoreFile: false });
+  const sidecarInstall = installSidecar(tarball);
+  const ledgerPath = join('.continuity', 'ledger', 'events.jsonl');
+
+  // Declaration and acceptance committed, exactly as scenario L showed.
+  declareTwinTapVariant(source);
+  writeProjectProcedure(source, TWIN_TAP_PROCEDURE);
+  const proposalPath = writeCaseProposal(source, TWIN_TAP_PROPOSAL, 'level1-assertions.case.json');
+  commit(source, 'commit the per-assertion level-1 Procedure and definition of done');
+  const acceptance = commitTwinAcceptance(source, sidecarInstall.cliFor, 'demo-m');
+
+  // The first run, in a disposable copy of the tracked bytes at HEAD.
+  const firstCopy = prepareTrackedBytesCopy(source, 'demo-m-run1');
+  const firstCli = sidecarInstall.cliFor(firstCopy);
+  const acceptancePrefix = readFileSync(join(firstCopy, ledgerPath), 'utf8');
+  const firstSubmitted = JSON.parse(
+    firstCli(['signal', 'submit', '-', '--format', 'json'], {
+      input: JSON.stringify(SIGNAL_ENVELOPE),
+    }).stdout,
+  );
+  const firstCaseId = JSON.parse(
+    firstCli([
+      'case',
+      'open',
+      '--from-signal',
+      firstSubmitted.signal.signal_id,
+      '--from',
+      proposalPath,
+      '--format',
+      'json',
+    ]).stdout,
+  ).case.case_id;
+  firstCli(['case', 'accept', firstCaseId, '--reason', 'outcome-agreed']);
+  const firstRun = firstCli([
+    'run',
+    'start',
+    '--case',
+    firstCaseId,
+    '--procedure',
+    TWIN_TAP_PROCEDURE_REF,
+    '--format',
+    'json',
+  ]);
+  const firstResult = JSON.parse(firstRun.stdout);
+
+  // The capture: the post-run ledger's bytes leave with the operator before
+  // the copy is disposed. The commit seam is checked before any hand
+  // commits; then the owner's hand commits the captured bytes.
+  const capturedBytes = readFileSync(join(firstCopy, ledgerPath), 'utf8');
+  disposeConsumer(firstCopy);
+  const seam = appendOnlyContinuation(acceptancePrefix, capturedBytes);
+  commitTwinRunHistory(source, capturedBytes);
+
+  // The second run, from a tree that remembers more.
+  const copy = prepareTrackedBytesCopy(source, 'demo-m-run2');
+  const cli = sidecarInstall.cliFor(copy);
+  const grownLedger = readFileSync(join(copy, ledgerPath), 'utf8');
+  const rescan = cli(['init', '--format', 'json']);
+  const rescanPayload = rescan.status === 0 ? JSON.parse(rescan.stdout) : {};
+  const resubmitted = JSON.parse(
+    cli(['signal', 'submit', '-', '--format', 'json'], {
+      input: JSON.stringify(SIGNAL_ENVELOPE),
+    }).stdout,
+  );
+  const reopened = JSON.parse(
+    cli([
+      'case',
+      'open',
+      '--from-signal',
+      firstSubmitted.signal.signal_id,
+      '--from',
+      proposalPath,
+      '--format',
+      'json',
+    ]).stdout,
+  );
+  const secondCaseId = reopened.case.case_id;
+  cli(['case', 'accept', secondCaseId, '--reason', 'outcome-agreed']);
+  const secondRun = cli([
+    'run',
+    'start',
+    '--case',
+    secondCaseId,
+    '--procedure',
+    TWIN_TAP_PROCEDURE_REF,
+    '--format',
+    'json',
+  ]);
+  const secondResult = JSON.parse(secondRun.stdout);
+  const afterLedger = readFileSync(join(copy, ledgerPath), 'utf8');
+  const continuation = appendOnlyContinuation(grownLedger, afterLedger);
+  const touched = porcelain(copy, { expand: true });
+
+  // The remedy grew: restore mid-suffix, and the first run's record is part
+  // of what comes back.
+  mustRun('git', ['restore', '--', '.continuity/ledger/events.jsonl'], { cwd: copy });
+  const restored = readFileSync(join(copy, ledgerPath), 'utf8');
+  const recoveredTypes = restored
+    .slice(acceptancePrefix.length)
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => JSON.parse(line).type);
+  const resubmittedAfterRestore = cli(['signal', 'submit', '-', '--format', 'json'], {
+    input: JSON.stringify(SIGNAL_ENVELOPE),
+  });
+  const recovered = appendOnlyContinuation(
+    grownLedger,
+    readFileSync(join(copy, ledgerPath), 'utf8'),
+  );
+
+  say();
+  say('── Scenario M — the record moves forward: committed run history');
+  say();
+  say(
+    wrap(
+      'Scenario L left an honest gap on its own record: every run’s history evaporated with ' +
+        'its copy, and a restore recovered the acceptance and nothing else. This time the ' +
+        'owner chooses to remember. The first run verifies as usual in a disposable copy — ' +
+        `all ${firstResult.checks.length} named tests held — and before the copy is thrown ` +
+        'away, its post-run ledger leaves with the operator: ' +
+        `${seam.prefixEventCount} committed acceptance events with ${seam.appendedCount} ` +
+        'run events appended after them.',
+      '  ',
+    ),
+  );
+  say();
+  say('  The seam is checked before any hand commits: the captured bytes begin,');
+  say('  byte for byte, with what the tree already carries, the sequence continuing');
+  say('  without a gap. Then the owner commits them — one file, one commit, the');
+  say('  project’s own record now. Nothing committed itself.');
+  say();
+  say('  The second run starts from a tree that remembers more:');
+  say('    the rescan still proposes no change;');
+  say(
+    wrap(
+      'the same ask arrives again — and Continuity recognizes it: deduplicated, pointing at ' +
+        `${resubmitted.duplicate_of_signal_id}, the Signal the committed history already ` +
+        'carries. No new authority, no second acceptance.',
+      '    ',
+    ),
+  );
+  say('    a fresh Case opens from the same committed definition of done;');
+  say(`    one Run, and the Case is ${secondResult.outcome}: all three named tests held, again.`);
+  say();
+  say(
+    wrap(
+      'The committed prefix moved, and the proof moved with it: the grown ledger — ' +
+        `${continuation.prefixEventCount} events now — is still the byte-exact beginning of ` +
+        `the post-run ledger, ${continuation.appendedCount} events appended, the sequence ` +
+        'continuing without a gap.',
+      '  ',
+    ),
+  );
+  say(wrap(`git status in the copy reports exactly: ${touched.join(', ')}`, '  '));
+  say();
+  say(
+    wrap(
+      'And the remedy grew. Restore the ledger from version control mid-run, and what comes ' +
+        'back now includes the first run’s record — its Case, its Run, its verdict — not just ' +
+        'the acceptance. What is lost is only what was never committed. The second run’s ' +
+        'history evaporated with its copy, deliberately: the owner’s choice is per-run, and ' +
+        'nothing commits by itself.',
+      '  ',
+    ),
+  );
+
+  expect(
+    'scenario m commits the acceptance and verifies the first run per assertion',
+    acceptance.accepted.status === 0 && firstRun.status === 0 && firstResult.outcome === 'verified',
+  );
+  expect(
+    'scenario m checks the commit seam before the owner commits',
+    seam.beginsWithPrefix && seam.appendedCount > 0 && seam.seqContinues,
+  );
+  expect(
+    'scenario m finds the grown ledger at HEAD and a rescan with no change',
+    grownLedger === capturedBytes && rescanPayload.diff?.changed === false,
+  );
+  expect(
+    'scenario m deduplicates the repeated Signal against the committed history',
+    resubmitted.outcome === 'deduplicated' &&
+      resubmitted.duplicate_of_signal_id === firstSubmitted.signal.signal_id,
+  );
+  expect(
+    'scenario m opens a fresh Case from the same committed proposal',
+    secondCaseId !== firstCaseId && secondResult.outcome === 'verified',
+  );
+  expect(
+    'scenario m appends after the grown prefix, seq continuing strictly',
+    continuation.beginsWithPrefix && continuation.appendedCount > 0 && continuation.seqContinues,
+  );
+  expect(
+    'scenario m touches exactly one tracked path: the ledger',
+    JSON.stringify(touched) === JSON.stringify(['.continuity/ledger/events.jsonl']),
+  );
+  expect(
+    'scenario m recovers the first run’s record from the committed history',
+    restored === grownLedger &&
+      recoveredTypes.includes('case.opened') &&
+      recoveredTypes.includes('run.completed'),
+  );
+  expect(
+    'scenario m continues the sequence from the grown prefix after the restore',
+    resubmittedAfterRestore.status === 0 && recovered.beginsWithPrefix && recovered.seqContinues,
+  );
+  expect(
+    'scenario m never touches the twin source after the owner’s commit',
+    porcelain(source).length === 0,
+  );
+
+  disposeConsumer(copy);
+  disposeConsumer(source);
+  sidecarInstall.dispose();
+}
+
+/**
  * Continuity watching Continuity: the packed binary, pointed at this
  * repository itself — its own consumer since increment 2 — renders the first
  * real rescan. It reads and writes nothing; the stability half of invariant 8
@@ -1750,10 +1979,11 @@ try {
   playScenarioJ(tarball);
   playScenarioK(tarball);
   playScenarioL(tarball);
+  playScenarioM(tarball);
   playSelfRescan(tarball);
 
   say();
-  say('── All twelve endings wrote nothing outside .continuity/.');
+  say('── All thirteen endings wrote nothing outside .continuity/.');
   say(
     wrap(
       'A command that exits successfully is not a finished job, and neither is a confident ' +
@@ -1856,6 +2086,21 @@ try {
         'hand-edited: Continuity refuses loudly, names the line and the version-control ' +
         'remedy, and never repairs accepted history — what a restore recovers is exactly what ' +
         'was committed, which is why an owner may later choose to commit run history too.',
+      '   ',
+    ),
+  );
+  say(
+    wrap(
+      'Scenario M is that choice, made. A run’s history left its disposable copy with the ' +
+        'operator, the seam was checked — the captured bytes begin byte-exactly with what the ' +
+        'tree already carried — and the owner committed them: one file, one commit, by a human ' +
+        'hand. The next run started from a tree that remembers more: the repeated ask was ' +
+        'recognized and deduplicated without gaining any authority, a fresh Case opened from ' +
+        'the same committed definition of done, and the append-only proof simply moved its ' +
+        'prefix forward. A restore now brings back the first run’s record too — what is lost ' +
+        'is only what was never committed. And the second run’s history still evaporated with ' +
+        'its copy, deliberately: committing the record is the owner’s choice, per run, never ' +
+        'the product’s.',
       '   ',
     ),
   );
