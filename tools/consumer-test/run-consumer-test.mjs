@@ -7,11 +7,20 @@
 //
 // The headline assertion is one line of Git: after the whole path has run,
 // `git status --porcelain` in the consumer lists only `.continuity/` paths.
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
+  ACCEPTANCE_FILES,
   AGENT_CASE,
   AGENT_OBJECTIVE,
   CASE,
@@ -41,9 +50,11 @@ import {
   TWIN_TAP_VARIANT_SCRIPT,
   TWIN_TEST_NAMES,
   TWIN_TEST_SCRIPT,
+  appendOnlyContinuation,
   breakTwinSuite,
   buildTwinSource,
   commit,
+  commitTwinAcceptance,
   declareTwinTapVariant,
   createValidator,
   digestContinuityFiles,
@@ -56,6 +67,7 @@ import {
   installPackedArtifact,
   installSidecar,
   listFiles,
+  mustRun,
   nestfolioFixtureRoot,
   packArtifact,
   porcelain,
@@ -1778,6 +1790,250 @@ function runTapMoveScenario(tarball) {
   sidecarInstall.dispose();
 }
 
+/**
+ * The committed acceptance (increment 13). The twin's tree carries both
+ * halves of its standing state — the declaration (scenario j's move) and the
+ * acceptance: the reviewed profile binding the TAP variant, the acceptance
+ * ledger, and the product's own courtesy ignore file, committed by the
+ * twin-owner's hand from bytes the product wrote in a disposable capture
+ * copy. Five movements:
+ *
+ * 1. the acceptance, made once and committed as tracked bytes;
+ * 2. the per-run arc reading it from HEAD — signal, `case open --from` the
+ *    committed proposal, the human-floor Case Decision, one Run, verified
+ *    per assertion — with no acceptance act anywhere per run;
+ * 3. the sharpened coexistence: the committed ledger is the byte-exact
+ *    prefix of the post-run ledger with `seq` continuing strictly, every
+ *    other foreign file byte-identical, and the copy's entire visible
+ *    footprint exactly one modified tracked path;
+ * 4. fail-closed at the public surface: a middle committed line's `seq` is
+ *    rewritten (the botched-merge shape) and any appending command refuses
+ *    loudly, naming the line and the version-control remedy, repairing
+ *    nothing;
+ * 5. the remedy works: restoring the file from the copy's own git history
+ *    recovers exactly the committed history, and the next appending command
+ *    continues `seq` from the committed prefix.
+ */
+function runCommittedAcceptanceScenario(tarball) {
+  console.log('\n── Scenario k: the committed acceptance — the tree remembers, the run appends');
+  const source = buildTwinSource('k-source', { plantForeignIgnoreFile: false });
+  const sidecarInstall = installSidecar(tarball);
+
+  // 1. The acceptance, committed. The project's own hand declares the TAP
+  //    variant and its declaration files; the product writes its acceptance
+  //    state in a disposable capture copy; the owner's hand commits the
+  //    captured bytes into the tree.
+  declareTwinTapVariant(source);
+  writeProjectProcedure(source, TWIN_TAP_PROCEDURE);
+  const proposalPath = writeCaseProposal(source, TWIN_TAP_PROPOSAL, 'level1-assertions.case.json');
+  commit(source, 'commit the per-assertion level-1 Procedure and definition of done');
+  const acceptance = commitTwinAcceptance(source, sidecarInstall.cliFor, 'k');
+  check(
+    'the product accepts the TAP-variant binding in the capture copy',
+    acceptance.accepted.status === 0,
+    acceptance.accepted.stderr,
+  );
+  check(
+    'the product accepts the committed Procedure in the capture copy',
+    acceptance.procedureAccepted.status === 0,
+    acceptance.procedureAccepted.stderr,
+  );
+  check(
+    "the captured ignore file is the product's own courtesy file, calling portable truth committed",
+    acceptance.files['.gitignore'].includes('Portable truth') &&
+      acceptance.files['.gitignore'].includes('is committed'),
+    acceptance.files['.gitignore'],
+  );
+  const acceptanceEvents = acceptance.files['ledger/events.jsonl']
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => JSON.parse(line));
+  check(
+    'the committed ledger holds the acceptance events and nothing else',
+    acceptanceEvents.length > 0 &&
+      acceptanceEvents.every((event) =>
+        ['decision.recorded', 'profile.accepted', 'procedure.accepted'].includes(event.type),
+      ),
+    acceptanceEvents.map((event) => event.type).join(', '),
+  );
+  const headFiles = mustRun('git', ['ls-tree', '-r', '--name-only', 'HEAD'], {
+    cwd: source,
+  }).stdout.split('\n');
+  check(
+    'the acceptance state sits in the source as tracked bytes at HEAD, tree clean',
+    ACCEPTANCE_FILES.every((file) => headFiles.includes(`.continuity/${file}`)) &&
+      porcelain(source, { expand: true }).length === 0,
+  );
+  const sourceDigestAfterAcceptance = digestTree(source);
+
+  // 2. The per-run arc, from tracked bytes at HEAD: nothing accepts anything
+  //    except the Case.
+  const copy = prepareTrackedBytesCopy(source, 'k');
+  const cli = sidecarInstall.cliFor(copy);
+  const foreignBefore = digestContinuityFiles(copy);
+  const committedLedger = readFileSync(join(copy, '.continuity', 'ledger', 'events.jsonl'), 'utf8');
+  check(
+    'the acceptance arrived in the copy as tracked bytes at HEAD',
+    ACCEPTANCE_FILES.every((file) => existsSync(join(copy, '.continuity', file))) &&
+      porcelain(copy, { expand: true }).length === 0,
+  );
+
+  const signalId = JSON.parse(
+    cli(['signal', 'submit', '-', '--format', 'json'], { input: JSON.stringify(SIGNAL_ENVELOPE) })
+      .stdout,
+  ).signal.signal_id;
+  const opened = cli([
+    'case',
+    'open',
+    '--from-signal',
+    signalId,
+    '--from',
+    proposalPath,
+    '--format',
+    'json',
+  ]);
+  check('the Case opens from the committed definition of done', opened.status === 0, opened.stderr);
+  const caseId = opened.status === 0 ? JSON.parse(opened.stdout).case.case_id : '';
+  cli(['case', 'accept', caseId, '--reason', 'outcome-agreed']);
+  const started = cli([
+    'run',
+    'start',
+    '--case',
+    caseId,
+    '--procedure',
+    TWIN_TAP_PROCEDURE_REF,
+    '--format',
+    'json',
+  ]);
+  check(
+    'the Run verifies green with no per-run acceptance act: the committed state binds it',
+    started.status === 0,
+    started.stderr,
+  );
+  const result = started.stdout ? JSON.parse(started.stdout) : { checks: [] };
+  check(
+    'the Case outcome is "verified", one condition per named test',
+    result.outcome === 'verified' &&
+      result.checks.length === TWIN_TEST_NAMES.length &&
+      result.checks.every((entry) => entry.status === 'passed'),
+    JSON.stringify(
+      result.checks.map((entry) => [entry.completion_condition_ids?.[0], entry.status]),
+    ),
+  );
+
+  // 3. The sharpened coexistence, via the shared append-only proof.
+  const afterLedger = readFileSync(join(copy, '.continuity', 'ledger', 'events.jsonl'), 'utf8');
+  const continuation = appendOnlyContinuation(committedLedger, afterLedger);
+  check(
+    'the post-run ledger begins byte-exactly with the committed prefix',
+    continuation.beginsWithPrefix,
+  );
+  check(
+    "every appended event continues seq strictly from the committed prefix's count",
+    continuation.appendedCount > 0 && continuation.seqContinues,
+    JSON.stringify(continuation),
+  );
+  const appendedTypes = afterLedger
+    .slice(committedLedger.length)
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => JSON.parse(line).type);
+  check(
+    'the appended history re-accepts nothing: no profile or Procedure acceptance per run',
+    appendedTypes.length > 0 &&
+      !appendedTypes.includes('profile.accepted') &&
+      !appendedTypes.includes('procedure.accepted'),
+    appendedTypes.join(', '),
+  );
+  const foreignAfter = digestContinuityFiles(copy);
+  check(
+    'every foreign file except the ledger is byte-identical — profile, ignore file, declaration',
+    Object.entries(foreignBefore).every(([file, digest]) =>
+      file === 'ledger/events.jsonl'
+        ? foreignAfter[file] !== digest
+        : foreignAfter[file] === digest,
+    ),
+    JSON.stringify(Object.keys(foreignBefore)),
+  );
+  const touched = porcelain(copy, { expand: true });
+  check(
+    'git status in the copy reports exactly one modified tracked path: the ledger',
+    JSON.stringify(touched) === JSON.stringify(['.continuity/ledger/events.jsonl']),
+    touched.join(', '),
+  );
+
+  // 4. Fail-closed at the public surface: a middle committed line's seq is
+  //    rewritten — the botched-merge shape, never the crash-tail (the
+  //    trailing newline stays).
+  const lines = afterLedger.split('\n');
+  const corruptedLine = lines[1].replace(/"seq":2\b/, '"seq":99');
+  check(
+    "the corruption rewrites a middle committed line's seq — the botched-merge shape",
+    corruptedLine !== lines[1],
+  );
+  const corrupted = [lines[0], corruptedLine, ...lines.slice(2)].join('\n');
+  writeFileSync(join(copy, '.continuity', 'ledger', 'events.jsonl'), corrupted, 'utf8');
+  const refused = cli(['signal', 'submit', '-', '--format', 'json'], {
+    input: JSON.stringify(SIGNAL_ENVELOPE),
+  });
+  check(
+    'an appending command through the packed CLI refuses the corrupt ledger, fail-closed',
+    refused.status === 2,
+    `exited ${refused.status}`,
+  );
+  check(
+    'the refusal names the corrupt line and the version-control remedy',
+    refused.stderr.includes('The ledger is corrupt at line 2') &&
+      refused.stderr.includes('restore the file from version control'),
+    refused.stderr.trim(),
+  );
+  check(
+    "the ledger's bytes are unchanged after the refusal — refused loudly, never repaired",
+    readFileSync(join(copy, '.continuity', 'ledger', 'events.jsonl'), 'utf8') === corrupted,
+  );
+
+  // 5. The remedy is the message's literal advice: restore from the copy's
+  //    own git history. What comes back is exactly the committed history —
+  //    the un-committed per-run suffix is what is lost.
+  mustRun('git', ['restore', '--', '.continuity/ledger/events.jsonl'], { cwd: copy });
+  check(
+    'the restore recovers exactly the committed history',
+    readFileSync(join(copy, '.continuity', 'ledger', 'events.jsonl'), 'utf8') === committedLedger,
+  );
+  const resubmitted = cli(['signal', 'submit', '-', '--format', 'json'], {
+    input: JSON.stringify(SIGNAL_ENVELOPE),
+  });
+  check(
+    'the next appending command succeeds after the restore',
+    resubmitted.status === 0,
+    resubmitted.stderr,
+  );
+  const recovered = appendOnlyContinuation(
+    committedLedger,
+    readFileSync(join(copy, '.continuity', 'ledger', 'events.jsonl'), 'utf8'),
+  );
+  check(
+    'the recovered ledger continues seq from the committed prefix',
+    recovered.beginsWithPrefix &&
+      recovered.seqContinues &&
+      recovered.appendedSeqs[0] === recovered.prefixEventCount + 1,
+    JSON.stringify(recovered),
+  );
+
+  check(
+    'the twin source repository is byte-identical after the whole per-run arc',
+    digestTree(source) === sourceDigestAfterAcceptance && porcelain(source).length === 0,
+  );
+
+  if (KEEP) {
+    console.log(`  CONTINUITY_KEEP_FIXTURE=1 — preserved at ${copy}`);
+  } else {
+    disposeConsumer(copy);
+  }
+  disposeConsumer(source);
+  sidecarInstall.dispose();
+}
+
 async function main() {
   console.log('Continuity — isolated consumer test (ADR-0006)\n');
 
@@ -1798,6 +2054,7 @@ async function main() {
     runGrownConsumerScenario(tarball);
     runSpecTwinScenario(tarball);
     runTapMoveScenario(tarball);
+    runCommittedAcceptanceScenario(tarball);
   } finally {
     rmSync(packDir, { recursive: true, force: true });
   }

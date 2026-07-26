@@ -5,10 +5,10 @@
 // It is not a mock-up: every line below reports something the installed
 // `continuity` binary actually did, in throwaway copies of the example fixtures
 // (Tiny Orders; one shaped like Nestfolio's real declaration for scenarios H
-// and I; and the synthetic twin of scenarios J and K, built on the spot as a
-// git repository). If any scenario ends differently from the story, the demo
+// and I; and the synthetic twin of scenarios J, K, and L, built on the spot as
+// a git repository). If any scenario ends differently from the story, the demo
 // exits non-zero, so it doubles as a smoke check.
-import { cpSync, existsSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import {
@@ -41,9 +41,11 @@ import {
   TWIN_TAP_VARIANT_SCRIPT,
   TWIN_TEST_NAMES,
   TWIN_TEST_SCRIPT,
+  appendOnlyContinuation,
   breakTwinSuite,
   buildTwinSource,
   commit,
+  commitTwinAcceptance,
   declareTwinTapVariant,
   digestContinuityFiles,
   disposeConsumer,
@@ -52,6 +54,7 @@ import {
   growNestfolioConsumer,
   installPackedArtifact,
   installSidecar,
+  mustRun,
   nestfolioFixtureRoot,
   packArtifact,
   porcelain,
@@ -1513,6 +1516,170 @@ function playScenarioK(tarball) {
 }
 
 /**
+ * Scenario L: the tree that remembers. The same synthetic twin, whose tree
+ * now carries both halves of its standing state: the declaration (scenario
+ * K's move) and the acceptance — the reviewed profile binding the TAP
+ * variant, the ledger of acceptance events, and the product's own courtesy
+ * ignore file — committed by the owner's hand from bytes the product wrote
+ * in a disposable copy. A later run reads them from tracked bytes at HEAD
+ * and accepts nothing but the Case; its entire visible footprint is one
+ * appended file. Then a committed ledger line is hand-corrupted, and the
+ * product refuses loudly rather than repairing accepted history.
+ */
+function playScenarioL(tarball) {
+  const source = buildTwinSource('demo-l', { plantForeignIgnoreFile: false });
+  const sidecarInstall = installSidecar(tarball);
+
+  // The tree learns to remember: declaration committed, then the acceptance
+  // captured from a disposable copy and committed by the owner's hand.
+  declareTwinTapVariant(source);
+  writeProjectProcedure(source, TWIN_TAP_PROCEDURE);
+  const proposalPath = writeCaseProposal(source, TWIN_TAP_PROPOSAL, 'level1-assertions.case.json');
+  commit(source, 'commit the per-assertion level-1 Procedure and definition of done');
+  const acceptance = commitTwinAcceptance(source, sidecarInstall.cliFor, 'demo-l');
+  const acceptanceEventCount = acceptance.files['ledger/events.jsonl']
+    .split('\n')
+    .filter(Boolean).length;
+
+  // The per-run arc, in a fresh copy of the tracked bytes at HEAD.
+  const copy = prepareTrackedBytesCopy(source, 'demo-l');
+  const cli = sidecarInstall.cliFor(copy);
+  const committedLedger = readFileSync(join(copy, '.continuity', 'ledger', 'events.jsonl'), 'utf8');
+
+  const signalId = JSON.parse(
+    cli(['signal', 'submit', '-', '--format', 'json'], { input: JSON.stringify(SIGNAL_ENVELOPE) })
+      .stdout,
+  ).signal.signal_id;
+  const caseId = JSON.parse(
+    cli(['case', 'open', '--from-signal', signalId, '--from', proposalPath, '--format', 'json'])
+      .stdout,
+  ).case.case_id;
+  cli(['case', 'accept', caseId, '--reason', 'outcome-agreed']);
+  const runResult = cli([
+    'run',
+    'start',
+    '--case',
+    caseId,
+    '--procedure',
+    TWIN_TAP_PROCEDURE_REF,
+    '--format',
+    'json',
+  ]);
+  const result = JSON.parse(runResult.stdout);
+
+  const afterLedger = readFileSync(join(copy, '.continuity', 'ledger', 'events.jsonl'), 'utf8');
+  const continuation = appendOnlyContinuation(committedLedger, afterLedger);
+  const touched = porcelain(copy, { expand: true });
+
+  // The botched merge: a middle committed line's seq is rewritten by hand.
+  const lines = afterLedger.split('\n');
+  const corrupted = [lines[0], lines[1].replace(/"seq":2\b/, '"seq":99'), ...lines.slice(2)].join(
+    '\n',
+  );
+  writeFileSync(join(copy, '.continuity', 'ledger', 'events.jsonl'), corrupted, 'utf8');
+  const refused = cli(['signal', 'submit', '-'], { input: JSON.stringify(SIGNAL_ENVELOPE) });
+  const bytesAfterRefusal = readFileSync(
+    join(copy, '.continuity', 'ledger', 'events.jsonl'),
+    'utf8',
+  );
+
+  // The remedy is the message's own advice: restore from version control.
+  mustRun('git', ['restore', '--', '.continuity/ledger/events.jsonl'], { cwd: copy });
+  const restoredLedger = readFileSync(join(copy, '.continuity', 'ledger', 'events.jsonl'), 'utf8');
+  const resubmitted = cli(['signal', 'submit', '-', '--format', 'json'], {
+    input: JSON.stringify(SIGNAL_ENVELOPE),
+  });
+  const recovered = appendOnlyContinuation(
+    committedLedger,
+    readFileSync(join(copy, '.continuity', 'ledger', 'events.jsonl'), 'utf8'),
+  );
+
+  say();
+  say('── Scenario L — the tree that remembers: the committed acceptance');
+  say();
+  say(
+    wrap(
+      'The same synthetic twin, met one last time. Until now, every run in a fresh copy began ' +
+        'by accepting everything again — the profile, the recipe — decided per run and thrown ' +
+        "away with the copy. This time the project's own tree remembers. Its owner committed " +
+        'the acceptance once: the reviewed profile that binds the TAP variant, the ledger ' +
+        `holding the ${acceptanceEventCount} acceptance events and nothing else, and the ignore ` +
+        'file Continuity wrote as a courtesy — the exact three files that ignore file itself ' +
+        'calls portable truth.',
+      '  ',
+    ),
+  );
+  say();
+  say('  A fresh copy is made from the tracked bytes at HEAD, and the acceptance is');
+  say('  simply there. Nothing accepts anything again — except the Case:');
+  say('    a Signal arrives; a Case opens from the committed definition of done;');
+  say('    a person accepts the Case — the one per-run human decision left;');
+  say(`    one Run, and the Case is ${result.outcome}: all three named tests held.`);
+  say();
+  say("  The run's entire visible footprint in the project's tree is one appended file:");
+  say(wrap(`git status in the copy reports exactly: ${touched.join(', ')}`, '    '));
+  say(
+    wrap(
+      `The committed ledger is still the beginning of the new one, byte for byte, and the ` +
+        `${continuation.appendedCount} appended events continue its sequence without a gap: ` +
+        `${continuation.appendedSeqs.slice(0, 3).join(', ')}, …`,
+      '    ',
+    ),
+  );
+  say();
+  say('  Then someone botches a merge: a committed line’s sequence number is');
+  say('  rewritten by hand. The next command refuses:');
+  say(wrap(firstSentences(refused.stderr, 2), '    '));
+  say('    the bytes were left exactly as found — refused loudly, never repaired.');
+  say();
+  say(
+    wrap(
+      'The remedy is the message’s own advice: restore the file from version control. What ' +
+        'comes back is exactly the committed history — the un-committed per-run events are ' +
+        'what is lost, which is why an owner may later choose to commit run history too. The ' +
+        'next command then succeeds, continuing the sequence from the committed prefix.',
+      '  ',
+    ),
+  );
+
+  expect(
+    'scenario l commits the product-written acceptance files',
+    acceptance.accepted.status === 0 && acceptance.procedureAccepted.status === 0,
+  );
+  expect(
+    'scenario l verifies per assertion with no per-run acceptance act',
+    runResult.status === 0 && result.outcome === 'verified' && result.checks.length === 3,
+  );
+  expect(
+    'scenario l appends after the committed prefix, seq continuing strictly',
+    continuation.beginsWithPrefix && continuation.appendedCount > 0 && continuation.seqContinues,
+  );
+  expect(
+    'scenario l touches exactly one tracked path: the ledger',
+    JSON.stringify(touched) === JSON.stringify(['.continuity/ledger/events.jsonl']),
+  );
+  expect(
+    'scenario l refuses the corrupt ledger loudly, naming line and remedy',
+    refused.status === 2 &&
+      refused.stderr.includes('The ledger is corrupt at line 2') &&
+      refused.stderr.includes('restore the file from version control'),
+  );
+  expect('scenario l repairs nothing on refusal', bytesAfterRefusal === corrupted);
+  expect(
+    'scenario l recovers the committed history and continues after the restore',
+    restoredLedger === committedLedger &&
+      resubmitted.status === 0 &&
+      recovered.beginsWithPrefix &&
+      recovered.seqContinues,
+  );
+  expect('scenario l never touches the twin source repository', porcelain(source).length === 0);
+
+  disposeConsumer(copy);
+  disposeConsumer(source);
+  sidecarInstall.dispose();
+}
+
+/**
  * Continuity watching Continuity: the packed binary, pointed at this
  * repository itself — its own consumer since increment 2 — renders the first
  * real rescan. It reads and writes nothing; the stability half of invariant 8
@@ -1582,10 +1749,11 @@ try {
   playScenarioI(tarball);
   playScenarioJ(tarball);
   playScenarioK(tarball);
+  playScenarioL(tarball);
   playSelfRescan(tarball);
 
   say();
-  say('── All eleven endings wrote nothing outside .continuity/.');
+  say('── All twelve endings wrote nothing outside .continuity/.');
   say(
     wrap(
       'A command that exits successfully is not a finished job, and neither is a confident ' +
@@ -1673,6 +1841,21 @@ try {
         'TAP-emitting variant script in its own package.json, a rescan that shows no diff until ' +
         'a person rebinds, a superseding acceptance, and then the evidence shape the product ' +
         'prefers — one condition per named test, each with its own proof.',
+      '   ',
+    ),
+  );
+  say(
+    wrap(
+      "Scenario L completes what K began: a project's tree can carry not just its definition " +
+        'of done but its acceptance — the reviewed profile and the ledger of acceptance ' +
+        'events, committed like any other reviewed configuration, in the exact set the ' +
+        "product's own ignore file calls portable truth. A later run reads them from the " +
+        'tracked bytes at HEAD and accepts nothing except the Case; its entire visible ' +
+        'footprint is one appended file whose committed beginning never changes. And because ' +
+        'the ledger is now a committed file, the demo also shows what happens when history is ' +
+        'hand-edited: Continuity refuses loudly, names the line and the version-control ' +
+        'remedy, and never repairs accepted history — what a restore recovers is exactly what ' +
+        'was committed, which is why an owner may later choose to commit run history too.',
       '   ',
     ),
   );

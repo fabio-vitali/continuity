@@ -870,8 +870,16 @@ function twinFactsModule(projectName, factCount) {
  * project's own hand: tracked files committed, then an ignored `.env` written
  * into the working tree only — present at the source, structurally absent
  * from any tracked-bytes copy.
+ *
+ * `plantForeignIgnoreFile: false` builds the twin without its planted
+ * `.continuity/.gitignore` — the real consumer's shape, where no continuity
+ * ignore rules exist until the product writes its own courtesy file at
+ * acceptance. Scenario k needs exactly that: the committed ignore file must
+ * be the product's, so the committed acceptance keeps evidence/ and lock
+ * invisible. Scenarios i and j keep the planted file and its yield proof
+ * unchanged.
  */
-export function buildTwinSource(scenarioId) {
+export function buildTwinSource(scenarioId, { plantForeignIgnoreFile = true } = {}) {
   const source = mkdtempSync(join(tmpdir(), `continuity-twin-${scenarioId}-`));
   const projectName = 'spec-twin-consumer';
 
@@ -951,7 +959,9 @@ export function buildTwinSource(scenarioId) {
   // product knows; the third is the product's own ignore-file path, planted
   // deliberately so the write-if-absent yield is pinned by the digest proof.
   mkdirSync(join(source, '.continuity', 'derived'), { recursive: true });
-  writeFileSync(join(source, '.continuity', '.gitignore'), TWIN_FOREIGN_GITIGNORE);
+  if (plantForeignIgnoreFile) {
+    writeFileSync(join(source, '.continuity', '.gitignore'), TWIN_FOREIGN_GITIGNORE);
+  }
   writeFileSync(
     join(source, '.continuity', 'audit.ndjson'),
     `${JSON.stringify({
@@ -986,6 +996,101 @@ export function breakTwinSuite(copy) {
     twinFactsModule('spec-twin-consumer', 3),
   );
   return commit(copy, 'the project breaks its own level-1 system');
+}
+
+// ------------------------------------------- the committed acceptance (inc 13) --
+
+/**
+ * The three product-written files a consumer commits as its acceptance — the
+ * exact set the product's own `.continuity/.gitignore` calls portable truth.
+ * Relative to `.continuity/`.
+ */
+export const ACCEPTANCE_FILES = ['.gitignore', 'profile.json', 'ledger/events.jsonl'];
+
+/**
+ * The append-only continuation proof, computed and never asserted (the
+ * harness rule): given the committed ledger's bytes and the ledger's bytes
+ * after a run, decide whether the current ledger (a) begins byte-exactly
+ * with the committed prefix and (b) appends only lines that parse as JSON
+ * with `seq` continuing strictly from the prefix's event count. Scenario k,
+ * demo L, and the opt-in real runner all judge a run's ledger with exactly
+ * this function, so the chain pins the same proof the real runner applies.
+ */
+export function appendOnlyContinuation(prefixBytes, currentBytes) {
+  const prefixEventCount = prefixBytes.split('\n').filter((line) => line.trim().length > 0).length;
+  const beginsWithPrefix = currentBytes.startsWith(prefixBytes);
+  const appendedLines = beginsWithPrefix
+    ? currentBytes
+        .slice(prefixBytes.length)
+        .split('\n')
+        .filter((line) => line.trim().length > 0)
+    : [];
+  const appendedSeqs = [];
+  let parseFailure = null;
+  for (const line of appendedLines) {
+    try {
+      appendedSeqs.push(JSON.parse(line).seq);
+    } catch (error) {
+      parseFailure = error.message;
+      break;
+    }
+  }
+  const seqContinues =
+    parseFailure === null &&
+    appendedSeqs.length === appendedLines.length &&
+    appendedSeqs.every((seq, index) => seq === prefixEventCount + index + 1);
+  return {
+    prefixEventCount,
+    beginsWithPrefix,
+    appendedCount: appendedLines.length,
+    appendedSeqs,
+    seqContinues,
+    parseFailure,
+  };
+}
+
+/**
+ * The capture-then-commit shape of the acceptance half, played on the twin:
+ * the product writes its acceptance state in a **disposable tracked-bytes
+ * copy** of the source (never in the source's working tree), the harness
+ * captures the three portable files' bytes, disposes the copy, and commits
+ * the captured bytes into the source as the twin-owner's own hand. The
+ * source must already carry the TAP variant script and both declaration
+ * files at HEAD. Returns the raw acceptance results, the captured bytes,
+ * and the acceptance commit, asserting nothing itself.
+ */
+export function commitTwinAcceptance(source, cliFor, scenarioId) {
+  const captureCopy = prepareTrackedBytesCopy(source, `${scenarioId}-capture`);
+  const cli = cliFor(captureCopy);
+  const accepted = cli([
+    'init',
+    '--accept',
+    '--reason',
+    'reviewed-and-accepted',
+    '--test-script',
+    TWIN_TAP_VARIANT_SCRIPT,
+  ]);
+  const procedureAccepted = cli([
+    'procedure',
+    'accept',
+    projectProcedurePath(TWIN_TAP_PROCEDURE),
+    '--reason',
+    'reviewed-and-accepted',
+  ]);
+  const files = Object.fromEntries(
+    ACCEPTANCE_FILES.map((file) => [
+      file,
+      readFileSync(join(captureCopy, '.continuity', file), 'utf8'),
+    ]),
+  );
+  disposeConsumer(captureCopy);
+  for (const [relativePath, bytes] of Object.entries(files)) {
+    const target = join(source, '.continuity', relativePath);
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, bytes, 'utf8');
+  }
+  const acceptanceCommit = commit(source, 'adopt the continuity acceptance: profile and ledger');
+  return { accepted, procedureAccepted, files, acceptanceCommit };
 }
 
 /**
