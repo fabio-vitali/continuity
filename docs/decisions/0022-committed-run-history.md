@@ -1,6 +1,6 @@
 # ADR-0022: Committed Run History, by the Owner's Choice
 
-- Status: **Proposed** (2026-07-26, awaiting the increment-14 completion report)
+- Status: **Accepted** (2026-07-26, on Fabio's go for the increment-14 report)
 - Date: 2026-07-26
 - Scope: increment 14 — the consumer's committed run history, by its owner's
   per-run choice: the opt-in runner gains an opt-in capture surface that
