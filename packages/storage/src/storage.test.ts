@@ -1,8 +1,11 @@
-import { mkdtemp, readFile, rm, writeFile, mkdir } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { readFileSync, statSync } from 'node:fs';
+import { chmod, mkdtemp, readdir, readFile, rm, stat, writeFile, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import type { PendingEvent } from '@continuity/contracts/runtime';
+import { canonicalJson, toRecord } from '@continuity/contracts/runtime';
 import { LockHeldError, PersistenceError, UsageError } from '@continuity/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -283,6 +286,106 @@ describe('reviewed Project Profile', () => {
     await writeFile(paths.profileFile, JSON.stringify(raw), 'utf8');
 
     await expect(profileStore().read()).rejects.toThrow(UsageError);
+  });
+
+  /** The digest an acceptance records over a profile: the same recipe `profile.accepted` pins. */
+  const acceptedDigest = (value: typeof profile) =>
+    createHash('sha256')
+      .update(canonicalJson(toRecord(value)))
+      .digest('hex');
+
+  /**
+   * A profile large enough that a plain truncate-and-write leaves an observable
+   * window. Every revision serializes to the same byte length, so the target's
+   * size is a complete/incomplete oracle a reader can sample cheaply enough to
+   * catch that window.
+   */
+  const largeProfile = (revision: number) => ({
+    ...profile,
+    projectName: `tiny-orders-${revision.toString().padStart(2, '0')}`,
+    facts: Array.from({ length: 4000 }, (_, index) => ({
+      factId: `fact-${index.toString(16).padStart(12, '0')}`,
+      kind: 'test-command' as const,
+      value: 'node --test',
+      source: `package.json#scripts.test.${index.toString().padStart(4, '0')}.${'x'.repeat(40)}`,
+      confidence: 1,
+      method: 'deterministic' as const,
+    })),
+  });
+
+  it('never lets a reader observe a partial or missing Project Profile during a rewrite', async () => {
+    // Every command reads this file and checks it against the digest its
+    // acceptance recorded. A reader that catches a rewrite mid-flight sees bytes
+    // that were never accepted, and reports drift the user did not cause.
+    const store = profileStore();
+    await store.write(largeProfile(0));
+    const completeSize = (await stat(paths.profileFile)).size;
+
+    let sampling = true;
+    let samples = 0;
+    const sizesSeen = new Set<number>();
+    let missing = 0;
+    const reader = (async () => {
+      while (sampling) {
+        try {
+          sizesSeen.add(statSync(paths.profileFile).size);
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code === 'ENOENT') missing += 1;
+          else throw error;
+        }
+        samples += 1;
+        await new Promise<void>((resolve) => setImmediate(resolve));
+      }
+    })();
+
+    for (let revision = 1; revision <= 20; revision += 1) await store.write(largeProfile(revision));
+    sampling = false;
+    await reader;
+
+    // The sampling has to have happened at all for its silence to mean anything.
+    expect(samples).toBeGreaterThan(100);
+    // A complete document is the only thing on that path, ever: the rewrite is a
+    // whole-file replacement, so no reader sees a truncated or absent profile.
+    expect([...sizesSeen].sort((a, b) => a - b)).toEqual([completeSize]);
+    expect(missing).toBe(0);
+    // And what a reader would have read at any of those moments still parses.
+    JSON.parse(readFileSync(paths.profileFile, 'utf8'));
+  }, 30000);
+
+  it('leaves the previously accepted profile intact when its replacement cannot be written', async () => {
+    // Running as root would bypass the permission this test relies on, and the
+    // test would then prove nothing rather than fail honestly.
+    if (process.getuid?.() === 0) return;
+
+    const store = profileStore();
+    await store.write(profile);
+    const acceptedBytes = await readFile(paths.profileFile, 'utf8');
+    const digestAtAcceptance = acceptedDigest(profile);
+
+    const dir = dirname(paths.profileFile);
+    const before = (await readdir(dir)).sort();
+    const { mode } = await stat(dir);
+    // The replacement is written beside its target and renamed over it, so
+    // denying new files in that directory is a write that cannot complete.
+    await chmod(dir, 0o555);
+    try {
+      await expect(
+        store.write({ ...profile, projectName: 'replacement-that-fails' }),
+      ).rejects.toThrow();
+
+      const onDisk = await readFile(paths.profileFile, 'utf8');
+      expect(onDisk).toBe(acceptedBytes);
+      const reread = await profileStore().read();
+      expect(reread).not.toBeNull();
+      // The accepted bytes still match the digest their acceptance recorded, so
+      // the drift refusal does not fire for a write the product itself abandoned.
+      expect(acceptedDigest(reread as typeof profile)).toBe(digestAtAcceptance);
+    } finally {
+      await chmod(dir, mode);
+    }
+
+    // No temporary artifact was left behind beside the target.
+    await expect(readdir(dir).then((entries) => entries.sort())).resolves.toEqual(before);
   });
 });
 

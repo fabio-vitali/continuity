@@ -127,7 +127,105 @@ regression proof. The real-path proof is D-F.
 
 ### D-B. C6a: the accepted Profile reaches disk durably
 
-_(completed at checkpoint 3)_
+**The defect, re-verified before it was fixed.**
+`acceptProfileProposal` (`packages/core/src/application/onboarding.ts:249-259`
+at `cae26ff`) appends `profile.accepted` carrying the Profile's digest and
+**then** calls `ports.profiles.write(profile)`, which was a plain `writeFile`
+(`packages/storage/src/profile.ts:54-66`) — no temporary file, no rename, no
+fsync. A crash between the two, or a `writeFile` that truncated and then failed,
+left an accepted digest that no artifact ever matched, and the very next command
+refused with `profileDriftError`: _"The Project Profile has changed since it was
+accepted … Restore the accepted bytes."_ The product accusing the user of the
+product's own half-finished write.
+
+**What changed.** `JsonProfileStore.write` now writes the replacement to a
+temporary file **in the target's own directory** (a rename is only atomic within
+one filesystem), `fsync`s it, and renames it over the target. On any failure the
+temporary is removed and a `PersistenceError` is raised saying the profile was
+not replaced and the previously accepted bytes are unchanged. After the rename
+the containing directory is `fsync`ed best-effort, so the rename itself survives
+a power loss where the platform permits it; a refusal there changes nothing
+about the bytes already synchronised into the file.
+
+**The ordering is unchanged and is right.** Product truth (`profile.accepted`)
+is still persisted before the configuration it authorizes, and the two are still
+not one transaction: a profile on disk with no accepted Decision behind it would
+be exactly the silent configuration change invariant 8 forbids.
+
+**Scope, deliberately narrow, stated on the record.** The Project Profile store
+only. Out of scope and untouched: evidence payloads
+(`packages/storage/src/evidence.ts` — optional/local by the state contract, and
+never authoritative), the consumer answers file
+(`packages/storage/src/workspace.ts` — an explicit, consumer-invoked write), and
+the write-if-absent `.gitignore` (its `wx` flag has been pinned by the chain
+since increment 11). The ledger already appends with one buffered write plus
+`fsync` (`ledger.ts:106-112`) and was not touched.
+
+**Not taken, and this matters.** C6's second half — recording the Profile's
+canonical bytes in the acceptance event so the artifact is _reconstructible_
+rather than merely detectable — is a schema change and rides the filed format
+revision (D-D). **That is the half that actually closes the window.** What
+landed narrows it: the file is now replaced whole, so the reachable failure is
+no longer "an accepted digest with a truncated file beside it" but "an accepted
+digest with the _previous_ profile beside it", which the drift refusal reports
+correctly and whose remedy is a rescan. Pretending otherwise would be an
+over-claim.
+
+**The red-first record.** Two tests in `packages/storage/src/storage.test.ts`,
+both run against the unmodified store first.
+
+_Test 1, atomicity_ — "never lets a reader observe a partial or missing Project
+Profile during a rewrite". It writes a profile large enough to have an
+observable window (4,000 facts, 1,028,531 bytes; every revision serializes to
+the same length, so the target's size is a complete/incomplete oracle), then
+samples the target's size from the same event loop while twenty rewrites run.
+The determinism problem the handoff anticipated did not arise and no structural
+substitute was needed: against the unmodified store the reader saw three
+distinct sizes where only one was ever an accepted document. Verbatim:
+
+```text
+ FAIL  packages/storage/src/storage.test.ts > reviewed Project Profile > never lets a reader observe a partial or missing Project Profile during a rewrite
+AssertionError: expected [ +0, 524288, 1028531 ] to deeply equal [ 1028531 ]
+
+- Expected
++ Received
+
+  [
++   0,
++   524288,
+    1028531,
+  ]
+```
+
+Zero is the file truncated to nothing by `open(…, 'w')`; 524,288 is a half-written
+512 KiB; 1,028,531 is the only size that was ever a document anyone accepted.
+
+_Test 2, a failed write leaves the previous acceptance intact_ — the target's
+directory is made non-writable, so the replacement cannot be created beside it,
+and the test asserts that the write is refused, that the bytes on disk are the
+previously accepted ones, and that they still hash — by the acceptance recipe,
+`sha256(canonicalJson(toRecord(profile)))` — to the digest the acceptance
+recorded. Against the unmodified store the write did not fail at all: it opened
+the existing target directly and replaced it. Verbatim:
+
+```text
+ FAIL  packages/storage/src/storage.test.ts > reviewed Project Profile > leaves the previously accepted profile intact when its replacement cannot be written
+AssertionError: promise resolved "undefined" instead of rejecting
+
+- Expected:
+Error {
+  "message": "rejected promise",
+}
+
++ Received:
+undefined
+```
+
+The test also asserts that no temporary artifact is left in the directory after
+the failure, and it returns early rather than passing vacuously if it is ever run
+as root, where the permission it relies on would be bypassed.
+
+After the fix the whole storage file is green: **23 tests passed**.
 
 ### D-C. C3 is cut, and its premise is pinned instead
 
