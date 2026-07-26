@@ -70,9 +70,9 @@ pnpm install --frozen-lockfile
 pnpm demo
 ```
 
-`pnpm demo` packs the real artefact, installs it into eleven throwaway projects — seven copies of
-Tiny Orders, two shaped like Nestfolio's real declaration, and two synthetic twins built on the spot
-as git repositories — and narrates what happens: a Signal arrives, a human writes and accepts a
+`pnpm demo` packs the real artefact, installs it into twelve throwaway projects — seven copies of
+Tiny Orders, two shaped like Nestfolio's real declaration, and three synthetic twins built on the
+spot as git repositories — and narrates what happens: a Signal arrives, a human writes and accepts a
 Case, one authorized Run executes the project's own declared test command, and a Check decides the
 outcome.
 
@@ -116,9 +116,18 @@ outcome.
   because the declared evidence cannot be read. The move is the consumer's own **one-line
   `--test-reporter=tap` variant script**: the rescan shows no diff until a person rebinds through a
   **superseding acceptance**, and the same definition of done is then **verified per assertion** —
-  then **blocked** naming the one condition the project breaks. The demo closes with the packed
-  binary pointed at this repository itself, whose rescan proposes **no change** — the stability
-  half of the same promise, free.
+  then **blocked** naming the one condition the project breaks.
+- **L** — **the tree that remembers**: the same twin, whose tree now carries **both halves of its
+  standing state** — the declaration and the acceptance: the reviewed profile, the ledger of
+  acceptance events, and the product's own courtesy ignore file, captured from a disposable copy
+  and committed by the owner's hand. A later run reads them from tracked bytes at HEAD, accepts
+  nothing but the Case, and is **verified per assertion**; its entire visible footprint is **one
+  appended file** — the ledger continuing its committed prefix. A committed ledger line is then
+  corrupted by hand: the next command **refuses loudly**, naming the line and the version-control
+  remedy, repairing nothing — a `git restore` recovers exactly the committed history, and the next
+  command continues the sequence. The demo closes with the packed binary pointed at this
+  repository itself, whose rescan proposes **no change** — the stability half of the same promise,
+  free.
 
 No model is called anywhere: the answers of C and D were written by hand and replayed, and those of
 E and F were submitted by the demo script playing the external coding agent, labeled as exactly
@@ -132,19 +141,23 @@ and a **human accepts** — nothing is invented. A rung-1 Case then verifies onl
 can decide from that bound command; it does not decide that the project's real suite passes, that the
 code is good, or that the work is done — those remain a person's word — and **the coding agent still
 writes the assertions that judge the coding agent** (ADR-0014, D7). The ceiling moved again in
-increment 12, and its new honest form is: **the declaration the recorded run reads is the
-consumer's own committed `.continuity/` files** — the declaration half of real adoption.
-Nestfolio's tree carries, by its owner's authorization, the per-assertion Procedure and the
-14-condition definition of done, and the third recorded run verified all fourteen assertions from
-exactly those committed bytes, with no played hand anywhere on the real path (ADR-0020; the TAP
-variant itself was the owner's signposted one-line move, ADR-0019). Acceptance — profile and
-ledger — remains a per-run human act in the disposable copy: no accepted state lives in the
-consumer's tree. The run stays opt-in (`pnpm test:real-consumer`, gated behind
-`CONTINUITY_REAL_CONSUMER=1` and an explicit `CONTINUITY_REAL_CONSUMER_ROOT`, never part of the
-verification chain), against a disposable copy built from the repository's git-tracked bytes at
-HEAD; when the source's HEAD does not carry the committed declaration, the runner refuses loudly
-rather than writing it as a played hand. Nestfolio's real `nx run-many -t test` fan-out and its
-dependency install remain out, here and in the runner. The runner's exit status is a documented three-value contract
+increments 12 and 13, and its new honest form is: **the real consumer's tree carries both halves
+of its standing state — the declaration and the acceptance — as committed configuration**.
+Nestfolio's tree carries, by its owner's authorization, the per-assertion Procedure, the
+14-condition definition of done, the accepted Project Profile binding its own TAP variant, and
+the ledger of acceptance events (ADR-0020, ADR-0021; the TAP variant itself was the owner's
+signposted one-line move, ADR-0019). The fourth recorded run read both halves from the
+consumer's own tracked bytes at HEAD, performed no acceptance act and selected nothing, verified
+all fourteen assertions from exactly those committed bytes, and left as its entire visible
+footprint one appended file — the ledger continuing its committed prefix, `seq` without a gap.
+Per-run human acts are reduced to starting the runner and the Case-acceptance Decision; per-run
+history still lives and dies with each disposable copy until the owner chooses to commit it. The
+run stays opt-in (`pnpm test:real-consumer`, gated behind `CONTINUITY_REAL_CONSUMER=1` and an
+explicit `CONTINUITY_REAL_CONSUMER_ROOT`, never part of the verification chain), against a
+disposable copy built from the repository's git-tracked bytes at HEAD; when the source's HEAD
+does not carry the committed declaration or the committed acceptance, the runner refuses loudly
+rather than writing or re-accepting anything on the consumer's behalf. Nestfolio's real
+`nx run-many -t test` fan-out and its dependency install remain out, here and in the runner. The runner's exit status is a documented three-value contract
 (ADR-0020): 0 — the machinery held and the Case is verified; 1 — a refusal or a machinery
 deviation; 2 — the machinery held and the Run recorded an honest verdict that is not verified,
 which is the record, never a failure of the runner.
@@ -415,7 +428,8 @@ tools/harness/        The ADR-0006 pack, install, and run machinery, shared by t
 tools/consumer-test/  The isolated ladder's assertions
 tools/demo/           The same ladder, narrated (`pnpm demo`)
 tools/real-consumer/  The opt-in, env-gated runner against the real consumer repository; it
-                      reads the consumer's committed declaration, writes none, and exits by a
+                      reads the consumer's committed declaration and committed acceptance,
+                      accepts nothing but the per-run Case Decision, and exits by a
                       documented three-value contract (ADR-0020)
 tools/self-host/      The declared assertions over this repository's own committed records
 tools/guards/         Boundary guards a type checker cannot express

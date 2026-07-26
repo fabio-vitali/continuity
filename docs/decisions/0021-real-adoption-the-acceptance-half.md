@@ -144,7 +144,49 @@ would be surface without a consumer.
 
 ## The real-run outcome (D-D, recorded verbatim)
 
-To be recorded at checkpoint 5, the moment the run happens.
+`CONTINUITY_REAL_CONSUMER=1 CONTINUITY_REAL_CONSUMER_ROOT=~/WebstormProjects/nestfolio
+pnpm test:real-consumer`, run once on 2026-07-26 — both variables set
+explicitly at the keyboard, after D-A's commit existed and D-B/D-C were
+green. No model was invoked and nothing was spent.
+
+- Source at the run: HEAD `8b9d045a40fe92ed490081887bf2ea312322d3c8` (the
+  acceptance commit), working tree clean, 3,749 tracked files, pnpm 10.30.3
+  on PATH. The ignored `.env` was present at the source and structurally
+  absent from the tracked-bytes copy. The sidecar install left no
+  `node_modules` and no lockfile rewrite in the copy.
+- The foreign `.continuity/` rode along in the tracked bytes as **41
+  files** — the 38 of increment 12 plus the three committed acceptance
+  files — all digested before Continuity ran, the committed ledger's four
+  acceptance events captured as the prefix every per-run event must append
+  after.
+- **The runner performed no acceptance act and selected nothing.** The
+  bound test command (`pnpm run --silent test:continuity-level1:tap`) was
+  read from the consumer's committed profile. The rescan preview
+  (`init --format json`, no `--accept`, no `--test-script`) re-applied the
+  accepted selections and reported: **the committed acceptance is current —
+  the rescan proposes no change.**
+- The per-run product acts were exactly the reduced set: `signal submit`
+  (the operator's ask), `case open --from-signal --from` the committed
+  proposal, `case accept` (the per-run human-floor Decision — the only
+  thing this runner accepted), and `run start` with the reference read from
+  the committed Procedure file.
+- **The real declared level-1 suite exited 0, and the test Check judged all
+  14 declared assertions on the TAP evidence: 14 of 14 passed.** The Case
+  is **verified**, per assertion. Run `run-c094e1e220c0`, evidence digest
+  `sha256:4298a34f3b5dc684…`.
+- Coexistence, proven in its new two-class form: **40/40 foreign files
+  byte-identical** — every committed file except the ledger, the committed
+  profile, ignore file, and both declaration files among them — and the
+  committed ledger **still the byte-exact prefix of the post-run ledger,
+  36 events appended, `seq` continuing without a gap from event 4**.
+  Everything new sat at known product paths (two content-addressed
+  evidence payloads); **git status in the copy reported exactly one
+  modified tracked path: `.continuity/ledger/events.jsonl`** — the run's
+  entire visible footprint, one appended file.
+- Source after: HEAD unchanged, working tree exactly as it was. The copy,
+  the sidecar, and the pack directory were disposed. The machinery reported
+  no deviation; **the runner exited 0** — machinery held, verdict
+  `verified`.
 
 ## Mechanical deviations from the implementation handoff
 
