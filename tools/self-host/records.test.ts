@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -23,6 +24,35 @@ import { describe, expect, it } from 'vitest';
 
 const repositoryRoot = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 const continuityDir = join(repositoryRoot, '.continuity');
+
+/**
+ * The across-commits append-only decision (increment 14, ADR-0022 D-F): given
+ * the ledger's committed revisions in history order, every revision must be a
+ * byte-prefix of its successor. This is a different fact from the first one
+ * above — that one judges the CURRENT bytes (schema validity, strict `seq`);
+ * no other fact reads git history. It is exactly the property the opt-in
+ * runner's design assigns to the consumer's own concern, exercised here by
+ * this repository as its own consumer — the pattern a consumer may copy. Pure
+ * on purpose, so the falsifiability test below can prove it fails on a
+ * fabricated non-prefix sequence without touching real history.
+ */
+export function ledgerRevisionsGrowAppendOnly(revisions: readonly string[]): {
+  ok: boolean;
+  detail: string;
+} {
+  for (let index = 1; index < revisions.length; index += 1) {
+    if (!revisions[index]!.startsWith(revisions[index - 1]!)) {
+      return {
+        ok: false,
+        detail: `committed revision ${index} is not a byte-prefix of revision ${index + 1} — history was rewritten or truncated`,
+      };
+    }
+  }
+  return {
+    ok: true,
+    detail: `${revisions.length} committed revisions, each a byte-prefix of its successor`,
+  };
+}
 
 async function readOrExplain(path: string, what: string): Promise<string> {
   try {
@@ -147,5 +177,48 @@ describe('self-hosting records', () => {
         digest,
       );
     }
+  });
+
+  /**
+   * The eleventh fact (increment 14, ADR-0022 D-F). It reads git history —
+   * `git log --reverse` over the one committed ledger path, then each
+   * revision's bytes — and never writes; spawning `git` is fine inside a Run
+   * (the increment-facts rule), and no `continuity` command is spawned.
+   */
+  it('every committed revision of the ledger is a byte-prefix of its successor', () => {
+    const log = spawnSync(
+      'git',
+      ['log', '--reverse', '--format=%H', '--', '.continuity/ledger/events.jsonl'],
+      { cwd: repositoryRoot, encoding: 'utf8' },
+    );
+    expect(log.status, log.stderr).toBe(0);
+    const hashes = log.stdout.split('\n').filter((line) => line.trim().length > 0);
+    expect(hashes.length).toBeGreaterThan(0);
+    const revisions = hashes.map((hash) => {
+      const shown = spawnSync('git', ['show', `${hash}:.continuity/ledger/events.jsonl`], {
+        cwd: repositoryRoot,
+        encoding: 'utf8',
+      });
+      expect(shown.status, shown.stderr).toBe(0);
+      return shown.stdout;
+    });
+    const verdict = ledgerRevisionsGrowAppendOnly(revisions);
+    expect(verdict.ok, verdict.detail).toBe(true);
+  });
+});
+
+describe('self-hosting records: the fact assertion fails when its fact is false', () => {
+  it('the append-only-history decision fails on a fabricated non-prefix sequence', () => {
+    // Growing by appends is the designed history.
+    expect(ledgerRevisionsGrowAppendOnly(['a\n', 'a\nb\n', 'a\nb\nc\n']).ok).toBe(true);
+    // A rewritten beginning is not append-only.
+    expect(ledgerRevisionsGrowAppendOnly(['a\n', 'x\nb\n']).ok).toBe(false);
+    // A truncated successor is not append-only.
+    expect(ledgerRevisionsGrowAppendOnly(['a\nb\n', 'a\n']).ok).toBe(false);
+    // An edited middle line is not append-only, even at equal length.
+    expect(ledgerRevisionsGrowAppendOnly(['a\nb\nc\n', 'a\nX\nc\n']).ok).toBe(false);
+    // A single revision (or none) has no successor to violate.
+    expect(ledgerRevisionsGrowAppendOnly(['a\n']).ok).toBe(true);
+    expect(ledgerRevisionsGrowAppendOnly([]).ok).toBe(true);
   });
 });
