@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 import type {
   CheckDefinition,
@@ -488,6 +489,70 @@ describe('the command executor', () => {
     expect(outcome.timedOut).toBe(true);
     expect(outcome.exitCode === null || outcome.exitCode !== 0).toBe(true);
   }, 15000);
+
+  it('terminates the whole process tree a timed-out command started, and does not wait on a survivor', async () => {
+    // Every real consumer command is a package script that spawns its own
+    // children. Signalling only the direct child would leave grandchildren
+    // running while the Run record said the command was terminated — the
+    // product saying something that is not what happened.
+    const survivedMarker = 'grandchild-outlived-the-deadline.txt';
+    const markerPath = join(cwd, survivedMarker);
+    const markerAfterMs = 3000;
+    const resolveBoundMs = 8000;
+
+    await writeFile(
+      join(cwd, 'grandchild.cjs'),
+      // Writes its marker after the deadline, then holds far longer than any
+      // bound this test waits for, so a survivor is visible twice over: by the
+      // file it leaves and by the piped stdio it never releases.
+      'const { writeFileSync } = require("node:fs");\n' +
+        'setTimeout(() => writeFileSync(process.argv[2], "the grandchild outlived the deadline\\n"), Number(process.argv[3]));\n' +
+        'setTimeout(() => {}, 30000);\n',
+      'utf8',
+    );
+    await writeFile(
+      join(cwd, 'parent.cjs'),
+      // `stdio: "inherit"` hands the grandchild this command's own stdout and
+      // stderr pipes: it is what keeps the executor's `close` event from
+      // arriving while the grandchild lives.
+      'const { spawn } = require("node:child_process");\n' +
+        'const { join } = require("node:path");\n' +
+        'spawn(process.execPath, [join(__dirname, "grandchild.cjs"), process.argv[2], process.argv[3]], { stdio: "inherit" });\n' +
+        'setTimeout(() => {}, 30000);\n',
+      'utf8',
+    );
+
+    const runner = new ChildProcessCommandRunner({ cwd, killGraceMs: 200 });
+    const startedAt = Date.now();
+    const outcome = await Promise.race([
+      runner.run(
+        spec([process.execPath, join(cwd, 'parent.cjs'), markerPath, String(markerAfterMs)], {
+          timeoutMs: 1000,
+        }),
+      ),
+      new Promise<never>((_, reject) => {
+        const bound = setTimeout(
+          () =>
+            reject(
+              new Error(
+                `run() did not resolve within ${resolveBoundMs}ms: a surviving grandchild still ` +
+                  'holds the piped stdio open.',
+              ),
+            ),
+          resolveBoundMs,
+        );
+        bound.unref?.();
+      }),
+    ]);
+
+    expect(outcome.timedOut).toBe(true);
+    expect(Date.now() - startedAt).toBeLessThan(resolveBoundMs);
+
+    // Falsifiable: had the grandchild survived, it would have written its marker
+    // after the deadline. Wait past that moment, then look.
+    await sleep(Math.max(0, startedAt + markerAfterMs + 1500 - Date.now()));
+    await expect(readdir(cwd)).resolves.not.toContain(survivedMarker);
+  }, 20000);
 
   it('reports a command that cannot be started as a usage error', async () => {
     const runner = new ChildProcessCommandRunner({ cwd });

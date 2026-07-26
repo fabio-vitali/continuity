@@ -42,7 +42,88 @@ _(completed at checkpoint 6)_
 
 ### D-A. C7: a timeout terminates the process tree, not the process
 
-_(completed at checkpoint 2)_
+**The defect, re-verified before it was fixed.**
+`packages/runtime/src/command-executor.ts:99-113` at `cae26ff` called
+`spawn(...)` with no `detached`, then `child.kill('SIGTERM')` and, after the
+grace period, `child.kill('SIGKILL')` — on the direct child alone.
+Grandchildren were never signalled. Every real consumer command is a package
+script that spawns its own children, so a timeout left them running while the
+Run record said the command was terminated and the step failed with
+`step-timeout`. That is the product saying something that is not what happened,
+which is what invariant 3 exists to refuse.
+
+**What changed.** `ChildProcessCommandRunner.run` now spawns the child
+`detached` on every platform but Windows, so the command leads its own process
+group, and a timeout signals the **group** (`process.kill(-pid, signal)`) rather
+than the process. The escalation shape is unchanged — SIGTERM, then SIGKILL
+after `killGraceMs`, whose default stays 5000 ms. **The bounds are untouched**:
+120 s timeout, 1 MiB output cap, three-variable env allowlist, argv verbatim,
+`shell: false`. This changed how a bound is enforced, never the bound itself.
+No JSON schema changed, no persisted field was added, no dependency was added.
+
+**The honesty rule, honoured.** Where the process tree cannot be signalled as a
+unit — Windows, or a host that refuses the group signal — the executor falls
+back to signalling the direct child exactly as before, and the record claims
+nothing more. No new outcome vocabulary was invented for it; this paragraph is
+the statement of the limitation. Two further mechanical facts belong here: a
+descendant that leaves the group by calling `setsid` itself is outside what a
+group signal can reach, and `detached` also means a hard crash of the Continuity
+process no longer leaves the command in the parent's terminal process group.
+Neither is a regression against `cae26ff` — a plain child was never killed by
+parent death either — but both are limits of the mechanism, stated rather than
+papered over.
+
+**Resolving rather than waiting.** A survivor that outlives the hard kill would
+previously have held the piped stdio open and the executor's promise would never
+have settled, because it resolved only on `close`. The executor now also records
+`exit`, and one second after the hard kill it resolves from what it has. A
+terminated command is reported as terminated even when something it started
+refused to die.
+
+**The red-first record.** The new test in
+`packages/runtime/src/runtime.test.ts` — "terminates the whole process tree a
+timed-out command started, and does not wait on a survivor" — writes two small
+scripts into the command's own working directory: a parent that spawns a
+grandchild with `stdio: "inherit"` (so the grandchild holds this command's
+stdout and stderr pipes) and then sleeps 30 s, and a grandchild that writes a
+marker file 3 s in and then sleeps 30 s. The command's declared timeout is 1 s
+and `killGraceMs` is 200 ms. The test asserts both halves: that `run()` resolved
+with `timedOut: true` inside 8 s, and that the marker the grandchild would have
+written after the deadline is absent.
+
+Run against the **unmodified** executor, it failed. Verbatim:
+
+```text
+ ❯ packages/runtime/src/runtime.test.ts (54 tests | 1 failed | 53 skipped) 8019ms
+     × terminates the whole process tree a timed-out command started, and does not wait on a survivor 8018ms
+
+ FAIL  packages/runtime/src/runtime.test.ts > the command executor > terminates the whole process tree a timed-out command started, and does not wait on a survivor
+Error: run() did not resolve within 8000ms: a surviving grandchild still holds the piped stdio open.
+ ❯ Timeout._onTimeout packages/runtime/src/runtime.test.ts:537:15
+```
+
+That failure aborted the test at its first half, so the second half was measured
+separately, by a throwaway driver in the session scratchpad (never in this
+repository) that reproduced the unmodified spawn-and-kill exactly — no
+`detached`, `child.kill` only — against the same two scripts. Its output,
+verbatim: `marker present after the deadline: true`. Both halves were red.
+
+After the fix the whole file is green: **54 tests passed**, and the file's total
+runtime fell from 8.33 s to 5.98 s because the timed-out command now resolves at
+about 1.2 s instead of hitting the 8 s bound.
+
+**No product surface needed new wording, checked again after the fix.**
+`README.md`, `docs/product/` and `docs/architecture/` contain no mention of
+timeout, termination, SIGTERM, SIGKILL, or a process tree — the only description
+of the executor's bounds lives in the operating contract's phase sections and in
+ADRs 0010, 0018, 0019 and 0022, none of which describes what a timeout does to
+what the command started. So nothing was rewritten, and this sentence records
+that the check was made rather than assumed.
+
+**No new consumer scenario and no new demo scenario.** C7 changes the behaviour
+of an existing seam and adds no public surface. Scenarios a–l and demo scenarios
+A–M stayed byte-untouched, and their staying green is this increment's
+regression proof. The real-path proof is D-F.
 
 ### D-B. C6a: the accepted Profile reaches disk durably
 

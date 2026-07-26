@@ -23,6 +23,24 @@ export interface ChildProcessCommandRunnerOptions {
 
 const DEFAULT_KILL_GRACE_MS = 5000;
 
+/**
+ * How long the executor waits for the piped stdio to reach end-of-file after a
+ * hard kill before it resolves anyway. A survivor that outlived its process
+ * group must not hold the caller: the record would then be silent about a
+ * command that had already been terminated.
+ */
+const STDIO_SETTLE_MS = 1000;
+
+/**
+ * A timeout has to terminate everything the declared command started, not only
+ * the process it started directly — every real consumer command is a package
+ * script that spawns its own children. POSIX gives that as a unit: spawn the
+ * child detached so it leads its own process group, then signal the group.
+ * Windows has no equivalent here, so there the executor falls back to
+ * signalling the direct child and claims nothing more.
+ */
+const TERMINATES_PROCESS_GROUP = process.platform !== 'win32';
+
 function allowlistedEnv(
   spec: CommandSpec,
   source: Readonly<Record<string, string | undefined>>,
@@ -101,14 +119,51 @@ export class ChildProcessCommandRunner implements CommandRunnerPort {
         env: allowlistedEnv(spec, this.#env),
         shell: false,
         stdio: ['ignore', 'pipe', 'pipe'],
+        // Not a sandbox and not a widening: the child leads its own process
+        // group so a timeout can terminate the tree it started as a unit. The
+        // bounds are untouched.
+        detached: TERMINATES_PROCESS_GROUP,
       });
 
       let timedOut = false;
+      let settled = false;
+      let exitCode: number | null = null;
+      let exitSignal: NodeJS.Signals | null = null;
       let killTimer: NodeJS.Timeout | undefined;
+      let settleTimer: NodeJS.Timeout | undefined;
+
+      /** Signal the command's whole process group, or the child alone where a group cannot be. */
+      const terminate = (signal: NodeJS.Signals) => {
+        const { pid } = child;
+        if (TERMINATES_PROCESS_GROUP && pid !== undefined) {
+          try {
+            process.kill(-pid, signal);
+            return;
+          } catch {
+            // The group is already gone, or this host refuses the signal. Fall
+            // back to the direct child rather than claiming more happened.
+          }
+        }
+        child.kill(signal);
+      };
+
+      const clearTimers = () => {
+        clearTimeout(timeout);
+        if (killTimer) clearTimeout(killTimer);
+        if (settleTimer) clearTimeout(settleTimer);
+      };
+
       const timeout = setTimeout(() => {
         timedOut = true;
-        child.kill('SIGTERM');
-        killTimer = setTimeout(() => child.kill('SIGKILL'), this.#killGraceMs);
+        terminate('SIGTERM');
+        killTimer = setTimeout(() => {
+          terminate('SIGKILL');
+          // Whatever outlived the hard kill — a descendant that left the group,
+          // or a host where the group cannot be signalled — must not keep the
+          // caller waiting on stdio it still holds open.
+          settleTimer = setTimeout(() => finish(exitCode, exitSignal), STDIO_SETTLE_MS);
+          settleTimer.unref?.();
+        }, this.#killGraceMs);
         killTimer.unref?.();
       }, spec.timeoutMs);
       timeout.unref?.();
@@ -116,11 +171,12 @@ export class ChildProcessCommandRunner implements CommandRunnerPort {
       child.stdout?.on('data', (chunk: Buffer) => stdout.append(chunk));
       child.stderr?.on('data', (chunk: Buffer) => stderr.append(chunk));
 
-      const finish = (exitCode: number | null, signal: NodeJS.Signals | null) => {
-        clearTimeout(timeout);
-        if (killTimer) clearTimeout(killTimer);
+      const finish = (code: number | null, signal: NodeJS.Signals | null) => {
+        if (settled) return;
+        settled = true;
+        clearTimers();
         resolve({
-          exitCode,
+          exitCode: code,
           signal,
           timedOut,
           stdout: stdout.text,
@@ -132,8 +188,9 @@ export class ChildProcessCommandRunner implements CommandRunnerPort {
       };
 
       child.on('error', (error) => {
-        clearTimeout(timeout);
-        if (killTimer) clearTimeout(killTimer);
+        if (settled) return;
+        settled = true;
+        clearTimers();
         reject(
           new UsageError(
             `The declared test command could not be started: ${error.message}. Check ` +
@@ -142,6 +199,10 @@ export class ChildProcessCommandRunner implements CommandRunnerPort {
             { argv: spec.argv.join(' ') },
           ),
         );
+      });
+      child.on('exit', (code, signal) => {
+        exitCode = code;
+        exitSignal = signal;
       });
       child.on('close', finish);
     });
