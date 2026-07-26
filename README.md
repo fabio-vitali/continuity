@@ -132,14 +132,19 @@ and a **human accepts** — nothing is invented. A rung-1 Case then verifies onl
 can decide from that bound command; it does not decide that the project's real suite passes, that the
 code is good, or that the work is done — those remain a person's word — and **the coding agent still
 writes the assertions that judge the coding agent** (ADR-0014, D7). The ceiling moved again in
-increment 11, and its new honest form is: **the real declared level-1 suite now has a per-assertion
-verified Case** — all fourteen of its named tests, each a completion condition judged by the test
-Check — after Nestfolio's owner declared a TAP-emitting variant script by his own authorization,
-exactly the signposted one-line move (ADR-0019). The run stays opt-in (`pnpm test:real-consumer`,
-gated behind `CONTINUITY_REAL_CONSUMER=1` and an explicit `CONTINUITY_REAL_CONSUMER_ROOT`, never
-part of the verification chain), against a disposable copy built from the repository's git-tracked
-bytes at HEAD. Nestfolio's real `nx run-many -t test` fan-out and its dependency install remain
-out, here and in the runner. The runner's exit status is a documented three-value contract
+increment 12, and its new honest form is: **the declaration the recorded run reads is the
+consumer's own committed `.continuity/` files** — the declaration half of real adoption.
+Nestfolio's tree carries, by its owner's authorization, the per-assertion Procedure and the
+14-condition definition of done, and the third recorded run verified all fourteen assertions from
+exactly those committed bytes, with no played hand anywhere on the real path (ADR-0020; the TAP
+variant itself was the owner's signposted one-line move, ADR-0019). Acceptance — profile and
+ledger — remains a per-run human act in the disposable copy: no accepted state lives in the
+consumer's tree. The run stays opt-in (`pnpm test:real-consumer`, gated behind
+`CONTINUITY_REAL_CONSUMER=1` and an explicit `CONTINUITY_REAL_CONSUMER_ROOT`, never part of the
+verification chain), against a disposable copy built from the repository's git-tracked bytes at
+HEAD; when the source's HEAD does not carry the committed declaration, the runner refuses loudly
+rather than writing it as a played hand. Nestfolio's real `nx run-many -t test` fan-out and its
+dependency install remain out, here and in the runner. The runner's exit status is a documented three-value contract
 (ADR-0020): 0 — the machinery held and the Case is verified; 1 — a refusal or a machinery
 deviation; 2 — the machinery held and the Run recorded an honest verdict that is not verified,
 which is the record, never a failure of the runner.
@@ -409,7 +414,9 @@ examples/nestfolio-shaped-consumer/
 tools/harness/        The ADR-0006 pack, install, and run machinery, shared by the runners
 tools/consumer-test/  The isolated ladder's assertions
 tools/demo/           The same ladder, narrated (`pnpm demo`)
-tools/real-consumer/  The opt-in, env-gated runner against the real consumer repository
+tools/real-consumer/  The opt-in, env-gated runner against the real consumer repository; it
+                      reads the consumer's committed declaration, writes none, and exits by a
+                      documented three-value contract (ADR-0020)
 tools/self-host/      The declared assertions over this repository's own committed records
 tools/guards/         Boundary guards a type checker cannot express
 ```
