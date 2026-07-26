@@ -79,7 +79,68 @@ duplicative, not defaulted.
 
 ## The acceptance commit (D-A, recorded verbatim)
 
-To be recorded at checkpoint 4, the moment the act happens.
+Made on 2026-07-26 by this session acting as Nestfolio's authorized
+contributor, under the owner's standing authorization (Fabio, live request,
+2026-07-25; recorded in ADR-0019).
+
+The capture act, first: the source was verified at HEAD
+`d35d609ae783b4bc4c41650e53956edfbd648a76` (the adoption commit) with a
+clean working tree; the publishable artifact was packed (continuity@0.1.0);
+a disposable tracked-bytes copy was built with the same harness helpers the
+runner uses (the source path came from the operator's shell at the moment
+of use — the throwaway driver lived in the session scratchpad, never in
+this repository); and through the packed CLI, driven by the operator, the
+same review the runner used to perform per-run: the proposal was printed
+(`continuity init --test-script test:continuity-level1:tap --format json`
+— seven deterministic facts, bound command
+`pnpm run --silent test:continuity-level1:tap`, mode observe), reviewed,
+and accepted (`init --accept --reason reviewed-and-accepted` — profile
+`prof-a61cd108f529`, Decision `dec-d5a399dfb77e`), and the committed
+Procedure was accepted by its committed path
+(`procedure accept … --reason reviewed-and-accepted` — Decision
+`dec-a3d4e386d6ac`, digest pinned
+`sha256:91a595ea0e78f620728d24a9e36008d65e5f97b05113ad472ffdbb5dce469ae4`,
+matching the declaration ADR-0020 recorded). The three files' bytes and
+digests were captured; the copy, the sidecar, and the pack directory were
+disposed. The captured ledger holds exactly four events, `seq` 1–4: the
+profile-change Decision, `profile.accepted`, the procedure-acceptance
+Decision, and `procedure.accepted` — the acceptance events and nothing
+else. The recorded actor derives from the OS user (`human:fabiovitali`) —
+honest: the owner's machine and standing authorization; the timestamps are
+the capture act's real clock.
+
+Then the commit, by the owner-authorized hand, the captured bytes placed
+byte-unmodified and exactly those three paths staged:
+
+- Commit `8b9d045a40fe92ed490081887bf2ea312322d3c8`
+  ("adopt the continuity acceptance: profile and ledger"), on top of
+  `d35d609ae783b4bc4c41650e53956edfbd648a76`, with a two-sentence body
+  naming both hands — the product wrote these bytes in a disposable copy
+  under the operator's review; the owner's authorized hand commits them as
+  the project's accepted state — and the co-author trailer (the
+  increment-11/12 precedent).
+- Diffstat: `3 files changed, 94 insertions(+)` —
+  `.continuity/.gitignore` (6 lines), `.continuity/ledger/events.jsonl`
+  (4 lines), `.continuity/profile.json` (84 lines). Nothing else in the
+  tree; the working tree was clean before and after; nothing was pushed.
+- The committed files' SHA-256 digests, matching the capture exactly:
+  - `.continuity/.gitignore`
+    `abbd6803a0a65b7cc1cfcb0bc4ddc6403e2bf72aa900deb0320b785847c383ba`
+    (236 bytes — the product's write-if-absent courtesy file, byte-exactly
+    as `init --accept` wrote it);
+  - `.continuity/profile.json`
+    `8f160b19c0fcbf964b2d8016113006526308d4e0497f61f36fb810dc8464265b`
+    (2,088 bytes — Git-portable, no absolute path anywhere);
+  - `.continuity/ledger/events.jsonl`
+    `af5a6b47a20d00e9d07805a2e457b594ed43bf0c7a1eedbbbb03ac5ae5fd8fdd`
+    (3,213 bytes).
+
+Deliberately not committed: no evidence (none exists at the acceptance
+moment; the prefix cites none), no per-run history, no recorded-answers
+file. The committed ledger's integrity guarantee is schema + strict `seq` +
+fail-closed replay + the consumer's own git history; **cryptographic
+event-chaining is deliberately not added** — nothing needs it yet, and it
+would be surface without a consumer.
 
 ## The real-run outcome (D-D, recorded verbatim)
 
