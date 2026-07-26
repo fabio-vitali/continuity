@@ -1,6 +1,7 @@
 # ADR-0020: Real Adoption, the Declaration Half — the Consumer's Committed Declaration, and the Runner's Exit-Code Contract
 
-- Status: **Proposed** (2026-07-26, awaiting the increment-12 completion report)
+- Status: **Accepted** (2026-07-26 — Fabio approved the increment-12 closing
+  report by starting the increment-13 design session)
 - Date: 2026-07-26
 - Scope: increment 12 — real adoption in its declaration half: Nestfolio
   commits, in its own tree and by its owner's standing authorization, the
