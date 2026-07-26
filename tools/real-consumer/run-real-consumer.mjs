@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // The opt-in real-consumer runner (increment 10, ADR-0018; per-assertion
-// shape since increment 11, ADR-0019).
+// shape since increment 11, ADR-0019; reading the consumer's own committed
+// declaration since increment 12, ADR-0020).
 //
 // It drives the exact machinery consumer-test scenario j asserts and demo
 // scenario K narrates — the tracked-bytes archive copy, the sidecar install,
@@ -8,6 +9,13 @@
 // TAP variant, the per-assertion Case judged by the test Check, the
 // coexistence proof, disposal — against the REAL consumer repository. It
 // spends nothing and invokes no model: every step is command + check only.
+//
+// This runner writes no declaration and plays no hand. The per-assertion
+// Procedure and the definition of done are the consumer's own committed
+// files, read from its tracked bytes at HEAD; if the source does not carry
+// them, the runner refuses loudly — it never quietly writes them again
+// (ADR-0020 D-B). Acceptance remains a per-run human act in the disposable
+// copy.
 //
 // It is NEVER part of `verify`, `test`, `test:consumer`, or `demo`. It is
 // gated exactly as the live test is gated: it refuses loudly unless
@@ -29,15 +37,12 @@
 // deviation (a boundary violated, a foreign file changed, a write outside
 // `.continuity/`); 2 — the machinery held and the Run produced an honest
 // verdict that is not verified, which is not a failure of this runner.
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { EXIT_MACHINERY, runnerExitCode } from './exit-codes.mjs';
 
 import {
-  TWIN_TAP_PROCEDURE,
-  TWIN_TAP_PROCEDURE_REF,
-  commit,
   digestContinuityFiles,
   disposeConsumer,
   installSidecar,
@@ -46,8 +51,6 @@ import {
   porcelain,
   prepareTrackedBytesCopy,
   run,
-  writeCaseProposal,
-  writeProjectProcedure,
 } from '../harness/consumer-harness.mjs';
 
 /**
@@ -61,51 +64,18 @@ import {
 const REAL_TEST_SCRIPT = 'test:continuity-level1:tap';
 
 /**
- * The named tests of the real declared level-1 suite, read from the suite
- * file as a targeted fact check (running it is not one: its first execution
- * on the new selection is the recorded one, below).
+ * The consumer's committed declaration — two relative product paths this
+ * runner reads and never writes (ADR-0020 D-A/D-B): the per-assertion
+ * Procedure and the definition of done, committed in the consumer's own tree
+ * by its owner-authorized hand. The Procedure reference passed to the Run
+ * and the completion-condition count come from these files' own content; the
+ * runner performs no byte or content check of them against anything — the
+ * product's own validation (`procedure accept`, `case open --from`) is the
+ * gate, and whose declaration this is stays the consumer's.
  */
-const REAL_TEST_NAMES = [
-  'C1/C2/C4/C6: inspect exposes one Level 1 Procedure and a complete exact lock',
-  'C1/C6: invoke returns bounded Claude Code delegation and non-canonical provenance',
-  'missing primary Skill asset fails closed',
-  'locked asset digest mismatch fails before delegation',
-  'missing declared prerequisite fails with remediation',
-  'duplicate Procedure id/version fails activation preflight',
-  'duplicate asset source fails activation preflight',
-  'mixed 1.0.0 and 1.0.1 identity fails closed',
-  'locked byte-size mismatch fails closed even with a coherent aggregate digest',
-  'an unenumerated file under the Skill root fails closed',
-  'tampered aggregate lock digest fails closed',
-  'representative Level 2-6 authority and completion claims are rejected',
-  'corrupt lock fails closed',
-  'C3/C7: disable leaves direct current Skill discoverable and target removable',
-];
-
-/**
- * The real definition of done: one completion condition per named test,
- * judged by the test Check on the declared TAP evidence. The Procedure is the
- * twin's TAP-arc Procedure, byte-identical — the same machinery, literally —
- * while the conditions carry the real suite's own names.
- */
-const REAL_PROPOSAL = {
-  title: 'Every declared assertion of the real level-1 continuity suite is verified',
-  intended_outcome:
-    'Each named assertion of the declared level-1 continuity suite passes with Proof, judged ' +
-    'by the test Check reading the TAP evidence the consumer’s own declared variant script ' +
-    'emits. Exit code zero is not completion: a report that cannot be read blocks this Case.',
-  completion_conditions: REAL_TEST_NAMES.map((testName, index) => ({
-    condition_id: `level1-test-${String(index + 1).padStart(2, '0')}`,
-    statement: `The declared assertion "${testName}" passes.`,
-    checks: [
-      {
-        check_id: 'official.declared-test-passes',
-        version: '1.0.0',
-        params: { test_name: testName },
-      },
-    ],
-  })),
-};
+const REAL_PROCEDURE_PATH =
+  '.continuity/procedures/project.verify-declared-level1-tests.1.0.0.procedure.json';
+const REAL_PROPOSAL_PATH = '.continuity/cases/level1.case.json';
 
 const say = (line = '') => console.log(line);
 
@@ -184,6 +154,27 @@ if (!existsSync(join(sourceRepo, '.git'))) {
   console.error(
     'CONTINUITY_REAL_CONSUMER_ROOT does not point at a git repository. Point it at the real ' +
       'consumer repository’s root. This runner refuses loudly rather than skipping.',
+  );
+  process.exit(EXIT_MACHINERY);
+}
+
+// The fourth refusal mode (ADR-0020 D-B), pre-copy and read-only: this
+// runner reads the consumer's own committed declaration and never writes it.
+// The check reads the source's HEAD tree only — never the index, never the
+// working tree — with the same read-only git commands the runner already
+// uses. No fallback path exists: the played hand is retired from the real
+// side, not kept in reserve.
+const missingDeclaration = [REAL_PROCEDURE_PATH, REAL_PROPOSAL_PATH].filter((path) => {
+  const listed = run('git', ['ls-tree', '--name-only', 'HEAD', '--', path], { cwd: sourceRepo });
+  return listed.status !== 0 || listed.stdout.trim().length === 0;
+});
+if (missingDeclaration.length > 0) {
+  console.error(
+    'This runner reads the consumer’s own committed declaration — the per-assertion Procedure ' +
+      'and the definition of done — and writes no declaration itself. The source repository at ' +
+      `HEAD does not carry: ${missingDeclaration.join(', ')}. Commit the declaration in the ` +
+      'consumer’s own tree, then run again. This runner refuses loudly rather than skipping, ' +
+      'and it never writes the declaration as a played hand.',
   );
   process.exit(EXIT_MACHINERY);
 }
@@ -301,29 +292,32 @@ try {
     ),
   );
 
-  // ----------------------------- the definition of done, the played hand --
+  // ------------------ the definition of done, the consumer's own commit --
+
+  const declaredProcedure = JSON.parse(readFileSync(join(copy, REAL_PROCEDURE_PATH), 'utf8'));
+  const declaredProposal = JSON.parse(readFileSync(join(copy, REAL_PROPOSAL_PATH), 'utf8'));
+  const declaredProcedureRef = `${declaredProcedure.procedure_id}@${declaredProcedure.version}`;
+  const conditionCount = (declaredProposal.completion_conditions ?? []).length;
 
   say();
-  say('── The definition of done, committed by the played project hand');
+  say("── The definition of done, committed by the consumer's own hand");
   say();
   say(
     wrap(
-      'Continuity never edits a consumer, so the files a real project would commit are written ' +
-        'here by this runner, playing the project hand and labelled as such: the per-assertion ' +
-        'Procedure (byte-identical to the hermetic twin’s) and a definition of done naming ' +
-        `every one of the suite's ${REAL_TEST_NAMES.length} declared tests. The consumer's ` +
-        'owner declared the TAP variant himself — the signposted one-line move — so the ' +
-        'declared evidence is readable and each assertion is judged by the test Check.',
+      'This runner wrote no declaration and played no hand: the per-assertion Procedure ' +
+        `(${declaredProcedureRef}) and the definition of done naming the suite's ` +
+        `${conditionCount} declared tests were read from the consumer's own tracked bytes at ` +
+        'HEAD, committed by its owner-authorized hand. The consumer declared the TAP variant ' +
+        'the same way — the signposted one-line move — so the declared evidence is readable ' +
+        'and each assertion is judged by the test Check. Acceptance stays a per-run human act ' +
+        'here in the disposable copy.',
       '  ',
     ),
   );
-  const definitionPath = writeProjectProcedure(copy, TWIN_TAP_PROCEDURE);
-  const proposalPath = writeCaseProposal(copy, REAL_PROPOSAL, 'level1.case.json');
-  commit(copy, 'commit the level-1 Procedure and definition of done (played project hand)');
   const procedureAccepted = cli([
     'procedure',
     'accept',
-    definitionPath,
+    REAL_PROCEDURE_PATH,
     '--reason',
     'reviewed-and-accepted',
   ]);
@@ -348,7 +342,7 @@ try {
     '--from-signal',
     signalId,
     '--from',
-    proposalPath,
+    REAL_PROPOSAL_PATH,
     '--format',
     'json',
   ]);
@@ -367,7 +361,7 @@ try {
     '--case',
     caseId,
     '--procedure',
-    TWIN_TAP_PROCEDURE_REF,
+    declaredProcedureRef,
     '--format',
     'json',
   ]);
@@ -377,9 +371,7 @@ try {
   const checkResults = result.checks ?? [];
 
   say(`  the bound command exited ${commandStep?.command_result?.exit_code ?? 'unknown'}.`);
-  say(
-    `  the test check judged each of the ${REAL_TEST_NAMES.length} declared assertions on its own name:`,
-  );
+  say(`  the test check judged each of the ${conditionCount} declared assertions on its own name:`);
   for (const verdict of checkResults) {
     say(
       `    ${verdict.status === 'passed' ? '✓' : '✗'} ${verdict.params?.test_name ?? verdict.completion_condition_ids?.[0]}` +
@@ -413,8 +405,8 @@ try {
   );
   machinery(
     'one verdict arrived per declared test of the level-1 suite',
-    checkResults.length === REAL_TEST_NAMES.length,
-    `${checkResults.length} verdicts for ${REAL_TEST_NAMES.length} declared tests`,
+    checkResults.length === conditionCount,
+    `${checkResults.length} verdicts for ${conditionCount} declared completion conditions`,
   );
 
   // ------------------------------------------------- the coexistence proof --
@@ -426,12 +418,15 @@ try {
   const changedForeign = Object.entries(foreignBefore).filter(
     ([file, digest]) => foreignAfter[file] !== digest,
   );
+  // The consumer's committed declaration rides along in the tracked bytes,
+  // so it sits in `foreignBefore` and the byte-identity assertion covers it:
+  // the product must read it and leave it byte-untouched. Everything new
+  // under `.continuity/` must sit at a known product path — no played-hand
+  // category exists any more (ADR-0020 D-B).
   const PRODUCT_PATHS =
     /^(\.gitignore|profile\.json|ledger\/events\.jsonl|lock|evidence\/|diagnostics\/)/;
-  const PLAYED_HAND_PATHS = /^(procedures|cases)\//;
   const unaccounted = Object.keys(foreignAfter).filter(
-    (file) =>
-      !(file in foreignBefore) && !PRODUCT_PATHS.test(file) && !PLAYED_HAND_PATHS.test(file),
+    (file) => !(file in foreignBefore) && !PRODUCT_PATHS.test(file),
   );
   say(
     `  foreign files byte-identical: ${Object.keys(foreignBefore).length - changedForeign.length}` +
