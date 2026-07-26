@@ -225,94 +225,99 @@ recommended next operation.
 
 ---
 
-## Current phase: Runtime increment 11 — the declared boundary
+## Current phase: Runtime increment 12 — real adoption: the consumer's committed declaration
 
 **Replaced wholesale when a human opens the next phase.**
 
-Increment 10 is complete on its branch and ADR-0018 is Accepted. The two
-candidates it filed are both resolved by the increment-11 design session
-(design outcomes in `~/continuity-handoffs/inc11-implement.md`, recorded in
-ADR-0019): the report-format fork is resolved **consumer-side** — the product
-reads exactly one machine-readable test-report format, TAP, and declaring the
-evidence format is part of the consumer's own declaration — and the
-`.gitignore` wart becomes write-if-absent with a loud yield. The phase also
-returns boundary guard 1 to zero exceptions (the runner takes the source root
-from the environment only), and makes the signposted move for real:
-Nestfolio's owner declares a TAP-emitting variant script under his own
-authorization, and a second recorded opt-in real run opens a per-assertion
-Case on the real declared level-1 suite.
+Increment 11 is complete on its branch and ADR-0019 is Accepted. Both
+candidates it filed are resolved by the increment-12 design session (design
+outcomes in `~/continuity-handoffs/inc12-implement.md`, recorded in
+ADR-0020): real adoption happens in its **declaration half** — Nestfolio
+commits, in its own tree and by its owner's standing authorization, the
+per-assertion Procedure and the 14-condition definition of done that two
+recorded runs already demonstrated and ADR-0019 reviewed, and the opt-in
+runner retires the played project hand from the real side, reading the
+consumer's own committed declaration from tracked bytes at HEAD and refusing
+loudly when the source does not carry it — and the runner's exit-code
+contract is decided: three documented values (0 — machinery held and the
+Case is verified; 1 — refusal or machinery deviation; 2 — machinery held and
+the Run produced an honest non-verified verdict).
 
-**The invariant statement:** this increment exercises invariant 6 —
-completion follows declared Checks and Proof, not command success alone — in
-its sharpest form yet: the same suite, the same exit code 0, refused with
-`report-unparseable` when the declared evidence cannot be read, and verified
-per-assertion when the consumer declares readable evidence. The `.gitignore`
-fix is an Observe-mode write-boundary correction, stated as such, not an
-invariant demonstration.
+**The invariant statement:** this increment demonstrates, for the first time
+on a real consumer, the state contract's first clause — the declaration the
+product reads is reviewed, Git-committed consumer configuration — and
+continues invariant 6 through the same per-assertion Case on the real
+declared level-1 suite. The exit-code contract is harness surface, not
+product truth: the verdict remains the record, and the runner merely reports
+it as a documented status.
 
 **This increment invokes no model on any path, makes no live call, and
-spends nothing.** Every Procedure in it is command + check only. There is no
-gated exception to ask about.
+spends nothing.** Every Procedure in it is command + check only. The
+recorded real run is command + check only. There is no gated exception to
+ask about.
 
 ### Authorized in this phase
 
-The design outcomes D-A through D-G, resolved in
-`~/continuity-handoffs/inc11-implement.md` and recorded in ADR-0019:
+The design outcomes D-A through D-F, resolved in
+`~/continuity-handoffs/inc12-implement.md` and recorded in ADR-0020:
 
-- **D-A, the report-format resolution**: the product reads exactly one
-  machine-readable test-report format — TAP. No spec-reporter Check, no
-  1.1.0 of the test Check, no format auto-detection, ever. The boundary
-  belongs to the consumer's declaration: Node's own test runner emits TAP
-  one flag away (`--test-reporter=tap`), and a variant script is the
-  consumer's one-line move. The product says this out loud on five surfaces
-  (ADR-0019, the README, the test Check's refusal detail, the chain's new
-  twin arc, and the real consumer's actual move);
-- **D-B, the twin demonstrates the wall and the move**: new consumer-test
-  scenario j and demo scenario K on the existing twin — the spec-emitting
-  bound script judged by `official.declared-test-passes@1.0.0` is **blocked**
-  with `report-unparseable` (exit code zero is not completion when the
-  declared evidence cannot be read); the twin's played project hand adds the
-  one-line TAP variant to its own `package.json` and commits it; the rescan
-  shows no diff (a new script nobody binds); a person rebinds with a
-  superseding acceptance; a per-assertion Case (one condition per named
-  test) runs **verified**, and the fail-when-false beat blocks it by name.
-  Scenario i and demo J keep the one-condition exit-code arc verbatim —
-  `TWIN_PROCEDURE` and `TWIN_PROPOSAL` stay byte-identical;
-- **D-C, the real move, by the consumer's owner-authorized hand**: exactly
-  one line in Nestfolio — a TAP-emitting variant script in its real
-  `package.json`, one minimal local commit, nothing else in its tree, never
-  pushed. This increment's Nestfolio modification scope is D-C and nothing
-  more. Then the second opt-in real run, once, with both environment
-  variables set: the runner binds the variant script at acceptance and opens
-  a per-assertion Case on the real level-1 suite's named tests, judged by
-  the test Check; the outcome is recorded verbatim in ADR-0019 the moment it
+- **D-A, the adoption commit, the declaration half**: Nestfolio commits, in
+  its own tree, exactly two files —
+  `.continuity/procedures/project.verify-declared-level1-tests.1.0.0.procedure.json`
+  (byte-identical to the hermetic twin's TAP-arc Procedure) and
+  `.continuity/cases/level1.case.json` (the per-assertion definition of
+  done, 14 conditions, one per named test of the real level-1 suite) — in
+  one minimal, consumer-plausible local commit on top of `4949f2a7`, never
+  pushed. **This increment's entire Nestfolio modification scope is D-A's
+  two files and their single local commit.** The adoption act — hash,
+  diffstat, file list — is recorded verbatim in ADR-0020;
+- **D-B, the runner reads the committed declaration and plays no hand**:
+  `tools/real-consumer/run-real-consumer.mjs` deletes the pinned test
+  names, the real proposal constant, and both played-hand writes, with no
+  fallback path; gains a fourth, pre-copy, read-only refusal mode (the
+  source at HEAD does not carry both declaration files — exit 1, naming the
+  two relative product paths and never a path into an evidence repository,
+  covered hermetically); reads the condition count from the committed
+  proposal and the Procedure reference from the committed Procedure file;
+  performs no content or byte-identity check of the consumer's files (the
+  product's own validation gates); deletes `PLAYED_HAND_PATHS` so
+  everything new under `.continuity/` must sit at a known product path; and
+  rewrites its narration and header honestly;
+- **D-C, the exit-code contract**: three documented values — 0 (machinery
+  held and the Case outcome is `verified`), 1 (refusal or machinery
+  deviation, unchanged meaning), 2 (machinery held and the Run produced an
+  honest verdict that is not `verified`). The verdict-to-exit mapping lives
+  in a small import-safe module beside the runner, unit-tested
+  hermetically; the contract is documented in the runner's header and the
+  README's opt-in-runner paragraph, one sentence each. Exit 2 is not a
+  failure of the runner: the verdict is the record, and a blocked real Case
+  is a valid demonstration;
+- **D-D, the third recorded real run**: after D-A's commit exists and
+  D-B/D-C are green, `pnpm test:real-consumer` exactly once, both
+  environment variables set explicitly. It proves what no hermetic twin
+  can: the product reading a real consumer's own committed declaration from
+  tracked bytes at HEAD, with no played hand anywhere on the real path —
+  per-assertion Case on the real level-1 suite, both declaration files
+  inside the foreign digest proof, and the new exit contract observed on a
+  real run. The outcome is recorded verbatim in ADR-0020 the moment it
   happens, whatever it is;
-- **D-D, the `.gitignore` yield**: `initializeWorkspace` becomes
-  write-if-absent — an existing `.continuity/.gitignore` is left
-  byte-untouched, whoever wrote it, and the acceptance narration says so in
-  one neutral sentence naming the three local categories. The twin plants a
-  foreign ignore file so the coexistence digest proof pins the fix on every
-  chain run; unit tests cover both branches;
-- **D-E, guard 1 at zero exceptions**: `CONTINUITY_REAL_CONSUMER_ROOT` is
-  required, the runner's default path literal and the guard's
-  `EVIDENCE_REACH_ALLOWED_FILES` allowlist are deleted, and guard 1 claims
-  again, truthfully and without exceptions, that nothing in this repository
-  encodes a path into an evidence repository. The runner still refuses
-  loudly — never skips — naming the variables and never a real path;
-  hermetic tests cover the three refusal modes;
-- **D-F, the word surfaces**: the test Check's `report-unparseable` detail
-  is sharpened to name the spec-default cause and the one-line fix —
-  presentation within 1.0.0; the reason code, the pass/fail semantics, and
-  the definition JSON bytes do not change. The README gains the signpost and
-  the scenario-K bullet, the ceiling statement moves to its new honest form
-  after the real run, and the fixture README points at the same signpost;
-- **D-G, self-hosting**: the same ten facts, no eleventh; this repository's
-  own increment-11 Case opened from the committed proposal
-  `.continuity/cases/increment-11.case.json` (`case open --from`, ten
-  conditions reading ADR-0019 and the phase heading), accepted with the
+- **D-E, no new chain scenario, and the word surfaces after the run**: the
+  hermetic chain gains no twin-of-adoption scenario — the product exercises
+  no new code path; whose hand committed the declaration is invisible to
+  the product, and the difference is pinned in the runner's hermetic
+  coverage (the fourth refusal mode, the exit-mapping tests). Consumer
+  scenarios a–j, demo scenarios A–K, the twin constants, and both fixtures
+  stay byte-untouched. After the recorded run, the README's ceiling
+  statement moves to its new honest form and its structure listing and
+  opt-in-runner paragraph absorb D-B/D-C in a sentence each. ADR-0019 is
+  history and is not edited beyond its Status line;
+- **D-F, self-hosting**: the same ten facts, no eleventh; this repository's
+  own increment-12 Case opened from the committed proposal
+  `.continuity/cases/increment-12.case.json` (`case open --from`, ten
+  conditions reading ADR-0020 and the phase heading), accepted with the
   human-floor Decision, run green on the already-accepted
   `project.increment-is-complete@1.0.0`, records committed;
-- **ADR-0019** and `~/continuity-handoffs/inc12-design.md`;
+- **ADR-0020** and `~/continuity-handoffs/inc13-design.md`;
 - local commits on the increment branch, one per green checkpoint.
 
 ### Not authorized in this phase
@@ -320,29 +325,36 @@ The design outcomes D-A through D-G, resolved in
 - **no push, tag, or pull request** — in this repository **and in
   Nestfolio** — ever, without Fabio's explicit request. The authorization
   covers changing Nestfolio, not publishing it;
-- **Nestfolio modification beyond D-C**: exactly the one-line variant script
-  and its single local commit, nothing else in its tree, no history rewrite,
-  no `.env` read or write, no dependency install in the source, no running
-  its suites in the source (the recorded run happens in the disposable
-  copy). `~/WebstormProjects/continuity-lab` remains read-only evidence.
-  `test:real-consumer` runs exactly once, at checkpoint 6;
+- **Nestfolio modification beyond D-A**: exactly the two declaration files
+  and their single local commit, nothing else in its tree, no history
+  rewrite, no `.env` read or write, no dependency install in the source, no
+  running its suites in the source (the recorded run happens in the
+  disposable copy). `~/WebstormProjects/continuity-lab` remains read-only
+  evidence. `test:real-consumer` runs exactly once, at checkpoint 4;
+- **no committed profile or ledger in Nestfolio** — the acceptance half of
+  adoption is increment 13's candidate, not a stretch goal here;
 - **no model invoked on any path, no live call, no spend**;
 - **no spec-reporter Check, no 1.1.0 of the test Check, no report-format
-  auto-detection** — D-A is the resolution, not a deferral. No new Check of
-  any kind: the Check count stays three. No change to the bytes of any
-  official definition JSON (`*.check.json`, `*.procedure.json` under
+  auto-detection** — ADR-0019 D-A is a resolution, not a deferral. No new
+  Check of any kind: the Check count stays three. No change to the bytes of
+  any official definition JSON (`*.check.json`, `*.procedure.json` under
   `packages/runtime/procedures/official/`) or the model catalog;
 - **no change to the bytes of any ledger-cited file** (the two committed
   `.continuity/procedures/*.procedure.json`) and no change to
-  `.continuity/profile.json` — the self rescan proposes no change;
-- **no widening of the executor's command bounds** (120 s timeout, 1 MiB
-  output cap, three-variable env allowlist) — no trip has ever forced one;
+  `.continuity/profile.json` — the self rescan proposes no change. No
+  change to the twin constants, the fixtures, or scenarios a–j / demo A–K
+  beyond what D-E explicitly names (nothing);
+- **no new allowlist in guard 1, ever** (ADR-0019 D-E), and no widening of
+  the executor's command bounds (120 s timeout, 1 MiB output cap,
+  three-variable env allowlist) — no trip has ever forced one;
 - no rung 2, no rung 3, no checkpoint manifest, no commit-subject Check, no
   escalation or failover (ADR-0013 D3), no unattended entry point before the
-  ADR-0014 D10 seven-item list, no mutation of any working tree by
-  Continuity, no mutating Procedure, no monetary figure on any product
-  surface, no MCP/HTTP/SSE/Studio-on-runtime, Context Packs, Recipes, Areas,
-  Run resume, feedback Signal emission, promotion or learning, SQLite read
+  ADR-0014 D10 seven-item list — the exit-code contract is a status a
+  human-started run reports, not an invitation to wire the runner into
+  anything unattended — no mutation of any working tree by Continuity, no
+  mutating Procedure, no monetary figure on any product surface, no
+  MCP/HTTP/SSE/Studio-on-runtime, Context Packs, Recipes, Areas, Run
+  resume, feedback Signal emission, promotion or learning, SQLite read
   model, OTLP export, or multi-writer concurrency;
 - **the four 2026-07-25 process-findings gaps stay cut** (each reason is in
   ADR-0017 D8).
@@ -354,42 +366,42 @@ The design outcomes D-A through D-G, resolved in
 3. `pnpm lint`
 4. `pnpm typecheck`
 5. `pnpm contracts:check`
-6. `pnpm test`
+6. `pnpm test` — the refusal suite now four modes, plus the exit-mapping
+   tests
 7. `pnpm test:tap` — still publishing the same ten facts
 8. `pnpm build`
 9. `pnpm test:e2e`
-10. `pnpm test:consumer` — now including scenario j
-11. `pnpm guards` — guard 1 now with zero exceptions
-12. `pnpm demo` — scenarios A–K, each ending as narrated
+10. `pnpm test:consumer` — scenarios a–j, unchanged
+11. `pnpm guards` — guard 1 still at zero exceptions
+12. `pnpm demo` — scenarios A–K, each ending as narrated, unchanged
 13. report the exact commands and results plus `git status --short`, the
     branch, that nothing was pushed, tagged, or opened as a pull request
-    anywhere, and (from checkpoint 6 on) the Nestfolio commit hash, its
-    one-line diffstat, and that Nestfolio was not pushed
+    anywhere, and (from checkpoint 4 on) the Nestfolio commit hash, its
+    diffstat, and that Nestfolio was not pushed
 
 Steps 2–12 are `pnpm verify`, hermetic. `test:live` stays opt-in, env-gated,
 untouched, and not run. `test:real-consumer` stays outside every chain
-script; checkpoint 6 runs it exactly once, deliberately, with both env
+script; checkpoint 4 runs it exactly once, deliberately, with both env
 variables set — that run is a recorded act, not a chain step.
 
 ### Invariants this increment does not exercise
 
-State this plainly in every report. Increment 11 invokes no model anywhere
+State this plainly in every report. Increment 12 invokes no model anywhere
 and spends nothing. It does not demonstrate: the mutation-approval gate, the
 feedback loop and its guards (invariant 7), Run resume, semantic scan
 suggestions, Context Packs or Areas, escalation or retry, promotion or
 learning, HTTP/SSE/MCP/Studio-on-runtime, the SQLite read model, OTLP
 export, or multi-writer concurrency. The grounding Check still verifies
 quotation only. **No unattended consumer exists:** every Signal and every
-Run in every ledger was started by a human at a keyboard. Nestfolio was
-modified by exactly one owner-authorized line and its commit — a declaration
-change, made under Fabio's 2026-07-25 authorization. Real adoption — the
-consumer committing its own reviewed `.continuity/` — has still not happened
-and is not claimed: the Procedure and Case proposal are still written into
-the disposable copy by this repository's harness, labelled as the played
-project hand.
+Run in every ledger was started by a human at a keyboard. Real adoption is
+demonstrated in its declaration half only: Nestfolio's own tree carries its
+reviewed definition of done and Procedure, committed by its
+owner-authorized hand and never pushed; acceptance (profile and ledger)
+remains a per-run human act in the disposable copy, and no accepted state
+lives in the consumer's tree.
 
 ### Recommended next operation
 
 When this increment is complete and Fabio has approved its closing report,
-the next operation is the increment-12 design session, started with
-`Run ~/continuity-handoffs/inc12-design.md`.
+the next operation is the increment-13 design session, started with
+`Run ~/continuity-handoffs/inc13-design.md`.

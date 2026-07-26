@@ -1,6 +1,7 @@
 # ADR-0019: The Declared Boundary — TAP by Declaration, the Yielded Ignore File, and Guard 1 at Zero
 
-- Status: **Proposed** (2026-07-25, awaiting the increment-11 completion report)
+- Status: **Accepted** (2026-07-26 — Fabio approved the increment-11 closing
+  report by starting the increment-12 design session)
 - Date: 2026-07-25
 - Scope: increment 11 — the report-format fork resolved consumer-side (the
   product reads exactly one machine-readable test-report format, TAP, and the
