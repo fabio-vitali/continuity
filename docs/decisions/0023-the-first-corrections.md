@@ -402,7 +402,59 @@ behaviour that does not exist, and a reader should not take it as a report.
 
 ### D-F. The seventh recorded run: C7 meets a real package script
 
-_(completed at checkpoint 5)_
+**Why it was justified, precisely.** C7 changes how _every_ consumer command is
+spawned — detached from the parent's process group, with stdio still piped and
+output still capped. Nestfolio's declared command
+(`pnpm run --silent test:continuity-level1:tap`) is a real package script that
+spawns its own children, and it is the only place in the chain where the spawn
+change meets that. The _kill_ half is proven hermetically in D-A; the _spawn_
+half is proven here. This was not a ceremonial re-run.
+
+`CONTINUITY_REAL_CONSUMER=1 CONTINUITY_REAL_CONSUMER_ROOT=~/WebstormProjects/nestfolio pnpm test:real-consumer`,
+run once on 2026-07-27 — both standard variables set explicitly at the keyboard,
+**the capture variable deliberately unset** (confirmed unset before the run), after
+D-A and D-B were green. No model was invoked and nothing was spent.
+
+- Source at the run: HEAD `5f986a698842a8d274e9fd2b94c8fa87afdff8f9` (the
+  run-history commit), working tree clean, **3,749 tracked files**, pnpm 10.30.3
+  on PATH. The ignored `.env` was present at the source and structurally absent
+  from the tracked-bytes copy.
+- The foreign `.continuity/` rode along in the tracked bytes as **41 files**, all
+  digested before Continuity ran; the committed ledger's **40 committed events** —
+  acceptance plus the fifth run's history — were the prefix every per-run event
+  had to append after.
+- **The runner performed no acceptance act and played no hand.** The bound test
+  command was read from the consumer's committed profile. The rescan preview
+  reported: **the committed acceptance is current — the rescan proposes no
+  change.**
+- **The Signal was deduplicated** against the committed run-5 signal, yielding
+  `sig-60edb057dfb1` and recording `signal.deduplicated` — invariant 3 again on
+  the real path, now over the runner's taught arc rather than crashing it.
+- The real declared level-1 suite exited 0 through the **newly detached spawn**,
+  and the test Check judged all 14 declared assertions on the TAP evidence:
+  **14 of 14 passed. The Case is verified**, per assertion. Run
+  `run-0bd9b6d09206`, evidence digest `sha256:6ac3c02946f18017…`.
+- Coexistence, in its two-class form: **40/40 foreign files byte-identical**, and
+  the committed ledger **still the byte-exact prefix of the post-run ledger, 36
+  events appended, `seq` continuing without a gap from event 40**. Git status in
+  the copy reported exactly one modified tracked path:
+  `.continuity/ledger/events.jsonl`.
+- Source after: HEAD unchanged, working tree exactly as it was. The machinery
+  reported no deviation; **the runner exited 0**.
+
+**What this proves that D-A cannot.** The hermetic test proves the kill half on
+scripts this repository wrote. This run proves the spawn half on a real package
+script: `pnpm` in a detached process group, its own children beneath it, stdio
+still piped, output still capped, the suite's TAP still read in full and judged
+per assertion. Nothing about the command's observable behaviour changed —
+which, for a correction to how a bound is enforced, is exactly the result to
+want.
+
+**Its suffix evaporated, deliberately.** Nothing was committed: ADR-0022 settled
+that the owner's choice is per-run, and a non-committing run is the standing
+proof that the default did not move. **Nestfolio ended this increment exactly
+where it began: HEAD `5f986a69`, working tree clean, 3,749 tracked files, four
+unpushed commits, not one byte changed** — verified read-only after the run.
 
 ### D-G. Self-hosting: eleven facts, a twelfth deliberately declined
 
