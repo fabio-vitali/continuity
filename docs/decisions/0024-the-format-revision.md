@@ -39,7 +39,25 @@ ledger.
 
 ## Context
 
-_To be completed at checkpoint 7._
+Increment 15 found three things the shipped code got wrong on the real path
+and repaired two of them. The five it filed — C1, C2, C4, C5 and C6's second
+half, with C8 as how they land — were filed _together_, as one format
+revision, with a deadline stated honestly: they are cheap only while every
+committed ledger is owned and unpushed. This increment is that revision.
+
+The design session resolved the scope question in favour of the whole set in
+one increment. Only C1 and C8 are seam-bound; C2, C4, C5 and C6b are
+vocabulary changes that could in principle ride a later envelope version. But
+landing them together means the second epoch opens with the corrected
+vocabulary from its first line — no upcast-of-an-upcast chains, one ADR, one
+fixture sweep, one coordinated verification — and each of them separately
+would still ripple the whole chain in its own increment.
+
+The deadline was re-verified open on 2026-07-27, twice: once before this
+repository's conversion and once before Nestfolio's. Exactly two committed
+ledgers exist anywhere, both owned, neither pushed. No consumer we do not own
+has committed a ledger. That is the whole reason this was affordable today,
+and it is the thing that expires.
 
 ## Decision
 
@@ -494,19 +512,81 @@ a non-committing run is the standing proof that the default did not move.
 
 ### D-I. Self-hosting: eleven facts, the increment's own Case
 
-_To be completed at checkpoint 7._
+**Eleven facts — no twelfth.** The count stays eleven, and this increment's
+whole self-hosting story is that **fact eleven changed form**. The seam is not
+a separate decidable property; it is the same fact's boundary condition, and
+splitting it into two facts would have been counting rather than deciding. The
+derivation is unchanged: the phase heading names the increment, and the ADR is
+at increment + 8 → increment 16 / ADR-0024, with no constant changed anywhere
+in `tools/self-host/`. **The fact count is not a score** — increment 13
+declined one, increment 14 earned one, increment 15 declined one, and this one
+re-shaped one.
+
+**This repository's increment-16 Case:** committed proposal
+`.continuity/cases/increment-16.case.json`, eleven conditions naming the same
+eleven facts, opened with `case open --from` **on the converted ledger**,
+accepted with the human-floor Decision, and run on the already-accepted
+`project.increment-is-complete@1.0.0` — whose bytes and digest are untouched
+and which loaded across the seam exactly as before. The Case's own conditions
+read this ADR and the phase heading, so the ADR is committed before the Run
+that judges it: checkpoint 7 lands as two green commits, the
+increment-13/14/15 precedent.
+
+**The direction document, annotated minimally.** The core spec's §5 entries
+that landed here — C1, C2, C4, C5, C6's second half, and C8 — and its closing
+sequencing sentence gained a short landed-in-increment-16 note, in place. §6
+step 4's sentence that reads as though C3 had landed **stands as written**: it
+is inherited by the C3 increment, not this one. Nothing else in either
+document changed.
 
 ## The re-verified evidence
 
-_To be completed at checkpoint 7 from the checkpoint-0 re-verification._
+Every claim this increment rests on was re-verified against `280c0f8` before
+anything changed, because a revision built on a wrong premise is a regression.
+All thirteen held.
+
+| Claim                                                               | Where                                                                      | What was there                                                                                                                                                                       |
+| ------------------------------------------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| C1 — the ledger's atomic unit is the line                           | `packages/storage/src/ledger.ts`                                           | One buffer, one append, one `fsync` per transition; but `#replay` dropped only an incomplete final line, every complete line decoded independently, and `seq` was checked per event. |
+| C2 — Case stage and Run status are each one enum                    | `packages/contracts/src/runtime/generated/records.ts`                      | `stage: proposed \| ready \| running \| complete \| blocked`; `status: running \| complete \| failed \| interrupted`.                                                                |
+| C4 — no Run names its source revision                               | `packages/contracts/schemas/run.schema.json`                               | Pinned `procedure_digest` and `resolved_checks`; nothing about the tree.                                                                                                             |
+| C5 — `signal.accepted`, `agent`                                     | `event-envelope.schema.json`, `runs.ts`                                    | Both names exactly as described.                                                                                                                                                     |
+| C6b — the acceptance is not reconstructible                         | `event-profile-accepted.schema.json`                                       | Carried `profile_digest` and never the Profile. `run.completed` already carried a `checks_passed` boolean.                                                                           |
+| The envelope already versions per event                             | `event-envelope.schema.json`, `records.ts`                                 | `schema_version` enum `0.1.0 \| 0.2.0 \| 0.3.0`; current `0.3.0`. **The per-version _scoping_ did not exist** — the branches were flat. This increment added it.                     |
+| Three versions coexist in the committed ledger                      | `.continuity/ledger/events.jsonl`                                          | 12 events at 0.1.0, 33 at 0.2.0, 293 at 0.3.0 — the precedent for never rewriting history to a new shape.                                                                            |
+| No committed ledger contains `case.blocked`                         | both ledgers                                                               | Zero occurrences in 338 + 40 events. C2's demotion orphans no committed fact.                                                                                                        |
+| A committed, digest-pinned Procedure contains `"executor": "agent"` | `.continuity/procedures/project.name-verifying-tests.1.0.0.procedure.json` | Confirmed. Its bytes cannot change; this is the alias's only reason to exist. Nestfolio's committed Procedure is command + check only.                                               |
+| No fixture embeds a ledger                                          | `examples/*/scenarios/*/.continuity`                                       | Only `recorded-answers.json`. Every scenario ledger is generated at run time and is born in format 2. No fixture conversion exists.                                                  |
+| The self-host facts parse the ledger file directly                  | `tools/self-host/*.test.ts`                                                | `readFile` + own line parsing, not through `JsonlLedger` — which is why they had to be taught the format explicitly.                                                                 |
+| Where the old vocabulary surfaces                                   | `cli.ts`, `render.ts`, `cli.test.ts`                                       | The exit-1 help line, the `case open` stage line, the state rendering, and the tests that pin the words.                                                                             |
+| Nestfolio's state                                                   | `~/WebstormProjects/nestfolio`                                             | HEAD `5f986a69`, tree clean, four unpushed commits, 40 events all at 0.3.0.                                                                                                          |
+
+**One premise was checked and found false, with consequences.** The handoff
+instructed: "every generated ledger in the chain is born format-2; this
+repository's committed ledger is not yet read by the runtime in any chain step
+— **verify that assumption before relying on it**." Verified, it is false: the
+demo's self-rescan scenario points the packed CLI at this repository itself.
+Deviation 5 records what followed.
 
 ## The red-first records
 
-_To be completed at checkpoints 2 and 4._
+Both new falsifiable tests were run against the unmodified code first, and
+neither was green there — which is the only thing that makes them evidence
+rather than decoration. The failures are recorded verbatim in D-B (the torn
+transition, which left a half-applied transition visible as accepted history)
+and D-F (the interrupted acceptance, which refused with drift in the words
+that blame the user). Increment 15's four tests stayed green untouched
+throughout, including the lock-premise test that guards C3's cut.
 
 ## The conversion reports
 
-_To be completed at checkpoints 5 and 6._
+Both are recorded verbatim above: this repository's 338-event conversion in
+D-G, and Nestfolio's 40-event conversion in D-H. Each was preceded by a
+read-only verification of the file about to change, and each passed the same
+three pre-commit checks — a clean equivalence report, a green replay through
+the runtime, and projection agreement on every countable fact. Neither
+conversion commit carries an appended suffix: each holds the converted ledger
+exactly, so the seam revision is clean for fact eleven.
 
 ## The enumerated expectation diffs
 
@@ -641,16 +721,148 @@ session's. On the record:
 
 ## Consequences
 
-_To be completed at checkpoint 7._
+### Positive
+
+- **The ledger's promise and its file format finally agree.** `ledger.ts` has
+  claimed since increment 1 that "a transition can never be partially
+  applied"; until this increment the file format could not keep that promise
+  under a torn write. Now the persisted unit _is_ the transition, and tail
+  truncation is transition-atomic by construction rather than by hope.
+- **Two records stopped fusing facts.** A Case says separately whether a human
+  accepted it and whether it is still open; a Run says separately how it ran
+  and what the Checks said. `blocked` stopped being a state a Case gets stuck
+  in and became what it always was — a reason, derived from the latest Run,
+  that stops being true when a later Run says otherwise. Invariant 5 is now
+  structural: a failed verification leaves the Case open because _nothing
+  closes it_.
+- **"Verified" gained a referent.** A Run records the revision it ran against,
+  so the wording guard's "then" is now a tree and not only a moment.
+- **The acceptance window closed.** What C6a narrowed, C6b shut: an
+  acceptance interrupted between its event and its file is finished from the
+  record that authorized it, instead of being reported as a drift the user
+  caused.
+- **Two names stopped lying.** `signal.captured` says what happens; `inference`
+  says what the executor is, leaving `delegation` a name that can never be
+  silently conflated with it.
+- **The conversion was proven before it was committed, twice.** Both ledgers
+  crossed the seam with a clean equivalence report, a green runtime replay and
+  projection agreement in hand, and the first-epoch bytes remain in git
+  history.
+- **The strongest fact this repository has survived the epoch it describes.**
+  Fact eleven now reads its own seam out of the committed file's header and
+  git history, and its falsifiability twin proves it still bites: a fabricated
+  second seam, a mismatched header digest, and a seam that drops or alters one
+  event each fail it.
+
+### Costs and risks
+
+- **The escape hatch is now in the fact.** "Within a format epoch" is
+  strictly weaker than what fact eleven said yesterday. It is paid for — the
+  second epoch exists, the clause arrived with the thing it describes, and a
+  seam must be digest-linked and value-preserving to be admitted — but a third
+  epoch would have to justify itself against a fact that has already bent
+  once.
+- **The opt-in runner broke silently, and only a real act revealed it.** It
+  lives outside every chain script by design, so the green hermetic chain
+  could not see that its narration still read a retired field. That is the
+  second time the runner's arc has broken on designed product behaviour, and
+  it fires a trigger — see the candidates below.
+- **The enumeration replaced a stronger claim.** Increments 12–15 could say
+  scenarios and demos were byte-untouched. This one cannot, and the
+  enumeration is a weaker guarantee: it is only as complete as the reading
+  that produced it, and the runner incident is direct evidence that a reading
+  can miss something outside the chain.
+- **Twenty-one envelope branches and six frozen schemas** are the cost of
+  version-scoped vocabulary. It is the honest shape — a historical event
+  validates against what its own epoch wrote — but the file count grew, and a
+  seventh changed shape would grow it again.
+- **`source_revision` is required by the engine, not by the record schema.**
+  The schema cannot say "required from 0.4.0 onward" for a type that also
+  describes first-epoch Runs, so the guarantee lives at the one place a Run is
+  created rather than in the contract.
+- **The conversion is proven on macOS only, and no test pulls the plug.**
+  `fsync` was called; that is a different claim from having lost power.
 
 ## Review prompts
 
-_To be completed at checkpoint 7._
+- Should the opt-in real-consumer runner be exercised hermetically over its
+  full arc now that its trigger has fired twice? This increment says yes and
+  files it as increment 17's first candidate; the counter-argument is that
+  recorded acts remain the honest proof for a surface whose whole point is the
+  real repository.
+- Two Review Drafts still describe the same target
+  (`docs/architecture/target-architecture.md` and the core spec). Carried from
+  ADR-0023, and now slightly sharper: this increment had to edit the
+  architecture document's telemetry table to keep it true.
+- Should the runner's two declaration paths stay hard-coded, or should a
+  consumer be able to name its own definition-of-done files? Carried from
+  ADR-0020, still without its condition — a second real declaration.
+- Should the ignore-file yield land as a field in the acceptance JSON record?
+  Carried from ADR-0019 through 0022, still open, still without weight.
 
 ## What this increment does not demonstrate
 
-_To be completed at checkpoint 7._
+Increment 16 invokes no model anywhere and spends nothing. It exercises no
+invariant newly at runtime: it makes invariant 5 structural, re-states
+invariant 1's scope honestly at the one seam, and proves invariant 4 _across_
+that seam — a Procedure whose digest was pinned by a first-epoch acceptance
+still loaded, on the real path, after the conversion. It does not demonstrate:
+the mutation-approval gate, the feedback loop and its guards (invariant 7),
+Run resume, semantic scan suggestions, Context Packs or Areas, escalation or
+retry, promotion or learning, HTTP/SSE/MCP/Studio-on-runtime, the SQLite read
+model, OTLP export, or multi-writer concurrency. The grounding Check still
+verifies quotation only.
+
+**No unattended consumer exists:** every Signal and every Run in every ledger
+was started by a human at a keyboard, and every commit in every tree was made
+by a human hand. The eighth run's evaporated suffix is one more standing proof
+that the default did not move.
+
+Four things this increment specifically does **not** prove about its own
+revision. **No test pulls the plug** — `fsync` was called, which is not the
+same as having lost power, and C1 makes tail truncation transition-atomic
+without making the tail durable between owner commits. **The conversion is
+proven on macOS only.** **The upcast mapping is proven faithful to its table**,
+not "right" beyond it — the table is a decision, and a reading nobody wrote
+down is a reading nobody checked. And **the corrected runner narration is
+proven hermetically and not on the real path**, because the recorded act that
+found it is not repeated.
 
 ## The increment-17 candidates
 
-_To be completed at checkpoint 7, from what this increment actually surfaced._
+Named from what this increment actually surfaced, not invented.
+
+1. **A hermetic full-arc proof for the opt-in runner — its trigger has now
+   fired.** ADR-0023 named the event that would win this argument: _a second
+   crash of the runner's arc on designed product behaviour, or the arc growing
+   a new branch_. Increment 14 was the first (the untaught deduplication
+   branch, which crashed the arc). This increment is the second: the arc broke
+   on the vocabulary revision, invisibly to a green chain, and only a
+   deliberate act against a real repository revealed it. One crash is an
+   incident; two is a pattern. The runner's arc — refusals, rescan preview,
+   Signal deduplication, the per-assertion Case, the coexistence proof, the
+   exit contract, the narration — should be exercised end to end against a
+   hermetic twin inside `pnpm verify`, so that the next vocabulary change
+   fails in the chain rather than in a recorded act.
+2. **C3, the interruption rule and the writer lock** — still filed with
+   deferral entry 4 (the delegated-run loop), still cut, its premise still
+   pinned by increment 15's falsifiability-proven test. Increment 16 touched
+   none of it deliberately, and the core spec's §6 step 4 still reads as
+   though C3 had landed. Whoever lands C3 inherits that sentence.
+3. **The declaration paths as product surface** (carried from ADR-0020 via
+   0021, 0022 and 0023): a consumer's way to name its own definition-of-done
+   files. Its condition — a second real declaration — has still not arrived.
+   It stays filed.
+4. **Retained evidence, when a consumer needs it** (carried from ADR-0022 and
+   0023): the committed record cites Proof whose payloads a fresh clone reads
+   as `not-retained`. Condition-gated; nothing this increment saw supplied the
+   condition.
+5. **The ignore-file yield in the acceptance record** (carried from ADR-0019
+   onward): still open, still without weight, still waiting for anything
+   machine-readable to need it.
+
+**What this increment closed rather than carried.** The format revision
+itself — the largest thing ADR-0023 filed and the only one with a deadline —
+is done, and the deadline it named has been spent rather than lost. ADR-0023's
+candidate 2 ("C6b alone, if the whole revision is too large") is moot: the
+whole revision landed.

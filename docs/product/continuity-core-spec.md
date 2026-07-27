@@ -284,7 +284,7 @@ one transition and its events (or a transition id + count that recovery honors),
 tail-truncation is transition-atomic by construction. This is a one-time format
 revision that breaks the committed byte-prefix chain once — which is precisely why it
 belongs now, in the last moment when every committed ledger is owned. What that break
-costs, and what has to land with it, is C8.
+costs, and what has to land with it, is C8. **Landed in increment 16 (ADR-0024).**
 
 **C2. Split the Case stage, and the Run's.**
 `Case.stage` today is one enum — `proposed | ready | running | complete | blocked`
@@ -298,7 +298,8 @@ separate facts, with `blocked` demoted to a derived attention reason; on the Run
 execution outcome and a verification outcome as separate fields, lifecycle derived.
 A failed run then leaves the Case open _by schema construction_, making invariant 5
 structural instead of behavioral, and "the process finished, the verification did not
-pass" becomes one Run's two fields instead of a join the reader has to perform.
+pass" becomes one Run's two fields instead of a join the reader has to perform. **Landed in increment 16 (ADR-0024).** `rejected` and `cancelled` deliberately did **not** enter the enums — no
+shipped transition can produce either.
 
 **C3. No long work under the writer lock — filed with entry 4, not adopted.**
 `run start` already records `run.started` durably before executing, but the whole
@@ -330,14 +331,16 @@ is the Check _definition_ digest, not the subject. "Verified" is currently bound
 moment, not to a state. Correction: record the source revision (HEAD commit plus a
 dirty flag, or a tree digest) at `run.started`; Check results inherit that subject.
 This gives "verified at X; current tree differs" — the catalog's most valuable
-Proof idea — a referent, with one field.
+Proof idea — a referent, with one field. **Landed in increment 16 (ADR-0024).** The referent landed;
+no surface computes or prints the comparison sentence yet.
 
 **C5. Two renames while words are cheap.**
 `signal.accepted` contradicts invariant 2's vocabulary — capture is observation, and
 nothing about a Signal is "accepted"; rename to `signal.captured` (catalog §8.6). The
 single `agent` executor names what it is not yet; rename to `inference`, reserving
 `delegation` for the coding-worker step, so the two risk profiles can never be silently
-conflated when entry 4 fires. Both ride the same format revision as C1.
+conflated when entry 4 fires. Both ride the same format revision as C1. **Landed in increment 16 (ADR-0024).** `agent` survives only as a frozen alias, so one digest-pinned artifact keeps
+loading; `delegation` is reserved, not defined.
 
 **C6. The accepted Profile is written durably, and is reconstructible.**
 `acceptProfileProposal` appends `profile.accepted` carrying the Profile's digest and
@@ -353,6 +356,9 @@ one function, no format change, landable immediately; and, because a Profile is 
 record its canonical bytes in the acceptance event, so the accepted artifact is
 _reconstructible_ from the record instead of merely detectable against it. The second
 half is the one that actually closes the window, and it rides C1's format revision.
+The first half landed in increment 15 (ADR-0023); **the second landed in increment 16
+(ADR-0024)**, together with the completion rule that finishes an interrupted acceptance
+from the record that authorized it.
 
 **C7. A timeout terminates the process tree, not the process.**
 `command-executor.ts` sends SIGTERM and then SIGKILL to the direct child only. Every
@@ -382,6 +388,12 @@ revision, not to a later one:
   the seam is recorded in an ADR that says plainly what the append-only guarantee is
   scoped to and why this epoch ended.
 
+**Landed in increment 16 (ADR-0024).** Both committed ledgers were converted once, by
+the owner's hand, each proven value-identical before it was committed; fact eleven was
+taught its one seam in the same commit as the conversion that created it; and no v1
+read path survives in the runtime — the conversion tool owns the only first-format
+parser.
+
 What is _not_ taken from the catalog is its migration programme: no seal record, no
 forward-write barrier, no rollback window, no stale-clone quarantine. §8 deletes them and
 the deletion stands — they defend a second writer and an unowned clone, neither of which
@@ -402,6 +414,10 @@ and C6's second half are one format revision; C2 and C4 are schema changes ridin
 C8 is how that revision lands. Everything with a format in it should be done before the
 first consumer not owned by us commits a ledger — that event is the deadline that makes
 this cheap today and a migration project afterward.
+
+**Increment 16 landed that whole revision — C1, C2, C4, C5, C6b and C8 — as one
+increment (ADR-0024), while the deadline was still open.** Of the eight course
+corrections, only C3 remains, cut and filed with entry 4.
 
 **A standing exception to the catalog's demotion.** C1, C3, C6 and the rejected
 ID change all came from one place: the catalog's baseline-hazard table (§16.2), a
