@@ -682,7 +682,7 @@ describe('case open --from: a reviewed proposal with several completion conditio
     // the first condition's, through the real evaluator and the packed surface.
     expect(runCode).toBe(1);
     const result = JSON.parse(stdout());
-    expect(result.outcome).toBe('blocked');
+    expect(result.verification).toBe('failed');
     expect(result.checks).toHaveLength(2);
     const byCondition = Object.fromEntries(
       result.checks.map((check: { completion_condition_ids: string[]; status: string }) => [
@@ -728,7 +728,7 @@ describe('scenario A: the declared test passes', () => {
 });
 
 describe('scenario B: the command passes and the declared Check does not', () => {
-  it('leaves the Case blocked and exits 1', async () => {
+  it('leaves the Case open and exits 1', async () => {
     await cp(new URL('src/', SKIP_OVERLAY), join(root, 'src'), { recursive: true });
     const { caseId } = await walkToAcceptedCase('b');
 
@@ -745,7 +745,7 @@ describe('scenario B: the command passes and the declared Check does not', () =>
 
     expect(code).toBe(1);
     const result = JSON.parse(stdout());
-    expect(result.outcome).toBe('blocked');
+    expect(result.verification).toBe('failed');
     expect(result.checks[0]).toMatchObject({ status: 'failed', reason_code: 'test-skipped' });
 
     // The command step itself passed: the suite exited 0.
@@ -758,7 +758,7 @@ describe('scenario B: the command passes and the declared Check does not', () =>
     expect(commandStep.data.status).toBe('passed');
     expect(commandStep.data.command_result.exit_code).toBe(0);
     expect(events.some((event) => event.type === 'case.completed')).toBe(false);
-    expect(events.at(-1).type).toBe('case.blocked');
+    expect(events.at(-1).type).toBe('run.completed');
   }, 30000);
 });
 
@@ -966,9 +966,9 @@ describe('the three planes stay separate', () => {
     expect(ledgers[0]?.length ?? 0).toBeGreaterThan(0);
     // The Run really did contain an agent step, so the claim is about that too,
     // and the answer's own content address is compared rather than elided.
-    expect(ledgers[0]).toContain('"executor":"agent"');
+    expect(ledgers[0]).toContain('"executor":"inference"');
     expect(ledgers[0]).toContain('"kind":"agent-answer"');
-    expect(ledgers[0]).toContain('"schema_version":"0.3.0"');
+    expect(ledgers[0]).toContain('"schema_version":"0.4.0"');
     expect(new Set(ledgers.map(withoutExecutionTiming)).size).toBe(1);
   }, 120000);
 
@@ -1085,13 +1085,15 @@ describe('scenario C and D: the first agent step, through the public surface', (
 
     expect(code).toBe(1);
     const result = JSON.parse(stdout());
-    expect(result.outcome).toBe('blocked');
+    expect(result.verification).toBe('failed');
     expect(result.checks[0]).toMatchObject({
       status: 'failed',
       reason_code: 'citation-ungrounded',
     });
     // Everything mechanical succeeded; the Case still did not complete.
-    const agentStep = result.steps.find((step: { executor: string }) => step.executor === 'agent');
+    const agentStep = result.steps.find(
+      (step: { executor: string }) => step.executor === 'inference',
+    );
     expect(agentStep.status).toBe('passed');
     expect(agentStep.execution.model_id).toBe('recorded.no-model-invoked');
   }, 30000);
@@ -1111,7 +1113,7 @@ describe('scenario C and D: the first agent step, through the public surface', (
     ]);
 
     expect(code).toBe(1);
-    expect(JSON.parse(stdout()).outcome).toBe('failed');
+    expect(JSON.parse(stdout()).execution).toBe('failed');
     const events = ledgerEvents(
       await readFile(join(root, '.continuity', 'ledger', 'events.jsonl'), 'utf8'),
     );
@@ -1120,7 +1122,7 @@ describe('scenario C and D: the first agent step, through the public surface', (
     );
     expect(
       events.some(
-        (event) => event.type === 'run.step.completed' && event.data.executor === 'agent',
+        (event) => event.type === 'run.step.completed' && event.data.executor === 'inference',
       ),
     ).toBe(false);
   }, 30000);
@@ -1145,7 +1147,7 @@ describe('scenario C and D: the first agent step, through the public surface', (
     expect(validateRecord('run-explanation.schema.json', explanation)).toEqual({ valid: true });
 
     const agentStep = explanation.steps.find(
-      (step: { executor: string }) => step.executor === 'agent',
+      (step: { executor: string }) => step.executor === 'inference',
     );
     expect(agentStep.execution.model.label).toBe('Recorded answer — no model was invoked');
     expect(agentStep.execution.composed_context.packs).toEqual([]);
@@ -1247,8 +1249,10 @@ describe('the agent surface: brief, submit, and the Run that consumes it', () =>
     ]);
     expect(code).toBe(0);
     const result = JSON.parse(stdout());
-    expect(result.outcome).toBe('verified');
-    const agentStep = result.steps.find((step: { executor: string }) => step.executor === 'agent');
+    expect(result.verification).toBe('passed');
+    const agentStep = result.steps.find(
+      (step: { executor: string }) => step.executor === 'inference',
+    );
     expect(agentStep.execution.model_id).toBe('external.agent-supplied');
     expect(agentStep.execution.provenance).toMatchObject({
       submitted_by: 'agent:claude-code',
@@ -1263,7 +1267,7 @@ describe('the agent surface: brief, submit, and the Run that consumes it', () =>
     // `inspect case`, which reads the ledger and carries its labels with it.
     await cli(['inspect', 'run', result.run.run_id]);
     const explanation = JSON.parse(stdout());
-    expect(explanation.schema_version).toBe('0.2.0');
+    expect(explanation.schema_version).toBe('0.3.0');
     expect(JSON.stringify(explanation.steps)).not.toContain('provenance');
 
     await cli(['inspect', 'case', caseId]);
@@ -1318,7 +1322,7 @@ describe('the agent surface: brief, submit, and the Run that consumes it', () =>
     // and the foreign Case's submission never serves this one.
     expect(code).toBe(1);
     const result = JSON.parse(stdout());
-    expect(result.outcome).toBe('failed');
+    expect(result.execution).toBe('failed');
     expect(result.summary).toContain('no submission for this Case');
   }, 30000);
 });
@@ -1351,7 +1355,7 @@ describe('a project Procedure is accepted, pinned, and only then loads', () => {
       {
         step_id: 'name-verifying-tests',
         title: 'Name the assertions that bear on the intended outcome',
-        executor: 'agent',
+        executor: 'inference',
         objective: AGENT_OBJECTIVE,
         model: { catalog_id: 'recorded.no-model-invoked', effort: 'low' },
         justification: 'Quoting names out of a bounded report needs the cheapest model.',
@@ -1434,7 +1438,7 @@ describe('a project Procedure is accepted, pinned, and only then loads', () => {
     ]);
     expect(runCode, stderr()).toBe(0);
     const result = JSON.parse(stdout());
-    expect(result.outcome).toBe('verified');
+    expect(result.verification).toBe('passed');
     expect(result.run.procedure_id).toBe(PROJECT_ID);
     expect(result.run.procedure_digest).toBe(accepted.digest);
 
@@ -1526,7 +1530,7 @@ describe('a project Procedure is accepted, pinned, and only then loads', () => {
     await writeDefinition(
       definition({
         steps: definition().steps.map((step) =>
-          step.executor === 'agent'
+          step.executor === 'inference'
             ? { ...step, model: { catalog_id: 'vendor.imaginary', effort: 'low' } }
             : step,
         ),

@@ -163,8 +163,8 @@ function runScenario(scenario, tarball) {
   );
   const runResult = walk.runResult;
   check(
-    `the Case outcome is "${scenario.expectedOutcome}"`,
-    runResult.outcome === scenario.expectedOutcome,
+    `the Run's verification is "${scenario.expectedVerification}"`,
+    runResult.verification === scenario.expectedVerification,
   );
   scenario.assertRun(runResult, check);
 
@@ -212,7 +212,7 @@ function runScenario(scenario, tarball) {
 
   // 6b. What an `agent` step recorded, asserted from outside the product.
   if (scenario.expectedCitations) {
-    const agentStep = runResult.steps.find((step) => step.executor === 'agent');
+    const agentStep = runResult.steps.find((step) => step.executor === 'inference');
     check('the Run contains an agent step', Boolean(agentStep));
     check(
       'the agent step names the recorded catalogue entry, so no reader can mistake it for a call',
@@ -281,7 +281,7 @@ function runScenario(scenario, tarball) {
     validate('run-explanation.schema.json', explanation) === null,
     String(validate('run-explanation.schema.json', explanation)),
   );
-  check('the explanation is at schema_version 0.2.0', explanation.schema_version === '0.2.0');
+  check('the explanation is at schema_version 0.3.0', explanation.schema_version === '0.3.0');
   check(
     'the explanation omits feedback_safety, because no FeedbackGuard exists',
     !('feedback_safety' in explanation),
@@ -336,11 +336,11 @@ const SCENARIOS = [
     title: 'the declared test passes, so the Case completes',
     overlay: null,
     expectedExit: 0,
-    expectedOutcome: 'verified',
+    expectedVerification: 'passed',
     expectedEvents: [
       'decision.recorded',
       'profile.accepted',
-      'signal.accepted',
+      'signal.captured',
       'case.opened',
       'case.accepted',
       'run.started',
@@ -364,9 +364,11 @@ const SCENARIOS = [
     title: 'the declared test is skipped, so the command passes and the Check does not',
     overlay: 'skipped-declared-test',
     expectedExit: 1,
-    expectedOutcome: 'blocked',
-    expectedEvents: ['run.completed', 'case.blocked'],
-    forbiddenEvents: ['case.completed'],
+    expectedVerification: 'failed',
+    expectedEvents: ['run.completed'],
+    // A failed verification closes nothing: the Case is left open by schema
+    // construction, and `case.blocked` left the write path (ADR-0024 D-C).
+    forbiddenEvents: ['case.completed', 'case.blocked'],
     assertRun(result, assert) {
       assert(
         'the declared Check failed with test-skipped',
@@ -385,7 +387,7 @@ const SCENARIOS = [
     overlay: 'grounded-agent-answer',
     caseSpec: AGENT_CASE,
     expectedExit: 0,
-    expectedOutcome: 'verified',
+    expectedVerification: 'passed',
     expectedCitations: [
       'orders outbox dispatches once',
       'orders outbox rejects an unknown message',
@@ -397,20 +399,22 @@ const SCENARIOS = [
       assert(
         'the Run executed a command, an agent step, and a Check, in that order',
         JSON.stringify(result.steps.map((step) => step.executor)) ===
-          JSON.stringify(['command', 'agent', 'check']),
+          JSON.stringify(['command', 'inference', 'check']),
       );
     },
   },
   {
     id: 'd',
-    title: 'the agent step cites a test that does not exist, so the Case is blocked',
+    title: 'the agent step cites a test that does not exist, so the Case stays open',
     overlay: 'invented-agent-answer',
     caseSpec: AGENT_CASE,
     expectedExit: 1,
-    expectedOutcome: 'blocked',
+    expectedVerification: 'failed',
     expectedCitations: ['orders outbox dispatches once', 'orders outbox retries a failed dispatch'],
-    expectedEvents: ['run.completed', 'case.blocked'],
-    forbiddenEvents: ['case.completed'],
+    expectedEvents: ['run.completed'],
+    // A failed verification closes nothing: the Case is left open by schema
+    // construction, and `case.blocked` left the write path (ADR-0024 D-C).
+    forbiddenEvents: ['case.completed', 'case.blocked'],
     assertRun(result, assert) {
       assert(
         'the grounding Check failed with citation-ungrounded',
@@ -419,7 +423,7 @@ const SCENARIOS = [
       // The sharpest form of the increment: everything mechanical succeeded and
       // the Case still did not complete.
       const commandStep = result.steps.find((step) => step.executor === 'command');
-      const agentStep = result.steps.find((step) => step.executor === 'agent');
+      const agentStep = result.steps.find((step) => step.executor === 'inference');
       assert('the declared command exited 0', commandStep?.command_result.exit_code === 0);
       assert('the agent step itself passed', agentStep?.status === 'passed');
       assert(
@@ -552,7 +556,10 @@ function runProjectProcedureScenario(tarball) {
     walk.started.stderr,
   );
   const result = walk.runResult;
-  check('the Case outcome is "verified"', result.outcome === 'verified');
+  check(
+    'the Case is verified: execution succeeded and verification passed',
+    result.verification === 'passed',
+  );
   check(
     'the Run pins the digest acceptance recorded',
     result.run.procedure_digest === walk.beforeRun.acceptance.digest,
@@ -560,7 +567,7 @@ function runProjectProcedureScenario(tarball) {
   check(
     'the Run executed the command, the agent step, and the Check, in that order',
     JSON.stringify(result.steps.map((step) => step.executor)) ===
-      JSON.stringify(['command', 'agent', 'check']),
+      JSON.stringify(['command', 'inference', 'check']),
   );
 
   // `inspect case` names where the Procedure came from and when it was accepted.
@@ -608,7 +615,7 @@ function runProjectProcedureScenario(tarball) {
   const uncatalogued = acceptVariant({
     version: '1.1.0',
     steps: PROJECT_PROCEDURE.steps.map((step) =>
-      step.executor === 'agent'
+      step.executor === 'inference'
         ? { ...step, model: { catalog_id: 'vendor.imaginary', effort: 'low' } }
         : step,
     ),
@@ -627,7 +634,7 @@ function runProjectProcedureScenario(tarball) {
     procedure_id: 'project.live-name-verifying-tests',
     version: '1.0.0',
     steps: PROJECT_PROCEDURE.steps.map((step) =>
-      step.executor === 'agent'
+      step.executor === 'inference'
         ? { ...step, model: { catalog_id: 'anthropic.claude-haiku-4-5', effort: 'low' } }
         : step,
     ),
@@ -681,14 +688,14 @@ function runProjectProcedureScenario(tarball) {
   const liveResult = liveRun.stdout ? JSON.parse(liveRun.stdout) : {};
   check(
     'the failure names the missing credential and nothing else',
-    liveResult.outcome === 'failed' &&
+    liveResult.execution === 'failed' &&
       /credential|ANTHROPIC_API_KEY|unavailable/i.test(liveResult.summary ?? ''),
     liveResult.summary ?? liveRun.stderr.trim(),
   );
   check(
     'nothing fell back to a replayed or submitted answer',
     !JSON.stringify(liveResult).includes('cited_assertions') ||
-      (liveResult.steps ?? []).every((step) => step.executor !== 'agent'),
+      (liveResult.steps ?? []).every((step) => step.executor !== 'inference'),
     JSON.stringify(liveResult.steps?.map((step) => step.executor)),
   );
   const liveLedger = readFileSync(join(consumer, '.continuity', 'ledger', 'events.jsonl'), 'utf8');
@@ -775,7 +782,7 @@ function runMultiConditionScenario(tarball) {
     started.stderr,
   );
   const result = started.stdout ? JSON.parse(started.stdout) : { checks: [] };
-  check('the Case outcome is "blocked"', result.outcome === 'blocked');
+  check('the Run executed and its verification did not pass', result.verification === 'failed');
 
   // The heart of it: one evaluation per condition, each on its own parameters.
   check(
@@ -821,10 +828,9 @@ function runMultiConditionScenario(tarball) {
     ledger.filter((event) => event.type === 'check.evaluated').length === 3,
   );
   check(
-    'the block names the one false condition, not merely "a check failed"',
-    ledger.some(
-      (event) => event.type === 'case.blocked' && event.data.summary.includes('dispatches'),
-    ),
+    'the reason names the one false condition, not merely "a check failed"',
+    result.summary.includes('dispatches'),
+    result.summary,
   );
 
   const touched = porcelain(consumer, { expand: true });
@@ -951,7 +957,10 @@ function runNestfolioOnboardingScenario(tarball) {
   ]);
   check('the onboarding Run verifies green', started.status === 0, started.stderr);
   const result = started.stdout ? JSON.parse(started.stdout) : { checks: [] };
-  check('the Case outcome is "verified"', result.outcome === 'verified');
+  check(
+    'the Case is verified: execution succeeded and verification passed',
+    result.verification === 'passed',
+  );
   check(
     'each completion condition is evaluated once, on its own parameters',
     result.checks.length === 3 &&
@@ -1185,7 +1194,10 @@ function runGrownConsumerScenario(tarball) {
   ]);
   check('the two-Check Run verifies green', started.status === 0, started.stderr);
   const result = started.stdout ? JSON.parse(started.stdout) : { checks: [], steps: [] };
-  check('the Case outcome is "verified"', result.outcome === 'verified');
+  check(
+    'the Case is verified: execution succeeded and verification passed',
+    result.verification === 'passed',
+  );
   check(
     'the Run executed test, test Check, gate, exit-code Check, in that order',
     JSON.stringify(result.steps.map((step) => step.executor)) ===
@@ -1238,7 +1250,10 @@ function runGrownConsumerScenario(tarball) {
   ]);
   check('the broken-gate Run exits 1', blockedRun.status === 1, blockedRun.stderr);
   const blockedResult = blockedRun.stdout ? JSON.parse(blockedRun.stdout) : { checks: [] };
-  check('the second Case outcome is "blocked"', blockedResult.outcome === 'blocked');
+  check(
+    'the second Run executed and its verification did not pass',
+    blockedResult.verification === 'failed',
+  );
   const blockedByCondition = Object.fromEntries(
     blockedResult.checks.map((entry) => [entry.completion_condition_ids[0], entry]),
   );
@@ -1257,11 +1272,9 @@ function runGrownConsumerScenario(tarball) {
     readFileSync(join(consumer, '.continuity', 'ledger', 'events.jsonl'), 'utf8'),
   );
   check(
-    'the block names the gate condition, not merely "a check failed"',
-    ledger.some(
-      (event) =>
-        event.type === 'case.blocked' && event.data.summary.includes('lint-gate-exits-zero'),
-    ),
+    'the reason names the gate condition, not merely "a check failed"',
+    blockedResult.summary?.includes('lint-gate-exits-zero'),
+    blockedResult.summary,
   );
 
   // 8. The Observe boundary holds across the whole grown story.
@@ -1435,7 +1448,10 @@ function runSpecTwinScenario(tarball) {
   ]);
   check('the level-1 Run verifies green', started.status === 0, started.stderr);
   const result = started.stdout ? JSON.parse(started.stdout) : { checks: [], steps: [] };
-  check('the Case outcome is "verified"', result.outcome === 'verified');
+  check(
+    'the Case is verified: execution succeeded and verification passed',
+    result.verification === 'passed',
+  );
   check(
     'the one condition is judged by the exit-code Check on the `test` ref',
     result.checks.length === 1 &&
@@ -1513,18 +1529,16 @@ function runSpecTwinScenario(tarball) {
   const blockedResult = blockedRun.stdout ? JSON.parse(blockedRun.stdout) : { checks: [] };
   check(
     'the exit-code Check blocks on the non-zero suite, naming the exit code',
-    blockedResult.outcome === 'blocked' &&
+    blockedResult.verification === 'failed' &&
       blockedResult.checks[0]?.reason_code === 'command-failed' &&
       blockedResult.checks[0]?.detail.includes('exited 1'),
     blockedResult.checks[0]?.detail,
   );
   const ledger = readFileSync(join(copy, '.continuity', 'ledger', 'events.jsonl'), 'utf8');
   check(
-    'the block names the condition, not merely "a check failed"',
-    ledgerEvents(ledger).some(
-      (event) =>
-        event.type === 'case.blocked' && event.data.summary.includes('level1-suite-exits-zero'),
-    ),
+    'the reason names the condition, not merely "a check failed"',
+    blockedResult.summary?.includes('level1-suite-exits-zero'),
+    blockedResult.summary,
   );
 
   // 7. The source repository is untouched by all of it, and the copy and the
@@ -1636,8 +1650,8 @@ function runTapMoveScenario(tarball) {
   );
   check(
     'the wall Case is blocked although the bound command succeeded',
-    wallResult.outcome === 'blocked' && wallCommand?.command_result.exit_code === 0,
-    `outcome=${wallResult.outcome}, exit=${wallCommand?.command_result.exit_code}`,
+    wallResult.verification === 'failed' && wallCommand?.command_result.exit_code === 0,
+    `execution=${wallResult.execution}, verification=${wallResult.verification}, exit=${wallCommand?.command_result.exit_code}`,
   );
   check(
     'every condition fails with report-unparseable: the declared evidence cannot be read',
@@ -1700,7 +1714,10 @@ function runTapMoveScenario(tarball) {
   const moveRun = runCase(moveCaseId);
   const moveResult = moveRun.stdout ? JSON.parse(moveRun.stdout) : { checks: [], steps: [] };
   check('the per-assertion Run verifies green', moveRun.status === 0, moveRun.stderr);
-  check('the Case outcome is "verified"', moveResult.outcome === 'verified');
+  check(
+    'the Case is verified: execution succeeded and verification passed',
+    moveResult.verification === 'passed',
+  );
   check(
     'each named test is its own completion condition, judged on its own test_name',
     moveResult.checks.length === TWIN_TEST_NAMES.length &&
@@ -1740,7 +1757,7 @@ function runTapMoveScenario(tarball) {
   check('the broken-suite Run exits 1', brokenRun.status === 1, brokenRun.stderr);
   check(
     'the broken condition fails as test-failed while the other two still pass',
-    brokenResult.outcome === 'blocked' &&
+    brokenResult.verification === 'failed' &&
       brokenByCondition['counts-facts']?.status === 'failed' &&
       brokenByCondition['counts-facts']?.reason_code === 'test-failed' &&
       brokenByCondition['names-project']?.status === 'passed' &&
@@ -1753,10 +1770,9 @@ function runTapMoveScenario(tarball) {
     readFileSync(join(copy, '.continuity', 'ledger', 'events.jsonl'), 'utf8'),
   );
   check(
-    'the block names the broken condition, not merely "a check failed"',
-    ledger.some(
-      (event) => event.type === 'case.blocked' && event.data.summary.includes('counts-facts'),
-    ),
+    'the reason names the broken condition, not merely "a check failed"',
+    brokenResult.summary?.includes('counts-facts'),
+    brokenResult.summary,
   );
 
   // The coexistence proof holds across the whole arc, planted ignore file
@@ -1902,7 +1918,7 @@ function runCommittedAcceptanceScenario(tarball) {
   const result = started.stdout ? JSON.parse(started.stdout) : { checks: [] };
   check(
     'the Case outcome is "verified", one condition per named test',
-    result.outcome === 'verified' &&
+    result.verification === 'passed' &&
       result.checks.length === TWIN_TEST_NAMES.length &&
       result.checks.every((entry) => entry.status === 'passed'),
     JSON.stringify(
@@ -2118,7 +2134,7 @@ function runCommittedRunHistoryScenario(tarball) {
   check(
     'the first run verifies per assertion',
     firstStarted.status === 0 &&
-      firstResult.outcome === 'verified' &&
+      firstResult.verification === 'passed' &&
       firstResult.checks.length === TWIN_TEST_NAMES.length,
     firstStarted.stderr,
   );
@@ -2215,7 +2231,7 @@ function runCommittedRunHistoryScenario(tarball) {
   check(
     'the second run verifies per assertion on the same committed definition of done',
     secondStarted.status === 0 &&
-      secondResult.outcome === 'verified' &&
+      secondResult.verification === 'passed' &&
       secondResult.checks.length === TWIN_TEST_NAMES.length &&
       secondResult.checks.every((entry) => entry.status === 'passed'),
     secondStarted.stderr,

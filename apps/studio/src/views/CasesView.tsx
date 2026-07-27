@@ -446,7 +446,7 @@ export function CasesView(props: StudioViewProps) {
                         >
                           {step.executor === 'command' ? (
                             <TerminalSquare size={12} />
-                          ) : step.executor === 'agent' ? (
+                          ) : step.executor === 'inference' ? (
                             <Bot size={12} />
                           ) : (
                             <FileCheck2 size={12} />

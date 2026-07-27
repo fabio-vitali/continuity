@@ -58,3 +58,4 @@ export {
   type TapPlan,
   type TapReport,
 } from './tap.js';
+export { GitSourceRevisionReader, type GitSourceRevisionReaderOptions } from './source-revision.js';

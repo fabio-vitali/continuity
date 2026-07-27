@@ -4,8 +4,9 @@ import { describe, expect, it } from 'vitest';
 import {
   acceptCase,
   acceptProfile,
-  acceptSignal,
   assessCompletion,
+  caseAttention,
+  captureSignal,
   completeRun,
   failRun,
   interruptRun,
@@ -60,7 +61,7 @@ const withProfile = applied((state) =>
     decision: DECISION,
   }),
 );
-const withSignal = applied((state) => acceptSignal(state, CONTEXT, { signal: SIGNAL }));
+const withSignal = applied((state) => captureSignal(state, CONTEXT, { signal: SIGNAL }));
 const withCase = applied((state) => openCase(state, CONTEXT, { case: CASE }));
 const withAcceptedCase = applied((state) =>
   acceptCase(state, CONTEXT, { caseId: CASE.caseId, decision: CASE_DECISION }),
@@ -167,13 +168,13 @@ describe('Case Engine transitions', () => {
 
   it('refuses every transition until a Project Profile has been accepted', () => {
     const empty = project([]);
-    expect(() => acceptSignal(empty, CONTEXT, { signal: SIGNAL })).toThrow(UsageError);
+    expect(() => captureSignal(empty, CONTEXT, { signal: SIGNAL })).toThrow(UsageError);
     expect(() => openCase(empty, CONTEXT, { case: CASE })).toThrow(UsageError);
   });
 
   it('deduplicates a Signal by fingerprint and records why nothing was added', () => {
     const state = stateAfter(withProfile, withSignal);
-    const events = acceptSignal(state, CONTEXT, {
+    const events = captureSignal(state, CONTEXT, {
       signal: { ...SIGNAL, signalId: 'sig-000000000002', envelopeId: 'SIG-1046' },
     });
     expect(events).toHaveLength(1);
@@ -184,7 +185,7 @@ describe('Case Engine transitions', () => {
   it('never accepts a Signal that claims mutation authority', () => {
     const state = stateAfter(withProfile);
     expect(() =>
-      acceptSignal(state, CONTEXT, {
+      captureSignal(state, CONTEXT, {
         signal: { ...SIGNAL, mutationAuthority: true as unknown as false },
       }),
     ).toThrow(/never carry mutation authority/);
@@ -286,10 +287,10 @@ describe('completion follows declared Checks, not command success', () => {
     );
     const events = completeRun(state, CONTEXT, { runId: RUN.runId, durationMs: 5 });
     expect(events.map((event) => event.type)).toEqual(['run.completed', 'case.completed']);
-    expect(events[0]?.data).toMatchObject({ checksPassed: true });
+    expect(events[0]?.data).toMatchObject({ verification: 'passed' });
   });
 
-  it('blocks the Case when a declared Check did not pass, even though the Run finished', () => {
+  it('leaves the Case open when a declared Check did not pass, even though the Run finished', () => {
     const withFailingCheck = applied((state) =>
       recordCheck(state, CONTEXT, {
         runId: RUN.runId,
@@ -312,17 +313,36 @@ describe('completion follows declared Checks, not command success', () => {
       withFailingCheck,
     );
 
+    // Invariant 5, structural: nothing is emitted about the Case, so it is
+    // still open because nothing closed it (ADR-0024 D-C).
     const events = completeRun(state, CONTEXT, { runId: RUN.runId, durationMs: 5 });
-    expect(events.map((event) => event.type)).toEqual(['run.completed', 'case.blocked']);
-    expect(events[0]?.data).toMatchObject({ checksPassed: false });
-    expect(events[1]?.data).toMatchObject({ reasonCode: 'check-failed' });
-    expect(project([...state.events]).cases.get(CASE.caseId)?.stage).toBe('running');
+    expect(events.map((event) => event.type)).toEqual(['run.completed']);
+    expect(events[0]?.data).toMatchObject({ verification: 'failed' });
+
+    const after = stateAfter(
+      withProfile,
+      withSignal,
+      withCase,
+      withAcceptedCase,
+      withRun,
+      withFailingCheck,
+      applied((current) => completeRun(current, CONTEXT, { runId: RUN.runId, durationMs: 5 })),
+    );
+    expect(after.cases.get(CASE.caseId)?.lifecycle).toBe('open');
+    // The reason is derived from the Run that produced it, and names it.
+    expect(caseAttention(after, CASE.caseId)).toMatchObject({
+      runId: RUN.runId,
+      reasonCode: 'test-skipped',
+    });
   });
 
-  it('blocks the Case when a declared condition produced no Check result at all', () => {
+  it('leaves verification pending when a declared condition produced no Check result at all', () => {
     const state = stateAfter(withProfile, withSignal, withCase, withAcceptedCase, withRun);
     const events = completeRun(state, CONTEXT, { runId: RUN.runId, durationMs: 5 });
-    expect(events.map((event) => event.type)).toEqual(['run.completed', 'case.blocked']);
+    expect(events.map((event) => event.type)).toEqual(['run.completed']);
+    // Nothing verified it and nothing failed it: saying `failed` would claim a
+    // verification that never ran.
+    expect(events[0]?.data).toMatchObject({ verification: 'pending' });
   });
 
   it('assesses each condition against the Checks that condition declares', () => {
@@ -340,7 +360,7 @@ describe('completion follows declared Checks, not command success', () => {
 });
 
 describe('interruption', () => {
-  it('records an abandoned Run and returns its Case to ready', () => {
+  it('records an abandoned Run and leaves its Case open for a fresh attempt', () => {
     const state = stateAfter(withProfile, withSignal, withCase, withAcceptedCase, withRun);
     const events = interruptRun(state, CONTEXT, { runId: RUN.runId });
     expect(events[0]?.type).toBe('run.interrupted');
@@ -354,11 +374,13 @@ describe('interruption', () => {
       withRun,
       applied((current) => interruptRun(current, CONTEXT, { runId: RUN.runId })),
     );
-    expect(after.runs.get(RUN.runId)?.status).toBe('interrupted');
-    expect(after.cases.get(CASE.caseId)?.stage).toBe('ready');
+    expect(after.runs.get(RUN.runId)?.execution).toBe('interrupted');
+    expect(after.runs.get(RUN.runId)?.verification).toBe('pending');
+    expect(after.cases.get(CASE.caseId)?.acceptance).toBe('accepted');
+    expect(after.cases.get(CASE.caseId)?.lifecycle).toBe('open');
   });
 
-  it('blocks the Case when execution failed outright', () => {
+  it('records a failed Run and leaves its Case open, saying why', () => {
     const state = stateAfter(withProfile, withSignal, withCase, withAcceptedCase, withRun);
     const events = failRun(state, CONTEXT, {
       runId: RUN.runId,
@@ -366,6 +388,25 @@ describe('interruption', () => {
       message: 'The declared command exceeded its timeout.',
       stepId: 'run-declared-test',
     });
-    expect(events.map((event) => event.type)).toEqual(['run.failed', 'case.blocked']);
+    expect(events.map((event) => event.type)).toEqual(['run.failed']);
+
+    const after = stateAfter(
+      withProfile,
+      withSignal,
+      withCase,
+      withAcceptedCase,
+      withRun,
+      applied((current) =>
+        failRun(current, CONTEXT, {
+          runId: RUN.runId,
+          reasonCode: 'step-timeout',
+          message: 'The declared command exceeded its timeout.',
+          stepId: 'run-declared-test',
+        }),
+      ),
+    );
+    expect(after.cases.get(CASE.caseId)?.lifecycle).toBe('open');
+    expect(after.runs.get(RUN.runId)?.verification).toBe('pending');
+    expect(caseAttention(after, CASE.caseId)).toMatchObject({ reasonCode: 'step-timeout' });
   });
 });

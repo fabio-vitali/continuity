@@ -81,7 +81,7 @@ interface RunInspectorProps {
 }
 
 const executorIcons = {
-  agent: Bot,
+  inference: Bot,
   command: TerminalSquare,
   check: FileCheck2,
 } as const;

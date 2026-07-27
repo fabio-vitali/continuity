@@ -10,6 +10,7 @@ import type {
   ReasonCode,
   Run,
   RunStepCompletedData,
+  RunVerification,
   StepExecution,
 } from '@continuity/contracts/runtime';
 import {
@@ -20,7 +21,14 @@ import {
   validateRecord,
 } from '@continuity/contracts/runtime';
 
-import { completeRun, failRun, recordCheck, recordStep, startRun } from '../engine.js';
+import {
+  caseAttention,
+  completeRun,
+  failRun,
+  recordCheck,
+  recordStep,
+  startRun,
+} from '../engine.js';
 import { AgentUnavailableError, ModelMismatchError, UsageError } from '../errors.js';
 import type {
   ApplicationPorts,
@@ -40,7 +48,16 @@ export interface StartRunInput {
 
 export interface StartRunResult {
   readonly run: Run;
-  readonly outcome: 'verified' | 'blocked' | 'failed' | 'already-run';
+  /**
+   * The two facts, never re-fused (ADR-0024 D-C). The exit contract reads
+   * them together — 0 when execution succeeded and verification passed, or
+   * when there was nothing to run again — and is otherwise untouched: the
+   * codes and their meanings did not move, only the words naming them.
+   */
+  readonly execution: 'succeeded' | 'failed';
+  readonly verification: RunVerification;
+  /** A retry of a Run that already landed: nothing was executed again. */
+  readonly alreadyRun: boolean;
   readonly checkResults: readonly CheckResult[];
   readonly steps: readonly RunStepCompletedData[];
   readonly summary: string;
@@ -248,7 +265,9 @@ export async function startRunCommand(
       if (existing) {
         return {
           run: existing.record,
-          outcome: 'already-run',
+          execution: existing.execution === 'failed' ? 'failed' : 'succeeded',
+          verification: existing.verification,
+          alreadyRun: true,
           checkResults: existing.checkResults,
           steps: existing.steps,
           summary: `Run ${runId} was already recorded; nothing was executed again.`,
@@ -279,7 +298,12 @@ export async function startRunCommand(
         version: resolved.definition.version,
         digest: resolved.digest,
       })),
-      status: 'running',
+      execution: 'pending',
+      verification: 'pending',
+      // What this attempt ran against, recorded when it starts rather than
+      // reconstructed later (ADR-0024 D-D). It states what was true then; no
+      // surface compares it with a tree as it is now.
+      sourceRevision: await ports.sourceRevision.read(),
       startedAt: session.context.at,
       startedBy: envelope.actor,
       decisionId: acceptanceDecisionId,
@@ -330,7 +354,9 @@ export async function startRunCommand(
       const finished = session.state.runs.get(runId);
       return {
         run,
-        outcome: 'failed',
+        execution: 'failed',
+        verification: finished?.verification ?? 'pending',
+        alreadyRun: false,
         checkResults: finished?.checkResults ?? [],
         steps: finished?.steps ?? [],
         summary: message,
@@ -405,7 +431,9 @@ export async function startRunCommand(
             const finished = session.state.runs.get(runId);
             return {
               run,
-              outcome: 'failed',
+              execution: 'failed',
+              verification: finished?.verification ?? 'pending',
+              alreadyRun: false,
               checkResults: finished?.checkResults ?? [],
               steps: finished?.steps ?? [],
               summary: message,
@@ -415,7 +443,7 @@ export async function startRunCommand(
           continue;
         }
 
-        if (step.executor === 'agent') {
+        if (step.executor === 'inference' || step.executor === 'agent') {
           if (!lastCommandOutcome) {
             throw new UsageError(
               `Step "${step.stepId}" reads the preceding command's report, but it has no ` +
@@ -510,7 +538,7 @@ export async function startRunCommand(
             stepId: step.stepId,
             stepIndex: recordedStepIndex,
             title: step.title,
-            executor: 'agent',
+            executor: 'inference',
             status: 'passed',
             // System-authored, naming the objective. Never model text.
             action: `Answer one objective from the evidence given: ${step.objective}`,
@@ -535,6 +563,7 @@ export async function startRunCommand(
           continue;
         }
 
+        if (step.executor !== 'check') continue;
         const resolved = checkDefinitions.get(`${step.checkId}@${step.checkVersion}`);
         if (!resolved) {
           throw new UsageError(
@@ -665,22 +694,27 @@ export async function startRunCommand(
     );
 
     const finished = session.state.runs.get(runId);
-    const caseAfter = session.state.cases.get(input.caseId);
-    const verified = caseAfter?.stage === 'complete';
+    const verification = finished?.verification ?? 'pending';
+    // The attention reason is derived, not read off a stage the engine wrote:
+    // an open Case whose latest Run did not verify says why, and a Case that
+    // completed has nothing to say (ADR-0024 D-C).
+    const attention = caseAttention(session.state, input.caseId);
     session.span.setAttributes({
-      'continuity.run.status': finished?.status ?? 'complete',
-      'continuity.reason_code': verified ? 'checks-passed' : 'check-failed',
+      'continuity.run.execution': finished?.execution ?? 'succeeded',
+      'continuity.run.verification': verification,
+      'continuity.reason_code': verification === 'passed' ? 'checks-passed' : 'check-failed',
     });
 
     return {
       run,
-      outcome: verified ? 'verified' : 'blocked',
+      execution: 'succeeded',
+      verification,
+      alreadyRun: false,
       checkResults: finished?.checkResults ?? [],
       steps: finished?.steps ?? [],
-      summary:
-        caseAfter?.outcome?.kind === 'blocked'
-          ? caseAfter.outcome.summary
-          : `Case ${input.caseId} is complete: every declared Check passed with Proof.`,
+      summary: attention
+        ? attention.summary
+        : `Case ${input.caseId} is complete: every declared Check passed with Proof.`,
       procedureProvenance: procedure.definition.provenance,
     };
   });

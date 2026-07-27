@@ -137,19 +137,138 @@ refusals.
 
 ### D-C. C2: the split — acceptance and lifecycle, execution and verification
 
-_To be completed at checkpoint 3: the split records, the demotion of `blocked`,
-the deliberate narrowing (`rejected`, `cancelled` do not enter), the upcast
-table, and where the increment stops._
+**The Case carries two facts.** `acceptance` is `proposed | accepted`;
+`lifecycle` is `open | completed`. `blocked` is gone as a state and returns as
+a **derived attention reason**: `caseAttention(state, caseId)` reads an open
+Case's latest Run and says why it wants a human, applying the same completion
+rule the engine applies — the only difference being that nothing is written.
+`case.blocked` left the write path entirely: the engine no longer emits it, and
+`PendingEventPayload` does not admit it, so "the engine stops emitting it" is a
+compiler guarantee rather than a convention. **A failed verification now leaves
+the Case open by schema construction** — nothing closes it, so it is open —
+which is invariant 5 made structural.
+
+**The Run carries two facts.** `execution` is
+`pending | succeeded | failed | interrupted`; `verification` is
+`pending | passed | failed`. A Run whose command failed ends `failed` /
+`pending`: verification honestly never happened, rather than having failed.
+`run.completed` carries `verification` in place of the first epoch's
+`checks_passed` boolean — the boolean is precisely the fused shape C2 exists to
+unfuse, and it cannot say `pending`. The `unknown`/`inconclusive`/reconciliation
+vocabulary stays deleted.
+
+**The deliberate narrowing, recorded rather than silent.** The core spec's C2
+names `rejected` and `cancelled`. Neither entered the enums: no shipped
+transition can produce either, and a value no event can set is dead vocabulary
+that every reader has to learn and no record can ever justify. Adding one later
+is an append-cheap schema addition. This is a narrowing of the direction
+document's stated form, taken deliberately.
+
+**The upcast mapping, applied in projection.** Historical events are never
+rewritten; `readCase`, `readRun`, `readVerification` and `readStep` in
+`packages/core/src/projection.ts` map them as they are replayed:
+
+| Historical fact                  | Projected as                                                  |
+| -------------------------------- | ------------------------------------------------------------- |
+| `case.opened` (stage `proposed`) | acceptance `proposed`, lifecycle `open`                       |
+| `case.accepted` (stage `ready`)  | acceptance `accepted`, lifecycle `open`                       |
+| stage `running`                  | lifecycle `open` — an active Run is the Run's fact            |
+| `case.completed`                 | lifecycle `completed`                                         |
+| `case.blocked` (none committed)  | lifecycle `open` + derived attention                          |
+| Run `running`                    | execution `pending`, verification `pending`                   |
+| Run `complete`                   | execution `succeeded`; verification from the completion event |
+| Run `failed`                     | execution `failed`, verification `pending`                    |
+| Run `interrupted`                | execution `interrupted`, verification `pending`               |
+| step executor `agent`            | executor `inference`                                          |
+
+**One refinement of the table, recorded because it is a change.** For a
+first-epoch `run.completed` the table said to derive verification from that
+Run's `check.evaluated` events. The implementation prefers the event's own
+`checks_passed` boolean, and falls back to `pending` when the Run produced no
+Check result at all. The reason: `checks_passed` is the engine's own
+assessment, and it accounts for a completion condition that received **no**
+result — a case where every emitted result passed and the Case was still not
+verified. Deriving from the results alone would read that as `passed`, which is
+a false pass. The `none → pending` half of the table is honoured exactly.
+
+**Where the increment stops.** Existing surfaces speak two facts and never
+re-fuse them: `case open` prints "— proposed, open —", `continuity list cases`
+gained an ACCEPTANCE and a LIFECYCLE column, `continuity list runs` gained
+EXECUTION and VERIFICATION, `inspect case` reports `acceptance`, `lifecycle`,
+`completion` and a derived `attention`, and the run outcome line names both.
+No new query, no new command, no attention listing. **The exit contract is
+untouched in substance** (ADR-0020 D-C): 0 when execution succeeded and
+verification passed, or when there was nothing to run again; 1 otherwise. Only
+the words naming the middle state changed, and the exit-1 help line changed
+with them. This is not a reopening of that decision.
 
 ### D-D. C4: a Run names the source revision it ran against
 
-_To be completed at checkpoint 3: the field shape, the honesty notes, schema
-truth with a reader deferred._
+**The field.** `Run.source_revision` is a two-branch union: `{head, dirty}`
+where the workspace is a git repository, and `{untracked: true}` where it is
+not. There is no third branch and no silent absence — "we did not look" and
+"there was nothing to look at" are different statements, and only the second is
+representable. `GitSourceRevisionReader` (`packages/runtime`) asks git two
+bounded, read-only questions with `shell: false` and a 5 s cap; a status it
+could not read reads as `dirty`, because a failed read is not evidence of a
+clean tree. Check results inherit the subject through the Run they belong to —
+**no new field on `check-result`**.
+
+**Schema truth with a reader deferred.** No surface computes or prints "the
+current tree differs". C4 lands the referent; the comparison sentence is the
+wording guard's exact territory and waits for a surface that needs it. The
+wording guard (ADR-0022 D-E) is unchanged: a committed ledger records what was
+verified _then_, at those digests.
+
+**Honesty notes.** The hermetic scenario and real-consumer harnesses run in
+copies, so the recorded revision is the copy's own HEAD — which is what the Run
+actually targeted, and the record claims no more. Scenario assertions assert
+shape, never a stable SHA, and no demo narration prints one.
+
+**One mechanical deviation, recorded.** `source_revision` is _optional_ in
+`run.schema.json` and required by the Case Engine, which refuses to start a Run
+without it. The schema cannot express "required from 0.4.0 onward" for a record
+type that also describes first-epoch Runs without duplicating the whole Run
+record, and the honest reading of an absent field on a first-epoch Run is "the
+first epoch recorded none" — not a fabricated value. The requirement is
+enforced where it is actually checked, at the one place a Run is created.
 
 ### D-E. C5: the two renames, without touching a pinned byte
 
-_To be completed at checkpoint 3: `signal.captured`, `inference`, the frozen
-`agent` alias and its only reason to exist, `delegation` reserved not defined._
+**The Signal.** New captures are written as `signal.captured` at 0.4.0;
+`signal.accepted` remains valid **only** at 0.1.0–0.3.0, and the envelope
+scopes each name to its own epoch, so no ledger can ever carry both spellings
+at one version. The projection treats both as captures. The fifteen committed
+`signal.accepted` events here and the one in Nestfolio keep their name forever.
+The engine function is now `captureSignal`: capture is what actually happens,
+and nothing about a Signal is accepted.
+
+**The executor.** `inference` is canonical — in the schema's current
+vocabulary, the runtime's dispatch, the official Procedure copies, the harness
+fixtures, and the Studio design fixture. **`agent` survives as a frozen
+deprecated alias in `procedure-definition.schema.json`, dispatched
+identically**, for exactly one reason: `.continuity/procedures/project.name-verifying-tests.1.0.0.procedure.json`
+is pinned by digest in this repository's committed ledger, so its bytes cannot
+change without breaking an acceptance a human recorded. A contracts-level test
+(`packages/runtime/src/project-definitions.test.ts`) is the fence around that
+exemption: it walks every `*.procedure.json` in the repository and asserts the
+alias appears in **exactly one** file — the pinned one — and that the pinned
+one still loads. Recorded events never carry the alias: the step event's
+executor enum is `command | check | inference` at 0.4.0 and
+`command | check | agent` at the historical versions.
+
+`delegation` is **reserved, not defined**. It enters the schema the day
+deferral entry 4 fires and not before, which is the whole point of the rename:
+when the delegated-run loop arrives, `inference` and `delegation` are distinct
+executors that can never be silently conflated.
+
+**What deliberately did not move: the `continuity agent brief` command.** The
+word there names the external actor — a coding agent that answers a step — not
+the executor kind. C5 renames the executor because "agent" described what the
+executor was not yet; the actor is still an agent. Renaming the command would
+have been a surface change this increment is not authorized to make, and it
+would have been wrong on the merits. Named here so nobody reads it as an
+oversight.
 
 ### D-F. C6b: the acceptance is reconstructible, and the window closes
 
@@ -190,6 +309,15 @@ opened, 15 accepted, 15 completed; 15 Runs started, 15 completed; 15
 `procedure.accepted`; 18 `decision.recorded`; 103 `check.evaluated`; 121
 `run.step.completed` — 338 in all. The conversion commit carries the
 converted ledger exactly — 338 events, one header, no appended suffix.
+
+**Projection agreement, re-verified through the upcast (checkpoint 3).** The
+third pre-commit check was honoured in two halves, as deviation 5 records.
+After the upcast landed, the converted 338-event ledger was replayed through
+the new projection and agreed with every count recorded at the conversion: 15
+Cases (all `accepted`, all `completed`), 15 Runs (all `succeeded`, all
+`passed`), 15 Signals, 18 Decisions, 2 accepted Procedures, 1 accepted
+Profile. The check was a throwaway driver, run once and deleted — it asserts
+a property of one moment, not a standing fact.
 
 **Fact eleven, taught its seam — in the same commit.** The fact's taught
 form: every committed revision of the ledger is a byte-prefix of its
@@ -240,9 +368,73 @@ _To be completed at checkpoints 5 and 6._
 
 ## The enumerated expectation diffs
 
-_To be completed at checkpoint 3: every scenario, demo, and test expectation
-the revised vocabulary changed, enumerated; anything not on the list is
-byte-untouched._
+Unlike increment 15, this increment cannot claim scenarios and demos
+byte-untouched: a vocabulary revision surfaces. The honest equivalent is this
+enumeration. **Every changed expectation is listed here; anything not on this
+list is byte-untouched.**
+
+**Consumer scenarios (`tools/consumer-test`), scenarios a–l, 325/325 green:**
+
+1. The scenario table's `expectedOutcome: 'verified' | 'blocked'` became
+   `expectedVerification: 'passed' | 'failed'`, and the assertion reads the
+   Run's verification instead of a fused outcome word.
+2. Scenario a's expected transition list: `signal.accepted` → `signal.captured`.
+3. Scenarios b and d: expected transitions drop `case.blocked` (the engine no
+   longer writes it) and `case.blocked` joins their **forbidden** list — the
+   sharper statement, since its absence is now the proof.
+4. Four "the block names the … condition" assertions became "the reason names
+   the … condition", reading the Run result's derived summary rather than a
+   `case.blocked` event's payload.
+5. Step-executor assertions: `'agent'` → `'inference'`, including the
+   `['command', 'agent', 'check']` ordering assertion.
+6. The explanation-contract assertion: `schema_version` 0.2.0 → 0.3.0.
+7. The ledger-reading helpers unwrap format-2 transition lines (checkpoint 2).
+8. Scenario d's title: "so the Case is blocked" → "so the Case stays open".
+
+**Demo scenarios (`tools/demo`), A–M, each ending as narrated:**
+
+9. `expectedOutcome` → `expectedVerification`, as above.
+10. Every narration line `The Case is ${result.outcome}.` became
+    `Execution ${…}; verification ${…}.` — two facts, never re-fused.
+11. Three further narration lines naming a fused outcome reworded to name the
+    verification.
+12. Step-executor reads: `'agent'` → `'inference'`.
+
+**Unit tests:**
+
+13. `canonical-schemas.test.ts`: the envelope covers 16 types in 20 branches
+    (was 15 in 15); a new test asserts the version scoping of
+    `signal.accepted` / `signal.captured`; the current version is 0.4.0 and
+    the refused-version probe moved to 0.5.0; the Case fixture carries
+    acceptance + lifecycle.
+14. `engine.test.ts`: three renamed tests (`blocks the Case…` → `leaves the
+Case open…`, `records an abandoned Run and returns its Case to ready` →
+    `…leaves its Case open for a fresh attempt`, `blocks the Case when
+execution failed outright` → `records a failed Run and leaves its Case
+open, saying why`); the completion assertions read `verification` rather
+    than `checksPassed`; three new assertions on the derived attention.
+15. `application.test.ts`: outcome assertions became execution/verification;
+    `listRuns` shape; `inspectCase` attention; explanation 0.3.0; scenario B's
+    test renamed to "leaves the Case open with an inspectable, derived reason".
+16. `cli.test.ts`: `"executor":"agent"` → `"executor":"inference"`;
+    `"schema_version":"0.3.0"` → `"0.4.0"`; last-event assertions;
+    explanation 0.3.0; one renamed test.
+17. `runtime.test.ts`, `project-definitions.test.ts`, `test-doubles.ts`,
+    `transitions.property.test.ts`, `studio-fixture.test.ts`: executor rename,
+    Case/Run fixture shapes, `acceptSignal` → `captureSignal`.
+18. `semconv.test.ts`: version 0.3.0 and the two run attributes.
+
+**Two documentation syncs:** `docs/architecture/target-architecture.md`'s
+telemetry table row now names `continuity.run.execution` /
+`continuity.run.verification`; nothing else in that document changed.
+
+**Two contracts bumped alongside the envelope**, both recorded here as
+decisions: the shared run-explanation contract to **0.3.0** (its `status`
+field was a fused word a surface would have had to synthesize), and the
+Continuity semantic convention to **0.3.0** (`continuity.run.status` retired
+for the two attributes). Telemetry is not product truth, but a span reporting
+a word the record no longer carries would be a surface re-fusing what the
+record splits.
 
 ## Mechanical deviations from the implementation handoff
 

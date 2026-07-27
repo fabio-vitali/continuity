@@ -120,10 +120,13 @@ export function renderCases(
   verbosity: PresentationVerbosity,
 ): string {
   if (cases.length === 0) return 'No Cases have been opened.';
-  const header = ['CASE', 'STAGE', 'RUNS', 'TITLE'];
+  // Two facts, two columns. Fusing them back into one word for the sake of a
+  // narrower table is exactly what C2 undid (ADR-0024 D-C).
+  const header = ['CASE', 'ACCEPTANCE', 'LIFECYCLE', 'RUNS', 'TITLE'];
   const rows = cases.map((entry) => [
     entry.caseId,
-    entry.stage,
+    entry.acceptance,
+    entry.lifecycle,
     String(entry.runIds.length),
     entry.title,
   ]);
@@ -132,13 +135,13 @@ export function renderCases(
 
 export function renderRuns(runs: readonly ListedRun[], verbosity: PresentationVerbosity): string {
   if (runs.length === 0) return 'No Runs have started.';
-  const header = ['RUN', 'CASE', 'ATTEMPT', 'STATUS', 'CHECKS', 'PROCEDURE'];
+  const header = ['RUN', 'CASE', 'ATTEMPT', 'EXECUTION', 'VERIFICATION', 'PROCEDURE'];
   const rows = runs.map((run) => [
     run.runId,
     run.caseId,
     String(run.attempt),
-    run.status,
-    run.checksPassed === null ? '—' : run.checksPassed ? 'passed' : 'not passed',
+    run.execution,
+    run.verification,
     run.procedure,
   ]);
   return table(atLeast(verbosity, 'normal') ? [header, ...rows] : rows);
@@ -215,9 +218,10 @@ export function renderRunOutcome(result: StartRunResult, verbosity: Presentation
   }
 
   lines.push(
-    result.outcome === 'verified'
+    result.verification === 'passed'
       ? `\n✓ ${result.summary}`
-      : `\n✗ ${result.summary}\n  The Run executed; the Case did not complete. Completion follows the declared Checks and Proof, not the command's exit code.`,
+      : `\n✗ ${result.summary}\n  Execution ${result.execution}; verification ${result.verification}. ` +
+          "Completion follows the declared Checks and Proof, not the command's exit code.",
   );
   return lines.join('\n');
 }

@@ -149,8 +149,8 @@ Decision reason codes
 
 Exit codes
   0  success
-  1  a typed domain outcome that is not success — a Check failed, a Case is blocked,
-     or the reviewed mode forbids the Procedure
+  1  a typed domain outcome that is not success — a Run's execution failed, its
+     verification did not pass, or the reviewed mode forbids the Procedure
   2  usage, validation, or a fail-closed persistence failure; no state changed
   3  the single-writer lock is held by a live writer
 
@@ -398,7 +398,7 @@ async function dispatch(
       const conditionCount = opened.case.completionConditions.length;
       emit(
         { case: toRecord(opened.case), already_open: opened.alreadyOpen },
-        `Opened Case ${opened.case.caseId} in stage "${opened.case.stage}" with ` +
+        `Opened Case ${opened.case.caseId} — ${opened.case.acceptance}, ${opened.case.lifecycle} — with ` +
           `${conditionCount} completion ${conditionCount === 1 ? 'condition' : 'conditions'}.\n` +
           `Accept it with: continuity case accept ${opened.case.caseId} --reason outcome-agreed`,
       );
@@ -541,14 +541,23 @@ async function dispatch(
       emit(
         {
           run: toRecord(result.run),
-          outcome: result.outcome,
+          execution: result.execution,
+          verification: result.verification,
+          already_run: result.alreadyRun,
           summary: result.summary,
           steps: result.steps.map((step) => toRecord(step)),
           checks: result.checkResults.map((check) => toRecord(check)),
         },
         renderRunOutcome(result, options.verbosity),
       );
-      return result.outcome === 'verified' || result.outcome === 'already-run' ? 0 : 1;
+      // The exit contract is untouched in substance (ADR-0020 D-C): 0 when the
+      // attempt succeeded and its verification passed, or when there was
+      // nothing to run again; 1 for every other typed domain outcome. Only the
+      // words naming the middle state changed.
+      return result.alreadyRun ||
+        (result.execution === 'succeeded' && result.verification === 'passed')
+        ? 0
+        : 1;
     }
 
     case 'list': {

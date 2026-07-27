@@ -11,6 +11,7 @@ import type {
   ProcedureDefinition,
   ProjectProfile,
   ProjectProfileProposal,
+  SourceRevision,
 } from '@continuity/contracts/runtime';
 
 /**
@@ -308,6 +309,19 @@ export interface TelemetryPort {
   startSpan(name: string, options?: SpanOptions): SpanHandle;
 }
 
+/**
+ * What the workspace a Run targets can say about itself (ADR-0024 D-D).
+ *
+ * It reads and never writes — Continuity mutates no working tree — and it
+ * answers with a fact or with an explicit "this is not a git repository".
+ * There is no third answer: a Run that could not tell would be a Run whose
+ * "verified" is bound to a moment and nothing else, which is what C4 exists
+ * to end.
+ */
+export interface SourceRevisionPort {
+  read(): Promise<SourceRevision>;
+}
+
 /** Everything the application layer composes. Apps are the only composition roots. */
 export interface ApplicationPorts {
   readonly clock: Clock;
@@ -326,4 +340,5 @@ export interface ApplicationPorts {
   readonly reports: TestReportPort;
   readonly models: ModelInvocationPort;
   readonly submissions: AnswerSubmissionStorePort;
+  readonly sourceRevision: SourceRevisionPort;
 }

@@ -150,7 +150,7 @@ export interface ContextRecipe {
   scopeAreaIds: EntityId[]; // expected Area ids
 }
 
-// Composed Context — the immutable instance formed for one executor:'agent' step of a Run.
+// Composed Context — the immutable instance formed for one executor:'inference' step of a Run.
 export interface ContextPackRef {
   id: string;
   layer: ContextPackLayer;
@@ -197,7 +197,7 @@ export interface StepExecution {
 export interface ProcedureStep {
   id: EntityId;
   title: string;
-  executor: 'agent' | 'command' | 'check';
+  executor: 'inference' | 'command' | 'check';
   status: 'pending' | 'running' | 'passed' | 'failed' | 'skipped';
   startedAt?: IsoDateTime;
   durationMs?: number;
@@ -213,7 +213,7 @@ export interface ProcedureStep {
     effort?: Effort;
     requirementCapabilities?: string[];
   };
-  execution?: StepExecution; // INSTANCE (Run.steps), executor:'agent' only
+  execution?: StepExecution; // INSTANCE (Run.steps), executor:'inference' only
 }
 
 export interface Procedure {

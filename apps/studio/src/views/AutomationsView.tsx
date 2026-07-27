@@ -266,7 +266,7 @@ export function AutomationsView(props: StudioViewProps) {
                 <div className="template-step" key={step.id}>
                   <span className="template-step__number">{index + 1}</span>
                   <span className="template-step__icon">
-                    {step.executor === 'agent' ? (
+                    {step.executor === 'inference' ? (
                       <Bot size={15} />
                     ) : step.executor === 'command' ? (
                       <TerminalSquare size={15} />
@@ -278,7 +278,7 @@ export function AutomationsView(props: StudioViewProps) {
                     <strong>{step.title}</strong>
                     <small>{step.action}</small>
                   </div>
-                  <Badge tone={step.executor === 'agent' ? 'violet' : 'neutral'}>
+                  <Badge tone={step.executor === 'inference' ? 'violet' : 'neutral'}>
                     {step.executor}
                   </Badge>
                 </div>

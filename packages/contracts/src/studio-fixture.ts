@@ -450,7 +450,7 @@ export const studioFixture: StudioFixture = {
         {
           id: 'STEP-A1',
           title: 'Inspect failure evidence',
-          executor: 'agent',
+          executor: 'inference',
           status: 'pending',
           action: 'Read sanitized test report, diff, and Project Profile facts',
           effectIds: [],
@@ -520,7 +520,7 @@ export const studioFixture: StudioFixture = {
         {
           id: 'STEP-A2',
           title: 'Patch outbox acknowledgement',
-          executor: 'agent',
+          executor: 'inference',
           status: 'pending',
           action: 'Apply a scoped source change within the approved paths',
           effectIds: ['EFFECT-A1'],
@@ -710,7 +710,7 @@ export const studioFixture: StudioFixture = {
         {
           id: 'STEP-01',
           title: 'Inspect failure evidence',
-          executor: 'agent',
+          executor: 'inference',
           status: 'passed',
           startedAt: '2026-07-20T10:15:16.120Z',
           durationMs: 42110,
@@ -778,7 +778,7 @@ export const studioFixture: StudioFixture = {
         {
           id: 'STEP-02',
           title: 'Patch confirmation polling',
-          executor: 'agent',
+          executor: 'inference',
           status: 'passed',
           startedAt: '2026-07-20T10:15:58.230Z',
           durationMs: 93804,
@@ -1056,7 +1056,7 @@ export const studioFixture: StudioFixture = {
         {
           id: 'STEP-40-1',
           title: 'Localize the duplicate dispatch',
-          executor: 'agent',
+          executor: 'inference',
           status: 'passed',
           startedAt: '2026-07-20T09:52:06.000Z',
           durationMs: 118_000,
@@ -1194,7 +1194,7 @@ export const studioFixture: StudioFixture = {
         {
           id: 'TPL-01',
           title: 'Inspect evidence',
-          executor: 'agent',
+          executor: 'inference',
           status: 'pending',
           action: 'Inspect sanitized structured Run evidence',
           effectIds: [],
@@ -1208,7 +1208,7 @@ export const studioFixture: StudioFixture = {
         {
           id: 'TPL-02',
           title: 'Apply scoped fix',
-          executor: 'agent',
+          executor: 'inference',
           status: 'pending',
           action: 'Modify only Decision-approved paths',
           effectIds: [],

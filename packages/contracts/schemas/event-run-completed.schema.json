@@ -3,7 +3,7 @@
   "$id": "https://continuity.local/schemas/event-run-completed.schema.json",
   "title": "RunCompletedData",
   "type": "object",
-  "required": ["run_id", "case_id", "completed_at", "duration_ms", "checks_passed"],
+  "required": ["run_id", "case_id", "completed_at", "duration_ms", "verification"],
   "properties": {
     "run_id": {
       "$ref": "./common.schema.json#/$defs/entity_id"
@@ -18,8 +18,9 @@
       "type": "integer",
       "minimum": 0
     },
-    "checks_passed": {
-      "type": "boolean"
+    "verification": {
+      "description": "The verification outcome the completing transition recorded: `passed` only when every declared Check passed with Proof, `failed` when one did not, `pending` when none ran. It replaces the first epoch\u2019s `checks_passed` boolean, which could not say `pending` (ADR-0024 D-C).",
+      "enum": ["passed", "failed", "pending"]
     }
   },
   "additionalProperties": false

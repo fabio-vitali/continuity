@@ -1,6 +1,7 @@
 import type { CapturePolicy, ModelCatalog, StepExecution } from '@continuity/contracts/runtime';
 import { canonicalJson, sanitizeText, toRecord } from '@continuity/contracts/runtime';
 
+import { caseAttention } from '../engine.js';
 import { UsageError } from '../errors.js';
 import type { ApplicationPorts } from '../ports.js';
 import type { CaseState, ProjectionState, RunState } from '../projection.js';
@@ -24,7 +25,9 @@ export interface ListedSignal {
 export interface ListedCase {
   readonly caseId: string;
   readonly title: string;
-  readonly stage: string;
+  /** Two facts, listed as two: nothing here re-fuses them into one word. */
+  readonly acceptance: string;
+  readonly lifecycle: string;
   readonly runIds: readonly string[];
   readonly createdAt: string;
 }
@@ -33,10 +36,10 @@ export interface ListedRun {
   readonly runId: string;
   readonly caseId: string;
   readonly attempt: number;
-  readonly status: string;
+  readonly execution: string;
+  readonly verification: string;
   readonly procedure: string;
   readonly startedAt: string;
-  readonly checksPassed: boolean | null;
 }
 
 export async function listSignals(ports: ApplicationPorts): Promise<ListedSignal[]> {
@@ -57,7 +60,8 @@ export async function listCases(ports: ApplicationPorts): Promise<ListedCase[]> 
   return [...state.cases.values()].map((entry) => ({
     caseId: entry.record.caseId,
     title: entry.record.title,
-    stage: entry.stage,
+    acceptance: entry.acceptance,
+    lifecycle: entry.lifecycle,
     runIds: entry.runIds,
     createdAt: entry.record.createdAt,
   }));
@@ -70,10 +74,10 @@ export async function listRuns(ports: ApplicationPorts): Promise<ListedRun[]> {
     runId: entry.record.runId,
     caseId: entry.record.caseId,
     attempt: entry.record.attempt,
-    status: entry.status,
+    execution: entry.execution,
+    verification: entry.verification,
     procedure: `${entry.record.procedureId}@${entry.record.procedureVersion}`,
     startedAt: entry.record.startedAt,
-    checksPassed: entry.checksPassed,
   }));
 }
 
@@ -99,7 +103,7 @@ export async function inspectCase(ports: ApplicationPorts, caseId: string) {
     const run = state.runs.get(runId);
     if (!run) return [];
     return run.steps
-      .filter((step) => step.executor === 'agent' && step.execution)
+      .filter((step) => step.executor === 'inference' && step.execution)
       .map((step) => {
         const execution = step.execution;
         if (!execution) return {};
@@ -170,11 +174,20 @@ export async function inspectCase(ports: ApplicationPorts, caseId: string) {
     ).values(),
   ];
 
+  // Two facts, rendered as two. `attention` is derived from the latest Run and
+  // is deliberately not a third state: it is a reason, and it names the Run it
+  // came from so a reader can go and look (ADR-0024 D-C).
+  const attention = caseAttention(state, caseId);
   return {
-    ...toRecord<Record<string, unknown>>({ ...entry.record, stage: entry.stage }),
+    ...toRecord<Record<string, unknown>>({
+      ...entry.record,
+      acceptance: entry.acceptance,
+      lifecycle: entry.lifecycle,
+    }),
     run_ids: entry.runIds,
     decision_ids: entry.decisionIds,
-    outcome: entry.outcome ? toRecord<Record<string, unknown>>(entry.outcome) : null,
+    completion: entry.completion ? toRecord<Record<string, unknown>>(entry.completion) : null,
+    attention: attention ? toRecord<Record<string, unknown>>(attention) : null,
     procedures,
     agent_answers: agentAnswers,
   };
@@ -188,6 +201,8 @@ const TIMELINE_TITLES: Readonly<Record<string, string>> = {
   'run.failed': 'Run failed',
   'run.interrupted': 'Run interrupted',
   'case.completed': 'Case completed',
+  // First-epoch only. It still appears in a timeline replayed from history
+  // this runtime no longer writes (ADR-0024 D-C).
   'case.blocked': 'Case blocked',
 };
 
@@ -443,21 +458,27 @@ export async function explainRun(
   const reasonCodes = new Set<string>([decision.reasonCode]);
   for (const result of run.checkResults) reasonCodes.add(result.reasonCode);
   for (const failure of failures) reasonCodes.add(String(failure['code']));
-  if (owner.outcome?.kind === 'blocked') reasonCodes.add(owner.outcome.reasonCode);
-  if (owner.outcome?.kind === 'completed') reasonCodes.add('checks-passed');
+  const attention = caseAttention(state, owner.record.caseId);
+  if (attention) reasonCodes.add(attention.reasonCode);
+  if (owner.completion) reasonCodes.add('checks-passed');
 
   const diagnostics = await ports.diagnostics.summarize(runId);
   const profile = await ports.profiles.read();
 
   return {
-    // 0.2.0 makes `feedback_safety` optional. This runtime implements no
+    // 0.2.0 made `feedback_safety` optional — this runtime implements no
     // FeedbackGuard, so it omits the object rather than reporting a rate limit
-    // and a circuit breaker that no code enforces (ADR-0009).
-    schema_version: '0.2.0',
+    // and a circuit breaker that no code enforces (ADR-0009). 0.3.0 splits the
+    // fused run status into the two facts the Run now carries (ADR-0024 D-C).
+    schema_version: '0.3.0',
     signal_id: record.signalId,
     case_id: record.caseId,
     run_id: runId,
-    status: run.status,
+    execution: run.execution,
+    verification: run.verification,
+    ...(record.sourceRevision
+      ? { source_revision: toRecord<Record<string, unknown>>(record.sourceRevision) }
+      : {}),
     attempt: record.attempt,
     decision: {
       id: decision.decisionId,

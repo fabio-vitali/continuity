@@ -15,7 +15,7 @@
     {
       "step_id": "name-verifying-tests",
       "title": "Name the assertions that bear on the intended outcome",
-      "executor": "agent",
+      "executor": "inference",
       "objective": "Name the assertions in the declared test report that bear on this Case's intended outcome.",
       "model": {
         "catalog_id": "recorded.no-model-invoked",

@@ -1,7 +1,7 @@
 import type { SignalRecord } from '@continuity/contracts/runtime';
 import { assertRecord, canonicalJson, SchemaValidationError } from '@continuity/contracts/runtime';
 
-import { acceptSignal } from '../engine.js';
+import { captureSignal } from '../engine.js';
 import { UsageError } from '../errors.js';
 import type { ApplicationPorts } from '../ports.js';
 import { requireAcceptedProfile, withWriteSession, type CommandEnvelope } from './context.js';
@@ -81,7 +81,7 @@ export async function submitSignal(
         evidenceRefs: submitted.data.evidence_refs,
       };
 
-      await session.apply(acceptSignal(session.state, session.context, { signal: record }));
+      await session.apply(captureSignal(session.state, session.context, { signal: record }));
 
       if (duplicateOf) {
         return {

@@ -122,7 +122,7 @@ export const PROJECT_PROCEDURE = {
     {
       step_id: 'name-verifying-tests',
       title: 'Name the assertions that bear on the intended outcome',
-      executor: 'agent',
+      executor: 'inference',
       objective: AGENT_OBJECTIVE,
       model: { catalog_id: 'external.agent-supplied', effort: 'low' },
       justification:

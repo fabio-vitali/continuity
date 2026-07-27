@@ -109,20 +109,20 @@ does not create aliases for standard trace, HTTP, process, or exception
 attributes — which is why actual token usage is recorded under OpenTelemetry's
 own `gen_ai.*` names rather than a `continuity.*` synonym.
 
-| Attribute                                           | Type        | Allowed surfaces                          | Cardinality and handling                                                      |
-| --------------------------------------------------- | ----------- | ----------------------------------------- | ----------------------------------------------------------------------------- |
-| `continuity.signal.id`                              | string      | events, spans, structured logs            | Opaque identifier; never a metric label                                       |
-| `continuity.case.id`                                | string      | events, spans, structured logs            | Opaque identifier; never a metric label                                       |
-| `continuity.run.id`                                 | string      | events, spans, structured logs            | Opaque identifier; never a metric label                                       |
-| `continuity.step.id`                                | string      | step spans/events/logs                    | Omit when not applicable; never a metric label                                |
-| `continuity.procedure.id` / `.version`              | string      | procedure spans/events/logs               | Allowlisted identifier and semantic version; not source content               |
-| `continuity.check.id` / `.version` / `.result.id`   | string      | Check spans/events/logs                   | Definition and result identities remain distinct; never metric labels         |
-| `continuity.decision.id`                            | string      | decision events and correlated spans/logs | Opaque identifier; Decision scope stays in product truth, not span attributes |
-| `continuity.correlation.id` / `.causation.id`       | string      | events, spans, structured logs            | Opaque identifiers; W3C trace context remains the trace propagation mechanism |
-| `continuity.reason_code`                            | string enum | events, spans, logs; selected metrics     | Versioned, bounded allowlist; unknown codes map to `other` in metrics         |
-| `continuity.run.status` / `continuity.check.status` | string enum | events, spans, logs, metrics              | Low-cardinality allowlists only                                               |
-| `gen_ai.usage.input_tokens`                         | string      | spans                                     | Actual usage of one live invocation; telemetry only, never ledger truth       |
-| `gen_ai.usage.output_tokens`                        | string      | spans                                     | Actual usage of one live invocation; telemetry only, never ledger truth       |
+| Attribute                                                                              | Type        | Allowed surfaces                          | Cardinality and handling                                                      |
+| -------------------------------------------------------------------------------------- | ----------- | ----------------------------------------- | ----------------------------------------------------------------------------- |
+| `continuity.signal.id`                                                                 | string      | events, spans, structured logs            | Opaque identifier; never a metric label                                       |
+| `continuity.case.id`                                                                   | string      | events, spans, structured logs            | Opaque identifier; never a metric label                                       |
+| `continuity.run.id`                                                                    | string      | events, spans, structured logs            | Opaque identifier; never a metric label                                       |
+| `continuity.step.id`                                                                   | string      | step spans/events/logs                    | Omit when not applicable; never a metric label                                |
+| `continuity.procedure.id` / `.version`                                                 | string      | procedure spans/events/logs               | Allowlisted identifier and semantic version; not source content               |
+| `continuity.check.id` / `.version` / `.result.id`                                      | string      | Check spans/events/logs                   | Definition and result identities remain distinct; never metric labels         |
+| `continuity.decision.id`                                                               | string      | decision events and correlated spans/logs | Opaque identifier; Decision scope stays in product truth, not span attributes |
+| `continuity.correlation.id` / `.causation.id`                                          | string      | events, spans, structured logs            | Opaque identifiers; W3C trace context remains the trace propagation mechanism |
+| `continuity.reason_code`                                                               | string enum | events, spans, logs; selected metrics     | Versioned, bounded allowlist; unknown codes map to `other` in metrics         |
+| `continuity.run.execution` / `continuity.run.verification` / `continuity.check.status` | string enum | events, spans, logs, metrics              | Low-cardinality allowlists only                                               |
+| `gen_ai.usage.input_tokens`                                                            | string      | spans                                     | Actual usage of one live invocation; telemetry only, never ledger truth       |
+| `gen_ai.usage.output_tokens`                                                           | string      | spans                                     | Actual usage of one live invocation; telemetry only, never ledger truth       |
 
 Identifiers are diagnostic-safe only after local-path, user-data, and secret
 review; they remain excluded from metric dimensions. Free text, prompts,

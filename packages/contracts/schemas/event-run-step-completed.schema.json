@@ -36,7 +36,8 @@
       "minLength": 1
     },
     "executor": {
-      "enum": ["command", "check", "agent"]
+      "description": "The typed executor that ran. `inference` is the canonical name of the one bounded model-answered executor; the first epoch recorded it as `agent`, a name that described what it was not yet (ADR-0024 D-E).",
+      "enum": ["command", "check", "inference"]
     },
     "status": {
       "enum": ["passed", "failed"]

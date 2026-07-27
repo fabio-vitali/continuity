@@ -49,7 +49,7 @@ const LIVE_PROCEDURE = {
   version: '1.0.0',
   title: 'Name the declared tests that stand behind the intended outcome (live)',
   steps: PROJECT_PROCEDURE.steps.map((step) =>
-    step.executor === 'agent'
+    step.executor === 'inference'
       ? { ...step, model: { catalog_id: 'anthropic.claude-haiku-4-5', effort: 'low' } }
       : step,
   ),
@@ -129,7 +129,7 @@ describe('the one deliberate live call', () => {
       expect(result.run.procedure_digest).toBe(walk.beforeRun.digest);
 
       const agentStep = result.steps.find(
-        (step: { executor: string }) => step.executor === 'agent',
+        (step: { executor: string }) => step.executor === 'inference',
       );
       expect(agentStep?.status).toBe('passed');
       expect(agentStep?.execution).toMatchObject({

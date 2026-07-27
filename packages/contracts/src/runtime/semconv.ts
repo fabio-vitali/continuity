@@ -11,7 +11,7 @@
  * `model-mismatch` reason code; every 0.1.0 name is unchanged.
  */
 
-export const SEMCONV_VERSION = 'continuity.semconv/0.2.0';
+export const SEMCONV_VERSION = 'continuity.semconv/0.3.0';
 
 /** Where an attribute may legitimately appear. */
 export type AttributeSurface = 'event' | 'span' | 'log' | 'metric';
@@ -25,7 +25,13 @@ export interface AttributeDefinition {
   readonly values?: readonly string[];
 }
 
-export const RUN_STATUS_VALUES = ['running', 'complete', 'failed', 'interrupted'] as const;
+/**
+ * Telemetry speaks the two facts a Run carries, exactly as product truth does:
+ * a span that reported one fused word would be a surface re-fusing what the
+ * record splits (ADR-0024 D-C). 0.3.0 retires `continuity.run.status`.
+ */
+export const RUN_EXECUTION_VALUES = ['pending', 'succeeded', 'failed', 'interrupted'] as const;
+export const RUN_VERIFICATION_VALUES = ['pending', 'passed', 'failed'] as const;
 export const CHECK_STATUS_VALUES = ['passed', 'failed'] as const;
 
 export const REASON_CODE_VALUES = [
@@ -83,11 +89,17 @@ export const continuityAttributeAllowlist = {
     identifier: false,
     values: REASON_CODE_VALUES,
   },
-  'continuity.run.status': {
+  'continuity.run.execution': {
     type: 'string-enum',
     surfaces: ['event', 'span', 'log', 'metric'],
     identifier: false,
-    values: RUN_STATUS_VALUES,
+    values: RUN_EXECUTION_VALUES,
+  },
+  'continuity.run.verification': {
+    type: 'string-enum',
+    surfaces: ['event', 'span', 'log', 'metric'],
+    identifier: false,
+    values: RUN_VERIFICATION_VALUES,
   },
   'continuity.check.status': {
     type: 'string-enum',

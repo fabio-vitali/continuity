@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://continuity.local/schemas/event-envelope.schema.json",
   "title": "EventEnvelope",
-  "description": "One accepted domain event. The ledger stores exactly one envelope per line; `seq` is assigned by the ledger and is monotonic.",
+  "description": "One accepted domain event. The ledger persists one transition per line \u2014 the complete list of envelopes one append accepted \u2014 and `seq` is assigned by the ledger and is monotonic across transitions (ADR-0024 D-B). The vocabulary is scoped by version: an event validates against the shape its own epoch wrote, so historical events stay valid forever without the current vocabulary having to admit retired names.",
   "type": "object",
   "required": [
     "schema_version",
@@ -18,7 +18,7 @@
   ],
   "properties": {
     "schema_version": {
-      "enum": ["0.1.0", "0.2.0", "0.3.0"]
+      "enum": ["0.1.0", "0.2.0", "0.3.0", "0.4.0"]
     },
     "seq": {
       "type": "integer",
@@ -36,6 +36,7 @@
         "profile.accepted",
         "procedure.accepted",
         "signal.accepted",
+        "signal.captured",
         "signal.deduplicated",
         "case.opened",
         "case.accepted",
@@ -77,10 +78,16 @@
       "$ref": "#/$defs/envelope_procedure_accepted"
     },
     {
-      "$ref": "#/$defs/envelope_signal_accepted"
+      "$ref": "#/$defs/envelope_signal_accepted_through_0_3"
+    },
+    {
+      "$ref": "#/$defs/envelope_signal_captured"
     },
     {
       "$ref": "#/$defs/envelope_signal_deduplicated"
+    },
+    {
+      "$ref": "#/$defs/envelope_case_opened_through_0_3"
     },
     {
       "$ref": "#/$defs/envelope_case_opened"
@@ -89,13 +96,22 @@
       "$ref": "#/$defs/envelope_case_accepted"
     },
     {
+      "$ref": "#/$defs/envelope_run_started_through_0_3"
+    },
+    {
       "$ref": "#/$defs/envelope_run_started"
+    },
+    {
+      "$ref": "#/$defs/envelope_run_step_completed_through_0_3"
     },
     {
       "$ref": "#/$defs/envelope_run_step_completed"
     },
     {
       "$ref": "#/$defs/envelope_check_evaluated"
+    },
+    {
+      "$ref": "#/$defs/envelope_run_completed_through_0_3"
     },
     {
       "$ref": "#/$defs/envelope_run_completed"
@@ -110,7 +126,7 @@
       "$ref": "#/$defs/envelope_case_completed"
     },
     {
-      "$ref": "#/$defs/envelope_case_blocked"
+      "$ref": "#/$defs/envelope_case_blocked_through_0_3"
     }
   ],
   "$defs": {
@@ -150,9 +166,12 @@
       },
       "required": ["type", "data"]
     },
-    "envelope_signal_accepted": {
+    "envelope_signal_accepted_through_0_3": {
       "type": "object",
       "properties": {
+        "schema_version": {
+          "enum": ["0.1.0", "0.2.0", "0.3.0"]
+        },
         "type": {
           "const": "signal.accepted"
         },
@@ -160,7 +179,22 @@
           "$ref": "./event-signal-accepted.schema.json"
         }
       },
-      "required": ["type", "data"]
+      "required": ["schema_version", "type", "data"]
+    },
+    "envelope_signal_captured": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": "0.4.0"
+        },
+        "type": {
+          "const": "signal.captured"
+        },
+        "data": {
+          "$ref": "./event-signal-captured.schema.json"
+        }
+      },
+      "required": ["schema_version", "type", "data"]
     },
     "envelope_signal_deduplicated": {
       "type": "object",
@@ -174,9 +208,27 @@
       },
       "required": ["type", "data"]
     },
+    "envelope_case_opened_through_0_3": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "enum": ["0.1.0", "0.2.0", "0.3.0"]
+        },
+        "type": {
+          "const": "case.opened"
+        },
+        "data": {
+          "$ref": "./event-case-opened-through-0-3.schema.json"
+        }
+      },
+      "required": ["schema_version", "type", "data"]
+    },
     "envelope_case_opened": {
       "type": "object",
       "properties": {
+        "schema_version": {
+          "const": "0.4.0"
+        },
         "type": {
           "const": "case.opened"
         },
@@ -184,7 +236,7 @@
           "$ref": "./event-case-opened.schema.json"
         }
       },
-      "required": ["type", "data"]
+      "required": ["schema_version", "type", "data"]
     },
     "envelope_case_accepted": {
       "type": "object",
@@ -198,9 +250,27 @@
       },
       "required": ["type", "data"]
     },
+    "envelope_run_started_through_0_3": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "enum": ["0.1.0", "0.2.0", "0.3.0"]
+        },
+        "type": {
+          "const": "run.started"
+        },
+        "data": {
+          "$ref": "./event-run-started-through-0-3.schema.json"
+        }
+      },
+      "required": ["schema_version", "type", "data"]
+    },
     "envelope_run_started": {
       "type": "object",
       "properties": {
+        "schema_version": {
+          "const": "0.4.0"
+        },
         "type": {
           "const": "run.started"
         },
@@ -208,11 +278,29 @@
           "$ref": "./event-run-started.schema.json"
         }
       },
-      "required": ["type", "data"]
+      "required": ["schema_version", "type", "data"]
+    },
+    "envelope_run_step_completed_through_0_3": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "enum": ["0.1.0", "0.2.0", "0.3.0"]
+        },
+        "type": {
+          "const": "run.step.completed"
+        },
+        "data": {
+          "$ref": "./event-run-step-completed-through-0-3.schema.json"
+        }
+      },
+      "required": ["schema_version", "type", "data"]
     },
     "envelope_run_step_completed": {
       "type": "object",
       "properties": {
+        "schema_version": {
+          "const": "0.4.0"
+        },
         "type": {
           "const": "run.step.completed"
         },
@@ -220,7 +308,7 @@
           "$ref": "./event-run-step-completed.schema.json"
         }
       },
-      "required": ["type", "data"]
+      "required": ["schema_version", "type", "data"]
     },
     "envelope_check_evaluated": {
       "type": "object",
@@ -234,9 +322,27 @@
       },
       "required": ["type", "data"]
     },
+    "envelope_run_completed_through_0_3": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "enum": ["0.1.0", "0.2.0", "0.3.0"]
+        },
+        "type": {
+          "const": "run.completed"
+        },
+        "data": {
+          "$ref": "./event-run-completed-through-0-3.schema.json"
+        }
+      },
+      "required": ["schema_version", "type", "data"]
+    },
     "envelope_run_completed": {
       "type": "object",
       "properties": {
+        "schema_version": {
+          "const": "0.4.0"
+        },
         "type": {
           "const": "run.completed"
         },
@@ -244,7 +350,7 @@
           "$ref": "./event-run-completed.schema.json"
         }
       },
-      "required": ["type", "data"]
+      "required": ["schema_version", "type", "data"]
     },
     "envelope_run_failed": {
       "type": "object",
@@ -282,9 +388,12 @@
       },
       "required": ["type", "data"]
     },
-    "envelope_case_blocked": {
+    "envelope_case_blocked_through_0_3": {
       "type": "object",
       "properties": {
+        "schema_version": {
+          "enum": ["0.1.0", "0.2.0", "0.3.0"]
+        },
         "type": {
           "const": "case.blocked"
         },
@@ -292,7 +401,7 @@
           "$ref": "./event-case-blocked.schema.json"
         }
       },
-      "required": ["type", "data"]
+      "required": ["schema_version", "type", "data"]
     }
   }
 }

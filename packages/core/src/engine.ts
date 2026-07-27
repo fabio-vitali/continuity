@@ -2,7 +2,7 @@ import type {
   Case,
   CheckResult,
   Decision,
-  DomainEventPayload,
+  PendingEventPayload,
   PendingEvent,
   ProcedureDefinition,
   ProjectMode,
@@ -37,7 +37,7 @@ export interface EngineContext {
   readonly at: string;
 }
 
-function pending(context: EngineContext, payload: DomainEventPayload): PendingEvent {
+function pending(context: EngineContext, payload: PendingEventPayload): PendingEvent {
   return {
     ...payload,
     actor: context.actor,
@@ -184,8 +184,12 @@ export function acceptProcedureDefinition(
  * A Signal proposes attention and never acquires authority. Deduplication is by
  * fingerprint, and a duplicate is recorded rather than dropped so the Inbox can
  * explain why nothing was added.
+ *
+ * What is recorded is a *capture*: observation, never permission. The first
+ * epoch called the event `signal.accepted`, a name that borrowed the word this
+ * product reserves for what a human decides (ADR-0024 D-E).
  */
-export function acceptSignal(
+export function captureSignal(
   state: ProjectionState,
   context: EngineContext,
   input: { readonly signal: SignalRecord },
@@ -210,7 +214,7 @@ export function acceptSignal(
       }),
     ];
   }
-  return [pending(context, { type: 'signal.accepted', data: { signal } })];
+  return [pending(context, { type: 'signal.captured', data: { signal } })];
 }
 
 // -------------------------------------------------------------------- cases --
@@ -223,9 +227,9 @@ export function openCase(
   requireProfile(state);
   const record = input.case;
   if (state.cases.has(record.caseId)) return [];
-  if (record.stage !== 'proposed') {
+  if (record.acceptance !== 'proposed' || record.lifecycle !== 'open') {
     throw new TransitionRejectedError(
-      `A Case is opened in stage "proposed", not "${record.stage}".`,
+      `A Case is opened proposed and open, not "${record.acceptance}" and "${record.lifecycle}".`,
       'other',
     );
   }
@@ -246,11 +250,11 @@ export function acceptCase(
   if (state.decisions.has(input.decision.decisionId)) return [];
   const caseState = state.cases.get(input.caseId);
   if (!caseState) throw new UsageError(`Unknown Case: ${input.caseId}`, 'other');
-  if (caseState.stage !== 'proposed') {
+  if (caseState.acceptance !== 'proposed') {
     throw new TransitionRejectedError(
-      `Case ${input.caseId} is in stage "${caseState.stage}" and cannot be accepted.`,
+      `Case ${input.caseId} is already accepted and cannot be accepted again.`,
       'other',
-      { stage: caseState.stage },
+      { acceptance: caseState.acceptance },
     );
   }
   return [
@@ -284,14 +288,28 @@ export function startRun(
 
   const caseState = state.cases.get(input.run.caseId);
   if (!caseState) throw new UsageError(`Unknown Case: ${input.run.caseId}`, 'other');
-  if (caseState.stage !== 'ready') {
+  if (caseState.acceptance !== 'accepted') {
     throw new TransitionRejectedError(
-      caseState.stage === 'proposed'
-        ? `Case ${input.run.caseId} has not been accepted. Record a Decision with ` +
-            '`continuity case accept` before starting a Run.'
-        : `Case ${input.run.caseId} is in stage "${caseState.stage}" and cannot start a Run.`,
+      `Case ${input.run.caseId} has not been accepted. Record a Decision with ` +
+        '`continuity case accept` before starting a Run.',
       'other',
-      { stage: caseState.stage },
+      { acceptance: caseState.acceptance },
+    );
+  }
+  if (caseState.lifecycle !== 'open') {
+    throw new TransitionRejectedError(
+      `Case ${input.run.caseId} is completed and cannot start a Run.`,
+      'other',
+      { lifecycle: caseState.lifecycle },
+    );
+  }
+  // C4: what a Run ran against is part of what it was. A Run that cannot say
+  // is refused rather than recorded with the question left open (ADR-0024 D-D).
+  if (input.run.sourceRevision === undefined) {
+    throw new TransitionRejectedError(
+      `Run ${input.run.runId} names no source revision. A Run records the state of the tree it ` +
+        'ran against, so that "verified" is bound to a revision and not only to a moment.',
+      'other',
     );
   }
   if (!state.decisions.has(input.run.decisionId)) {
@@ -309,11 +327,11 @@ export function startRun(
 function requireRunningRun(state: ProjectionState, runId: string) {
   const run = state.runs.get(runId);
   if (!run) throw new UsageError(`Unknown Run: ${runId}`, 'other');
-  if (run.status !== 'running') {
+  if (run.execution !== 'pending') {
     throw new TransitionRejectedError(
-      `Run ${runId} is "${run.status}" and accepts no further step.`,
+      `Run ${runId} already ended as "${run.execution}" and accepts no further step.`,
       'other',
-      { status: run.status },
+      { execution: run.execution },
     );
   }
   return run;
@@ -429,6 +447,55 @@ export function assessCompletion(
   };
 }
 
+/**
+ * Why an open Case wants a human's attention, derived rather than stored
+ * (ADR-0024 D-C).
+ *
+ * The first epoch persisted this as a `blocked` stage, which made a reason
+ * look like a state and left a Case sitting in a dead end. It is neither: it
+ * is what the latest Run says about a Case that is still open, and it stops
+ * being true the moment a later Run says otherwise. Computing it applies the
+ * same completion rule the engine applies — the only difference is that
+ * nothing is written.
+ */
+export interface CaseAttention {
+  readonly runId: string;
+  readonly at: string;
+  readonly reasonCode: string;
+  readonly summary: string;
+}
+
+export function caseAttention(state: ProjectionState, caseId: string): CaseAttention | null {
+  const caseState = state.cases.get(caseId);
+  if (!caseState || caseState.lifecycle !== 'open') return null;
+  const latestRunId = caseState.runIds.at(-1);
+  if (latestRunId === undefined) return null;
+  const run = state.runs.get(latestRunId);
+  if (!run || run.endedAt === null) return null;
+
+  if (run.failure) {
+    return {
+      runId: latestRunId,
+      at: run.endedAt,
+      reasonCode: run.failure.reasonCode,
+      summary: run.failure.message,
+    };
+  }
+  if (run.verification === 'passed') return null;
+
+  const unsatisfied = assessCompletion(caseState.record, run.checkResults).conditions.find(
+    (condition) => !condition.satisfied,
+  );
+  return {
+    runId: latestRunId,
+    at: run.endedAt,
+    reasonCode: unsatisfied?.reasonCode ?? 'check-failed',
+    summary: unsatisfied
+      ? `Completion condition "${unsatisfied.conditionId}" is not verified: ${unsatisfied.detail}`
+      : 'A declared completion condition is not verified.',
+  };
+}
+
 export interface CompleteRunInput {
   readonly runId: string;
   readonly durationMs: number;
@@ -438,6 +505,10 @@ export interface CompleteRunInput {
  * Execution finished. Whether the Case completes is a separate question,
  * answered only by {@link assessCompletion} — which is exactly the distinction
  * scenario B exists to demonstrate.
+ *
+ * A Run whose verification did not pass emits nothing about its Case: the Case
+ * is still open because nothing closed it, which is invariant 5 held by
+ * construction rather than by an event that says so (ADR-0024 D-C).
  */
 export function completeRun(
   state: ProjectionState,
@@ -449,6 +520,13 @@ export function completeRun(
   if (!caseState) throw new UsageError(`Unknown Case: ${run.record.caseId}`, 'other');
 
   const assessment = assessCompletion(caseState.record, run.checkResults);
+  // Checks that never ran leave verification honestly pending: a Run that
+  // produced no result verified nothing, and did not fail to verify either.
+  const verification = assessment.satisfied
+    ? 'passed'
+    : run.checkResults.length === 0
+      ? 'pending'
+      : 'failed';
   const events: PendingEvent[] = [
     pending(context, {
       type: 'run.completed',
@@ -457,7 +535,7 @@ export function completeRun(
         caseId: run.record.caseId,
         completedAt: context.at,
         durationMs: input.durationMs,
-        checksPassed: assessment.satisfied,
+        verification,
       },
     }),
   ];
@@ -474,24 +552,7 @@ export function completeRun(
         },
       }),
     );
-    return events;
   }
-
-  const firstUnsatisfied = assessment.conditions.find((condition) => !condition.satisfied);
-  events.push(
-    pending(context, {
-      type: 'case.blocked',
-      data: {
-        caseId: run.record.caseId,
-        runId: input.runId,
-        blockedAt: context.at,
-        reasonCode: 'check-failed',
-        summary: firstUnsatisfied
-          ? `Completion condition "${firstUnsatisfied.conditionId}" is not verified: ${firstUnsatisfied.detail}`
-          : 'A declared completion condition is not verified.',
-      },
-    }),
-  );
   return events;
 }
 
@@ -502,6 +563,11 @@ export interface FailRunInput {
   readonly stepId?: string;
 }
 
+/**
+ * The attempt could not continue. Its Case is left open, untouched: a failed
+ * Run is recorded and never erased (invariant 5), and planning the next one is
+ * a human's move, not a state this transition has to invent.
+ */
 export function failRun(
   state: ProjectionState,
   context: EngineContext,
@@ -518,16 +584,6 @@ export function failRun(
         reasonCode: input.reasonCode,
         message: input.message,
         ...(input.stepId === undefined ? {} : { stepId: input.stepId }),
-      },
-    }),
-    pending(context, {
-      type: 'case.blocked',
-      data: {
-        caseId: run.record.caseId,
-        runId: input.runId,
-        blockedAt: context.at,
-        reasonCode: input.reasonCode,
-        summary: input.message,
       },
     }),
   ];

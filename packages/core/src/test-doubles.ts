@@ -300,7 +300,7 @@ export const AGENT_PROCEDURE: ProcedureDefinition = {
     {
       stepId: 'name-verifying-tests',
       title: 'Name the assertions that bear on the intended outcome',
-      executor: 'agent',
+      executor: 'inference',
       objective:
         "Name the assertions in the declared test report that bear on this Case's intended " +
         'outcome.',
@@ -373,7 +373,7 @@ export const EXTERNAL_AGENT_PROCEDURE: ProcedureDefinition = {
   schemaVersion: '0.3.0',
   version: '1.1.0',
   steps: AGENT_PROCEDURE.steps.map((step) =>
-    step.executor === 'agent'
+    step.executor === 'inference'
       ? {
           ...step,
           model: { catalogId: 'external.agent-supplied', effort: 'low' as const },
@@ -565,6 +565,7 @@ export function createTestPorts(overrides: TestPortsOverrides = {}): Application
     checks: overrides.checks ?? new StubCheckEvaluator(),
     reports: new StubTestReport(),
     models: overrides.models ?? new StubModelInvocation(),
+    sourceRevision: { read: async () => ({ head: 'f'.repeat(40), dirty: false }) },
     submissions: overrides.submissions ?? new InMemorySubmissionStore(),
   };
 }
@@ -651,7 +652,8 @@ export const CASE: Case = {
   caseId: 'case-000000000001',
   title: 'Verify the declared outbox test',
   intendedOutcome: 'The declared outbox test passes with Proof.',
-  stage: 'proposed',
+  acceptance: 'proposed',
+  lifecycle: 'open',
   signalIds: ['sig-000000000001'],
   completionConditions: [
     {
@@ -684,7 +686,11 @@ export const RUN = {
       digest: `sha256:${'2'.repeat(64)}`,
     },
   ],
-  status: 'running' as const,
+  execution: 'pending' as const,
+  verification: 'pending' as const,
+  // The double runs nowhere in particular, and says so rather than naming a
+  // revision it does not have (ADR-0024 D-D).
+  sourceRevision: { untracked: true as const },
   startedAt: CONTEXT.at,
   startedBy: 'human:fabio',
   decisionId: CASE_DECISION.decisionId,

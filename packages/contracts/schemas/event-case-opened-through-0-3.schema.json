@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://continuity.local/schemas/event-case-opened-through-0-3.schema.json",
+  "title": "CaseOpenedDataThrough03",
+  "description": "Frozen. The first three envelope versions wrote this shape and their events keep it forever: historical events are never rewritten (ADR-0024 D-A). Referenced only by the envelope branches that validate events at schema_version 0.1.0-0.3.0.",
+  "type": "object",
+  "required": ["case"],
+  "properties": {
+    "case": {
+      "$ref": "./case-through-0-3.schema.json"
+    }
+  },
+  "additionalProperties": false
+}

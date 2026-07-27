@@ -74,12 +74,12 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
     },
     additionalProperties: false,
   },
-  'case.schema.json': {
+  'case-through-0-3.schema.json': {
     $schema: 'https://json-schema.org/draft/2020-12/schema',
-    $id: 'https://continuity.local/schemas/case.schema.json',
-    title: 'Case',
+    $id: 'https://continuity.local/schemas/case-through-0-3.schema.json',
+    title: 'CaseThrough03',
     description:
-      'The primary unit of reviewable work. Every completion condition names the Checks that verify it: an unverifiable completion condition is a validation error.',
+      'The Case as the first epoch recorded it: one fused `stage` enum. Frozen. The first three envelope versions wrote this shape and their events keep it forever: historical events are never rewritten (ADR-0024 D-A). Referenced only by the envelope branches that validate events at schema_version 0.1.0-0.3.0.',
     type: 'object',
     required: [
       'case_id',
@@ -96,6 +96,79 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       title: { type: 'string', minLength: 1 },
       intended_outcome: { type: 'string', minLength: 1 },
       stage: { enum: ['proposed', 'ready', 'running', 'complete', 'blocked'] },
+      signal_ids: {
+        type: 'array',
+        items: { $ref: './common.schema.json#/$defs/entity_id' },
+        minItems: 1,
+      },
+      completion_conditions: {
+        type: 'array',
+        items: {
+          type: 'object',
+          required: ['condition_id', 'statement', 'checks'],
+          properties: {
+            condition_id: { type: 'string', pattern: '^[a-z][a-z0-9-]*$' },
+            statement: { type: 'string', minLength: 1 },
+            checks: {
+              type: 'array',
+              items: {
+                type: 'object',
+                required: ['check_id', 'version', 'params'],
+                properties: {
+                  check_id: { $ref: './common.schema.json#/$defs/definition_id' },
+                  version: { $ref: './common.schema.json#/$defs/semantic_version' },
+                  params: {
+                    type: 'object',
+                    description: 'Opaque Check parameters, validated against the Check definition.',
+                  },
+                },
+                additionalProperties: false,
+              },
+              minItems: 1,
+            },
+          },
+          additionalProperties: false,
+        },
+        minItems: 1,
+      },
+      created_at: { $ref: './common.schema.json#/$defs/iso_date_time' },
+      created_by: { $ref: './common.schema.json#/$defs/actor' },
+      acceptance_decision_id: { $ref: './common.schema.json#/$defs/entity_id' },
+    },
+    additionalProperties: false,
+  },
+  'case.schema.json': {
+    $schema: 'https://json-schema.org/draft/2020-12/schema',
+    $id: 'https://continuity.local/schemas/case.schema.json',
+    title: 'Case',
+    description:
+      'The primary unit of reviewable work. Every completion condition names the Checks that verify it: an unverifiable completion condition is a validation error. The Case carries two facts, acceptance and lifecycle, and never a fused status word (ADR-0024 D-C).',
+    type: 'object',
+    required: [
+      'case_id',
+      'title',
+      'intended_outcome',
+      'acceptance',
+      'lifecycle',
+      'signal_ids',
+      'completion_conditions',
+      'created_at',
+      'created_by',
+    ],
+    properties: {
+      case_id: { $ref: './common.schema.json#/$defs/entity_id' },
+      title: { type: 'string', minLength: 1 },
+      intended_outcome: { type: 'string', minLength: 1 },
+      acceptance: {
+        description:
+          'Whether a human has accepted this Case. One of the two facts the fused stage mixed (ADR-0024 D-C). `rejected` and `cancelled` are deliberately absent: no shipped transition can produce either, and a value no event can set is dead vocabulary.',
+        enum: ['proposed', 'accepted'],
+      },
+      lifecycle: {
+        description:
+          'Whether the Case is still open or has completed. A Run whose verification failed leaves the Case `open` by construction — invariant 5 made structural. Attention is derived in projection from the latest Run, never persisted as a stage.',
+        enum: ['open', 'completed'],
+      },
       signal_ids: {
         type: 'array',
         items: { $ref: './common.schema.json#/$defs/entity_id' },
@@ -442,6 +515,8 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       summary: { type: 'string', minLength: 1 },
     },
     additionalProperties: false,
+    description:
+      'A Case was blocked, under the vocabulary the first epoch used. Frozen. The first three envelope versions wrote this shape and their events keep it forever: historical events are never rewritten (ADR-0024 D-A). Referenced only by the envelope branches that validate events at schema_version 0.1.0-0.3.0. The engine no longer emits it: a Run whose verification failed leaves its Case open, and attention is derived in projection (ADR-0024 D-C).',
   },
   'event-case-completed.schema.json': {
     $schema: 'https://json-schema.org/draft/2020-12/schema',
@@ -459,6 +534,17 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
         minItems: 1,
       },
     },
+    additionalProperties: false,
+  },
+  'event-case-opened-through-0-3.schema.json': {
+    $schema: 'https://json-schema.org/draft/2020-12/schema',
+    $id: 'https://continuity.local/schemas/event-case-opened-through-0-3.schema.json',
+    title: 'CaseOpenedDataThrough03',
+    description:
+      'Frozen. The first three envelope versions wrote this shape and their events keep it forever: historical events are never rewritten (ADR-0024 D-A). Referenced only by the envelope branches that validate events at schema_version 0.1.0-0.3.0.',
+    type: 'object',
+    required: ['case'],
+    properties: { case: { $ref: './case-through-0-3.schema.json' } },
     additionalProperties: false,
   },
   'event-case-opened.schema.json': {
@@ -498,7 +584,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
     $id: 'https://continuity.local/schemas/event-envelope.schema.json',
     title: 'EventEnvelope',
     description:
-      'One accepted domain event. The ledger stores exactly one envelope per line; `seq` is assigned by the ledger and is monotonic.',
+      'One accepted domain event. The ledger persists one transition per line — the complete list of envelopes one append accepted — and `seq` is assigned by the ledger and is monotonic across transitions (ADR-0024 D-B). The vocabulary is scoped by version: an event validates against the shape its own epoch wrote, so historical events stay valid forever without the current vocabulary having to admit retired names.',
     type: 'object',
     required: [
       'schema_version',
@@ -513,7 +599,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       'data',
     ],
     properties: {
-      schema_version: { enum: ['0.1.0', '0.2.0', '0.3.0'] },
+      schema_version: { enum: ['0.1.0', '0.2.0', '0.3.0', '0.4.0'] },
       seq: { type: 'integer', minimum: 1 },
       event_id: { $ref: './common.schema.json#/$defs/entity_id' },
       at: { $ref: './common.schema.json#/$defs/iso_date_time' },
@@ -523,6 +609,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
           'profile.accepted',
           'procedure.accepted',
           'signal.accepted',
+          'signal.captured',
           'signal.deduplicated',
           'case.opened',
           'case.accepted',
@@ -547,18 +634,23 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       { $ref: '#/$defs/envelope_decision_recorded' },
       { $ref: '#/$defs/envelope_profile_accepted' },
       { $ref: '#/$defs/envelope_procedure_accepted' },
-      { $ref: '#/$defs/envelope_signal_accepted' },
+      { $ref: '#/$defs/envelope_signal_accepted_through_0_3' },
+      { $ref: '#/$defs/envelope_signal_captured' },
       { $ref: '#/$defs/envelope_signal_deduplicated' },
+      { $ref: '#/$defs/envelope_case_opened_through_0_3' },
       { $ref: '#/$defs/envelope_case_opened' },
       { $ref: '#/$defs/envelope_case_accepted' },
+      { $ref: '#/$defs/envelope_run_started_through_0_3' },
       { $ref: '#/$defs/envelope_run_started' },
+      { $ref: '#/$defs/envelope_run_step_completed_through_0_3' },
       { $ref: '#/$defs/envelope_run_step_completed' },
       { $ref: '#/$defs/envelope_check_evaluated' },
+      { $ref: '#/$defs/envelope_run_completed_through_0_3' },
       { $ref: '#/$defs/envelope_run_completed' },
       { $ref: '#/$defs/envelope_run_failed' },
       { $ref: '#/$defs/envelope_run_interrupted' },
       { $ref: '#/$defs/envelope_case_completed' },
-      { $ref: '#/$defs/envelope_case_blocked' },
+      { $ref: '#/$defs/envelope_case_blocked_through_0_3' },
     ],
     $defs: {
       envelope_decision_recorded: {
@@ -585,13 +677,23 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
         },
         required: ['type', 'data'],
       },
-      envelope_signal_accepted: {
+      envelope_signal_accepted_through_0_3: {
         type: 'object',
         properties: {
+          schema_version: { enum: ['0.1.0', '0.2.0', '0.3.0'] },
           type: { const: 'signal.accepted' },
           data: { $ref: './event-signal-accepted.schema.json' },
         },
-        required: ['type', 'data'],
+        required: ['schema_version', 'type', 'data'],
+      },
+      envelope_signal_captured: {
+        type: 'object',
+        properties: {
+          schema_version: { const: '0.4.0' },
+          type: { const: 'signal.captured' },
+          data: { $ref: './event-signal-captured.schema.json' },
+        },
+        required: ['schema_version', 'type', 'data'],
       },
       envelope_signal_deduplicated: {
         type: 'object',
@@ -601,13 +703,23 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
         },
         required: ['type', 'data'],
       },
+      envelope_case_opened_through_0_3: {
+        type: 'object',
+        properties: {
+          schema_version: { enum: ['0.1.0', '0.2.0', '0.3.0'] },
+          type: { const: 'case.opened' },
+          data: { $ref: './event-case-opened-through-0-3.schema.json' },
+        },
+        required: ['schema_version', 'type', 'data'],
+      },
       envelope_case_opened: {
         type: 'object',
         properties: {
+          schema_version: { const: '0.4.0' },
           type: { const: 'case.opened' },
           data: { $ref: './event-case-opened.schema.json' },
         },
-        required: ['type', 'data'],
+        required: ['schema_version', 'type', 'data'],
       },
       envelope_case_accepted: {
         type: 'object',
@@ -617,21 +729,41 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
         },
         required: ['type', 'data'],
       },
+      envelope_run_started_through_0_3: {
+        type: 'object',
+        properties: {
+          schema_version: { enum: ['0.1.0', '0.2.0', '0.3.0'] },
+          type: { const: 'run.started' },
+          data: { $ref: './event-run-started-through-0-3.schema.json' },
+        },
+        required: ['schema_version', 'type', 'data'],
+      },
       envelope_run_started: {
         type: 'object',
         properties: {
+          schema_version: { const: '0.4.0' },
           type: { const: 'run.started' },
           data: { $ref: './event-run-started.schema.json' },
         },
-        required: ['type', 'data'],
+        required: ['schema_version', 'type', 'data'],
+      },
+      envelope_run_step_completed_through_0_3: {
+        type: 'object',
+        properties: {
+          schema_version: { enum: ['0.1.0', '0.2.0', '0.3.0'] },
+          type: { const: 'run.step.completed' },
+          data: { $ref: './event-run-step-completed-through-0-3.schema.json' },
+        },
+        required: ['schema_version', 'type', 'data'],
       },
       envelope_run_step_completed: {
         type: 'object',
         properties: {
+          schema_version: { const: '0.4.0' },
           type: { const: 'run.step.completed' },
           data: { $ref: './event-run-step-completed.schema.json' },
         },
-        required: ['type', 'data'],
+        required: ['schema_version', 'type', 'data'],
       },
       envelope_check_evaluated: {
         type: 'object',
@@ -641,13 +773,23 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
         },
         required: ['type', 'data'],
       },
+      envelope_run_completed_through_0_3: {
+        type: 'object',
+        properties: {
+          schema_version: { enum: ['0.1.0', '0.2.0', '0.3.0'] },
+          type: { const: 'run.completed' },
+          data: { $ref: './event-run-completed-through-0-3.schema.json' },
+        },
+        required: ['schema_version', 'type', 'data'],
+      },
       envelope_run_completed: {
         type: 'object',
         properties: {
+          schema_version: { const: '0.4.0' },
           type: { const: 'run.completed' },
           data: { $ref: './event-run-completed.schema.json' },
         },
-        required: ['type', 'data'],
+        required: ['schema_version', 'type', 'data'],
       },
       envelope_run_failed: {
         type: 'object',
@@ -673,13 +815,14 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
         },
         required: ['type', 'data'],
       },
-      envelope_case_blocked: {
+      envelope_case_blocked_through_0_3: {
         type: 'object',
         properties: {
+          schema_version: { enum: ['0.1.0', '0.2.0', '0.3.0'] },
           type: { const: 'case.blocked' },
           data: { $ref: './event-case-blocked.schema.json' },
         },
-        required: ['type', 'data'],
+        required: ['schema_version', 'type', 'data'],
       },
     },
   },
@@ -740,10 +883,10 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
     },
     additionalProperties: false,
   },
-  'event-run-completed.schema.json': {
+  'event-run-completed-through-0-3.schema.json': {
     $schema: 'https://json-schema.org/draft/2020-12/schema',
-    $id: 'https://continuity.local/schemas/event-run-completed.schema.json',
-    title: 'RunCompletedData',
+    $id: 'https://continuity.local/schemas/event-run-completed-through-0-3.schema.json',
+    title: 'RunCompletedDataThrough03',
     type: 'object',
     required: ['run_id', 'case_id', 'completed_at', 'duration_ms', 'checks_passed'],
     properties: {
@@ -752,6 +895,27 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       completed_at: { $ref: './common.schema.json#/$defs/iso_date_time' },
       duration_ms: { type: 'integer', minimum: 0 },
       checks_passed: { type: 'boolean' },
+    },
+    additionalProperties: false,
+    description:
+      'The completion event as the first epoch recorded it: a fused `checks_passed` boolean. Frozen. The first three envelope versions wrote this shape and their events keep it forever: historical events are never rewritten (ADR-0024 D-A). Referenced only by the envelope branches that validate events at schema_version 0.1.0-0.3.0.',
+  },
+  'event-run-completed.schema.json': {
+    $schema: 'https://json-schema.org/draft/2020-12/schema',
+    $id: 'https://continuity.local/schemas/event-run-completed.schema.json',
+    title: 'RunCompletedData',
+    type: 'object',
+    required: ['run_id', 'case_id', 'completed_at', 'duration_ms', 'verification'],
+    properties: {
+      run_id: { $ref: './common.schema.json#/$defs/entity_id' },
+      case_id: { $ref: './common.schema.json#/$defs/entity_id' },
+      completed_at: { $ref: './common.schema.json#/$defs/iso_date_time' },
+      duration_ms: { type: 'integer', minimum: 0 },
+      verification: {
+        description:
+          'The verification outcome the completing transition recorded: `passed` only when every declared Check passed with Proof, `failed` when one did not, `pending` when none ran. It replaces the first epoch’s `checks_passed` boolean, which could not say `pending` (ADR-0024 D-C).',
+        enum: ['passed', 'failed', 'pending'],
+      },
     },
     additionalProperties: false,
   },
@@ -785,6 +949,17 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
     },
     additionalProperties: false,
   },
+  'event-run-started-through-0-3.schema.json': {
+    $schema: 'https://json-schema.org/draft/2020-12/schema',
+    $id: 'https://continuity.local/schemas/event-run-started-through-0-3.schema.json',
+    title: 'RunStartedDataThrough03',
+    description:
+      'Frozen. The first three envelope versions wrote this shape and their events keep it forever: historical events are never rewritten (ADR-0024 D-A). Referenced only by the envelope branches that validate events at schema_version 0.1.0-0.3.0.',
+    type: 'object',
+    required: ['run'],
+    properties: { run: { $ref: './run-through-0-3.schema.json' } },
+    additionalProperties: false,
+  },
   'event-run-started.schema.json': {
     $schema: 'https://json-schema.org/draft/2020-12/schema',
     $id: 'https://continuity.local/schemas/event-run-started.schema.json',
@@ -793,11 +968,13 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
     required: ['run'],
     properties: { run: { $ref: './run.schema.json' } },
     additionalProperties: false,
+    description:
+      'A Run began. Every Run started at envelope 0.4.0 names the source revision it ran against (ADR-0024 D-D); the field is optional on the record only because the in-memory Run spans both epochs and the first epoch recorded none, and the Case Engine refuses to start a Run without it.',
   },
-  'event-run-step-completed.schema.json': {
+  'event-run-step-completed-through-0-3.schema.json': {
     $schema: 'https://json-schema.org/draft/2020-12/schema',
-    $id: 'https://continuity.local/schemas/event-run-step-completed.schema.json',
-    title: 'RunStepCompletedData',
+    $id: 'https://continuity.local/schemas/event-run-step-completed-through-0-3.schema.json',
+    title: 'RunStepCompletedDataThrough03',
     type: 'object',
     required: [
       'run_id',
@@ -865,6 +1042,84 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       },
     },
     additionalProperties: false,
+    description:
+      'The step event as the first epoch recorded it, naming the retired `agent` executor. Frozen. The first three envelope versions wrote this shape and their events keep it forever: historical events are never rewritten (ADR-0024 D-A). Referenced only by the envelope branches that validate events at schema_version 0.1.0-0.3.0.',
+  },
+  'event-run-step-completed.schema.json': {
+    $schema: 'https://json-schema.org/draft/2020-12/schema',
+    $id: 'https://continuity.local/schemas/event-run-step-completed.schema.json',
+    title: 'RunStepCompletedData',
+    type: 'object',
+    required: [
+      'run_id',
+      'case_id',
+      'step_id',
+      'step_index',
+      'title',
+      'executor',
+      'status',
+      'action',
+      'started_at',
+      'duration_ms',
+      'effects',
+    ],
+    properties: {
+      run_id: { $ref: './common.schema.json#/$defs/entity_id' },
+      case_id: { $ref: './common.schema.json#/$defs/entity_id' },
+      step_id: { type: 'string', pattern: '^[a-z][a-z0-9-]*$' },
+      step_index: { type: 'integer', minimum: 1 },
+      title: { type: 'string', minLength: 1 },
+      executor: {
+        description:
+          'The typed executor that ran. `inference` is the canonical name of the one bounded model-answered executor; the first epoch recorded it as `agent`, a name that described what it was not yet (ADR-0024 D-E).',
+        enum: ['command', 'check', 'inference'],
+      },
+      status: { enum: ['passed', 'failed'] },
+      action: { type: 'string', minLength: 1 },
+      started_at: { $ref: './common.schema.json#/$defs/iso_date_time' },
+      duration_ms: { type: 'integer', minimum: 0 },
+      command_result: {
+        type: 'object',
+        required: ['exit_code', 'signal', 'timed_out', 'stdout', 'stderr'],
+        properties: {
+          exit_code: { type: ['integer', 'null'] },
+          signal: { type: ['string', 'null'] },
+          timed_out: { type: 'boolean' },
+          stdout: { $ref: './evidence-reference.schema.json' },
+          stderr: { $ref: './evidence-reference.schema.json' },
+        },
+        additionalProperties: false,
+      },
+      check_result_id: { $ref: './common.schema.json#/$defs/entity_id' },
+      execution: { $ref: './step-execution.schema.json' },
+      agent_result: {
+        description:
+          'What an `agent` step returned: the closed answer shape it was asked for, the answer itself, and a content-addressed reference to the stored answer. There is deliberately no prompt, no raw response, and no reasoning channel.',
+        type: 'object',
+        required: ['answer_ref', 'answer', 'answer_evidence'],
+        properties: {
+          answer_ref: { const: 'cited-assertions' },
+          answer: { $ref: './agent-answer.schema.json' },
+          answer_evidence: { $ref: './evidence-reference.schema.json' },
+        },
+        additionalProperties: false,
+      },
+      effects: {
+        type: 'array',
+        items: {
+          type: 'object',
+          required: ['effect_id', 'type', 'summary', 'reversible'],
+          properties: {
+            effect_id: { $ref: './common.schema.json#/$defs/entity_id' },
+            type: { enum: ['none'] },
+            summary: { type: 'string', minLength: 1 },
+            reversible: { type: 'boolean' },
+          },
+          additionalProperties: false,
+        },
+      },
+    },
+    additionalProperties: false,
   },
   'event-signal-accepted.schema.json': {
     $schema: 'https://json-schema.org/draft/2020-12/schema',
@@ -874,6 +1129,19 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
     required: ['signal'],
     properties: { signal: { $ref: './signal-record.schema.json' } },
     additionalProperties: false,
+    description:
+      'A Signal was captured, under the name the first epoch used. Frozen. The first three envelope versions wrote this shape and their events keep it forever: historical events are never rewritten (ADR-0024 D-A). Referenced only by the envelope branches that validate events at schema_version 0.1.0-0.3.0. New captures are recorded as `signal.captured`.',
+  },
+  'event-signal-captured.schema.json': {
+    $schema: 'https://json-schema.org/draft/2020-12/schema',
+    $id: 'https://continuity.local/schemas/event-signal-captured.schema.json',
+    title: 'SignalCapturedData',
+    type: 'object',
+    required: ['signal'],
+    properties: { signal: { $ref: './signal-record.schema.json' } },
+    additionalProperties: false,
+    description:
+      'A Signal was captured. Capture is what actually happens: observation, never permission (invariant 2). It replaces `signal.accepted`, whose name contradicted the vocabulary it belonged to — nothing about a Signal is accepted (ADR-0024 D-E). The payload is unchanged.',
   },
   'event-signal-deduplicated.schema.json': {
     $schema: 'https://json-schema.org/draft/2020-12/schema',
@@ -1061,7 +1329,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       agent_step: {
         title: 'ProcedureAgentStep',
         description:
-          'A step answered from outside the product. Everything it may be given and everything it may return is declared here and nowhere else: the objective is system-authored and versioned with the Procedure, the model and effort come from this definition rather than from any per-run flag, and the answer shape is closed.',
+          'A step answered from outside the product. Everything it may be given and everything it may return is declared here and nowhere else: the objective is system-authored and versioned with the Procedure, the model and effort come from this definition rather than from any per-run flag, and the answer shape is closed. The executor is named `inference`: one bounded, structured model answer. `agent` is a frozen deprecated alias for exactly the same executor, dispatched identically, and it exists for one reason only — so a Procedure whose digest a committed ledger already pins keeps loading byte-identical (ADR-0024 D-E). No newly authored definition uses it, and `delegation` is reserved, not defined: it enters the schema the day the delegated-run loop does.',
         type: 'object',
         required: [
           'step_id',
@@ -1076,7 +1344,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
         properties: {
           step_id: { type: 'string', pattern: '^[a-z][a-z0-9-]*$' },
           title: { type: 'string', minLength: 1 },
-          executor: { const: 'agent' },
+          executor: { enum: ['inference', 'agent'] },
           objective: {
             description:
               'One system-authored sentence. It is the only free text the step contributes to any record.',
@@ -1323,7 +1591,8 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       'signal_id',
       'case_id',
       'run_id',
-      'status',
+      'execution',
+      'verification',
       'attempt',
       'decision',
       'procedure',
@@ -1341,11 +1610,24 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       'diagnostics',
     ],
     properties: {
-      schema_version: { const: '0.2.0' },
+      schema_version: { const: '0.3.0' },
       signal_id: { type: 'string', minLength: 1 },
       case_id: { type: 'string', minLength: 1 },
       run_id: { type: 'string', minLength: 1 },
-      status: { type: 'string', minLength: 1 },
+      execution: {
+        description:
+          'How the attempt ended. Two facts are reported as two: nothing here re-fuses them into a single status word (ADR-0024 D-C).',
+        enum: ['pending', 'succeeded', 'failed', 'interrupted'],
+      },
+      verification: {
+        description: 'What the declared Checks said, `pending` when they never ran.',
+        enum: ['pending', 'passed', 'failed'],
+      },
+      source_revision: {
+        description:
+          'What the Run ran against, when the record names it (ADR-0024 D-D). Absent on Runs the first epoch recorded, which named none. It states what was true then; no surface compares it with a tree as it is now.',
+        $ref: '#/$defs/source_revision',
+      },
       attempt: { type: 'integer', minimum: 1 },
       prior_run_id: { type: 'string', minLength: 1 },
       decision: {
@@ -1701,13 +1983,46 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       },
     },
     additionalProperties: false,
+    $defs: {
+      source_revision: {
+        title: 'SourceRevision',
+        description:
+          'What the Run ran against, stated rather than left absent: a git workspace names its HEAD and whether the tree was dirty; a workspace that is not a git repository says so explicitly. A copy names the copy’s own HEAD — the record claims no more than that.',
+        oneOf: [
+          {
+            type: 'object',
+            required: ['head', 'dirty'],
+            properties: {
+              head: { type: 'string', pattern: '^[0-9a-f]{40}$' },
+              dirty: {
+                type: 'boolean',
+                description: 'Whether the working tree differed from HEAD when the Run started.',
+              },
+            },
+            additionalProperties: false,
+          },
+          {
+            type: 'object',
+            required: ['untracked'],
+            properties: {
+              untracked: {
+                const: true,
+                description:
+                  'The workspace is not a git repository. Stated explicitly, never a silent absence.',
+              },
+            },
+            additionalProperties: false,
+          },
+        ],
+      },
+    },
   },
-  'run.schema.json': {
+  'run-through-0-3.schema.json': {
     $schema: 'https://json-schema.org/draft/2020-12/schema',
-    $id: 'https://continuity.local/schemas/run.schema.json',
-    title: 'Run',
+    $id: 'https://continuity.local/schemas/run-through-0-3.schema.json',
+    title: 'RunThrough03',
     description:
-      'One durable execution attempt bound to exact Procedure and Check definition digests. Presentation verbosity and capture policy are deliberately absent: neither may enter product truth.',
+      'The Run as the first epoch recorded it: one fused `status` enum, and no record of the tree it ran against. Frozen. The first three envelope versions wrote this shape and their events keep it forever: historical events are never rewritten (ADR-0024 D-A). Referenced only by the envelope branches that validate events at schema_version 0.1.0-0.3.0.',
     type: 'object',
     required: [
       'run_id',
@@ -1757,6 +2072,110 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       causation_id: { $ref: './common.schema.json#/$defs/correlation_id' },
     },
     additionalProperties: false,
+  },
+  'run.schema.json': {
+    $schema: 'https://json-schema.org/draft/2020-12/schema',
+    $id: 'https://continuity.local/schemas/run.schema.json',
+    title: 'Run',
+    description:
+      'One durable execution attempt bound to exact Procedure and Check definition digests, carrying its execution outcome and its verification outcome as two facts. Presentation verbosity and capture policy are deliberately absent: neither may enter product truth.',
+    type: 'object',
+    required: [
+      'run_id',
+      'case_id',
+      'attempt',
+      'procedure_id',
+      'procedure_version',
+      'procedure_digest',
+      'resolved_checks',
+      'execution',
+      'verification',
+      'started_at',
+      'started_by',
+      'decision_id',
+      'signal_id',
+      'trace_id',
+      'correlation_id',
+      'causation_id',
+    ],
+    properties: {
+      run_id: { $ref: './common.schema.json#/$defs/entity_id' },
+      case_id: { $ref: './common.schema.json#/$defs/entity_id' },
+      attempt: { type: 'integer', minimum: 1 },
+      procedure_id: { $ref: './common.schema.json#/$defs/definition_id' },
+      procedure_version: { $ref: './common.schema.json#/$defs/semantic_version' },
+      procedure_digest: { $ref: './common.schema.json#/$defs/sha256_digest' },
+      resolved_checks: {
+        type: 'array',
+        items: {
+          type: 'object',
+          required: ['check_id', 'version', 'digest'],
+          properties: {
+            check_id: { $ref: './common.schema.json#/$defs/definition_id' },
+            version: { $ref: './common.schema.json#/$defs/semantic_version' },
+            digest: { $ref: './common.schema.json#/$defs/sha256_digest' },
+          },
+          additionalProperties: false,
+        },
+        minItems: 1,
+      },
+      execution: {
+        description:
+          'How this execution attempt ended: `pending` while it runs. One of the two facts the fused status mixed (ADR-0024 D-C). The `unknown`/`inconclusive`/reconciliation vocabulary stays deleted.',
+        enum: ['pending', 'succeeded', 'failed', 'interrupted'],
+      },
+      verification: {
+        description:
+          'What this Run’s declared Checks said: `pending` until they run, and honestly `pending` forever when they never ran. A Run whose command failed ends execution `failed` and verification `pending` — verification did not happen, rather than having failed.',
+        enum: ['pending', 'passed', 'failed'],
+      },
+      source_revision: {
+        $ref: '#/$defs/source_revision',
+        description:
+          'The state of the tree this Run targeted (ADR-0024 D-D). Optional on the record only because the in-memory Run spans both epochs and the first epoch recorded none; the envelope requires it on every Run started at 0.4.0, so a new Run can never omit it silently.',
+      },
+      started_at: { $ref: './common.schema.json#/$defs/iso_date_time' },
+      started_by: { $ref: './common.schema.json#/$defs/actor' },
+      decision_id: { $ref: './common.schema.json#/$defs/entity_id' },
+      signal_id: { $ref: './common.schema.json#/$defs/entity_id' },
+      trace_id: { $ref: './common.schema.json#/$defs/trace_id' },
+      correlation_id: { $ref: './common.schema.json#/$defs/correlation_id' },
+      causation_id: { $ref: './common.schema.json#/$defs/correlation_id' },
+    },
+    additionalProperties: false,
+    $defs: {
+      source_revision: {
+        title: 'SourceRevision',
+        description:
+          'What the Run ran against, stated rather than left absent: a git workspace names its HEAD and whether the tree was dirty; a workspace that is not a git repository says so explicitly. A copy names the copy’s own HEAD — the record claims no more than that.',
+        oneOf: [
+          {
+            type: 'object',
+            required: ['head', 'dirty'],
+            properties: {
+              head: { type: 'string', pattern: '^[0-9a-f]{40}$' },
+              dirty: {
+                type: 'boolean',
+                description: 'Whether the working tree differed from HEAD when the Run started.',
+              },
+            },
+            additionalProperties: false,
+          },
+          {
+            type: 'object',
+            required: ['untracked'],
+            properties: {
+              untracked: {
+                const: true,
+                description:
+                  'The workspace is not a git repository. Stated explicitly, never a silent absence.',
+              },
+            },
+            additionalProperties: false,
+          },
+        ],
+      },
+    },
   },
   'signal-record.schema.json': {
     $schema: 'https://json-schema.org/draft/2020-12/schema',

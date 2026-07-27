@@ -50,7 +50,7 @@ export function assertModelsAreCatalogued(
   catalog: ModelCatalog,
 ): void {
   for (const step of procedure.steps) {
-    if (step.executor !== 'agent') continue;
+    if (step.executor !== 'inference' && step.executor !== 'agent') continue;
     const selections = [
       { field: 'model', selection: step.model },
       ...(step.requested ? [{ field: 'requested', selection: step.requested }] : []),

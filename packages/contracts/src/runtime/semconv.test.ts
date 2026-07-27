@@ -8,7 +8,8 @@ import {
   continuityAttributeAllowlist,
   continuityAttributes,
   REASON_CODE_VALUES,
-  RUN_STATUS_VALUES,
+  RUN_EXECUTION_VALUES,
+  RUN_VERIFICATION_VALUES,
   SemanticConventionError,
   SEMCONV_VERSION,
 } from './semconv.js';
@@ -39,7 +40,7 @@ function documentedAttributes(): { full: Set<string>; shorthand: Set<string> } {
 
 describe('continuity.semconv/0.2.0 allowlist', () => {
   it('is versioned', () => {
-    expect(SEMCONV_VERSION).toBe('continuity.semconv/0.2.0');
+    expect(SEMCONV_VERSION).toBe('continuity.semconv/0.3.0');
   });
 
   it('matches the attributes documented in the target architecture', () => {
@@ -77,7 +78,10 @@ describe('continuity.semconv/0.2.0 allowlist', () => {
       expect(definition.values?.length).toBeGreaterThan(0);
       expect(definition.identifier).toBe(false);
     }
-    expect(attributeDefinition('continuity.run.status').values).toEqual(RUN_STATUS_VALUES);
+    expect(attributeDefinition('continuity.run.execution').values).toEqual(RUN_EXECUTION_VALUES);
+    expect(attributeDefinition('continuity.run.verification').values).toEqual(
+      RUN_VERIFICATION_VALUES,
+    );
     expect(attributeDefinition('continuity.check.status').values).toEqual(CHECK_STATUS_VALUES);
     expect(attributeDefinition('continuity.reason_code').values).toEqual(REASON_CODE_VALUES);
   });
@@ -90,7 +94,7 @@ describe('continuity.semconv/0.2.0 allowlist', () => {
   });
 
   it('throws on a value outside a bounded enum', () => {
-    expect(() => continuityAttributes({ 'continuity.run.status': 'paused' })).toThrow(
+    expect(() => continuityAttributes({ 'continuity.run.execution': 'paused' })).toThrow(
       /out-of-allowlist value/,
     );
   });

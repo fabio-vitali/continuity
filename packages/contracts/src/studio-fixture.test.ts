@@ -258,9 +258,9 @@ describe('Studio fixture contract', () => {
     expect(escalated?.priorRunId).toBe('RUN-42-0');
     expect(first?.priorRunId).toBeUndefined();
 
-    const firstAgentSteps = (first?.steps ?? []).filter((step) => step.executor === 'agent');
+    const firstAgentSteps = (first?.steps ?? []).filter((step) => step.executor === 'inference');
     const escalatedAgentSteps = (escalated?.steps ?? []).filter(
-      (step) => step.executor === 'agent',
+      (step) => step.executor === 'inference',
     );
     expect(firstAgentSteps.every((step) => step.execution && !step.execution.escalated)).toBe(true);
     expect(escalatedAgentSteps.every((step) => step.execution?.escalated === true)).toBe(true);

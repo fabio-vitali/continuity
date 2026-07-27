@@ -229,16 +229,16 @@ describe('product-owned definitions', () => {
     );
   });
 
-  it('publishes the agent Procedure at 0.2.0, naming its model and objective in the definition', async () => {
+  it('publishes the inference Procedure at 0.2.0, naming its model and objective in the definition', async () => {
     const resolved = await source.loadProcedure('official.name-verifying-tests', '1.0.0');
     expect(resolved.definition.schemaVersion).toBe('0.2.0');
     expect(resolved.definition.steps.map((step) => step.executor)).toEqual([
       'command',
-      'agent',
+      'inference',
       'check',
     ]);
     const agentStep = resolved.definition.steps[1];
-    if (agentStep?.executor !== 'agent') throw new Error('expected an agent step');
+    if (agentStep?.executor !== 'inference') throw new Error('expected an inference step');
     expect(agentStep.model).toEqual({ catalogId: 'recorded.no-model-invoked', effort: 'low' });
     expect(agentStep.answerRef).toBe('cited-assertions');
     expect(agentStep.evidenceRef).toBe('preceding-command-stdout');
@@ -320,7 +320,7 @@ describe('product-owned definitions', () => {
         {
           stepId: 'ask',
           title: 'Ask',
-          executor: 'agent',
+          executor: 'inference',
           objective: 'Name something.',
           model,
           ...(requested ? { requested } : {}),

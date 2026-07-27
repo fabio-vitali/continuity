@@ -29,6 +29,25 @@ function propertyNames(node: unknown, found: string[] = []): string[] {
   return found;
 }
 
+const SIGNAL_DATA = {
+  signal: {
+    signal_id: 'sig-0123456789ab',
+    envelope_id: 'SIG-1045',
+    envelope_digest: `sha256:${'a'.repeat(64)}`,
+    type: 'test.regressed',
+    source: '/tiny-orders/tests',
+    subject: 'orders outbox',
+    summary: 'The outbox dispatch behaviour needs a verified Case.',
+    fingerprint: 'tiny-orders:test.regressed:outbox',
+    mutation_authority: false,
+    received_at: '2026-07-27T10:00:00.000Z',
+    correlation_id: 'corr-1',
+    causation_id: 'corr-1',
+    trace_id: '0af7651916cd43dd8448eb211c80319c',
+    evidence_refs: [],
+  },
+};
+
 describe('canonical schemas', () => {
   it('inlines exactly the schema files that ship with the package', () => {
     const onDisk = readdirSync(schemasDir)
@@ -60,13 +79,42 @@ describe('canonical schemas', () => {
     }
   });
 
-  it('covers every domain event type and no sixteenth', () => {
+  it('covers every domain event type and no seventeenth', () => {
     const envelope = canonicalSchemas['event-envelope.schema.json'] as {
       properties: { type: { enum: string[] } };
       oneOf: unknown[];
     };
     expect(envelope.properties.type.enum).toEqual([...DOMAIN_EVENT_TYPES]);
-    expect(envelope.oneOf).toHaveLength(15);
+    // Sixteen types, twenty branches: five shapes changed at 0.4.0 and each
+    // keeps a frozen first-epoch branch beside its current one, so a
+    // historical event validates against what its own epoch wrote
+    // (ADR-0024 D-A). Retired types have a first-epoch branch and no current
+    // one, which is what makes them unwritable rather than merely unused.
+    expect(envelope.properties.type.enum).toHaveLength(16);
+    expect(envelope.oneOf).toHaveLength(20);
+  });
+
+  it('scopes retired and current vocabulary to the versions that wrote it', () => {
+    const versionsAdmitting = (type: string) =>
+      ['0.1.0', '0.2.0', '0.3.0', '0.4.0'].filter(
+        (schemaVersion) =>
+          validateRecord('event-envelope.schema.json', {
+            schema_version: schemaVersion,
+            seq: 1,
+            event_id: 'evt-0123456789ab',
+            at: '2026-07-27T10:00:00.000Z',
+            actor: 'human:fabio',
+            correlation_id: 'corr-1',
+            causation_id: 'corr-1',
+            trace_id: '0af7651916cd43dd8448eb211c80319c',
+            type,
+            data: SIGNAL_DATA,
+          }).valid,
+      );
+    // The rename is a version boundary, not a widening: neither name is valid
+    // in the other's epoch, so no ledger can carry both spellings at once.
+    expect(versionsAdmitting('signal.accepted')).toEqual(['0.1.0', '0.2.0', '0.3.0']);
+    expect(versionsAdmitting('signal.captured')).toEqual(['0.4.0']);
   });
 });
 
@@ -98,11 +146,12 @@ describe('additive versioning over immutable instances', () => {
     expect(validateRecord('event-envelope.schema.json', envelopeFor('0.1.0')).valid).toBe(true);
     expect(validateRecord('event-envelope.schema.json', envelopeFor('0.2.0')).valid).toBe(true);
     expect(validateRecord('event-envelope.schema.json', envelopeFor('0.3.0')).valid).toBe(true);
-    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.3.0');
+    expect(validateRecord('event-envelope.schema.json', envelopeFor('0.4.0')).valid).toBe(true);
+    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.4.0');
   });
 
   it('refuses a version it has never written', () => {
-    expect(validateRecord('event-envelope.schema.json', envelopeFor('0.4.0')).valid).toBe(false);
+    expect(validateRecord('event-envelope.schema.json', envelopeFor('0.5.0')).valid).toBe(false);
   });
 
   it('validates the acceptance of a consumer-owned Procedure definition', () => {
@@ -509,7 +558,8 @@ describe('event codec', () => {
       case_id: 'case-0123456789ab',
       title: 'Verify the declared test',
       intended_outcome: 'The declared test passes',
-      stage: 'proposed',
+      acceptance: 'proposed',
+      lifecycle: 'open',
       signal_ids: ['sig-0123456789ab'],
       completion_conditions: [
         { condition_id: 'declared-test', statement: 'the declared test passes', checks: [] },

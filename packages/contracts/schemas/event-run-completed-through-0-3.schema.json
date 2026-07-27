@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://continuity.local/schemas/event-run-completed-through-0-3.schema.json",
+  "title": "RunCompletedDataThrough03",
+  "type": "object",
+  "required": ["run_id", "case_id", "completed_at", "duration_ms", "checks_passed"],
+  "properties": {
+    "run_id": {
+      "$ref": "./common.schema.json#/$defs/entity_id"
+    },
+    "case_id": {
+      "$ref": "./common.schema.json#/$defs/entity_id"
+    },
+    "completed_at": {
+      "$ref": "./common.schema.json#/$defs/iso_date_time"
+    },
+    "duration_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "checks_passed": {
+      "type": "boolean"
+    }
+  },
+  "additionalProperties": false,
+  "description": "The completion event as the first epoch recorded it: a fused `checks_passed` boolean. Frozen. The first three envelope versions wrote this shape and their events keep it forever: historical events are never rewritten (ADR-0024 D-A). Referenced only by the envelope branches that validate events at schema_version 0.1.0-0.3.0."
+}

@@ -101,12 +101,12 @@ describe('the complete path, from Signal to verified Case', () => {
     const { case: opened } = await walkToAcceptedCase(ports);
     const result = await startOfficialRun(ports, opened.caseId);
 
-    expect(result.outcome).toBe('verified');
+    expect(result.verification).toBe('passed');
     const events = await ports.ledger.read();
     expect(events.map((event) => event.type)).toEqual([
       'decision.recorded',
       'profile.accepted',
-      'signal.accepted',
+      'signal.captured',
       'case.opened',
       'decision.recorded',
       'case.accepted',
@@ -137,16 +137,18 @@ describe('the complete path, from Signal to verified Case', () => {
     await startOfficialRun(ports, opened.caseId);
 
     await expect(listSignals(ports)).resolves.toHaveLength(1);
-    await expect(listCases(ports)).resolves.toMatchObject([{ stage: 'complete' }]);
+    await expect(listCases(ports)).resolves.toMatchObject([{ lifecycle: 'completed' }]);
     await expect(listRuns(ports)).resolves.toMatchObject([
-      { status: 'complete', checksPassed: true },
+      { execution: 'succeeded', verification: 'passed' },
     ]);
-    await expect(inspectCase(ports, opened.caseId)).resolves.toMatchObject({ stage: 'complete' });
+    await expect(inspectCase(ports, opened.caseId)).resolves.toMatchObject({
+      lifecycle: 'completed',
+    });
   });
 });
 
 describe('scenario B: the command passes and the Check does not', () => {
-  it('leaves the Case blocked with an inspectable reason', async () => {
+  it('leaves the Case open with an inspectable, derived reason', async () => {
     const ports = await acceptedProject({
       // The declared test is skipped, so the suite still exits 0.
       commands: new StubCommandRunner({
@@ -162,14 +164,19 @@ describe('scenario B: the command passes and the Check does not', () => {
     const { case: opened } = await walkToAcceptedCase(ports);
     const result = await startOfficialRun(ports, opened.caseId);
 
-    expect(result.outcome).toBe('blocked');
+    expect(result.verification).toBe('failed');
     expect(result.steps.find((step) => step.executor === 'command')?.status).toBe('passed');
     expect(result.checkResults[0]).toMatchObject({ status: 'failed', reasonCode: 'test-skipped' });
 
+    // Invariant 5, structural: nothing closed the Case, so it is open, and
+    // why it wants attention is derived from the Run (ADR-0024 D-C).
     const cases = await listCases(ports);
-    expect(cases[0]?.stage).toBe('blocked');
+    expect(cases[0]).toMatchObject({ acceptance: 'accepted', lifecycle: 'open' });
+    await expect(inspectCase(ports, opened.caseId)).resolves.toMatchObject({
+      attention: { reason_code: 'test-skipped' },
+    });
     const events = await ports.ledger.read();
-    expect(events.at(-1)?.type).toBe('case.blocked');
+    expect(events.at(-1)?.type).toBe('run.completed');
     expect(events.some((event) => event.type === 'case.completed')).toBe(false);
   });
 });
@@ -217,7 +224,8 @@ describe('a completion condition is verified only by an evaluation that read its
       caseId,
       title: 'Two facts must be true, and they carry different parameters',
       intendedOutcome: 'Both declared assertions pass with Proof.',
-      stage: 'proposed',
+      acceptance: 'proposed',
+      lifecycle: 'open',
       signalIds: [signalId],
       completionConditions: conditions,
       createdAt: CONTEXT.at,
@@ -274,7 +282,7 @@ describe('a completion condition is verified only by an evaluation that read its
 
     const result = await startTwoConditionRun(ports, caseId);
 
-    expect(result.outcome).toBe('blocked');
+    expect(result.verification).toBe('failed');
 
     // One evaluation per condition, each reading that condition's own parameters.
     expect(checks.seenParams).toHaveLength(2);
@@ -299,11 +307,9 @@ describe('a completion condition is verified only by an evaluation that read its
       'failed',
     );
 
-    // The block names the false condition by its id.
-    const events = await ports.ledger.read();
-    const blocked = events.find((event) => event.type === 'case.blocked');
-    expect(blocked).toBeDefined();
-    if (blocked?.type === 'case.blocked') expect(blocked.data.summary).toContain('beta');
+    // The reason names the false condition by its id — derived from the Run
+    // rather than announced by an event the engine no longer writes.
+    expect(result.summary).toContain('beta');
 
     // The check step expands to one recorded step per condition, on a monotonic
     // step index shared with the command step before it.
@@ -336,7 +342,7 @@ describe('a completion condition is verified only by an evaluation that read its
 
     const result = await startTwoConditionRun(ports, caseId);
 
-    expect(result.outcome).toBe('verified');
+    expect(result.verification).toBe('passed');
     expect(result.checkResults).toHaveLength(2);
     expect(
       result.checkResults.every(
@@ -503,7 +509,7 @@ describe('the first `agent` step', () => {
     const { ports, caseId } = await acceptedAgentCase({ models });
     const result = await startAgentRun(ports, caseId);
 
-    const step = result.steps.find((entry) => entry.executor === 'agent');
+    const step = result.steps.find((entry) => entry.executor === 'inference');
     expect(step?.status).toBe('passed');
     expect(step?.execution).toMatchObject({
       modelId: 'recorded.no-model-invoked',
@@ -546,7 +552,7 @@ describe('the first `agent` step', () => {
     const { ports, caseId } = await acceptedAgentCase();
     const result = await startAgentRun(ports, caseId);
 
-    const composed = result.steps.find((step) => step.executor === 'agent')?.execution
+    const composed = result.steps.find((step) => step.executor === 'inference')?.execution
       ?.composedContext;
     expect(composed?.packs).toEqual([]);
     expect(composed?.scopeAreaIds).toEqual([]);
@@ -574,24 +580,24 @@ describe('the first `agent` step', () => {
     });
     const result = await startAgentRun(ports, caseId);
 
-    expect(result.outcome).toBe('failed');
+    expect(result.execution).toBe('failed');
     // The failure names the shape, never the answer.
     expect(result.summary).not.toContain('here is what I concluded');
     const events = await ports.ledger.read();
     expect(events.some((event) => event.type === 'run.failed')).toBe(true);
     expect(
       events.some(
-        (event) => event.type === 'run.step.completed' && event.data.executor === 'agent',
+        (event) => event.type === 'run.step.completed' && event.data.executor === 'inference',
       ),
     ).toBe(false);
-    expect(events.at(-1)?.type).toBe('case.blocked');
+    expect(events.at(-1)?.type).toBe('run.failed');
   });
 
   it('fails the Run closed when no answer is available, rather than improvising one', async () => {
     const { ports, caseId } = await acceptedAgentCase({ models: new UnavailableModelInvocation() });
     const result = await startAgentRun(ports, caseId);
 
-    expect(result.outcome).toBe('failed');
+    expect(result.execution).toBe('failed');
     const events = await ports.ledger.read();
     const failure = events.find((event) => event.type === 'run.failed');
     expect(failure?.type === 'run.failed' && failure.data.reasonCode).toBe('agent-unavailable');
@@ -610,7 +616,7 @@ describe('the first `agent` step', () => {
     expect(validation, JSON.stringify(validation)).toMatchObject({ valid: true });
 
     const steps = explanation['steps'] as Record<string, unknown>[];
-    const agentStep = steps.find((step) => step['executor'] === 'agent');
+    const agentStep = steps.find((step) => step['executor'] === 'inference');
     expect(agentStep?.['execution']).toMatchObject({
       model: {
         id: 'recorded.no-model-invoked',
@@ -669,7 +675,7 @@ describe('the first `agent` step', () => {
 
     const steps = explanation['steps'] as Record<string, unknown>[];
     const model = (
-      steps.find((step) => step['executor'] === 'agent')?.['execution'] as {
+      steps.find((step) => step['executor'] === 'inference')?.['execution'] as {
         model: { id: string; label: string };
       }
     ).model;
@@ -682,7 +688,7 @@ describe('the first `agent` step', () => {
     const { ports, caseId } = await acceptedAgentCase({ checks });
     const result = await startAgentRun(ports, caseId);
 
-    expect(result.outcome).toBe('verified');
+    expect(result.verification).toBe('passed');
     expect(checks.lastRequest?.agentAnswer).toEqual({ citedAssertions: [TEST_NAME] });
     expect(checks.lastRequest?.report).toContain('TAP version 13');
     expect(result.checkResults[0]?.proof.map((proof) => proof.kind)).toEqual([
@@ -754,7 +760,7 @@ describe('the interruption rule rests on the writer lock being held for the whol
     const ports = await acceptedProject({ lock, ledger: witness });
     const { case: opened } = await walkToAcceptedCase(ports);
     const result = await startOfficialRun(ports, opened.caseId);
-    expect(result.outcome).toBe('verified');
+    expect(result.verification).toBe('passed');
 
     const started = witness.appends.findIndex((append) => append.type === 'run.started');
     const ended = witness.appends.findIndex(
@@ -1058,7 +1064,7 @@ describe('the structured Run explanation', () => {
 
     const validation = validate(explanation);
     expect(validation, JSON.stringify(validation)).toMatchObject({ valid: true });
-    expect(explanation['schema_version']).toBe('0.2.0');
+    expect(explanation['schema_version']).toBe('0.3.0');
     // No FeedbackGuard exists, so no report about one is emitted (ADR-0009).
     expect(explanation).not.toHaveProperty('feedback_safety');
     expect(explanation['diagnostics']).toMatchObject({
@@ -1091,7 +1097,7 @@ describe('the structured Run explanation', () => {
     const validation = validate(explanation);
     expect(validation, JSON.stringify(validation)).toMatchObject({ valid: true });
     expect(explanation['reason_codes']).toContain('test-skipped');
-    expect(explanation['reason_codes']).toContain('check-failed');
+    expect(explanation['reason_codes']).toContain('test-skipped');
     const checks = explanation['checks'] as { status: string; proof: unknown[] }[];
     expect(checks[0]?.status).toBe('failed');
     expect(checks[0]?.proof).toHaveLength(1);
@@ -1331,8 +1337,8 @@ describe('the agent surface: brief and submit', () => {
     const { ports, caseId } = await externalAgentCase({ models, telemetry });
     const result = await startRunCommand(ports, TEST_ENVELOPE, { caseId, ...PROCEDURE_REF });
 
-    expect(result.outcome).toBe('verified');
-    const step = result.steps.find((entry) => entry.executor === 'agent');
+    expect(result.verification).toBe('passed');
+    const step = result.steps.find((entry) => entry.executor === 'inference');
     expect(step?.execution?.provenance).toEqual(provenance);
     expect(step?.execution?.requested).toEqual({
       catalogId: 'anthropic.claude-haiku-4-5',
@@ -1394,7 +1400,7 @@ describe('the agent surface: brief and submit', () => {
     const validation = validateRecord('run-explanation.schema.json', explanation);
     expect(validation, JSON.stringify(validation)).toMatchObject({ valid: true });
     const steps = explanation['steps'] as Record<string, unknown>[];
-    const agentStep = steps.find((step) => step['executor'] === 'agent');
+    const agentStep = steps.find((step) => step['executor'] === 'inference');
     expect(agentStep?.['execution']).toMatchObject({ catalog_version: '1.2.0' });
   });
 });

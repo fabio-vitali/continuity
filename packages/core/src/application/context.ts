@@ -108,16 +108,16 @@ export async function requireAcceptedProfile(ports: ApplicationPorts) {
 }
 
 /**
- * A Run left `running` while no process holds the lock belonged to a process
- * that is gone. Recording it is the honest alternative to leaving a Case
- * wedged; resuming it is deferred.
+ * A Run whose execution is still `pending` while no process holds the lock
+ * belonged to a process that is gone. Recording it is the honest alternative
+ * to leaving a Case wedged; resuming it is deferred.
  */
 async function recordInterruptedRuns(
   ports: ApplicationPorts,
   state: ProjectionState,
   context: EngineContext,
 ): Promise<{ state: ProjectionState; interrupted: readonly string[] }> {
-  const stale = [...state.runs.values()].filter((run) => run.status === 'running');
+  const stale = [...state.runs.values()].filter((run) => run.execution === 'pending');
   if (stale.length === 0) return { state, interrupted: [] };
 
   let current = state;

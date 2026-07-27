@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import {
   acceptCase,
   acceptProfile,
-  acceptSignal,
+  captureSignal,
   completeRun,
   failRun,
   interruptRun,
@@ -44,7 +44,7 @@ const ATTEMPTS: Readonly<Record<string, Attempt>> = {
       profileDigest: `sha256:${'0'.repeat(64)}`,
       decision: DECISION,
     }),
-  'accept-signal': (state) => acceptSignal(state, CONTEXT, { signal: SIGNAL }),
+  'accept-signal': (state) => captureSignal(state, CONTEXT, { signal: SIGNAL }),
   'open-case': (state) => openCase(state, CONTEXT, { case: CASE }),
   'accept-case': (state) =>
     acceptCase(state, CONTEXT, { caseId: CASE.caseId, decision: CASE_DECISION }),
@@ -159,7 +159,7 @@ describe('property: no illegal transition is accepted from any reachable state',
 
         for (const event of events) {
           switch (event.type) {
-            case 'signal.accepted':
+            case 'signal.captured':
             case 'case.opened':
               expect(seen).toContain('profile.accepted');
               break;

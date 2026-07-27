@@ -4,10 +4,10 @@
 /* eslint-disable @typescript-eslint/no-empty-object-type */
 
 /**
- * One accepted domain event. The ledger stores exactly one envelope per line; `seq` is assigned by the ledger and is monotonic.
+ * One accepted domain event. The ledger persists one transition per line — the complete list of envelopes one append accepted — and `seq` is assigned by the ledger and is monotonic across transitions (ADR-0024 D-B). The vocabulary is scoped by version: an event validates against the shape its own epoch wrote, so historical events stay valid forever without the current vocabulary having to admit retired names.
  */
 export type EventEnvelope = {
-  schema_version: '0.1.0' | '0.2.0' | '0.3.0';
+  schema_version: '0.1.0' | '0.2.0' | '0.3.0' | '0.4.0';
   seq: number;
   event_id: string;
   at: string;
@@ -16,6 +16,7 @@ export type EventEnvelope = {
     | 'profile.accepted'
     | 'procedure.accepted'
     | 'signal.accepted'
+    | 'signal.captured'
     | 'signal.deduplicated'
     | 'case.opened'
     | 'case.accepted'
@@ -36,19 +37,41 @@ export type EventEnvelope = {
   | EnvelopeDecisionRecorded
   | EnvelopeProfileAccepted
   | EnvelopeProcedureAccepted
-  | EnvelopeSignalAccepted
+  | EnvelopeSignalAcceptedThrough_0_3
+  | EnvelopeSignalCaptured
   | EnvelopeSignalDeduplicated
+  | EnvelopeCaseOpenedThrough_0_3
   | EnvelopeCaseOpened
   | EnvelopeCaseAccepted
+  | EnvelopeRunStartedThrough_0_3
   | EnvelopeRunStarted
+  | EnvelopeRunStepCompletedThrough_0_3
   | EnvelopeRunStepCompleted
   | EnvelopeCheckEvaluated
+  | EnvelopeRunCompletedThrough_0_3
   | EnvelopeRunCompleted
   | EnvelopeRunFailed
   | EnvelopeRunInterrupted
   | EnvelopeCaseCompleted
-  | EnvelopeCaseBlocked
+  | EnvelopeCaseBlockedThrough_0_3
 );
+/**
+ * The state of the tree this Run targeted (ADR-0024 D-D). Optional on the record only because the in-memory Run spans both epochs and the first epoch recorded none; the envelope requires it on every Run started at 0.4.0, so a new Run can never omit it silently.
+ */
+export type SourceRevision =
+  | {
+      head: string;
+      /**
+       * Whether the working tree differed from HEAD when the Run started.
+       */
+      dirty: boolean;
+    }
+  | {
+      /**
+       * The workspace is not a git repository. Stated explicitly, never a silent absence.
+       */
+      untracked: true;
+    };
 
 export interface ContinuityRecordBundle {
   EventEnvelope: EventEnvelope;
@@ -162,10 +185,14 @@ export interface ProcedureAcceptedData {
   decision_id: string;
   accepted_at: string;
 }
-export interface EnvelopeSignalAccepted {
+export interface EnvelopeSignalAcceptedThrough_0_3 {
+  schema_version: '0.1.0' | '0.2.0' | '0.3.0';
   type: 'signal.accepted';
   data: SignalAcceptedData;
 }
+/**
+ * A Signal was captured, under the name the first epoch used. Frozen. The first three envelope versions wrote this shape and their events keep it forever: historical events are never rewritten (ADR-0024 D-A). Referenced only by the envelope branches that validate events at schema_version 0.1.0-0.3.0. New captures are recorded as `signal.captured`.
+ */
 export interface SignalAcceptedData {
   signal: SignalRecord;
 }
@@ -191,6 +218,17 @@ export interface SignalRecord {
   trace_id: string;
   evidence_refs: string[];
 }
+export interface EnvelopeSignalCaptured {
+  schema_version: '0.4.0';
+  type: 'signal.captured';
+  data: SignalCapturedData;
+}
+/**
+ * A Signal was captured. Capture is what actually happens: observation, never permission (invariant 2). It replaces `signal.accepted`, whose name contradicted the vocabulary it belonged to — nothing about a Signal is accepted (ADR-0024 D-E). The payload is unchanged.
+ */
+export interface SignalCapturedData {
+  signal: SignalRecord;
+}
 export interface EnvelopeSignalDeduplicated {
   type: 'signal.deduplicated';
   data: SignalDeduplicatedData;
@@ -202,7 +240,90 @@ export interface SignalDeduplicatedData {
   envelope_digest: string;
   received_at: string;
 }
+export interface EnvelopeCaseOpenedThrough_0_3 {
+  schema_version: '0.1.0' | '0.2.0' | '0.3.0';
+  type: 'case.opened';
+  data: CaseOpenedDataThrough03;
+}
+/**
+ * Frozen. The first three envelope versions wrote this shape and their events keep it forever: historical events are never rewritten (ADR-0024 D-A). Referenced only by the envelope branches that validate events at schema_version 0.1.0-0.3.0.
+ */
+export interface CaseOpenedDataThrough03 {
+  case: CaseThrough03;
+}
+/**
+ * The Case as the first epoch recorded it: one fused `stage` enum. Frozen. The first three envelope versions wrote this shape and their events keep it forever: historical events are never rewritten (ADR-0024 D-A). Referenced only by the envelope branches that validate events at schema_version 0.1.0-0.3.0.
+ */
+export interface CaseThrough03 {
+  case_id: string;
+  title: string;
+  intended_outcome: string;
+  stage: 'proposed' | 'ready' | 'running' | 'complete' | 'blocked';
+  /**
+   * @minItems 1
+   */
+  signal_ids: [string, ...string[]];
+  /**
+   * @minItems 1
+   */
+  completion_conditions: [
+    {
+      condition_id: string;
+      statement: string;
+      /**
+       * @minItems 1
+       */
+      checks: [
+        {
+          check_id: string;
+          version: string;
+          /**
+           * Opaque Check parameters, validated against the Check definition.
+           */
+          params: {};
+        },
+        ...{
+          check_id: string;
+          version: string;
+          /**
+           * Opaque Check parameters, validated against the Check definition.
+           */
+          params: {};
+        }[],
+      ];
+    },
+    ...{
+      condition_id: string;
+      statement: string;
+      /**
+       * @minItems 1
+       */
+      checks: [
+        {
+          check_id: string;
+          version: string;
+          /**
+           * Opaque Check parameters, validated against the Check definition.
+           */
+          params: {};
+        },
+        ...{
+          check_id: string;
+          version: string;
+          /**
+           * Opaque Check parameters, validated against the Check definition.
+           */
+          params: {};
+        }[],
+      ];
+    }[],
+  ];
+  created_at: string;
+  created_by: string;
+  acceptance_decision_id?: string;
+}
 export interface EnvelopeCaseOpened {
+  schema_version: '0.4.0';
   type: 'case.opened';
   data: CaseOpenedData;
 }
@@ -210,13 +331,20 @@ export interface CaseOpenedData {
   case: Case;
 }
 /**
- * The primary unit of reviewable work. Every completion condition names the Checks that verify it: an unverifiable completion condition is a validation error.
+ * The primary unit of reviewable work. Every completion condition names the Checks that verify it: an unverifiable completion condition is a validation error. The Case carries two facts, acceptance and lifecycle, and never a fused status word (ADR-0024 D-C).
  */
 export interface Case {
   case_id: string;
   title: string;
   intended_outcome: string;
-  stage: 'proposed' | 'ready' | 'running' | 'complete' | 'blocked';
+  /**
+   * Whether a human has accepted this Case. One of the two facts the fused stage mixed (ADR-0024 D-C). `rejected` and `cancelled` are deliberately absent: no shipped transition can produce either, and a value no event can set is dead vocabulary.
+   */
+  acceptance: 'proposed' | 'accepted';
+  /**
+   * Whether the Case is still open or has completed. A Run whose verification failed leaves the Case `open` by construction — invariant 5 made structural. Attention is derived in projection from the latest Run, never persisted as a stage.
+   */
+  lifecycle: 'open' | 'completed';
   /**
    * @minItems 1
    */
@@ -289,17 +417,21 @@ export interface CaseAcceptedData {
   decision_id: string;
   accepted_at: string;
 }
-export interface EnvelopeRunStarted {
+export interface EnvelopeRunStartedThrough_0_3 {
+  schema_version: '0.1.0' | '0.2.0' | '0.3.0';
   type: 'run.started';
-  data: RunStartedData;
-}
-export interface RunStartedData {
-  run: Run;
+  data: RunStartedDataThrough03;
 }
 /**
- * One durable execution attempt bound to exact Procedure and Check definition digests. Presentation verbosity and capture policy are deliberately absent: neither may enter product truth.
+ * Frozen. The first three envelope versions wrote this shape and their events keep it forever: historical events are never rewritten (ADR-0024 D-A). Referenced only by the envelope branches that validate events at schema_version 0.1.0-0.3.0.
  */
-export interface Run {
+export interface RunStartedDataThrough03 {
+  run: RunThrough03;
+}
+/**
+ * The Run as the first epoch recorded it: one fused `status` enum, and no record of the tree it ran against. Frozen. The first three envelope versions wrote this shape and their events keep it forever: historical events are never rewritten (ADR-0024 D-A). Referenced only by the envelope branches that validate events at schema_version 0.1.0-0.3.0.
+ */
+export interface RunThrough03 {
   run_id: string;
   case_id: string;
   attempt: number;
@@ -330,11 +462,68 @@ export interface Run {
   correlation_id: string;
   causation_id: string;
 }
-export interface EnvelopeRunStepCompleted {
-  type: 'run.step.completed';
-  data: RunStepCompletedData;
+export interface EnvelopeRunStarted {
+  schema_version: '0.4.0';
+  type: 'run.started';
+  data: RunStartedData;
 }
-export interface RunStepCompletedData {
+/**
+ * A Run began. Every Run started at envelope 0.4.0 names the source revision it ran against (ADR-0024 D-D); the field is optional on the record only because the in-memory Run spans both epochs and the first epoch recorded none, and the Case Engine refuses to start a Run without it.
+ */
+export interface RunStartedData {
+  run: Run;
+}
+/**
+ * One durable execution attempt bound to exact Procedure and Check definition digests, carrying its execution outcome and its verification outcome as two facts. Presentation verbosity and capture policy are deliberately absent: neither may enter product truth.
+ */
+export interface Run {
+  run_id: string;
+  case_id: string;
+  attempt: number;
+  procedure_id: string;
+  procedure_version: string;
+  procedure_digest: string;
+  /**
+   * @minItems 1
+   */
+  resolved_checks: [
+    {
+      check_id: string;
+      version: string;
+      digest: string;
+    },
+    ...{
+      check_id: string;
+      version: string;
+      digest: string;
+    }[],
+  ];
+  /**
+   * How this execution attempt ended: `pending` while it runs. One of the two facts the fused status mixed (ADR-0024 D-C). The `unknown`/`inconclusive`/reconciliation vocabulary stays deleted.
+   */
+  execution: 'pending' | 'succeeded' | 'failed' | 'interrupted';
+  /**
+   * What this Run’s declared Checks said: `pending` until they run, and honestly `pending` forever when they never ran. A Run whose command failed ends execution `failed` and verification `pending` — verification did not happen, rather than having failed.
+   */
+  verification: 'pending' | 'passed' | 'failed';
+  source_revision?: SourceRevision;
+  started_at: string;
+  started_by: string;
+  decision_id: string;
+  signal_id: string;
+  trace_id: string;
+  correlation_id: string;
+  causation_id: string;
+}
+export interface EnvelopeRunStepCompletedThrough_0_3 {
+  schema_version: '0.1.0' | '0.2.0' | '0.3.0';
+  type: 'run.step.completed';
+  data: RunStepCompletedDataThrough03;
+}
+/**
+ * The step event as the first epoch recorded it, naming the retired `agent` executor. Frozen. The first three envelope versions wrote this shape and their events keep it forever: historical events are never rewritten (ADR-0024 D-A). Referenced only by the envelope branches that validate events at schema_version 0.1.0-0.3.0.
+ */
+export interface RunStepCompletedDataThrough03 {
   run_id: string;
   case_id: string;
   step_id: string;
@@ -460,6 +649,49 @@ export interface AgentAnswer {
     | [string, string, string, string]
     | [string, string, string, string, string];
 }
+export interface EnvelopeRunStepCompleted {
+  schema_version: '0.4.0';
+  type: 'run.step.completed';
+  data: RunStepCompletedData;
+}
+export interface RunStepCompletedData {
+  run_id: string;
+  case_id: string;
+  step_id: string;
+  step_index: number;
+  title: string;
+  /**
+   * The typed executor that ran. `inference` is the canonical name of the one bounded model-answered executor; the first epoch recorded it as `agent`, a name that described what it was not yet (ADR-0024 D-E).
+   */
+  executor: 'command' | 'check' | 'inference';
+  status: 'passed' | 'failed';
+  action: string;
+  started_at: string;
+  duration_ms: number;
+  command_result?: {
+    exit_code: number | null;
+    signal: string | null;
+    timed_out: boolean;
+    stdout: EvidenceReference;
+    stderr: EvidenceReference;
+  };
+  check_result_id?: string;
+  execution?: StepExecution;
+  /**
+   * What an `agent` step returned: the closed answer shape it was asked for, the answer itself, and a content-addressed reference to the stored answer. There is deliberately no prompt, no raw response, and no reasoning channel.
+   */
+  agent_result?: {
+    answer_ref: 'cited-assertions';
+    answer: AgentAnswer;
+    answer_evidence: EvidenceReference;
+  };
+  effects: {
+    effect_id: string;
+    type: 'none';
+    summary: string;
+    reversible: boolean;
+  }[];
+}
 export interface EnvelopeCheckEvaluated {
   type: 'check.evaluated';
   data: CheckEvaluatedData;
@@ -516,7 +748,23 @@ export interface CheckResult {
     | 'other';
   detail: string;
 }
+export interface EnvelopeRunCompletedThrough_0_3 {
+  schema_version: '0.1.0' | '0.2.0' | '0.3.0';
+  type: 'run.completed';
+  data: RunCompletedDataThrough03;
+}
+/**
+ * The completion event as the first epoch recorded it: a fused `checks_passed` boolean. Frozen. The first three envelope versions wrote this shape and their events keep it forever: historical events are never rewritten (ADR-0024 D-A). Referenced only by the envelope branches that validate events at schema_version 0.1.0-0.3.0.
+ */
+export interface RunCompletedDataThrough03 {
+  run_id: string;
+  case_id: string;
+  completed_at: string;
+  duration_ms: number;
+  checks_passed: boolean;
+}
 export interface EnvelopeRunCompleted {
+  schema_version: '0.4.0';
   type: 'run.completed';
   data: RunCompletedData;
 }
@@ -525,7 +773,10 @@ export interface RunCompletedData {
   case_id: string;
   completed_at: string;
   duration_ms: number;
-  checks_passed: boolean;
+  /**
+   * The verification outcome the completing transition recorded: `passed` only when every declared Check passed with Proof, `failed` when one did not, `pending` when none ran. It replaces the first epoch’s `checks_passed` boolean, which could not say `pending` (ADR-0024 D-C).
+   */
+  verification: 'passed' | 'failed' | 'pending';
 }
 export interface EnvelopeRunFailed {
   type: 'run.failed';
@@ -585,10 +836,14 @@ export interface CaseCompletedData {
    */
   verified_by: [string, ...string[]];
 }
-export interface EnvelopeCaseBlocked {
+export interface EnvelopeCaseBlockedThrough_0_3 {
+  schema_version: '0.1.0' | '0.2.0' | '0.3.0';
   type: 'case.blocked';
   data: CaseBlockedData;
 }
+/**
+ * A Case was blocked, under the vocabulary the first epoch used. Frozen. The first three envelope versions wrote this shape and their events keep it forever: historical events are never rewritten (ADR-0024 D-A). Referenced only by the envelope branches that validate events at schema_version 0.1.0-0.3.0. The engine no longer emits it: a Run whose verification failed leaves its Case open, and attention is derived in projection (ADR-0024 D-C).
+ */
 export interface CaseBlockedData {
   case_id: string;
   run_id: string;
@@ -846,12 +1101,12 @@ export interface ProcedureCheckStep {
   check_version: string;
 }
 /**
- * A step answered from outside the product. Everything it may be given and everything it may return is declared here and nowhere else: the objective is system-authored and versioned with the Procedure, the model and effort come from this definition rather than from any per-run flag, and the answer shape is closed.
+ * A step answered from outside the product. Everything it may be given and everything it may return is declared here and nowhere else: the objective is system-authored and versioned with the Procedure, the model and effort come from this definition rather than from any per-run flag, and the answer shape is closed. The executor is named `inference`: one bounded, structured model answer. `agent` is a frozen deprecated alias for exactly the same executor, dispatched identically, and it exists for one reason only — so a Procedure whose digest a committed ledger already pins keeps loading byte-identical (ADR-0024 D-E). No newly authored definition uses it, and `delegation` is reserved, not defined: it enters the schema the day the delegated-run loop does.
  */
 export interface ProcedureAgentStep {
   step_id: string;
   title: string;
-  executor: 'agent';
+  executor: 'inference' | 'agent';
   /**
    * One system-authored sentence. It is the only free text the step contributes to any record.
    */

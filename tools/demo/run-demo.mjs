@@ -114,7 +114,7 @@ function playScenario(scenario, tarball) {
   const result = walk.runResult;
   const check = result.checks[0];
   const commandStep = result.steps.find((step) => step.executor === 'command');
-  const agentStep = result.steps.find((step) => step.executor === 'agent');
+  const agentStep = result.steps.find((step) => step.executor === 'inference');
   const testCommand = JSON.parse(
     readFileSync(join(consumer, '.continuity', 'profile.json'), 'utf8'),
   ).commands.test.argv.join(' ');
@@ -183,7 +183,7 @@ function playScenario(scenario, tarball) {
     );
   }
   say();
-  say(`  The Case is ${result.outcome}.`);
+  say(`  Execution ${result.execution}; verification ${result.verification}.`);
   say();
 
   const touched = porcelain(consumer, { expand: true });
@@ -191,7 +191,10 @@ function playScenario(scenario, tarball) {
   say('  Only .continuity/ was written. Tiny Orders itself is untouched.');
 
   const label = `scenario ${scenario.id}`;
-  expect(`${label} ends ${scenario.expectedOutcome}`, result.outcome === scenario.expectedOutcome);
+  expect(
+    `${label} ends with verification ${scenario.expectedVerification}`,
+    result.verification === scenario.expectedVerification,
+  );
   expect(`${label} exits ${scenario.expectedExit}`, walk.started.status === scenario.expectedExit);
   expect(
     `${label} check is ${scenario.expectedCheck}`,
@@ -232,7 +235,7 @@ const SCENARIOS = [
     headline: 'the declared test really runs, and passes',
     difference: null,
     tellTheSetup: true,
-    expectedOutcome: 'verified',
+    expectedVerification: 'passed',
     expectedExit: 0,
     expectedCheck: 'check-passed',
     expectedCommandExit: 0,
@@ -246,7 +249,7 @@ const SCENARIOS = [
       `A fresh copy of the same project, with one difference: the test named ` +
       `"${TEST_NAME}" has been marked as skipped, the way a hurried developer might ` +
       'leave it.',
-    expectedOutcome: 'blocked',
+    expectedVerification: 'failed',
     expectedExit: 1,
     expectedCheck: 'test-skipped',
     expectedCommandExit: 0,
@@ -262,7 +265,7 @@ const SCENARIOS = [
       'question — not "does one named test pass?" but "which of this project\'s tests ' +
       'actually stand behind this outcome?" That question is answered by a step outside ' +
       'the product, and Continuity refuses to take the answer on trust.',
-    expectedOutcome: 'verified',
+    expectedVerification: 'passed',
     expectedExit: 0,
     expectedCheck: 'check-passed',
     expectedCommandExit: 0,
@@ -283,7 +286,7 @@ const SCENARIOS = [
       '"orders outbox retries a failed dispatch". That test does not exist. The name is ' +
       'plausible, it is well formed, and it is wrong — which is exactly the shape a ' +
       'confident invention takes.',
-    expectedOutcome: 'blocked',
+    expectedVerification: 'failed',
     expectedExit: 1,
     expectedCheck: 'citation-ungrounded',
     expectedCommandExit: 0,
@@ -339,7 +342,7 @@ function playScenarioE(tarball) {
   const result = walk.runResult;
   const check = result.checks[0];
   const commandStep = result.steps.find((step) => step.executor === 'command');
-  const agentStep = result.steps.find((step) => step.executor === 'agent');
+  const agentStep = result.steps.find((step) => step.executor === 'inference');
   const inspected = JSON.parse(cli(['inspect', 'case', walk.caseId]).stdout);
   const answer = inspected.agent_answers?.[0];
 
@@ -380,13 +383,13 @@ function playScenarioE(tarball) {
   say(`    reported model: ${answer?.provenance?.reported_model_id} — reported, not verified`);
   say(`    requested: ${answer?.requested?.catalog_id} @ ${answer?.requested?.effort} — advisory`);
   say();
-  say(`  The Case is ${result.outcome}.`);
+  say(`  Execution ${result.execution}; verification ${result.verification}.`);
   say();
   const touched = porcelain(consumer, { expand: true });
   say(wrap(`git status in the example project reports: ${touched.join(', ')}`, '  '));
   say('  Only .continuity/ was written. Tiny Orders itself is untouched.');
 
-  expect('scenario e ends verified', result.outcome === 'verified');
+  expect('scenario e ends verified', result.verification === 'passed');
   expect('scenario e exits 0', walk.started.status === 0);
   expect('scenario e check is check-passed', check.reason_code === 'check-passed');
   expect(
@@ -478,7 +481,7 @@ function playScenarioF(tarball) {
 
   const result = walk.runResult;
   const check = result.checks[0];
-  const agentStep = result.steps.find((step) => step.executor === 'agent');
+  const agentStep = result.steps.find((step) => step.executor === 'inference');
   const { refused, accepted } = walk.beforeRun;
 
   // What happens when somebody edits a definition after it was reviewed.
@@ -534,7 +537,7 @@ function playScenarioF(tarball) {
   say(`    then Continuity checked the claim, and the check ${check.status}:`);
   say(wrap(check.detail, '      '));
   say();
-  say(`  The Case is ${result.outcome}.`);
+  say(`  Execution ${result.execution}; verification ${result.verification}.`);
   say();
   say('  Then somebody edits the accepted file, and asks for another Run:');
   say(wrap(firstSentences(afterEdit.stderr), '    '));
@@ -561,7 +564,7 @@ function playScenarioF(tarball) {
     accepted.decision.kind === 'procedure-acceptance' &&
       /^sha256:[0-9a-f]{64}$/.test(accepted.digest),
   );
-  expect('scenario f ends verified', result.outcome === 'verified');
+  expect('scenario f ends verified', result.verification === 'passed');
   expect('scenario f exits 0', walk.started.status === 0);
   expect('scenario f check is check-passed', check.reason_code === 'check-passed');
   expect(
@@ -666,12 +669,12 @@ function playScenarioG(tarball) {
       '    ',
     ),
   );
-  say(`  The Case is ${resultA.outcome}.`);
+  say(`  Execution ${resultA.execution}; verification ${resultA.verification}.`);
   say();
   say('  The project un-skips that one test, commits the fix, and asks for the same');
   say('  definition of done to be checked again:');
   say('    all three parts held.');
-  say(`  The Case is ${resultB.outcome}.`);
+  say(`  Execution ${resultB.execution}; verification ${resultB.verification}.`);
   say();
   const touched = porcelain(consumer, { expand: true });
   say(wrap(`git status in the example project reports: ${touched.join(', ')}`, '  '));
@@ -691,7 +694,7 @@ function playScenarioG(tarball) {
   );
   expect(
     'scenario g blocks the first attempt and names the one false part',
-    resultA.outcome === 'blocked' &&
+    resultA.verification === 'failed' &&
       startedA.status === 1 &&
       byConditionA['dispatches']?.status === 'failed' &&
       byConditionA['rejects']?.status === 'passed' &&
@@ -699,7 +702,7 @@ function playScenarioG(tarball) {
   );
   expect(
     'scenario g verifies the same definition of done once the fixture is corrected',
-    resultB.outcome === 'verified' &&
+    resultB.verification === 'passed' &&
       startedB.status === 0 &&
       resultB.checks.length === 3 &&
       resultB.checks.every((check) => check.status === 'passed'),
@@ -813,7 +816,9 @@ function playScenarioH(tarball) {
   }
   say();
   say('  Continuity ran that one hermetic check and judged each part on its own named');
-  say(`  test: all three held. The Case is ${result.outcome}.`);
+  say(
+    `  test: all three held. Execution ${result.execution}; verification ${result.verification}.`,
+  );
   say();
   say(
     wrap(
@@ -843,7 +848,7 @@ function playScenarioH(tarball) {
   expect(
     'scenario h verifies the definition of done, each condition on its own test',
     started.status === 0 &&
-      result.outcome === 'verified' &&
+      result.verification === 'passed' &&
       result.checks.length === 3 &&
       result.checks.every((check) => check.status === 'passed'),
   );
@@ -1025,7 +1030,7 @@ function playScenarioI(tarball) {
   say('  Continuity ran the bound test and judged its named assertion, then ran the');
   say('  bound gate and judged its exit code:');
   say(wrap(byConditionA['lint-gate-exits-zero']?.detail ?? '', '    '));
-  say(`  The Case is ${resultA.outcome}.`);
+  say(`  Execution ${resultA.execution}; verification ${resultA.verification}.`);
   say();
   say('  Then the project breaks its own gate, and asks for the same definition of');
   say('  done to be checked again:');
@@ -1036,7 +1041,7 @@ function playScenarioI(tarball) {
     ),
   );
   say('    the test part still held; the block names the gate, not "a check failed".');
-  say(`  The Case is ${resultB.outcome}.`);
+  say(`  Execution ${resultB.execution}; verification ${resultB.verification}.`);
   say();
   say(
     wrap(
@@ -1080,7 +1085,7 @@ function playScenarioI(tarball) {
   expect(
     'scenario i verifies the grown Case: test check and exit-code check, each on its own condition',
     startedA.status === 0 &&
-      resultA.outcome === 'verified' &&
+      resultA.verification === 'passed' &&
       byConditionA['portfolio-test-passes']?.check_id === 'official.declared-test-passes' &&
       byConditionA['lint-gate-exits-zero']?.check_id === 'official.declared-command-succeeds' &&
       byConditionA['lint-gate-exits-zero']?.detail.includes(NESTFOLIO_GATE_SCRIPT),
@@ -1088,7 +1093,7 @@ function playScenarioI(tarball) {
   expect(
     'scenario i blocks the broken gate by that condition’s name',
     startedB.status === 1 &&
-      resultB.outcome === 'blocked' &&
+      resultB.verification === 'failed' &&
       byConditionB['lint-gate-exits-zero']?.status === 'failed' &&
       byConditionB['lint-gate-exits-zero']?.reason_code === 'command-failed' &&
       byConditionB['portfolio-test-passes']?.status === 'passed',
@@ -1239,13 +1244,13 @@ function playScenarioJ(tarball) {
   say();
   say('  Continuity ran the bound suite and judged its exit code:');
   say(wrap(checkA?.detail ?? '', '    '));
-  say(`  The Case is ${resultA.outcome}.`);
+  say(`  Execution ${resultA.execution}; verification ${resultA.verification}.`);
   say();
   say('  Then the project breaks its own level-1 system, and asks again:');
   say(
     wrap(`the part "${checkB?.completion_condition_ids?.[0]}" — ${checkB?.detail ?? ''}`, '    '),
   );
-  say(`  The Case is ${resultB.outcome}.`);
+  say(`  Execution ${resultB.execution}; verification ${resultB.verification}.`);
   say();
   say(
     wrap(
@@ -1281,14 +1286,14 @@ function playScenarioJ(tarball) {
   expect(
     'scenario j verifies the one condition by the exit-code check',
     startedA.status === 0 &&
-      resultA.outcome === 'verified' &&
+      resultA.verification === 'passed' &&
       checkA?.check_id === 'official.declared-command-succeeds' &&
       checkA?.status === 'passed',
   );
   expect(
     'scenario j blocks the broken suite by that condition’s name',
     startedB.status === 1 &&
-      resultB.outcome === 'blocked' &&
+      resultB.verification === 'failed' &&
       checkB?.reason_code === 'command-failed' &&
       checkB?.completion_condition_ids?.[0] === 'level1-suite-exits-zero',
   );
@@ -1431,7 +1436,7 @@ function playScenarioK(tarball) {
   say(
     `    the bound suite exited ${wallCommand.command_result.exit_code} — success, by the usual measure.`,
   );
-  say(`    and the Case is ${wallResult.outcome} anyway, every part saying why:`);
+  say(`    and its verification is ${wallResult.verification} anyway, every part saying why:`);
   say(wrap(wallCheck.detail, '      '));
   say(
     wrap(
@@ -1462,12 +1467,12 @@ function playScenarioK(tarball) {
   say();
   say('  The same definition of done, checked again — now per assertion:');
   say('    all three named tests held, each with its own proof.');
-  say(`  The Case is ${moveResult.outcome}.`);
+  say(`  Execution ${moveResult.execution}; verification ${moveResult.verification}.`);
   say();
   say('  Then the project breaks its own level-1 system, and asks again:');
   say(wrap(`the part "counts-facts" — ${brokenByCondition['counts-facts']?.detail ?? ''}`, '    '));
   say('    the other two parts still held; the block names the broken one.');
-  say(`  The Case is ${brokenResult.outcome}.`);
+  say(`  Execution ${brokenResult.execution}; verification ${brokenResult.verification}.`);
   say();
   const touched = porcelain(copy, { expand: true });
   say(wrap(`git status in the copy reports: ${touched.join(', ')}`, '  '));
@@ -1476,7 +1481,7 @@ function playScenarioK(tarball) {
   expect(
     'scenario k blocks the wall although the suite exited zero',
     wallRun.status === 1 &&
-      wallResult.outcome === 'blocked' &&
+      wallResult.verification === 'failed' &&
       wallCommand.command_result.exit_code === 0 &&
       wallResult.checks.length === 3 &&
       wallResult.checks.every((check) => check.reason_code === 'report-unparseable'),
@@ -1493,14 +1498,14 @@ function playScenarioK(tarball) {
   expect(
     'scenario k verifies per assertion, each condition on its own test',
     moveRun.status === 0 &&
-      moveResult.outcome === 'verified' &&
+      moveResult.verification === 'passed' &&
       moveResult.checks.length === TWIN_TEST_NAMES.length &&
       moveResult.checks.every((check) => check.status === 'passed'),
   );
   expect(
     'scenario k blocks the broken suite by that condition’s name',
     brokenRun.status === 1 &&
-      brokenResult.outcome === 'blocked' &&
+      brokenResult.verification === 'failed' &&
       brokenByCondition['counts-facts']?.reason_code === 'test-failed' &&
       brokenByCondition['names-project']?.status === 'passed',
   );
@@ -1613,7 +1618,7 @@ function playScenarioL(tarball) {
   say('  simply there. Nothing accepts anything again — except the Case:');
   say('    a Signal arrives; a Case opens from the committed definition of done;');
   say('    a person accepts the Case — the one per-run human decision left;');
-  say(`    one Run, and the Case is ${result.outcome}: all three named tests held.`);
+  say(`    one Run, verification ${result.verification}: all three named tests held.`);
   say();
   say("  The run's entire visible footprint in the project's tree is one appended file:");
   say(wrap(`git status in the copy reports exactly: ${touched.join(', ')}`, '    '));
@@ -1647,7 +1652,7 @@ function playScenarioL(tarball) {
   );
   expect(
     'scenario l verifies per assertion with no per-run acceptance act',
-    runResult.status === 0 && result.outcome === 'verified' && result.checks.length === 3,
+    runResult.status === 0 && result.verification === 'passed' && result.checks.length === 3,
   );
   expect(
     'scenario l appends after the committed prefix, seq continuing strictly',
@@ -1834,7 +1839,7 @@ function playScenarioM(tarball) {
     ),
   );
   say('    a fresh Case opens from the same committed definition of done;');
-  say(`    one Run, and the Case is ${secondResult.outcome}: all three named tests held, again.`);
+  say(`    one Run, verification ${secondResult.verification}: all three named tests held, again.`);
   say();
   say(
     wrap(
@@ -1860,7 +1865,9 @@ function playScenarioM(tarball) {
 
   expect(
     'scenario m commits the acceptance and verifies the first run per assertion',
-    acceptance.accepted.status === 0 && firstRun.status === 0 && firstResult.outcome === 'verified',
+    acceptance.accepted.status === 0 &&
+      firstRun.status === 0 &&
+      firstResult.verification === 'passed',
   );
   expect(
     'scenario m checks the commit seam before the owner commits',
@@ -1877,7 +1884,7 @@ function playScenarioM(tarball) {
   );
   expect(
     'scenario m opens a fresh Case from the same committed proposal',
-    secondCaseId !== firstCaseId && secondResult.outcome === 'verified',
+    secondCaseId !== firstCaseId && secondResult.verification === 'passed',
   );
   expect(
     'scenario m appends after the grown prefix, seq continuing strictly',

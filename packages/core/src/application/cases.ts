@@ -97,7 +97,8 @@ async function resolveAndOpenCase(
       caseId,
       title: input.title,
       intendedOutcome: input.intendedOutcome,
-      stage: 'proposed',
+      acceptance: 'proposed',
+      lifecycle: 'open',
       signalIds: [input.fromSignalId],
       completionConditions: input.conditions.map((condition) => ({
         conditionId: condition.conditionId,

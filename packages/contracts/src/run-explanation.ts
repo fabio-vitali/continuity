@@ -121,11 +121,25 @@ export function createFixtureRunExplanation(fixture: StudioFixture, runId: strin
     1 + run.timeline.length + run.checks.length + run.effects.length + run.failures.length;
 
   return {
-    schema_version: '0.2.0' as const,
+    schema_version: '0.3.0' as const,
     signal_id: run.context.signalId,
     case_id: run.context.caseId,
     run_id: run.context.runId,
-    status: run.status,
+    // The fixture keeps its own Stage-0 prototype vocabulary; the shared
+    // contract speaks the two facts a Run actually carries (ADR-0024 D-C).
+    execution:
+      run.status === 'complete'
+        ? ('succeeded' as const)
+        : run.status === 'failed'
+          ? ('failed' as const)
+          : run.status === 'interrupted'
+            ? ('interrupted' as const)
+            : ('pending' as const),
+    verification: run.checks.some((check) => check.status === 'failed')
+      ? ('failed' as const)
+      : run.checks.length > 0 && run.checks.every((check) => check.status === 'passed')
+        ? ('passed' as const)
+        : ('pending' as const),
     attempt: run.attempt,
     ...(run.priorRunId ? { prior_run_id: run.priorRunId } : {}),
     decision: {

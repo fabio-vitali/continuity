@@ -64,7 +64,13 @@ export interface AgentBriefResult {
 }
 
 function agentSteps(steps: readonly { executor: string }[]): ProcedureAgentStep[] {
-  return steps.filter((step): step is ProcedureAgentStep => step.executor === 'agent');
+  // `agent` is the frozen deprecated spelling of `inference`, dispatched
+  // identically (ADR-0024 D-E). It exists so one digest-pinned artifact keeps
+  // loading, and for no other reason.
+  return steps.filter(
+    (step): step is ProcedureAgentStep =>
+      step.executor === 'inference' || step.executor === 'agent',
+  );
 }
 
 export async function agentBrief(
