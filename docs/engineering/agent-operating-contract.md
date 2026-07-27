@@ -225,228 +225,192 @@ recommended next operation.
 
 ---
 
-## Current phase: Runtime increment 17 — delegation, Flow 1 step 1
+## Current phase: Runtime increment 18 — the arc proof and the reviewed bounds
 
 **Replaced wholesale when a human opens the next phase.**
 
-Increment 16 is complete on its branch and ADR-0024 is Accepted. On
-2026-07-27 Fabio said, in as many words, "you can start the delegated-run
-loop": deferral entry 4's trigger is owner-fireable and has fired, so the
-core spec's §6 step 1 — **delegation** — is this increment, decided by the
-increment-17 design session (design outcomes in
-`~/continuity-handoffs/inc17-implement.md`, recorded in ADR-0025). It is
-the first time Continuity runs work it did not specify line by line.
+Increment 17 is complete on its branch and ADR-0025 is Accepted. Increment
+18 is the **hardening increment** that follows it, decided by the
+increment-18 design session (design outcomes in
+`~/continuity-handoffs/inc18-implement.md`, recorded in ADR-0026). It
+builds **no new capability**. It makes the untested testable and the
+unreviewable reviewable, and it disposes of two small debts increment 17
+filed deliberately.
 
-A coding agent, chosen and declared by the consumer, runs in a standalone
-clone Continuity makes and destroys, against a digest-pinned Brief a human
-accepted; Continuity observes what changed rather than asking; the
-consumer's declared tests then run **in that clone**; and the declared
-Checks are the only thing that decides. Exit is an observation. Nothing is
-applied, pushed, or merged.
+Both are about the parts of this project nobody can see into. The opt-in
+real-consumer runner has never been tested by anything, and its trigger has
+now fired three times. A bound command carries four reviewed values and no
+surface prints three of them: the first real delegated run finished 508 ms
+inside a 120 s timeout reviewed for a test suite, and needed a fourth
+environment variable only the consumer's own shell workaround could supply.
+The record was always right; the review was never possible.
 
-**The invariant statement:** invariant 6 — completion follows declared
-Checks and Proof, not command success — is exercised against work the
-product did not specify, which is the strongest form it has ever taken.
-Invariant 4's human floor is exercised across **four** accepted artifacts
-(the Profile binding the worker, the Procedure, the Brief, and the per-run
-Decision) rather than three; invariant 5's binding grows to include the
-Brief's digest. **This increment's own model path is not used:**
-delegation invokes no model API, the hermetic chain uses a deterministic
-stand-in worker and spends nothing, and the one real delegated run is
-gated behind explicit authorization at the moment of use.
+**The invariant statement:** invariant 8 — a reviewed Project Profile,
+rescans that propose diffs and never silently rewrite accepted
+configuration — is exercised in the form that actually matters: a human can
+now **see** what they are accepting, and a rescan cannot quietly revert a
+reviewed value to a scanner default. Invariant 4's human floor is unchanged
+in count and reinforced in substance: the bounds a Decision approves are
+the bounds that run. **No model is invoked and nothing is spent:** this
+increment's whole chain is deterministic.
 
 ### Authorized in this phase
 
 The design outcomes D-A through D-N, resolved in
-`~/continuity-handoffs/inc17-implement.md` and recorded in ADR-0025:
+`~/continuity-handoffs/inc18-implement.md` and recorded in ADR-0026:
 
-- **D-A, the worker is a reviewed bound command**: a `delegation` step
-  names a `worker_ref` — the name of a bound command in the accepted
-  Project Profile, exactly as a `command` step names a `command_ref` — and
-  nothing else. There is no worker catalog, no worker profile, no model
-  selection, and no per-run choice of agent; Continuity never names a
-  coding agent, a vendor, or a model for delegated work. The bounds are the
-  existing reviewed ones (`timeout_ms` ≤ 1 h, `max_output_bytes` ≤ 64 MiB,
-  a declared `env_allowlist`); **no bound is widened anywhere** and the
-  `test` binding's 120 s / 1 MiB / three variables are untouched. A
-  delegation step may never resolve a `worker_ref` to the `test` binding,
-  and a `command` step may never resolve a `command_ref` to a worker
-  binding; both refuse by name. Credentials reach the worker only through
-  the reviewed `env_allowlist`; Continuity neither supplies, stores, nor
-  logs them, and the honesty label stands wherever the worker is described
-  — the agent runs under the owner's OS user with **workspace isolation
-  only, not a security boundary**. The Brief reaches the worker on
-  **stdin**, bounded: never an interpolated argument, never a file planted
-  in the clone, never the environment;
-- **D-B, the Brief — the ninth noun**: a Markdown artifact the consumer
-  commits under `.continuity/briefs/<id>.<version>.brief.md`, accepted by a
-  human with `continuity brief accept <path> --reason <code>`, which
-  records a Decision and a `brief.accepted` event pinning its digest — the
-  identical mechanism `procedure accept` has used since increment 5. A
-  delegation step references it by id and version; at Run time it loads
-  only while its bytes still hash to the pinned digest, and an edit refuses
-  by name. Continuity never writes a Brief. It is the only free text that
-  reaches the worker, and it is system-input, never system-output: nothing
-  the worker prints becomes an instruction, a parameter, or a change to
-  what Continuity does next. The name collision is resolved rather than
-  tolerated: `continuity agent brief` is renamed **`continuity inference
-brief`**, with every call site enumerated in ADR-0025 and no alias;
-- **D-C, the workspace**: a local `git clone` of the consumer repository at
-  HEAD into Continuity's own temporary directory, so ignored and untracked
-  files structurally cannot reach it. The consumer repository is read and
-  never written. **Every subsequent `command` step in a Run that has a
-  delegation step executes in the delegated workspace**, so the declared
-  tests judge the agent's work rather than the wrong tree; the Run record
-  says which workspace each step ran in. The clone is disposed at the end
-  of the Run, and its baseline is the Run's own `source_revision` (C4);
-- **D-D, exit is an observation**: the worker's exit code, signal,
-  duration, and bounded stdout/stderr are recorded on the delegation step
-  and change nothing. A non-zero exit does not fail the Run, exactly as a
-  non-zero `command` exit does not. Only a timeout or a worker that
-  produced no exit code at all fails the step closed — there is no
-  trustworthy observation in that case. No surface may imply the worker's
-  exit code decided anything;
-- **D-E, the diff is Continuity's observation, never the agent's claim**:
-  after the worker exits, Continuity computes the workspace diff itself,
-  with bounded read-only git commands in the clone. It never asks the
-  worker what it changed and never parses the worker's account of its own
-  work. **Producer identity** enters here: every observation a delegated
-  run records carries who produced it — `runner` or `worker` — as one field
-  on evidence references. The diff is stored as Proof, bounded and
-  content-addressed, and evidence non-retention is unchanged;
-- **D-F, the boundary observation**: the delegated run records the consumer
-  repository's own HEAD and porcelain status immediately before and
-  immediately after the worker runs, so that a worker which reached back
-  into the consumer's tree is a recorded fact rather than an unfalsifiable
-  worry — which is what makes deferral entry 5's trigger able to fire. It
-  is `runner`-produced, recorded on every delegated run, and **its failure
-  is a failure of the Run**, not a warning;
-- **D-G, cancel basics**: a worker that overruns its reviewed `timeout_ms`
-  has its **process group** terminated — C7's discipline, reused rather
-  than reinvented, and shared with the command executor so the two cannot
-  drift; SIGINT to the CLI terminates the worker's process group before the
-  process exits. **A `continuity run cancel` command is cut** and filed
-  with deferral entry 2;
-- **D-H, C3 stays cut, with a sharpened trigger**: this increment's
-  delegated run is **synchronous** — one `continuity run start` spawns the
-  worker detached (a process-group leader), waits for it, computes the
-  observations, runs the remaining steps, and returns, with the lock held
-  throughout. C3 lands with **the first delegated run that outlives the
-  invocation that started it**, not merely with entry 4. Increment 15's
-  lock-premise test stays green, untouched. The honest cost: a delegated
-  run blocks every other write in that project for its whole duration;
-- **D-I, the proof in the chain**: consumer scenario **m** and demo
-  scenario **N**, hermetic, `$0`, no model — a fixture consumer declares
-  its own worker script (a deterministic stand-in that is a _real_ detached
-  process really editing code in the clone, labelled as a stand-in),
-  commits a Brief and a delegation Procedure, a human accepts each, and a
-  Run walks the whole arc. The refusals are proven beside it: an edited
-  Brief refuses by drift, an unbound `worker_ref` refuses by name, a
-  delegation step naming the `test` binding refuses, and a worker that
-  writes into the consumer's tree fails the Run on the boundary
-  observation. Scenarios a–l and demos A–M stay byte-untouched except
-  where the `inference brief` rename surfaces, and every changed
-  expectation is enumerated in ADR-0025;
-- **D-J, the first real delegated run — gated**: at most one, against
-  Nestfolio, after the whole chain is green, and only on Fabio's explicit
-  authorization asked for once at the moment. If he declines or does not
-  answer, the increment closes complete without it, says so plainly, and
-  files the real act as increment 18's first item. **The diff is never
-  applied by this session or by the product**; applying it is the owner's
-  hand, and this increment builds no way for Continuity to do it;
-- **D-K, handing the diff to the owner**: `continuity run start` gains one
-  optional flag naming a fresh file, outside the consumer repository, to
-  receive the observed diff before the clone is disposed. It reuses
-  ADR-0022's capture rules verbatim — the path must not resolve inside the
-  source repository, must not already exist, is never overwritten, and the
-  refusals name the rule and never echo a path. Unset, the diff evaporates
-  with the clone, and that stays the default. This is **not** §6 step 3: no
-  branch, no push, no pull request, no credential, no external effect of
-  any kind;
-- **D-L, `mutating` stays false**: the flag means _this Run changes
-  something outside Continuity's record that a human owns_ — the consumer's
-  tree, a remote, a tracker. A delegated Run changes none of those, so a
-  delegation Procedure is `mutating: false`; project Procedures still may
-  not declare `true`, and the standing prohibitions on mutating Procedures
-  and on a mutation-approval gate are untouched. Every surface that shows a
-  delegation step says the counterpart plainly: the worker writes, in a
-  workspace Continuity made and will destroy, with workspace isolation and
-  no enforced sandbox;
-- **D-M, self-hosting**: **eleven** facts — no twelfth, because this
-  increment's new artifacts do not enter _this repository's_ committed
-  record; a twelfth ("every committed Brief still hashes to the digest its
-  acceptance recorded") is filed as earned the day this repository
-  delegates on itself. This repository's increment-17 Case: committed
-  proposal `.continuity/cases/increment-17.case.json`, the same eleven
-  conditions, opened with `case open --from`, accepted with the human-floor
-  Decision, run on the already-accepted
-  `project.increment-is-complete@1.0.0`. **No ledger conversion, no second
-  seam, no fixture conversion**: the new values are append-cheap additions
-  to version-scoped vocabulary and fact eleven is untouched;
-- **D-N, the two Review Drafts**: neither is retired or merged, and each is
-  given a stated jurisdiction — the core spec owns product direction, the
-  deferral ledger, and the destination; the architecture document owns the
-  structural read. Where they overlap, the core spec governs and the
-  architecture document stops restating it. The substantive consolidation
-  is filed as increment 18's first small item;
-- **ADR-0025**, marking **ADR-0024 Accepted**, and
-  `~/continuity-handoffs/inc18-design.md`;
-- **Nestfolio, exactly this and nothing else**, each change
-  consumer-plausible and committed locally in its own tree: one declared
-  worker script in its `package.json`; a committed Brief under
-  `.continuity/briefs/`; a committed delegation Procedure under
-  `.continuity/procedures/`; a superseding accepted Profile binding the
-  worker plus its acceptance events, captured from a disposable copy and
-  committed by the owner's hand; and — **only if D-J is authorized** — the
-  one real delegated run, whose ledger suffix is committed only if Fabio
-  asks for it;
+- **D-A, what is taken and what is cut**: taken are the hermetic full-arc
+  proof for the opt-in runner, reviewed bounds for every command binding,
+  the documentation consolidation ADR-0025 D-N filed, and a reason code for
+  the boundary observation. Cut, each with its reason recorded: candidate 5
+  (the declaration paths as product surface — the remedy it describes is a
+  product surface, what increment 17 hit is a development tool), candidate
+  6 (retained evidence — condition-gated, condition unsupplied), and
+  candidate 7 (the ignore-file yield — still open, still without weight);
+- **D-B, the arc proof for the opt-in runner**: spawn
+  `tools/real-consumer/run-real-consumer.mjs` **unmodified** against a
+  hermetic twin built at test time, **four invocations against one twin**,
+  each adding one branch — the verified run with capture at exit 0; the
+  deduplicated Signal and the moving prefix, capture unset; the rescan
+  proposing a change (the consumer's visible staleness); and an honest
+  non-verified verdict with the machinery holding at **exit 2**, a branch
+  no recorded act has ever exercised. **Red-first against a real oracle:**
+  it must fail against `git show a7188ff:…`'s pre-fix bytes, with the
+  eighth recorded act's own words, before it is allowed to pass. Home:
+  `tools/real-consumer/prove-arc.mjs`, a `.mjs` script deliberately outside
+  the test glob; a new chain script **`test:runner-arc`** enters `verify`
+  after `test:consumer`, with a fence asserting no chain script invokes
+  `test:real-consumer`. The **six limits a twin cannot overcome** are
+  stated wherever the proof is described;
+- **D-C, F1–F5, the standing corrections**: F1 the sha256 object-format
+  gate in `source-revision.ts`, fixed red-first; F2 the `{head, dirty}`
+  wording, sharpened as an amendment note in place and pinned with a test;
+  F3 `requireAcceptedProfile` outside the write session, written down and
+  pinned — **never "fixed" by refusing on read paths**; F4 the projection's
+  replay budget, measured once and recorded, **not** made a test; F5 the
+  printed accept line, which omits `--bind-command`, fixed red-first;
+- **D-D, the reviewed bounds — the review surface, not the record**. The
+  record is already right and **no schema field is added anywhere**.
+  Half one: print the complete reviewed spec for **every** bound command,
+  `test` included, at **normal** verbosity — argv, timeout, output cap, and
+  the environment variable **names**. Values are never read, printed, or
+  logged. Half two: one flag family on `continuity init`, keyed by the
+  binding name, never worker-specific. The binding rules: every flag names
+  its binding; the flags are **scan inputs**, so `init` and `init --accept`
+  see the identical proposal; **`argv` is never settable**; **no ceiling
+  moves**; an environment list **replaces** rather than appends; a flag
+  naming a binding the scan does not produce is refused **by name**; and
+  the printed accept line reproduces every flag that shaped the proposal;
+- **D-E, the rescan carries reviewed bounds forward**: the accepted bounds
+  are re-applied to the fresh proposal by default, exactly as the accepted
+  test selection is, so an unchanged rescan cannot propose reverting a
+  reviewed value to a scanner default. An explicit flag at rescan time
+  overrides them and the diff shows the bound moving, in words. Landed
+  **red-first**, with one test standing for the whole design;
+- **D-F, the environment is a handover list, not a boundary**: wherever the
+  reviewed environment appears, one plain sentence says the allowlist
+  bounds what **Continuity hands over**; it never was a boundary, and a
+  script that runs can compute anything the owner's user can compute. **The
+  wording guard extends by one clause:** no surface may read as "the
+  worker's environment is restricted", "the worker is sandboxed", or "the
+  worker is confined";
+- **D-G, the runner is proven, not widened**: filed for increment 19 with
+  its condition recorded as **already met** — the runner takes its
+  declaration pair from the environment and learns to drive a delegation
+  Procedure;
+- **D-H, no second real delegated run**, decided rather than asked. If
+  Fabio asks for one in reply to the closing report, it is added as a gated
+  item in ADR-0025 D-J's shape; otherwise the increment closes without one
+  and **says so in those words**;
+- **D-I, Nestfolio's one act**: a superseding accepted Profile whose
+  `delegated-worker` binding carries reviewed bounds — a timeout justified
+  by the observation, **not the ceiling** — and an `env_allowlist` naming
+  `USER` explicitly; plus the worker script dropping its `USER=$(id -un)`
+  prefix. Captured from a **disposable tracked-bytes copy**, seam checked
+  before the hand commits, committed locally in Nestfolio's own tree. The
+  combination is **unexercised on the real path**, and ADR-0026 says so;
+- **D-J, one reason code**: **`workspace-boundary-crossed`**, in
+  `common.schema.json`'s `reason_code` enum and `REASON_CODE_VALUES`, and
+  at the boundary-observation failure sites in `runs.ts`. The envelope
+  version question is decided by the rule ADR-0025 wrote into the
+  envelope's own description, applied as a test and recorded with its
+  reason. No shape is frozen, no ledger converted, no second seam, and
+  self-hosting fact eleven is untouched;
+- **D-K, the documentation consolidation**, in
+  `docs/architecture/target-architecture.md` only, under one rule: a
+  passage leaves when the core spec states the same thing **and** no ADR or
+  document cites the architecture document for it; a passage that is cited
+  stays and gains a **pointer** instead of a restatement. Every citation of
+  the document is checked before the commit and every removal is enumerated
+  in ADR-0026;
+- **D-L, C3 stays cut, said in words**: its trigger is **the first
+  delegated run that outlives the invocation that started it**. This
+  increment adds no detached-beyond-invocation execution and §6 step 4 has
+  not been fired. Increment 15's lock-premise test stays **green and
+  untouched**;
+- **D-M, the proof in the chain**: hermetic, `$0`, no model, and **no new
+  consumer scenario letter**. Scenario **h** is extended with D-E's
+  property on the real chain; scenario **m** is extended to assert a worker
+  binding's reviewed bounds appear in the record and in the render, with a
+  red-first unit test proving a reviewed value reaches the executor; demo
+  scenario **O** narrates the review in plain words and carries D-F's
+  sentence; "All fourteen endings" becomes "All fifteen endings"; every
+  changed expectation is enumerated in ADR-0026;
+- **D-N, self-hosting**: **eleven** facts, no twelfth, with the reason
+  said. This repository's increment-18 Case: committed proposal
+  `.continuity/cases/increment-18.case.json`, the same eleven conditions,
+  opened with `case open --from`, accepted with the human-floor Decision,
+  and run on the already-accepted `project.increment-is-complete@1.0.0` —
+  bytes and digest untouched. The ADR number derives as increment + 8 → 26;
+- **ADR-0026**, marking **ADR-0025 Accepted**, and
+  `~/continuity-handoffs/inc19-design.md`;
+- **Nestfolio, exactly this and nothing else** (D-I), committed locally in
+  its own tree, nothing pushed or tagged. Everything else there is
+  read-only evidence;
 - local commits on the increment branch, one per green checkpoint.
 
 ### Not authorized in this phase
 
 - **no push, tag, or pull request** — in this repository **and in
   Nestfolio** — ever, without Fabio's explicit request;
-- **no §6 step 2 or 3**: no `poll`, no GitHub or tracker of any kind, no
-  external reference, no branch, no push, no pull request, no credential
-  handling by any product surface, no Effect Broker, outbox, or capability
-  grant. A delegated run's output reaches a human as a patch file or not at
-  all;
-- **no §6 step 4**: no daemon, timer, cron, launchd, resident process,
+- **no widening of the opt-in runner** (D-G): not its declaration paths,
+  not a Procedure selector, not delegation narration, not the diff handoff.
+  Filed for increment 19;
+- **no new noun, no new record, no new schema field for the reviewed
+  bounds.** No worker profile, no worker catalog, no model selection, no
+  per-run agent choice. Continuity never names a coding agent, vendor, or
+  model;
+- **no ceiling moves.** `command-spec`'s existing maxima are the maxima;
+- **no §6 step 2, 3 or 4**: no `poll`, no tracker, no external reference,
+  no branch, no push, no pull request, no credential handling by any
+  product surface, no Effect Broker, no daemon, timer, cron, launchd,
   scheduler, or unattended entry point;
 - **no enforced sandbox** (entry 5): workspace isolation only, labelled as
-  such on every surface that shows it. Do not imply containment the product
-  does not provide;
-- **no C3** (D-H): no lock release between transitions, no liveness marker,
-  lease, fence, queue, heartbeat, or cancellation channel. No `run cancel`
-  command. The lock-premise test stays green untouched;
-- **no applying the diff, ever**, by any product surface. **No mutation of
+  such on every surface that shows it;
+- **no C3** (D-L): no lock release between transitions, no liveness marker,
+  lease, fence, queue, heartbeat, or cancellation channel; no `run cancel`.
+  The lock-premise test stays green untouched;
+- **no applying a diff, ever**, by any product surface. **No mutation of
   any working tree by Continuity.** No mutating Procedure, no
   mutation-approval gate;
-- **no worker catalog, worker profile, model selection, or per-run agent
-  choice**; Continuity never names a coding agent, vendor, or model for
-  delegated work. No structured handoff protocol, checkpoints, or
-  resumption beyond the Brief in and the observed diff out;
-- **no widening of any reviewed command binding's bounds** — the `test`
-  binding's 120 s / 1 MiB / three variables are untouched — and **no new
-  allowlist in guard 1, ever**;
-- **no new Check** (the count stays three); a delegated run is judged by
-  the Checks the Case already declares over the command step's report;
 - **no second seam, no ledger conversion, no v1 read path, no cryptographic
   chaining or signing, no rewriting of accepted history in any form**;
-- **no `rejected`, `cancelled`, `unknown`, or `inconclusive`** enum values,
-  and no other enum value beyond `delegation`; no widening or removal of
-  the frozen `agent` alias; no reopening of the exit contract (0/1/2) or
-  the declared boundary (TAP only);
-- **the two hard-coded real-consumer declaration paths stay hard-coded**;
+- **no `rejected`, `cancelled`, `unknown`, or `inconclusive`**, and no enum
+  value beyond `workspace-boundary-crossed`; no widening or removal of the
+  frozen `agent` alias; no reopening of the exit contract (0/1/2) or the
+  declared boundary (TAP only);
+- **no new Check** — the count stays three;
+- **no new allowlist entry in guard 1, ever**;
 - **no Run resume**, no SQLite read model, no OTLP export, no
   MCP/HTTP/SSE/Studio-on-runtime, no Context Packs, Recipes, or Areas, no
   feedback Signal emission, no promotion or learning, no multi-writer
   concurrency, no monetary figure on any product surface;
-- **nothing else from the deferral ledger**, and nothing removed from it.
-  The four 2026-07-25 process-findings gaps stay cut (ADR-0017 D8);
-- **the wording guard is binding everywhere**: no surface may read as "this
-  tree is verified", and none may read as "the agent's work is safe" or
-  "the change is applied".
+- **no model invoked and nothing spent**;
+- **nothing else from the deferral ledger**, and nothing removed from it;
+- **the wording guard is binding everywhere**, with D-F's new clause: no
+  surface may read as "this tree is verified", "the agent's work is safe",
+  "the change is applied", "the worker's environment is restricted", "the
+  worker is sandboxed", or "the worker is confined".
 
 ### Expected verification set for a complete checkpoint
 
@@ -455,53 +419,60 @@ brief`**, with every call site enumerated in ADR-0025 and no alias;
 3. `pnpm lint`
 4. `pnpm typecheck`
 5. `pnpm contracts:check`
-6. `pnpm test` — plus the Brief's tests, the delegation executor's tests,
-   the process-tree test, and the boundary-observation test; increment 15's
-   four tests and increment 16's two red-first tests stay green untouched,
-   **including the lock-premise test that guards C3's cut**
+6. `pnpm test` — plus this increment's new tests. Increment 15's four
+   tests, increment 16's two red-first tests and increment 17's delegation
+   tests stay green **untouched**, **including the lock-premise test that
+   guards C3's cut**
 7. `pnpm test:tap` — **eleven** facts throughout
 8. `pnpm build`
 9. `pnpm test:e2e`
-10. `pnpm test:consumer` — scenarios a–**m**; a–l byte-untouched but for the
-    enumerated rename
-11. `pnpm guards` — guard 1 still at **zero** exceptions
-12. `pnpm demo` — scenarios A–**N**, each ending as narrated
-13. report the exact commands and results plus `git status --short`, the
+10. `pnpm test:consumer` — scenarios a–m, with every changed expectation
+    enumerated in ADR-0026
+11. `pnpm test:runner-arc` — **new**, and part of `pnpm verify`
+12. `pnpm guards` — guard 1 still at **zero** exceptions
+13. `pnpm demo` — scenarios A–**O**, each ending as narrated
+14. report the exact commands and results, plus `git status --short`, the
     branch, that nothing was pushed, tagged, or opened as a pull request
     anywhere, and Nestfolio's exact state and commit count
 
-Steps 2–12 are `pnpm verify`, hermetic. `test:live` and
+Steps 2–13 are `pnpm verify`, hermetic. `test:live` and
 `test:real-consumer` stay opt-in, env-gated, and are **not run** in this
 increment.
 
 ### Invariants this increment exercises, and what it does not
 
-State this plainly in every report. Newly exercised: invariant 6 against
-work the product did not specify; invariant 4's human floor across four
-accepted artifacts; invariant 5's binding extended to the Brief's digest.
-Not demonstrated: the feedback loop and its guards (invariant 7), Run
+State this plainly in every report.
+
+**Exercised:** invariant 8, in the form that actually matters — a human can
+see what they are accepting, and a rescan cannot quietly revert a reviewed
+value to a scanner default. Invariant 4's human floor is unchanged in count
+and reinforced in substance.
+
+**Newly demonstrated about this project rather than the product:** the
+opt-in real-consumer runner's four branches, including the honest
+non-verified verdict at exit 2, which no recorded act has ever taken.
+
+**Not demonstrated:** the feedback loop and its guards (invariant 7), Run
 resume, semantic scan suggestions, Context Packs or Areas, escalation,
 retry, promotion or learning, HTTP/SSE/MCP/Studio-on-runtime, the SQLite
 read model, OTLP export, or multi-writer concurrency. The grounding Check
 still verifies quotation only.
 
-Four things this increment specifically does **not** prove. It does **not**
-prove the worker cannot escape its workspace — there is no sandbox; what it
-adds is the ability to _observe_ an escape (D-F). It does **not** deliver a
-change: nothing is applied, pushed, or merged, and a delegated run produces
-a **verified observation, not a delivered change**. It does **not** prove
-the loop against more than one agent, one Brief, and one consumer. And if
-D-J is not authorized, it does **not** prove the loop on any real path at
-all, which must be said in those words rather than implied away.
+**Three things this increment specifically does not prove.** The arc proof
+is a **twin**, and D-B's six limits are the honest list of what a twin
+cannot say — above all that the twin and the runner are built by the same
+repository, so a shared assumption is invisible to both. The reviewed
+bounds are proven **hermetically only**: Nestfolio's new reviewed timeout
+and environment are recorded and **unexercised on the real path**. And
+delegation itself gains nothing here — one agent, one Brief, one consumer,
+one run remains the whole of the real evidence.
 
 **No unattended consumer exists:** every Signal and every Run in every
 ledger was started by a human at a keyboard, and every commit in every tree
-was made by a human hand. Delegation does not change that — a delegated run
-still starts because a person typed a command, against a Brief a person
-accepted.
+was made by a human hand. Nothing in this increment changes that.
 
 ### Recommended next operation
 
 When this increment is complete and Fabio has approved its closing report,
-the next operation is the increment-18 design session, started with
-`Run ~/continuity-handoffs/inc18-design.md`.
+the next operation is the increment-19 design session, started with
+`Run ~/continuity-handoffs/inc19-design.md`.

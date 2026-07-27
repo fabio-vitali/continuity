@@ -1,6 +1,6 @@
 # ADR-0025: Delegation — Flow 1, step 1
 
-- Status: **Proposed** (2026-07-27, awaiting the increment-17 completion report)
+- Status: **Accepted** (2026-07-27; Fabio's "go" on the increment-17 closing report)
 - Date: 2026-07-27
 - Scope: increment 17 — **delegation**, the core spec's §6 step 1, in its
   minimal form. A coding agent the consumer declares runs in a standalone clone
