@@ -155,6 +155,7 @@ export interface Decision {
     | 'agent-unavailable'
     | 'agent-answer-invalid'
     | 'model-mismatch'
+    | 'workspace-boundary-crossed'
     | 'other';
 }
 export interface EnvelopeProfileAcceptedThrough_0_3 {
@@ -939,6 +940,7 @@ export interface CheckResult {
     | 'agent-unavailable'
     | 'agent-answer-invalid'
     | 'model-mismatch'
+    | 'workspace-boundary-crossed'
     | 'other';
   detail: string;
 }
@@ -1003,6 +1005,7 @@ export interface RunFailedData {
     | 'agent-unavailable'
     | 'agent-answer-invalid'
     | 'model-mismatch'
+    | 'workspace-boundary-crossed'
     | 'other';
   message: string;
   step_id?: string;
@@ -1065,6 +1068,7 @@ export interface CaseBlockedData {
     | 'agent-unavailable'
     | 'agent-answer-invalid'
     | 'model-mismatch'
+    | 'workspace-boundary-crossed'
     | 'other';
   summary: string;
 }

@@ -2936,6 +2936,17 @@ function runEscapingWorkerScenario(tarball) {
         result.summary.includes('a label, not a boundary'),
       result.summary,
     );
+    // The record's own word for it (ADR-0026 D-J): the sharpest failure this
+    // product can record no longer reports `other`, and the code names what
+    // was observed rather than a rule that was enforced.
+    const failedEvent = ledgerEvents(
+      readFileSync(join(copy, '.continuity', 'ledger', 'events.jsonl'), 'utf8'),
+    ).find((event) => event.type === 'run.failed');
+    check(
+      'the ledger records the failure as workspace-boundary-crossed, never as "other"',
+      failedEvent?.data?.reason_code === 'workspace-boundary-crossed',
+      JSON.stringify(failedEvent?.data?.reason_code),
+    );
 
     disposeConsumer(copy);
   } finally {

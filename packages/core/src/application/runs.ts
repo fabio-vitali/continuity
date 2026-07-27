@@ -632,7 +632,9 @@ export async function startRunCommand(
             };
             await session.apply(recordStep(session.state, session.context, { step: stepData }));
             stepSpan.setAttributes({
-              'continuity.reason_code': boundaryHeld ? 'check-passed' : 'other',
+              'continuity.reason_code': boundaryHeld
+                ? 'check-passed'
+                : 'workspace-boundary-crossed',
             });
 
             // The boundary observation's failure is a failure of the Run, not a
@@ -648,8 +650,12 @@ export async function startRunCommand(
                 'its own record there). Workspace isolation is a label, not a boundary: nothing ' +
                 'prevented this, and the Run is failed because the observation is what makes it ' +
                 'visible.';
-              stepSpan.recordFailure('other', message);
-              return await failClosed('other', message, step.stepId);
+              // `workspace-boundary-crossed`, not `boundary-violated`:
+              // "violated" implies a boundary existed to violate, and this
+              // product's whole claim is that there is none — only observation
+              // after the fact. The code names what was observed (ADR-0026 D-J).
+              stepSpan.recordFailure('workspace-boundary-crossed', message);
+              return await failClosed('workspace-boundary-crossed', message, step.stepId);
             }
 
             // The one place an observed diff may leave, and only after the

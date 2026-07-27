@@ -1066,6 +1066,14 @@ describe('the delegation executor: work Continuity did not specify, judged by Ch
     // The declared test never ran, and the clone was still disposed.
     expect(result.steps.filter((step) => step.executor === 'command')).toHaveLength(0);
     expect(workspace.disposedCount).toBe(1);
+
+    // The sharpest failure this product can record no longer reports `other`
+    // (ADR-0026 D-J). `workspace-boundary-crossed` names what was **observed**
+    // — not a rule that was enforced, because there is none to enforce.
+    const events = await (ports.ledger as InMemoryLedger).read();
+    const failed = events.find((event) => event.type === 'run.failed');
+    expect(failed?.data).toMatchObject({ reasonCode: 'workspace-boundary-crossed' });
+    expect(JSON.stringify(failed?.data)).not.toContain('violated');
   });
 
   it('fails the Run when the worker overran its reviewed timeout', async () => {

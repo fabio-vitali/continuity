@@ -19,16 +19,21 @@
 > organization, telemetry conventions, the consumer boundary, and the
 > safety/privacy boundaries. The core spec owns **product direction**, the
 > deferral ledger, and the destination. Where the two overlap, **the core spec
-> governs and this document stops restating it.** Removing the restatements the
-> rule now makes redundant is filed as increment 18's first small item; the rule
-> lands now so that any edit made here in the meantime is bounded by it.
+> governs and this document stops restating it.**
+>
+> **The consolidation landed at increment 18 (ADR-0026 D-K).** Four passages
+> whose ground the core spec now owns were removed and replaced with pointers:
+> the two primary-flow step lists, the "Stage 0 versus later increments" section
+> with its "Runtime increment 1 (implemented)" subsection, the "Open review
+> points" list, and this section's own Stage-0 status sentence. Every removal is
+> enumerated in ADR-0026. Nothing an ADR cites this document for was touched.
 
 ## Scope of this document
 
 This document describes the smallest coherent architecture capable of growing
-into the accepted Continuity product. Stage 0 implements only contracts and
-fixture-driven UX needed to review that direction. Runtime behavior begins in a
-later increment.
+into the accepted Continuity product. What is implemented and what is deferred
+is not this document's answer to give — see the core spec's §6 and §7, and
+`docs/decisions/` for what each increment landed.
 
 Continuity is a **local-first modular monolith**, not a collection of
 microservices. One local runtime can host application commands, the `continuity`
@@ -224,28 +229,14 @@ completion rule must be durably available under that rule's retention contract.
 
 ## Primary flows
 
-### Onboarding and maintenance
-
-1. The mapper performs deterministic scans.
-2. It emits sourced facts with confidence and detects uncertainty.
-3. Optional semantic suggestions remain distinguishable from observed facts.
-4. The wizard asks the human to confirm or correct the proposed binding.
-5. Acceptance writes the reviewed Project Profile.
-6. A later rescan computes a proposed diff against that accepted profile.
-7. Only an applicable Decision accepts the diff.
-
-### Universal Case
-
-1. A source submits a typed Signal to the gateway or atomic offline spool.
-2. Validation, deduplication, and correlation populate the Inbox.
-3. The engine proposes or relates a Case.
-4. A human or permitted policy records a Decision.
-5. An authorized Run binds to a Procedure version and executes typed steps.
-6. Checks evaluate declared completion conditions and attach Proof.
-7. The engine completes the Case or records a retry, pause, sub-case, or
-   feedback transition.
-8. A learning Signal preserves origin and causation and returns through the same
-   Inbox boundary.
+The two flows this document used to enumerate step by step — onboarding and
+maintenance, and the universal Case — are **product direction**, and the core
+spec owns them: `docs/product/continuity-core-spec.md` §4 for how the core
+works today and §6 for where it is going. Their restatement here was removed at
+increment 18 (ADR-0026 D-K) rather than kept in sync, because a second answer
+that drifts is worse than no second answer. What stays below is the structural
+read this document owns: the boundaries a flow crosses, and the records it
+writes.
 
 Self-observation and Check feedback are constrained by origin tracking,
 deduplication, rate limits, maximum feedback depth, and a circuit breaker. A
@@ -365,54 +356,44 @@ language-neutral claim.
 - Effects are idempotent where feasible and carry idempotency context; stale
   preconditions fail safely and visibly.
 
-## Stage 0 versus later increments
+## What is adopted, and what is deferred
 
-Stage 0 may implement the Studio shell, typed fixture contracts, fixture
-diagnostics, diagrams, documentation, and tests of the prototype path. Fixture
-state must be labeled clearly.
+**This document does not answer that**, and its attempt to was removed at
+increment 18 (ADR-0026 D-K). It carried a "Stage 0 versus later increments"
+section, with a "Runtime increment 1 (implemented)" subsection and a list of
+things "still not implemented, and not to be claimed", that had gone sixteen
+increments stale: it listed rescan and Project Profile diffs (shipped in
+increment 8) and any `agent` step (shipped in increments 3–4) as unimplemented.
+A stale second answer is worse than none.
 
-Stage 0 must not implement runtime transitions, SQLite persistence, actual
-OpenTelemetry instrumentation or export, MCP servers, hooks, scanners, semantic
-inference, CI adapters, or Tiny Orders itself. It also excludes microservices,
-queues, distributed consensus, cloud sync, authentication, multi-user
-collaboration, arbitrary plugins, and IDE extensions.
+The authority is `docs/product/continuity-core-spec.md`: §6 for the destination
+and its build order, §7 for the deferral ledger and the trigger that re-admits
+each deferred mechanism. What has actually landed, increment by increment, is in
+`docs/decisions/`; ADR-0009 still holds the two Stage-0 deviations this document
+recorded (the in-memory projection instead of SQLite, and `run-explanation` at
+`0.2.0`), and they are read there rather than restated here.
 
-### Runtime increment 1 (implemented)
+The one rule from that section that was not a status claim survives, because it
+is a boundary and this document owns boundaries: **fixture state is labelled
+clearly, everywhere it appears.**
 
-The first runtime increment is implemented in Observe mode. It adds the
-deterministic project mapper, the Case Engine over an append-only JSONL ledger,
-two typed executors (`command` and `check`), one product-owned Procedure and one
-product-owned Check, the `continuity` CLI, and the ADR-0006 isolated consumer
-ladder against Tiny Orders. Studio is untouched and remains a Stage 0 fixture
-prototype.
+## Review questions, and where they were answered
 
-Two deviations from this document are recorded, with their rationale, in
-**ADR-0009**:
+This document used to close with five open review points and an instruction to
+"resolve these through the four diagrams and Studio prototype before beginning
+the first runtime increment". Eighteen runtime increments have begun since. The
+questions were not dropped; they were answered elsewhere, and the pointer
+replaces the restatement (ADR-0026 D-K):
 
-- the local read model is an **in-memory projection rebuilt by replaying the
-  ledger**, not SQLite. SQLite and snapshots are deferred;
-- `run-explanation` moves to `schema_version` `0.2.0`, where `feedback_safety`
-  is optional, because this increment implements no FeedbackGuard and will not
-  report limits nothing enforces.
-
-Still not implemented, and not to be claimed: any `agent` step and therefore
-anything in ADR-0007's runtime; promotion or learning at completion (ADR-0008);
-feedback emission and its guards; Run resume; rescan and Project Profile diffs;
-semantic scan suggestions; HTTP, SSE, MCP, or Studio-on-runtime; any Signal
-adapter beyond CLI ingress; OTLP export; multi-writer concurrency.
-
-## Open review points
-
-The following remain review decisions rather than implementation tasks:
-
-- whether the six components and public vocabulary match the user's mental
-  model;
-- whether authority gates are visible at the right moments;
-- whether the Project Profile review/diff experience exposes enough provenance;
-- whether the Run explanation is sufficient and equivalent for a human and a
-  coding agent; and
+- whether the components and public vocabulary match the user's mental model —
+  answered differently: the sixteen-term glossary was displaced by the eight
+  nouns (core spec §3, §8);
+- whether authority gates are visible at the right moments — the human floor,
+  now across four accepted artifacts per delegated run (ADR-0025);
+- whether the Project Profile review/diff experience exposes enough provenance —
+  answered "not yet" and then fixed: rescan diffs (ADR-0016) and the reviewed
+  bounds every binding always carried (ADR-0026 D-D);
+- whether the Run explanation serves a human and a coding agent equally — the
+  shared `run-explanation` contract (ADR-0005, ADR-0009, ADR-0024 D-C);
 - whether diagnostic controls communicate invariance, privacy, and expiry
-  clearly.
-
-Resolve these through the four diagrams and Studio prototype before beginning
-the first runtime increment.
+  clearly — the three planes, verbosity and capture independence (ADR-0005).

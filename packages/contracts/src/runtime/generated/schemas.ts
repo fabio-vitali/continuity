@@ -334,6 +334,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
           'agent-unavailable',
           'agent-answer-invalid',
           'model-mismatch',
+          'workspace-boundary-crossed',
           'other',
         ],
       },

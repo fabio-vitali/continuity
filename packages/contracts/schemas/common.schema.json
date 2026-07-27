@@ -63,6 +63,7 @@
         "agent-unavailable",
         "agent-answer-invalid",
         "model-mismatch",
+        "workspace-boundary-crossed",
         "other"
       ]
     },

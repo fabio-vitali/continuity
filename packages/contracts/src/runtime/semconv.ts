@@ -57,6 +57,11 @@ export const REASON_CODE_VALUES = [
   'agent-unavailable',
   'agent-answer-invalid',
   'model-mismatch',
+  // The most serious failure this product can record used to report `other`
+  // (ADR-0025, deviation 3). The name says what was **observed**, never a rule
+  // that was enforced: this product's whole claim is that there is no boundary
+  // to violate, only an observation after the fact (ADR-0026 D-J).
+  'workspace-boundary-crossed',
   'other',
 ] as const;
 

@@ -376,6 +376,119 @@ allowlist that did not include it — and §9 already admits it.
 "the worker is sandboxed", or "the worker is confined". The standing clauses hold
 unchanged.
 
+### D-G. The opt-in runner is proven, not widened
+
+Nothing about the runner changed in this increment: not its two hard-coded
+declaration paths, not a Procedure selector, not delegation narration, not the
+diff handoff. Three reasons, recorded rather than assumed. The proof's oracle is
+the eighth act's own words against pre-fix bytes, and a runner whose inputs
+changed shape in the same increment would weaken the only oracle it has. Half a
+widening delivers nothing — pointing the runner at a delegation Procedure needs
+the narration (it finds the `command` step and says "the bound command exited
+…"), the boundary readout, and the diff handoff. And adding untested surface to
+the thing you are making testable is backwards.
+
+**Filed for increment 19, with its condition recorded as already met:** the
+runner takes its declaration pair from the environment (defaults unchanged,
+exactly as it already takes the source root and the capture path), and learns to
+drive a delegation Procedure, so a real delegated run stops needing a
+hand-written driver outside this repository. Recording the condition as met is
+what keeps this from being a fake deferral.
+
+### D-J. `workspace-boundary-crossed`
+
+`other` was what the most serious failure this product can record reported
+(ADR-0025, deviation 3). One value was added:
+**`workspace-boundary-crossed`**, in `common.schema.json`'s `reason_code` enum,
+in `REASON_CODE_VALUES` (in the same order — `semconv.test.ts` asserts the two
+are equal), and at the boundary-observation failure sites in
+`packages/core/src/application/runs.ts`.
+
+The name was chosen over the `boundary-violated` ADR-0025 floated. "Violated"
+implies a boundary existed to violate; this product's whole claim is that there
+is none — only observation after the fact. The code names **what was observed**,
+not a rule that was enforced, and a test asserts the failure's recorded data
+contains no such word.
+
+**The versioning question, decided by a rule and not by guesswork.** ADR-0025
+wrote the rule into the envelope's own description; this increment applies it as
+a test (`canonical-schemas.test.ts`). The test walks the envelope's `oneOf`,
+resolves every `$ref` transitively across files, and computes which
+**version-ranged** branches can reach `common.schema.json#/$defs/reason_code` at
+all. The answer is **exactly one**: `envelope_case_blocked_through_0_3`.
+
+That branch is the frozen shape of a **retired** event type — no current-version
+envelope admits `case.blocked` at any version this writer emits, which the test
+also asserts. So no writer can put a value invented today into a version-ranged
+shape. The value this increment adds is written only by `run.failed`, whose
+branch carries no version constraint at all. **Under the rule, the envelope
+version does not move**, and `CURRENT_EVENT_SCHEMA_VERSION` stays 0.5.0.
+
+Worth saying plainly, because it is the part a reader would otherwise have to
+work out: moving the version would have bought nothing anyway. The frozen
+`case.blocked` branch references the same shared `reason_code` definition
+whatever the envelope version is, so a bump would neither narrow it nor protect
+anything. What keeps a retired shape unwritable is that its type is absent from
+every current branch — which it is.
+
+**Nothing else moved:** no shape frozen, no ledger converted, no second seam, no
+v1 read path, and self-hosting fact eleven untouched.
+
+### D-K. The documentation consolidation
+
+Done in `docs/architecture/target-architecture.md` only. The core spec was not
+touched. **The rule, applied and not expanded:** a passage leaves when the core
+spec states the same thing **and** no ADR or document cites the architecture
+document for it; a passage that is cited stays and gains a pointer.
+
+**Every citation was checked first.** Twelve citations of the document exist
+across `docs/`, and they bind to: the telemetry attribute table (ADR-0009,
+ADR-0024), SQLite as the local read model (ADR-0009, ADR-0023), the CloudEvents
+Signal envelope (ADR-0023), HTTP/SSE/MCP as target surfaces (ADR-0023), the
+ledger as authoritative portable truth (ADR-0023), and the model-binding
+paragraph (ADR-0007's amendment, ADR-0012 D2, ADR-0016, ADR-0017). **Every one
+of those passages is byte-untouched.**
+
+**The four removals, enumerated:**
+
+1. **The two primary-flow step lists** — "Onboarding and maintenance" (seven
+   steps) and "Universal Case" (eight steps). The core spec's §4 owns how the
+   core works and §6 owns where it is going, in far more current detail; the
+   lists still spoke of a "wizard", an "atomic offline spool", and a "learning
+   Signal", none of which exist. Replaced by a pointer naming §4 and §6. **The
+   two paragraphs that follow them are kept verbatim**: the feedback-constraint
+   paragraph (a boundary statement, which this document owns) and the
+   Execution / Composed Context / Model Catalog paragraph the ADRs cite.
+2. **"Stage 0 versus later increments", with its "Runtime increment 1
+   (implemented)" subsection.** Sixteen increments stale: its "still not
+   implemented, and not to be claimed" list named rescan and Project Profile
+   diffs (increment 8) and any `agent` step (increments 3–4). Replaced by a
+   pointer to core spec §6/§7 and to `docs/decisions/`, keeping the one rule
+   there that was a boundary rather than a status claim — fixture state is
+   labelled clearly.
+3. **"Open review points."** Its five questions are answered elsewhere and its
+   closing instruction ("resolve these… before beginning the first runtime
+   increment") is eighteen increments past. Its disposal reason is
+   **supersession by ADRs**, not restatement by the core spec, and that is worth
+   saying because it is the one removal where the rule's clause (a) does not
+   apply literally. It is replaced by a pointer naming where each question was
+   answered — including the third, which this increment answered "not yet" and
+   then fixed (D-D).
+4. **The Stage-0 status sentence in "Scope of this document"** — "Stage 0
+   implements only contracts and fixture-driven UX… Runtime behavior begins in a
+   later increment." Not on the design's candidate list, and removed anyway: it
+   is the same false status claim as (2), one paragraph into the document, and
+   removing the later one while leaving this would have been incoherent.
+
+**One accident worth recording.** ADR-0007, ADR-0016 and ADR-0017 cite
+`target-architecture.md:241` by line number. That citation was **already stale
+before this increment** — line 241 held "3. The engine proposes or relates a
+Case." — and after the removals it lands inside the model-binding paragraph the
+citations are actually about. The accepted ADRs were not edited to chase a line
+number; the cited passage exists and is untouched, which is the property that
+matters. Line-number citations into a living document are unreliable, and this
+is the evidence.
+
 ## Consequences
 
 _To be completed at checkpoint 8._

@@ -157,6 +157,106 @@ describe('additive versioning over immutable instances', () => {
     expect(validateRecord('event-envelope.schema.json', envelopeFor('0.6.0')).valid).toBe(false);
   });
 
+  /**
+   * The rule ADR-0025 wrote into the envelope's own description, applied as a
+   * check rather than argued each time (ADR-0026 D-J): **the envelope version
+   * moves if and only if an addition changes the admissible content of a shape
+   * whose `schema_version` is version-ranged in the `oneOf`.**
+   *
+   * Several branches there carry no version constraint at all, and a value
+   * reachable only through those needs no move. This test computes which
+   * version-ranged branches can reach `common.schema.json#/$defs/reason_code`
+   * at all, so the next person to add a reason code reads an answer instead of
+   * re-deriving one.
+   */
+  it('decides the envelope version by the rule, for a new reason code', () => {
+    const envelope = canonicalSchemas['event-envelope.schema.json'] as {
+      oneOf: { $ref: string }[];
+      $defs: Record<string, Record<string, unknown>>;
+    };
+
+    /** Every `$ref` a document reaches, across files, transitively. */
+    const reaches = (start: unknown, seenFiles = new Set<string>()): Set<string> => {
+      const refs = new Set<string>();
+      const walk = (node: unknown): void => {
+        if (Array.isArray(node)) {
+          for (const item of node) walk(item);
+          return;
+        }
+        if (node === null || typeof node !== 'object') return;
+        for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
+          if (key === '$ref' && typeof value === 'string') {
+            refs.add(value);
+            const file = value.replace(/^\.\//, '').split('#')[0];
+            if (file && file.endsWith('.schema.json') && !seenFiles.has(file)) {
+              seenFiles.add(file);
+              for (const nested of reaches(canonicalSchemas[file], seenFiles)) refs.add(nested);
+            }
+            continue;
+          }
+          walk(value);
+        }
+      };
+      walk(start);
+      return refs;
+    };
+
+    const versionRanged: string[] = [];
+    const versionRangedReachingReasonCode: string[] = [];
+    for (const branch of envelope.oneOf) {
+      const name = branch.$ref.replace('#/$defs/', '');
+      const shape = envelope.$defs[name];
+      if (shape === undefined) throw new Error(`the oneOf names a missing $def: ${name}`);
+      const properties = shape['properties'] as Record<string, unknown> | undefined;
+      if (properties?.['schema_version'] === undefined) continue;
+      versionRanged.push(name);
+      if (
+        [...reaches(shape)].some((ref) => ref.endsWith('common.schema.json#/$defs/reason_code'))
+      ) {
+        versionRangedReachingReasonCode.push(name);
+      }
+    }
+
+    expect(versionRanged.length).toBeGreaterThan(0);
+    // Exactly one, and it is the frozen branch of a **retired** event type: no
+    // current-version envelope admits `case.blocked` at all, so no writer can
+    // put a reason code invented today into a version-ranged shape. The value
+    // this increment adds is written only by `run.failed`, whose branch carries
+    // no version constraint. Under the rule, the envelope version does not move
+    // — and moving it would buy nothing anyway, since the frozen branch
+    // references the same shared definition at every version.
+    expect(versionRangedReachingReasonCode).toEqual(['envelope_case_blocked_through_0_3']);
+    expect(
+      validateRecord('event-envelope.schema.json', {
+        ...envelopeFor(CURRENT_EVENT_SCHEMA_VERSION),
+        type: 'case.blocked',
+        data: {
+          case_id: 'case-0123456789ab',
+          run_id: 'run-0123456789ab',
+          blocked_at: '2026-07-27T10:00:00.000Z',
+          reason_code: 'workspace-boundary-crossed',
+          summary: 'unwritable at the current version',
+        },
+      }).valid,
+    ).toBe(false);
+
+    // The one shape that does write it, at the version that is still current.
+    expect(
+      validateRecord('event-envelope.schema.json', {
+        ...envelopeFor(CURRENT_EVENT_SCHEMA_VERSION),
+        type: 'run.failed',
+        data: {
+          run_id: 'run-0123456789ab',
+          case_id: 'case-0123456789ab',
+          failed_at: '2026-07-27T10:00:00.000Z',
+          reason_code: 'workspace-boundary-crossed',
+          message: 'The worker changed the consumer’s own repository while it ran.',
+        },
+      }),
+    ).toEqual({ valid: true });
+    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.5.0');
+  });
+
   it('validates the acceptance of a consumer-owned Brief, and refuses a product one', () => {
     const accepted = {
       ...envelopeFor('0.5.0'),
