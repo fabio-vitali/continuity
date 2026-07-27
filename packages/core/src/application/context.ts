@@ -92,7 +92,8 @@ export async function requireAcceptedProfile(ports: ApplicationPorts) {
   }
   assertModeSupported(profile.mode as ProjectMode);
 
-  const accepted = project(await ports.ledger.read()).profile;
+  const state = project(await ports.ledger.read());
+  const accepted = state.profile;
   if (!accepted) {
     throw new UsageError(
       'A Project Profile exists on disk, but the ledger records no acceptance behind it. ' +
@@ -101,10 +102,32 @@ export async function requireAcceptedProfile(ports: ApplicationPorts) {
       'other',
     );
   }
-  if (profileDigest(ports, profile) !== accepted.digest) {
-    throw profileDriftError(accepted.acceptedAt);
+  const onDisk = profileDigest(ports, profile);
+  if (onDisk === accepted.digest) return profile;
+
+  // The acceptance event is persisted before the file it authorises, so a
+  // crash in that window leaves the *previous* accepted revision on disk
+  // beside a newer accepted digest. That is not drift: it is a projection this
+  // product interrupted, and the record that authorized the write says exactly
+  // what to write (ADR-0024 D-F). Finishing it changes no configuration —
+  // the human already accepted these bytes.
+  const interrupted =
+    state.acceptedProfileDigests.has(onDisk) &&
+    accepted.profile !== undefined &&
+    profileDigest(ports, accepted.profile) === accepted.digest;
+  if (interrupted && accepted.profile) {
+    await ports.profiles.write(accepted.profile);
+    ports.warn?.(
+      `The Project Profile accepted on ${accepted.acceptedAt} had not finished reaching disk: ` +
+        'the previously accepted revision was still there. The accepted bytes have been written ' +
+        'from the acceptance record, and nothing was re-accepted.',
+    );
+    return accepted.profile;
   }
-  return profile;
+
+  // Bytes matching no accepted revision are a human edit, and the human
+  // decides. This refusal is unchanged.
+  throw profileDriftError(accepted.acceptedAt);
 }
 
 /**

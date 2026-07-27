@@ -14,6 +14,7 @@ import type {
   RunStartedDataThrough03,
   RunStepCompletedData,
   RunStepCompletedDataThrough03,
+  ProjectProfile,
   Run,
   RunVerification,
   SignalRecord,
@@ -39,6 +40,13 @@ export interface AcceptedProfile {
   readonly digest: string;
   readonly decisionId: string;
   readonly acceptedAt: string;
+  /**
+   * The accepted Profile itself, from envelope 0.4.0 on (ADR-0024 D-F). Absent
+   * on the one acceptance each repository recorded in the first epoch, which
+   * carried only a digest — and for which the completion rule therefore never
+   * applies. Nothing is backfilled.
+   */
+  readonly profile?: ProjectProfile;
 }
 
 /**
@@ -90,6 +98,12 @@ export interface RunState {
 export interface ProjectionState {
   readonly lastSeq: number;
   readonly profile: AcceptedProfile | null;
+  /**
+   * Every Profile digest this project has ever accepted. It is what lets an
+   * interrupted acceptance be told apart from a human edit: bytes matching one
+   * of these are a revision somebody reviewed, and bytes matching none are not.
+   */
+  readonly acceptedProfileDigests: ReadonlySet<string>;
   /** Keyed `id@version`: a Procedure version is accepted, never a Procedure. */
   readonly acceptedProcedures: ReadonlyMap<string, AcceptedProcedure>;
   readonly signals: ReadonlyMap<string, SignalRecord>;
@@ -103,6 +117,7 @@ export interface ProjectionState {
 export const emptyProjection: ProjectionState = {
   lastSeq: 0,
   profile: null,
+  acceptedProfileDigests: new Set(),
   acceptedProcedures: new Map(),
   signals: new Map(),
   signalIdByFingerprint: new Map(),
@@ -231,9 +246,12 @@ export function reduce(state: ProjectionState, event: DomainEvent): ProjectionSt
       };
     }
 
-    case 'profile.accepted':
+    case 'profile.accepted': {
+      const digests = new Set(state.acceptedProfileDigests);
+      digests.add(event.data.profileDigest);
       return {
         ...base,
+        acceptedProfileDigests: digests,
         profile: {
           profileId: event.data.profileId,
           projectName: event.data.projectName,
@@ -241,8 +259,10 @@ export function reduce(state: ProjectionState, event: DomainEvent): ProjectionSt
           digest: event.data.profileDigest,
           decisionId: event.data.decisionId,
           acceptedAt: event.data.acceptedAt,
+          ...('profile' in event.data ? { profile: event.data.profile } : {}),
         },
       };
+    }
 
     // Acceptance is per version and is never replaced: a changed definition is
     // a new version, so the map only ever grows.

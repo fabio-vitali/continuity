@@ -341,4 +341,10 @@ export interface ApplicationPorts {
   readonly models: ModelInvocationPort;
   readonly submissions: AnswerSubmissionStorePort;
   readonly sourceRevision: SourceRevisionPort;
+  /**
+   * Where the application reports something it did that the operator did not
+   * ask for and should still know about — the same channel the ledger and the
+   * lock already use for a recovered tail and a taken-over stale lock.
+   */
+  readonly warn?: (message: string) => void;
 }

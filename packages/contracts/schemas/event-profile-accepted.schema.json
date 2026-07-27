@@ -9,7 +9,8 @@
     "decision_id",
     "mode",
     "profile_digest",
-    "accepted_at"
+    "accepted_at",
+    "profile"
   ],
   "properties": {
     "profile_id": {
@@ -28,13 +29,18 @@
     "profile_digest": {
       "$ref": "./common.schema.json#/$defs/sha256_digest"
     },
+    "profile": {
+      "$ref": "./project-profile.schema.json",
+      "description": "The accepted Profile, whose canonical JSON hashes to `profile_digest` beside it \u2014 asserted at append. A Profile is small, and recording it is what makes the accepted artifact reconstructible rather than merely detectable."
+    },
     "accepted_at": {
       "$ref": "./common.schema.json#/$defs/iso_date_time"
     },
     "supersedes_profile_id": {
       "$ref": "./common.schema.json#/$defs/entity_id",
-      "description": "The profile this acceptance replaces — present on every rescan acceptance and absent on a first acceptance, so neither can masquerade as the other. The engine requires it to name the currently accepted profile."
+      "description": "The profile this acceptance replaces \u2014 present on every rescan acceptance and absent on a first acceptance, so neither can masquerade as the other. The engine requires it to name the currently accepted profile."
     }
   },
-  "additionalProperties": false
+  "additionalProperties": false,
+  "description": "A reviewed Project Profile was accepted. From envelope 0.4.0 the event carries the accepted Profile itself alongside its digest (ADR-0024 D-F), so the acceptance is self-contained in product truth: what was accepted is *in* the record, not merely detectable against it. That is what lets an interrupted acceptance be finished from the record that authorized it."
 }

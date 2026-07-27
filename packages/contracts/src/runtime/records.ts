@@ -32,6 +32,7 @@ import type {
   ProcedureAcceptedData as ProcedureAcceptedDataJson,
   ProcedureDefinition as ProcedureDefinitionJson,
   ProfileAcceptedData as ProfileAcceptedDataJson,
+  ProfileAcceptedDataThrough03 as ProfileAcceptedDataThrough03Json,
   ProfileDiff as ProfileDiffJson,
   ProjectFact as ProjectFactJson,
   ProjectProfile as ProjectProfileJson,
@@ -83,6 +84,7 @@ export type {
   ProcedureAcceptedDataJson,
   ProcedureDefinitionJson,
   ProfileAcceptedDataJson,
+  ProfileAcceptedDataThrough03Json,
   ProfileDiffJson,
   ProjectFactJson,
   ProjectProfileJson,
@@ -183,6 +185,7 @@ export type CheckEvaluatedData = Camelize<CheckEvaluatedDataJson>;
 export type DecisionRecordedData = Camelize<DecisionRecordedDataJson>;
 export type ProcedureAcceptedData = Camelize<ProcedureAcceptedDataJson>;
 export type ProfileAcceptedData = Camelize<ProfileAcceptedDataJson>;
+export type ProfileAcceptedDataThrough03 = Camelize<ProfileAcceptedDataThrough03Json>;
 export type RunCompletedData = Camelize<RunCompletedDataJson>;
 export type RunCompletedDataThrough03 = Camelize<RunCompletedDataThrough03Json>;
 export type RunFailedData = Camelize<RunFailedDataJson>;
@@ -225,6 +228,7 @@ export type PendingEventPayload =
  * is writable: accepted history is never rewritten, and never re-minted either.
  */
 export type HistoricalEventPayload =
+  | { type: 'profile.accepted'; data: ProfileAcceptedDataThrough03 }
   | { type: 'signal.accepted'; data: SignalAcceptedData }
   | { type: 'case.blocked'; data: CaseBlockedData }
   | { type: 'case.opened'; data: CaseOpenedDataThrough03 }

@@ -19,6 +19,7 @@ import { DomainOutcomeError, TransitionRejectedError, UsageError } from './error
 import { assertModeSupported } from './policy.js';
 import { project, type ProjectionState } from './projection.js';
 import {
+  ACCEPTED_PROFILE,
   CASE,
   CASE_DECISION,
   CONTEXT,
@@ -58,6 +59,7 @@ const withProfile = applied((state) =>
     projectName: 'tiny-orders',
     mode: 'observe',
     profileDigest: `sha256:${'0'.repeat(64)}`,
+    profile: ACCEPTED_PROFILE,
     decision: DECISION,
   }),
 );
@@ -85,6 +87,7 @@ describe('Case Engine transitions', () => {
       projectName: 'tiny-orders',
       mode: 'observe',
       profileDigest: `sha256:${'0'.repeat(64)}`,
+      profile: ACCEPTED_PROFILE,
       decision: DECISION,
     });
     expect(events.map((event) => event.type)).toEqual(['decision.recorded', 'profile.accepted']);
@@ -98,6 +101,7 @@ describe('Case Engine transitions', () => {
         projectName: 'tiny-orders',
         mode: 'observe',
         profileDigest: `sha256:${'0'.repeat(64)}`,
+        profile: ACCEPTED_PROFILE,
         decision: { ...DECISION, decisionId: 'dec-000000000009' },
       }),
     ).toThrow(TransitionRejectedError);
@@ -110,6 +114,7 @@ describe('Case Engine transitions', () => {
         projectName: 'tiny-orders',
         mode: 'observe',
         profileDigest: `sha256:${'0'.repeat(64)}`,
+        profile: ACCEPTED_PROFILE,
         decision: { ...DECISION, decisionId: 'dec-000000000009' },
         supersedesProfileId: 'prof-000000000001',
       }),
@@ -124,6 +129,7 @@ describe('Case Engine transitions', () => {
         projectName: 'tiny-orders',
         mode: 'observe',
         profileDigest: `sha256:${'0'.repeat(64)}`,
+        profile: ACCEPTED_PROFILE,
         decision: { ...DECISION, decisionId: 'dec-000000000009' },
         supersedesProfileId: 'prof-00000000fffe',
       }),
@@ -137,6 +143,7 @@ describe('Case Engine transitions', () => {
       projectName: 'tiny-orders',
       mode: 'observe',
       profileDigest: `sha256:${'9'.repeat(64)}`,
+      profile: ACCEPTED_PROFILE,
       decision: { ...DECISION, decisionId: 'dec-000000000009' },
       supersedesProfileId: 'prof-000000000001',
     });
@@ -161,6 +168,7 @@ describe('Case Engine transitions', () => {
         projectName: 'tiny-orders',
         mode: 'observe',
         profileDigest: `sha256:${'0'.repeat(64)}`,
+        profile: ACCEPTED_PROFILE,
         decision: DECISION,
       }),
     ).toEqual([]);

@@ -648,6 +648,19 @@ export const SIGNAL = {
   evidenceRefs: [],
 };
 
+/** The accepted form of {@link PROPOSAL}: what an acceptance event now carries. */
+export const ACCEPTED_PROFILE: ProjectProfile = {
+  schemaVersion: '0.1.0',
+  profileId: 'prof-000000000001',
+  projectName: PROPOSAL.projectName,
+  mode: PROPOSAL.mode,
+  facts: PROPOSAL.facts,
+  commands: PROPOSAL.commands,
+  acceptedAt: CONTEXT.at,
+  acceptedBy: 'human:fabio',
+  decisionId: 'dec-000000000001',
+};
+
 export const CASE: Case = {
   caseId: 'case-000000000001',
   title: 'Verify the declared outbox test',

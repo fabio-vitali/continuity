@@ -121,6 +121,7 @@ export function compose(options: CompositionOptions): Composition {
     checks: new OfficialCheckEvaluators(),
     reports: new TapTestReport(),
     sourceRevision: new GitSourceRevisionReader({ cwd: options.projectRoot }),
+    ...(options.warn ? { warn: options.warn } : {}),
     // Who answers an `agent` step is declared per catalog entry and routed on
     // that declaration alone: replay and submission read the consumer file,
     // and the live channel exists only when the environment carries a key. No

@@ -272,9 +272,57 @@ oversight.
 
 ### D-F. C6b: the acceptance is reconstructible, and the window closes
 
-_To be completed at checkpoint 4: the Profile carried in the acceptance event,
-the completion rule, the red-first record verbatim, the still-refuses
-assertion._
+**The record.** From envelope 0.4.0 `profile.accepted` carries the accepted
+Profile itself beside its digest, and the pair is asserted at append: the
+Profile's canonical JSON must hash to the `profile_digest` recorded with it.
+The acceptance becomes self-contained in product truth — what was accepted is
+_in_ the event, not merely detectable against it. The first-epoch shape is
+frozen as its own schema; the one historical acceptance in each repository
+carries no Profile, and **nothing is backfilled**.
+
+**The completion rule.** The ordering C6a preserved is still right and still
+unchanged: product truth (`profile.accepted`) is persisted before the
+configuration it authorises, and the two are not one transaction. What C6a
+left reachable was a crash _in that window_: the acceptance lands, the file
+does not, and the next command finds the **previous** accepted revision on
+disk beside a newer accepted digest — then refuses with drift, blaming an edit
+nobody made.
+
+On a digest mismatch the store now asks one further question. If the on-disk
+bytes are **exactly a previously accepted revision** — their digest is one this
+project has accepted before — and the newest acceptance carries a
+reconstructible Profile matching its own recorded digest, then this is not
+drift at all: it is a projection this product interrupted, and the record that
+authorized the write is right there. The store finishes it — writing the
+accepted bytes through the atomic writer C6a landed — says so, and proceeds.
+
+**Any other mismatch still refuses exactly as before.** Bytes matching no
+accepted revision are a human edit, and the human decides. That is the whole
+boundary: the rule finishes a write the acceptance already authorized, from
+the record that authorized it. It is not a rescan, and it changes no
+configuration — invariant 8's ordering is what makes it sound.
+
+**The red-first record.** The new test in
+`packages/core/src/application.test.ts` — "finishes an interrupted acceptance
+from the record that authorized it" — accepts a first profile, accepts a
+second revision, then puts the first revision's bytes back on disk (the crash,
+simulated) and invokes the load path.
+
+Run against the **unmodified** store, it failed — refusing with drift, in the
+words that blame the user. Verbatim:
+
+```text
+ FAIL  packages/core/src/application.test.ts > invariant 8, enforced: the profile drift refusal and the digest-aware acceptance > finishes an interrupted acceptance from the record that authorized it
+AssertionError: promise rejected "UsageError: The Project Profile has chang… { …(4) }" instead of resolving
+
+Caused by: UsageError: The Project Profile has changed since it was accepted on 2026-07-22T09:00:00.000Z, so it does not load. What was reviewed is what runs. Restore the accepted bytes, or review the change as a rescan: run `continuity init` to see the diff, then `continuity init --accept --reason <code>` to accept a new profile version.
+ ❯ profileDriftError packages/core/src/application/context.ts:68:10
+ ❯ requireAcceptedProfile packages/core/src/application/context.ts:105:11
+```
+
+A second test — "still refuses bytes matching no accepted revision — that is a
+human edit" — pins the other half, so the rule cannot widen into absorbing
+drift.
 
 ### D-G. C8: the conversion, by the owner's hand, proven before committed
 

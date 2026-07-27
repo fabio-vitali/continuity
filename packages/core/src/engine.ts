@@ -6,6 +6,7 @@ import type {
   PendingEvent,
   ProcedureDefinition,
   ProjectMode,
+  ProjectProfile,
   ReasonCode,
   Run,
   RunStepCompletedData,
@@ -63,6 +64,8 @@ export interface AcceptProfileInput {
   readonly projectName: string;
   readonly mode: ProjectMode;
   readonly profileDigest: string;
+  /** The accepted Profile itself, so the acceptance is self-contained (ADR-0024 D-F). */
+  readonly profile: ProjectProfile;
   readonly decision: Decision;
   /**
    * The profile this acceptance replaces. Required to name the currently
@@ -116,6 +119,7 @@ export function acceptProfile(
         decisionId: input.decision.decisionId,
         mode: input.mode,
         profileDigest: input.profileDigest,
+        profile: input.profile,
         acceptedAt: context.at,
         ...(input.supersedesProfileId === undefined
           ? {}

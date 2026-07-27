@@ -886,6 +886,62 @@ describe('invariant 8, enforced: the profile drift refusal and the digest-aware 
     await expect(listSignals(ports)).rejects.toThrow(/continuity init/);
   });
 
+  /**
+   * C6b, the reachable failure C6a left (ADR-0024 D-F). The acceptance event
+   * is persisted before the file it authorises — deliberately, and rightly. A
+   * crash in that window used to leave the *previous* profile on disk beside a
+   * newer accepted digest, and the next command refused with drift, blaming an
+   * edit nobody made.
+   */
+  it('finishes an interrupted acceptance from the record that authorized it', async () => {
+    const ports = await acceptedProject();
+    const store = ports.profiles as InMemoryProfileStore;
+    const first = store.profile;
+    if (!first) throw new Error('expected an accepted profile');
+
+    // Accept a second revision, then simulate the crash: the acceptance event
+    // is in the ledger, and the file is still the previous accepted revision.
+    const proposal = await proposeProfile(ports);
+    const changed = {
+      ...proposal,
+      commands: {
+        test: { ...proposal.commands.test, argv: ['npm', 'run', '--silent', 'test:hermetic'] },
+      },
+    };
+    const accepted = await acceptProfileProposal(ports, FRESH_ENVELOPE, {
+      proposal: changed,
+      reasonCode: 'reviewed-and-accepted',
+      testScript: 'test:hermetic',
+    });
+    store.profile = first;
+
+    // It proceeds rather than refusing, and the disk now holds what was
+    // accepted: the write the acceptance already authorized, finished.
+    await expect(listSignals(ports)).resolves.toEqual([]);
+    expect(store.profile?.profileId).toBe(accepted.profile.profileId);
+  });
+
+  it('still refuses bytes matching no accepted revision — that is a human edit', async () => {
+    const ports = await acceptedProject();
+    const store = ports.profiles as InMemoryProfileStore;
+    const acceptedBytes = store.profile;
+    if (!acceptedBytes) throw new Error('expected an accepted profile');
+    store.profile = {
+      ...acceptedBytes,
+      commands: {
+        test: {
+          ...acceptedBytes.commands.test,
+          timeoutMs: acceptedBytes.commands.test.timeoutMs + 1,
+        },
+      },
+    };
+
+    // Nobody accepted these bytes, so nothing about them is reconstructible
+    // and the human decides. The refusal is exactly the one that has always
+    // been right for this case.
+    await expect(listSignals(ports)).rejects.toThrow(/changed since it was accepted/);
+  });
+
   it('still loads the untouched profile after the same walk', async () => {
     const ports = await acceptedProject();
     await expect(listSignals(ports)).resolves.toEqual([]);

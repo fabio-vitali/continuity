@@ -85,13 +85,13 @@ describe('canonical schemas', () => {
       oneOf: unknown[];
     };
     expect(envelope.properties.type.enum).toEqual([...DOMAIN_EVENT_TYPES]);
-    // Sixteen types, twenty branches: five shapes changed at 0.4.0 and each
+    // Sixteen types, twenty-one branches: six shapes changed at 0.4.0 and each
     // keeps a frozen first-epoch branch beside its current one, so a
     // historical event validates against what its own epoch wrote
     // (ADR-0024 D-A). Retired types have a first-epoch branch and no current
     // one, which is what makes them unwritable rather than merely unused.
     expect(envelope.properties.type.enum).toHaveLength(16);
-    expect(envelope.oneOf).toHaveLength(20);
+    expect(envelope.oneOf).toHaveLength(21);
   });
 
   it('scopes retired and current vocabulary to the versions that wrote it', () => {

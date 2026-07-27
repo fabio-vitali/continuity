@@ -35,6 +35,7 @@ export type EventEnvelope = {
   data: {};
 } & (
   | EnvelopeDecisionRecorded
+  | EnvelopeProfileAcceptedThrough_0_3
   | EnvelopeProfileAccepted
   | EnvelopeProcedureAccepted
   | EnvelopeSignalAcceptedThrough_0_3
@@ -80,7 +81,7 @@ export interface ContinuityRecordBundle {
   Run: Run;
   Decision: Decision;
   SignalRecord: SignalRecord;
-  ProjectProfile: ProjectProfile;
+  ProjectProfile: ProjectProfile1;
   ProfileProposal: ProjectProfileProposal;
   ProfileDiff: ProfileDiff;
   ProjectFact: ProjectFact;
@@ -151,11 +152,15 @@ export interface Decision {
     | 'model-mismatch'
     | 'other';
 }
-export interface EnvelopeProfileAccepted {
+export interface EnvelopeProfileAcceptedThrough_0_3 {
+  schema_version: '0.1.0' | '0.2.0' | '0.3.0';
   type: 'profile.accepted';
-  data: ProfileAcceptedData;
+  data: ProfileAcceptedDataThrough03;
 }
-export interface ProfileAcceptedData {
+/**
+ * The acceptance as the first epoch recorded it: the accepted Profile’s digest and never the Profile, so what was accepted was detectable but not reconstructible. Frozen. The first three envelope versions wrote this shape and their events keep it forever: historical events are never rewritten (ADR-0024 D-A). Referenced only by the envelope branches that validate events at schema_version 0.1.0-0.3.0.
+ */
+export interface ProfileAcceptedDataThrough03 {
   profile_id: string;
   project_name: string;
   decision_id: string;
@@ -166,6 +171,87 @@ export interface ProfileAcceptedData {
    * The profile this acceptance replaces — present on every rescan acceptance and absent on a first acceptance, so neither can masquerade as the other. The engine requires it to name the currently accepted profile.
    */
   supersedes_profile_id?: string;
+}
+export interface EnvelopeProfileAccepted {
+  schema_version: '0.4.0';
+  type: 'profile.accepted';
+  data: ProfileAcceptedData;
+}
+/**
+ * A reviewed Project Profile was accepted. From envelope 0.4.0 the event carries the accepted Profile itself alongside its digest (ADR-0024 D-F), so the acceptance is self-contained in product truth: what was accepted is *in* the record, not merely detectable against it. That is what lets an interrupted acceptance be finished from the record that authorized it.
+ */
+export interface ProfileAcceptedData {
+  profile_id: string;
+  project_name: string;
+  decision_id: string;
+  mode: 'observe' | 'guide' | 'execute';
+  profile_digest: string;
+  profile: ProjectProfile;
+  accepted_at: string;
+  /**
+   * The profile this acceptance replaces — present on every rescan acceptance and absent on a first acceptance, so neither can masquerade as the other. The engine requires it to name the currently accepted profile.
+   */
+  supersedes_profile_id?: string;
+}
+/**
+ * The accepted Profile, whose canonical JSON hashes to `profile_digest` beside it — asserted at append. A Profile is small, and recording it is what makes the accepted artifact reconstructible rather than merely detectable.
+ */
+export interface ProjectProfile {
+  schema_version: '0.1.0';
+  profile_id: string;
+  project_name: string;
+  mode: 'observe' | 'guide' | 'execute';
+  /**
+   * @minItems 1
+   */
+  facts: [ProjectFact, ...ProjectFact[]];
+  /**
+   * The reviewed bound commands, keyed by the script name verbatim. `test` is the one role-named key and remains the TAP-checked binding; every other entry is a human-selected binding to a script the project already declares — the scanner still proposes exactly one bound command and never invents a second.
+   */
+  commands: {
+    test: CommandSpec;
+    [k: string]: CommandSpec;
+  };
+  accepted_at: string;
+  accepted_by: string;
+  decision_id: string;
+}
+/**
+ * A sourced, confidence-rated onboarding observation. Facts are proposed, never applied.
+ */
+export interface ProjectFact {
+  fact_id: string;
+  kind:
+    | 'project-name'
+    | 'package-manager'
+    | 'test-command'
+    | 'module-system'
+    | 'language'
+    | 'node-version'
+    | 'version-control'
+    | 'bound-command';
+  value: string;
+  /**
+   * Where the value was observed, as a project-relative locator.
+   */
+  source: string;
+  confidence: number;
+  /**
+   * Only deterministic discovery exists in this version. Semantic suggestions are deferred and would carry their own labelled method.
+   */
+  method: 'deterministic';
+}
+/**
+ * A declared consumer command, executed as an argv array and never as a shell string.
+ */
+export interface CommandSpec {
+  /**
+   * @minItems 1
+   */
+  argv: [string, ...string[]];
+  timeout_ms: number;
+  max_output_bytes: number;
+  env_allowlist: string[];
 }
 export interface EnvelopeProcedureAccepted {
   type: 'procedure.accepted';
@@ -939,7 +1025,7 @@ export interface CaseProposal {
 /**
  * The reviewed binding between Continuity and one consumer project.
  */
-export interface ProjectProfile {
+export interface ProjectProfile1 {
   schema_version: '0.1.0';
   profile_id: string;
   project_name: string;
@@ -958,43 +1044,6 @@ export interface ProjectProfile {
   accepted_at: string;
   accepted_by: string;
   decision_id: string;
-}
-/**
- * A sourced, confidence-rated onboarding observation. Facts are proposed, never applied.
- */
-export interface ProjectFact {
-  fact_id: string;
-  kind:
-    | 'project-name'
-    | 'package-manager'
-    | 'test-command'
-    | 'module-system'
-    | 'language'
-    | 'node-version'
-    | 'version-control'
-    | 'bound-command';
-  value: string;
-  /**
-   * Where the value was observed, as a project-relative locator.
-   */
-  source: string;
-  confidence: number;
-  /**
-   * Only deterministic discovery exists in this version. Semantic suggestions are deferred and would carry their own labelled method.
-   */
-  method: 'deterministic';
-}
-/**
- * A declared consumer command, executed as an argv array and never as a shell string.
- */
-export interface CommandSpec {
-  /**
-   * @minItems 1
-   */
-  argv: [string, ...string[]];
-  timeout_ms: number;
-  max_output_bytes: number;
-  env_allowlist: string[];
 }
 /**
  * The proposed binding printed by `continuity init`. It is never persisted: only an accepted proposal becomes a reviewed Project Profile.

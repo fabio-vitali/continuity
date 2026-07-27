@@ -252,6 +252,10 @@ export async function acceptProfileProposal(
         projectName: profile.projectName,
         mode: profile.mode,
         profileDigest: digest,
+        // The acceptance carries what it accepted, so the artifact is
+        // reconstructible from the record rather than merely detectable
+        // against it (ADR-0024 D-F).
+        profile,
         decision,
         ...(supersedes === undefined ? {} : { supersedesProfileId: supersedes.previousId }),
       }),

@@ -17,6 +17,7 @@ import {
 import { ContinuityError } from './errors.js';
 import { project, projectionFingerprint, type ProjectionState } from './projection.js';
 import {
+  ACCEPTED_PROFILE,
   CASE,
   CASE_DECISION,
   CONTEXT,
@@ -42,6 +43,7 @@ const ATTEMPTS: Readonly<Record<string, Attempt>> = {
       projectName: 'tiny-orders',
       mode: 'observe',
       profileDigest: `sha256:${'0'.repeat(64)}`,
+      profile: ACCEPTED_PROFILE,
       decision: DECISION,
     }),
   'accept-signal': (state) => captureSignal(state, CONTEXT, { signal: SIGNAL }),

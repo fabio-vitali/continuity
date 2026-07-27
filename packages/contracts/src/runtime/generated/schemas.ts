@@ -632,6 +632,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
     additionalProperties: false,
     oneOf: [
       { $ref: '#/$defs/envelope_decision_recorded' },
+      { $ref: '#/$defs/envelope_profile_accepted_through_0_3' },
       { $ref: '#/$defs/envelope_profile_accepted' },
       { $ref: '#/$defs/envelope_procedure_accepted' },
       { $ref: '#/$defs/envelope_signal_accepted_through_0_3' },
@@ -661,13 +662,23 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
         },
         required: ['type', 'data'],
       },
+      envelope_profile_accepted_through_0_3: {
+        type: 'object',
+        properties: {
+          schema_version: { enum: ['0.1.0', '0.2.0', '0.3.0'] },
+          type: { const: 'profile.accepted' },
+          data: { $ref: './event-profile-accepted-through-0-3.schema.json' },
+        },
+        required: ['schema_version', 'type', 'data'],
+      },
       envelope_profile_accepted: {
         type: 'object',
         properties: {
+          schema_version: { const: '0.4.0' },
           type: { const: 'profile.accepted' },
           data: { $ref: './event-profile-accepted.schema.json' },
         },
-        required: ['type', 'data'],
+        required: ['schema_version', 'type', 'data'],
       },
       envelope_procedure_accepted: {
         type: 'object',
@@ -855,10 +866,10 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
     },
     additionalProperties: false,
   },
-  'event-profile-accepted.schema.json': {
+  'event-profile-accepted-through-0-3.schema.json': {
     $schema: 'https://json-schema.org/draft/2020-12/schema',
-    $id: 'https://continuity.local/schemas/event-profile-accepted.schema.json',
-    title: 'ProfileAcceptedData',
+    $id: 'https://continuity.local/schemas/event-profile-accepted-through-0-3.schema.json',
+    title: 'ProfileAcceptedDataThrough03',
     type: 'object',
     required: [
       'profile_id',
@@ -882,6 +893,44 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       },
     },
     additionalProperties: false,
+    description:
+      'The acceptance as the first epoch recorded it: the accepted Profile’s digest and never the Profile, so what was accepted was detectable but not reconstructible. Frozen. The first three envelope versions wrote this shape and their events keep it forever: historical events are never rewritten (ADR-0024 D-A). Referenced only by the envelope branches that validate events at schema_version 0.1.0-0.3.0.',
+  },
+  'event-profile-accepted.schema.json': {
+    $schema: 'https://json-schema.org/draft/2020-12/schema',
+    $id: 'https://continuity.local/schemas/event-profile-accepted.schema.json',
+    title: 'ProfileAcceptedData',
+    type: 'object',
+    required: [
+      'profile_id',
+      'project_name',
+      'decision_id',
+      'mode',
+      'profile_digest',
+      'accepted_at',
+      'profile',
+    ],
+    properties: {
+      profile_id: { $ref: './common.schema.json#/$defs/entity_id' },
+      project_name: { type: 'string', minLength: 1 },
+      decision_id: { $ref: './common.schema.json#/$defs/entity_id' },
+      mode: { $ref: './common.schema.json#/$defs/project_mode' },
+      profile_digest: { $ref: './common.schema.json#/$defs/sha256_digest' },
+      profile: {
+        $ref: './project-profile.schema.json',
+        description:
+          'The accepted Profile, whose canonical JSON hashes to `profile_digest` beside it — asserted at append. A Profile is small, and recording it is what makes the accepted artifact reconstructible rather than merely detectable.',
+      },
+      accepted_at: { $ref: './common.schema.json#/$defs/iso_date_time' },
+      supersedes_profile_id: {
+        $ref: './common.schema.json#/$defs/entity_id',
+        description:
+          'The profile this acceptance replaces — present on every rescan acceptance and absent on a first acceptance, so neither can masquerade as the other. The engine requires it to name the currently accepted profile.',
+      },
+    },
+    additionalProperties: false,
+    description:
+      'A reviewed Project Profile was accepted. From envelope 0.4.0 the event carries the accepted Profile itself alongside its digest (ADR-0024 D-F), so the acceptance is self-contained in product truth: what was accepted is *in* the record, not merely detectable against it. That is what lets an interrupted acceptance be finished from the record that authorized it.',
   },
   'event-run-completed-through-0-3.schema.json': {
     $schema: 'https://json-schema.org/draft/2020-12/schema',
