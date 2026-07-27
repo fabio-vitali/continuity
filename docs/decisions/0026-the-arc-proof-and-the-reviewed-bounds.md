@@ -833,7 +833,12 @@ Named from what this increment actually surfaced, not invented.
    Procedure, so a real delegated run stops needing a hand-written driver
    outside this repository. The proof it needed first now exists.
 2. **A second real delegated run, against the reviewed bounds** (D-H, D-I).
-   _Briefed with candidate 1, and gated exactly as ADR-0025 D-J was._
+   _Briefed with candidate 1. **Asked and answered:** the increment-18 closing
+   report put the cost to Fabio in plain words — it spends his own agent budget
+   and holds the writer lock for the run's duration — and on 2026-07-28 he
+   answered "procedi pure". The question is therefore **decided, not gated**,
+   and increment 19 must not re-ask it; what stays at the moment of use is the
+   ADR-0025 D-J discipline of performing it **once** and recording it verbatim._
    Nestfolio's fifteen-minute timeout and its `USER`-naming allowlist are
    recorded and unexercised. One run tests both, and the first thing it tests is
    whether the consumer's agent authenticates without the shell workaround this
