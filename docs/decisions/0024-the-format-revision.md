@@ -833,7 +833,8 @@ found it is not repeated.
 Named from what this increment actually surfaced, not invented.
 
 1. **A hermetic full-arc proof for the opt-in runner — its trigger has now
-   fired.** ADR-0023 named the event that would win this argument: _a second
+   fired, and this is increment 17.** _Decided 2026-07-27, at Fabio's explicit
+   delegation of the choice; the brief is `~/continuity-handoffs/inc17-design.md`._ ADR-0023 named the event that would win this argument: _a second
    crash of the runner's arc on designed product behaviour, or the arc growing
    a new branch_. Increment 14 was the first (the untaught deduplication
    branch, which crashed the arc). This increment is the second: the arc broke
@@ -849,6 +850,12 @@ Named from what this increment actually surfaced, not invented.
    pinned by increment 15's falsifiability-proven test. Increment 16 touched
    none of it deliberately, and the core spec's §6 step 4 still reads as
    though C3 had landed. Whoever lands C3 inherits that sentence.
+   **Deliberately not chosen for increment 17**, and the reason is a rule
+   rather than a preference: entry 4's trigger is **owner-fireable** — the
+   core spec says so in as many words — and this record says §6's destination
+   "must arrive as its own increment and its own ADR" after "its own product
+   decision". A delegation to rank candidates is not that decision. Flow 1
+   starts when the owner starts it, in those words.
 3. **The declaration paths as product surface** (carried from ADR-0020 via
    0021, 0022 and 0023): a consumer's way to name its own definition-of-done
    files. Its condition — a second real declaration — has still not arrived.
