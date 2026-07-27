@@ -234,7 +234,147 @@ assertion in the chain would be a flake generator, and the measurement's value
 is the extrapolation, not a threshold.
 
 **F5 — the printed accept line, found by the increment-18 design session.**
-Landed with D-D; see there.
+`renderProposal` printed "Accept this proposal with: `continuity init --accept
+--reason … [--test-script X]`" and **omitted `--bind-command`** — so a human who
+followed the printed instruction after `continuity init --bind-command <name>`
+accepted a profile that did not carry the binding they had just reviewed. Fixed
+with D-D and in the same sentence as it: the accept line now reproduces **every**
+input that shaped the proposal it is printed under — the test selection, every
+binding, and every reviewed bound — through one `acceptFlags` helper both
+`renderProposal` and `renderRescan` use, so the two cannot drift.
+
+### D-D. The reviewed bounds: the review surface, not the record
+
+**The record did not change, and no schema field was added anywhere.**
+`command-spec` has carried `argv`, `timeout_ms`, `max_output_bytes` and
+`env_allowlist` since increment 1; the Profile has carried a full `CommandSpec`
+per binding; and the ceilings (1 h, 64 MiB) have always permitted what a coding
+agent needs. `profile-proposal.schema.json` and `profile-diff.schema.json`
+already carried whole specs. What was missing was the review, in two halves.
+
+**Half one — show what is being accepted.** The human-readable render printed
+argv for every binding, timeout and output cap for `test` **only at `detailed`**,
+and `env_allowlist` **at no verbosity, for no binding** — its own
+`RenderableProposal` type did not even carry the field. Only `--format json`
+showed the whole spec. Now the complete reviewed spec of **every** bound command,
+`test` included, prints at **normal**: argv, timeout, output cap, and the
+environment variable **names**. Values are never read, never printed, never
+logged.
+
+Verbosity was then removed from `renderProposal` and `renderRescan` entirely
+rather than left as an ignored parameter. Its absence is the point: a proposal
+preview is _the_ review artifact for invariant 8, and what a human is accepting
+cannot be a detail they have to ask for.
+
+**Half two — let a human say different values, per binding, at the moment of
+review.** One flag family on `continuity init`, keyed by the binding name:
+
+```text
+continuity init --accept --reason reviewed-and-accepted \
+  --bind-command delegated-worker \
+  --command-timeout delegated-worker=900000 \
+  --command-output-bytes delegated-worker=4194304 \
+  --command-env delegated-worker=PATH,HOME,LANG,USER
+```
+
+Every rule the design made binding holds, and each has a test:
+
+- **every flag names its binding, `test` included, and there is no worker
+  vocabulary anywhere in the surface.** A worker-only surface would _be_ the
+  worker profile entry 4 keeps deferred;
+- **the flags are scan inputs**, exactly as `--test-script` and
+  `--bind-command` are, so `init` and `init --accept` see the identical proposal
+  and refuse identically. The shape of a flag is judged in `args.ts`; whether a
+  binding exists and whether a value is inside the ceilings is the **scanner's**,
+  which is what makes the two branches inseparable;
+- **`argv` is never settable.** There is no flag for it and there will not be:
+  it comes from the project's own declared script, and the scanner narrows a
+  project's declarations rather than extending them. A test asserts
+  `--command-argv` is refused as an unknown option;
+- **no ceiling moves.** `timeout_ms` stays ≤ 3 600 000, `max_output_bytes` stays
+  ≤ 67 108 864, environment names keep `^[A-Z][A-Z0-9_]*$`. A value outside is
+  refused with the bound quoted, never clamped; the maxima themselves are still
+  accepted, which a test pins so "refuse" cannot quietly become "narrow";
+- **an environment list replaces the reviewed list**; it never appends. A review
+  states what is handed over, in full, readable off one line. An empty list is
+  accepted and means what it says;
+- **a flag naming a binding the scan does not produce is refused by name**, with
+  the bindings this scan does produce listed;
+- **the printed accept line reproduces every flag that shaped the proposal**
+  (F5).
+
+**The Decision and the diff say bound changes in words.** The acceptance summary
+names the bounds a review approved — "The reviewed bounds for
+"delegated-worker": timeout 900000 ms; output limit 4194304 bytes; environment
+handed over: PATH, HOME, LANG, USER." — and only the ones the human reviewed
+this time. The rescan diff, and `summarizeProfileDiff` behind it, now name each
+of the four values that moved through one shared `describeBoundChanges`, instead
+of reporting only argv. That is the one changed expectation in an existing test
+(`application.test.ts`: `command "test" is now …` became `command "test"
+changed: argv … → …`).
+
+**Where the reviewed environment does _not_ appear:** `inspect case` and
+`inspect run` do not surface a binding's spec at all, so there was nothing there
+to label. `--format json` carries the whole spec, as it always has.
+
+### D-E. The rescan carries reviewed bounds forward
+
+This is the design's load-bearing part, and the red output shows exactly why.
+`previewProfile` already carried the accepted test selection and the accepted
+bind names forward; it did **not** carry the accepted bounds, and the scanner
+mints its defaults on every scan. **The red output, verbatim** — an unchanged
+rescan, no flags, against a profile whose worker binding a human had just
+reviewed at 900 s / 4 MiB / four variables:
+
+```text
+FAIL  packages/core/src/application.test.ts > the rescan carries reviewed bounds
+      forward > proposes no change on an unchanged rescan with no flags
+AssertionError: expected [ { name: 'delegated-worker', …(3) } ] to deeply equal []
+- Expected
++ Received
+- []
++ [
++   {
++     "accepted":  { …, "envAllowlist": ["PATH","HOME","LANG","USER"],
++                    "maxOutputBytes": 4194304, "timeoutMs": 900000 },
++     "change": "changed",
++     "name": "delegated-worker",
++     "proposed": { …, "envAllowlist": ["PATH","HOME","LANG"],
++                    "maxOutputBytes": 1048576, "timeoutMs": 120000 },
++   },
++ ]
+```
+
+That is invariant 8 inverted: the scanner proposing to revert reviewed
+configuration to its own defaults, on a rescan the human asked nothing of.
+
+**The fix:** `carryAcceptedBounds` re-applies the accepted bounds of every
+accepted binding, `test` included, exactly as the accepted test selection is
+re-applied, and an explicit flag overrides them **per binding and per bound** —
+so an override that names a timeout leaves that binding's reviewed output cap
+and environment alone. **After the fix: three tests green**, and the diff on an
+unchanged rescan says "no change". The property is proven twice more: at the
+public surface in `cli.test.ts`, and end-to-end through the packed CLI in
+consumer scenario h (D-M).
+
+### D-F. The environment is a handover list, not a boundary
+
+Printing an allowlist invites a reader to see containment. There is none, and
+every surface that shows the reviewed environment says so in one plain sentence:
+
+> The environment list bounds what Continuity hands over. It is not a boundary: a
+> bound command runs under your own OS user and can compute anything that user
+> can.
+
+It appears in the proposal preview and in the rescan (which renders the same
+proposal block above its diff), and in demo scenario O. ADR-0025 D-J established
+this on the real path — Nestfolio's worker derived `USER` with `id -un` under an
+allowlist that did not include it — and §9 already admits it.
+
+**The wording guard extends by one clause**, and a test enforces it against the
+`init` output: no surface may read as "the worker's environment is restricted",
+"the worker is sandboxed", or "the worker is confined". The standing clauses hold
+unchanged.
 
 ## Consequences
 
