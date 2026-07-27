@@ -1,6 +1,6 @@
 # ADR-0023: The First Corrections to the Product's Own Code
 
-- Status: **Proposed** (2026-07-26, awaiting the increment-15 completion report)
+- Status: **Accepted** (2026-07-27, Fabio's go on the increment-15 closing report)
 - Date: 2026-07-26
 - Scope: increment 15 — the first correction increment. Two places in the
   shipped code where the record could say more than happened are repaired
