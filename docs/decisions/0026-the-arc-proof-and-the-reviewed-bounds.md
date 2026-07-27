@@ -686,6 +686,22 @@ second seam exists, and the one seam increment 16 created is still the only one.
 The reason code widened a shared definition additively, which under D-J's rule
 moved no version at all.
 
+**The run, and one operator slip recorded rather than hidden.** Signal
+`sig-2824a57d9101` captured; Case **`case-bfd3f9fa4078`** opened from the
+committed proposal, accepted by Decision `dec-ce00543afa65`; Run
+**`run-44aebb0457e3`** verified **eleven of eleven** declared facts with Proof,
+and the ledger stands at 429 events.
+
+`case open --from` was invoked **twice** — the first invocation succeeded and
+this session misread its own output as a failure, so a second Case,
+`case-d657fe1d361b`, was opened from the same proposal and the same Signal. That
+is designed behaviour (a fresh Case id per open, exactly as scenario l pins),
+and it is an operator's mistake, not the product's. It is written down here
+because the record is append-only and there is no `cancel`: `case-d657fe1d361b`
+stays **proposed / open, with no Decision and no Run**, forever, and a reader of
+this repository's own record will find it. Deleting or rewriting it would be the
+one thing this product refuses to do.
+
 ## Mechanical deviations from the implementation handoff
 
 The handoff's design outcomes were binding; mechanical detail was this session's.
