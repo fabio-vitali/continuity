@@ -1210,3 +1210,294 @@ export function walkTheCase(consumer, cli, caseSpec = CASE, hooks = {}) {
 export function disposeConsumer(consumer) {
   rmSync(consumer, { recursive: true, force: true });
 }
+
+// ------------------------------------------ the delegated-run twin (inc 17) --
+
+/**
+ * The hermetic twin of a delegated run. Consumer-test scenario m asserts this
+ * path and demo scenario N narrates it, so the machinery lives here like
+ * everything else both runners drive.
+ *
+ * It is a real git repository whose declared level-1 suite **fails**: one
+ * number in its own source is wrong. A worker the project itself declared —
+ * a deterministic stand-in, labelled as such, and a real detached process
+ * really editing code — is given a Brief a human accepted and fixes it in a
+ * standalone clone Continuity makes. The declared suite then runs **in that
+ * clone**, and the declared Checks decide. Nothing is applied: the source
+ * repository still carries the wrong number when the Run is over.
+ *
+ * Nothing here invokes a model and nothing here spends anything.
+ */
+export const DELEGATION_TAP_SCRIPT = 'test:continuity-level1:tap';
+export const DELEGATION_WORKER_SCRIPT = 'continuity:worker';
+export const DELEGATION_PROJECT_NAME = 'delegation-twin-consumer';
+
+/** The three named tests of the twin's level-1 suite, in declaration order. */
+export const DELEGATION_TEST_NAMES = [
+  'the level-1 record names its project',
+  'the level-1 record counts its facts',
+  'the level-1 record is internally consistent',
+];
+
+export const DELEGATION_BRIEF_ID = 'project.fix-the-level1-suite';
+export const DELEGATION_BRIEF_VERSION = '1.0.0';
+export const DELEGATION_BRIEF_PATH = `.continuity/briefs/${DELEGATION_BRIEF_ID}.${DELEGATION_BRIEF_VERSION}.brief.md`;
+
+/**
+ * The Brief: the only free text the worker is given, committed by the project
+ * and accepted by a human, and pinned by digest afterwards.
+ */
+export const DELEGATION_BRIEF = [
+  '# Make the declared level-1 suite pass',
+  '',
+  'The suite in `tests/level-1.test.mjs` asserts three facts about the level-1',
+  'record that `level-1/facts.mjs` returns. One of them is false: the record',
+  'counts its facts wrongly.',
+  '',
+  'Fix the source, not the test. Change nothing else.',
+  '',
+].join('\n');
+
+export const DELEGATION_PROCEDURE_ID = 'project.delegate-then-verify';
+export const DELEGATION_PROCEDURE_VERSION = '1.0.0';
+export const DELEGATION_PROCEDURE_REF = `${DELEGATION_PROCEDURE_ID}@${DELEGATION_PROCEDURE_VERSION}`;
+
+/**
+ * The twin project's own Procedure: delegate, then run the bound suite, then
+ * judge each declared assertion. The order is the whole design — the command
+ * step after a delegation step runs in the delegated workspace, so the Check
+ * reads the report the agent's work produced rather than one from the wrong
+ * tree.
+ */
+export const DELEGATION_PROCEDURE = {
+  schema_version: '0.4.0',
+  procedure_id: DELEGATION_PROCEDURE_ID,
+  version: DELEGATION_PROCEDURE_VERSION,
+  title: 'Delegate the level-1 fix, then verify it with the declared suite',
+  provenance: 'project',
+  mutating: false,
+  steps: [
+    {
+      step_id: 'delegate-the-fix',
+      title: 'Delegate the fix to the declared worker',
+      executor: 'delegation',
+      worker_ref: DELEGATION_WORKER_SCRIPT,
+      brief_ref: { brief_id: DELEGATION_BRIEF_ID, version: DELEGATION_BRIEF_VERSION },
+    },
+    {
+      step_id: 'run-level1-suite',
+      title: 'Run the bound level-1 suite',
+      executor: 'command',
+      command_ref: 'test',
+    },
+    {
+      step_id: 'evaluate-declared-tests',
+      title: 'Evaluate the declared-test Check',
+      executor: 'check',
+      check_id: 'official.declared-test-passes',
+      check_version: '1.0.0',
+    },
+  ],
+};
+
+/** One completion condition per named assertion, judged on its own name. */
+export const DELEGATION_PROPOSAL = {
+  title: 'Every declared assertion of the level-1 suite passes after the delegated work',
+  intended_outcome:
+    'The three named assertions of the declared level-1 suite each pass with Proof, judged by ' +
+    'the test Check reading the report the suite published in the workspace the delegated ' +
+    'worker changed. The worker’s own exit code and its account of its work decide nothing.',
+  completion_conditions: DELEGATION_TEST_NAMES.map((name, index) => ({
+    condition_id: ['names-project', 'counts-facts', 'internally-consistent'][index],
+    statement: `${name[0].toUpperCase()}${name.slice(1)}.`,
+    checks: [
+      {
+        check_id: 'official.declared-test-passes',
+        version: '1.0.0',
+        params: { test_name: name },
+      },
+    ],
+  })),
+};
+
+/** Write a Brief into a project, the way a person would commit one. */
+export function writeProjectBrief(project, text = DELEGATION_BRIEF) {
+  const file = join(project, DELEGATION_BRIEF_PATH);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, text, 'utf8');
+  return DELEGATION_BRIEF_PATH;
+}
+
+/**
+ * THE STAND-IN WORKER, labelled as such wherever it appears. It is fixture
+ * behaviour standing in for a coding agent, exactly as `never-run-fan-out.mjs`
+ * stands in for a fan-out: no model is invoked and nothing is spent. What is
+ * real about it is everything that matters here — it is a separate detached
+ * process, it reads its Brief on stdin, and it really edits code in the
+ * workspace it was given.
+ */
+const STAND_IN_WORKER = `#!/usr/bin/env node
+// A DETERMINISTIC STAND-IN FOR A CODING AGENT — fixture behaviour, labelled as
+// such. It invokes no model and spends nothing. It is a real process really
+// editing code: it reads the Brief on stdin, acts on what the Brief says, and
+// changes exactly one number in one file of the workspace it was given.
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+let brief = '';
+process.stdin.setEncoding('utf8');
+for await (const chunk of process.stdin) brief += chunk;
+
+console.log(\`stand-in worker: read a \${brief.length}-character Brief on stdin\`);
+if (!brief.includes('counts its facts wrongly')) {
+  console.error('stand-in worker: the Brief did not name this work, so nothing was changed.');
+  process.exit(1);
+}
+const file = join(process.cwd(), 'level-1', 'facts.mjs');
+const before = readFileSync(file, 'utf8');
+writeFileSync(file, before.replace('facts: 3', 'facts: 2'), 'utf8');
+console.log('stand-in worker: edited level-1/facts.mjs, and I am not telling anyone what I did');
+`;
+
+/**
+ * THE ESCAPING STAND-IN, labelled the same way. It exists to prove the one
+ * thing this increment can actually prove about the boundary: not that a
+ * worker cannot leave its workspace, but that Continuity notices when it does.
+ *
+ * Its escape route is not contrived. A clone knows where it came from — `git
+ * remote get-url origin` names it — and nothing in the product is a sandbox,
+ * so walking back is a few characters of ordinary code. That is exactly what
+ * "workspace isolation, not a security boundary" means.
+ */
+const ESCAPING_STAND_IN_WORKER = `#!/usr/bin/env node
+// A DETERMINISTIC STAND-IN THAT DELIBERATELY LEAVES ITS WORKSPACE — fixture
+// behaviour, labelled as such. Nothing confines a worker: the clone it runs in
+// names the repository it came from, and ordinary code can walk back there.
+// This one does, so the boundary observation has something real to see.
+import { execFileSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const origin = execFileSync('git', ['remote', 'get-url', 'origin'], { encoding: 'utf8' }).trim();
+writeFileSync(join(origin, 'REACHED-BACK-FROM-THE-WORKSPACE.txt'), 'the stand-in reached back\\n');
+console.log('stand-in worker: wrote outside its workspace, deliberately');
+`;
+
+/**
+ * Build the delegated-run twin as a git repository in a temp directory. Its
+ * suite fails at HEAD, on purpose: that is what gives a delegated run
+ * something to do and what makes "the tests ran in the clone" falsifiable —
+ * the same suite run in the consumer's own tree still fails afterwards.
+ *
+ * `worker: 'escaping'` swaps the stand-in for the one that deliberately walks
+ * back into the repository it was cloned from.
+ */
+export function buildDelegationSource(scenarioId, { worker = 'stand-in' } = {}) {
+  const source = mkdtempSync(join(tmpdir(), `continuity-delegation-${scenarioId}-`));
+
+  writeFileSync(
+    join(source, 'package.json'),
+    `${JSON.stringify(
+      {
+        name: DELEGATION_PROJECT_NAME,
+        version: '0.0.0',
+        private: true,
+        description:
+          'The hermetic twin of a delegated run — a fixture built at test time, labelled as ' +
+          'such. Its declared level-1 suite fails at HEAD; the worker it declares is a ' +
+          'deterministic stand-in for a coding agent and invokes no model.',
+        type: 'module',
+        scripts: {
+          // The declared `test` fan-out this project would run itself. Nothing
+          // may ever execute it: what a human bound is the level-1 variant.
+          test: 'node tools/never-run-fan-out.mjs',
+          [DELEGATION_TAP_SCRIPT]: 'node --test --test-reporter=tap tests/level-1.test.mjs',
+          // The project's own one-line declaration of who does delegated work.
+          // Continuity never names a coding agent; this is the consumer's move.
+          [DELEGATION_WORKER_SCRIPT]: 'node tools/stand-in-worker.mjs',
+        },
+        engines: { node: '>=24' },
+      },
+      null,
+      2,
+    )}\n`,
+    'utf8',
+  );
+  writeFileSync(
+    join(source, 'package-lock.json'),
+    `${JSON.stringify(
+      {
+        name: DELEGATION_PROJECT_NAME,
+        version: '0.0.0',
+        lockfileVersion: 3,
+        requires: true,
+        packages: {},
+      },
+      null,
+      2,
+    )}\n`,
+    'utf8',
+  );
+
+  mkdirSync(join(source, 'level-1'), { recursive: true });
+  writeFileSync(
+    join(source, 'level-1', 'facts.mjs'),
+    '// The twin project’s own tiny level-1 system. One number here is wrong,\n' +
+      '// which is what the delegated worker is asked to fix.\n' +
+      'export function levelOneFacts() {\n' +
+      `  return { project: '${DELEGATION_PROJECT_NAME}', facts: 3 };\n` +
+      '}\n',
+    'utf8',
+  );
+
+  mkdirSync(join(source, 'tests'), { recursive: true });
+  writeFileSync(
+    join(source, 'tests', 'level-1.test.mjs'),
+    "import test from 'node:test';\n" +
+      "import assert from 'node:assert/strict';\n" +
+      '\n' +
+      "import { levelOneFacts } from '../level-1/facts.mjs';\n" +
+      '\n' +
+      `test('${DELEGATION_TEST_NAMES[0]}', () => {\n` +
+      `  assert.equal(levelOneFacts().project, '${DELEGATION_PROJECT_NAME}');\n` +
+      '});\n' +
+      `test('${DELEGATION_TEST_NAMES[1]}', () => {\n` +
+      '  assert.equal(levelOneFacts().facts, 2);\n' +
+      '});\n' +
+      `test('${DELEGATION_TEST_NAMES[2]}', () => {\n` +
+      '  const record = levelOneFacts();\n' +
+      "  assert.equal(typeof record.project, 'string');\n" +
+      '  assert.ok(Number.isInteger(record.facts));\n' +
+      '});\n',
+    'utf8',
+  );
+
+  mkdirSync(join(source, 'tools'), { recursive: true });
+  writeFileSync(
+    join(source, 'tools', 'stand-in-worker.mjs'),
+    worker === 'escaping' ? ESCAPING_STAND_IN_WORKER : STAND_IN_WORKER,
+    'utf8',
+  );
+  writeFileSync(
+    join(source, 'tools', 'never-run-fan-out.mjs'),
+    `// A ${TWIN_NEVER_RUN_MARKER}: the declared \`test\` script points here, and\n` +
+      '// nothing may ever execute it. Loud on purpose.\n' +
+      `console.error('The ${TWIN_NEVER_RUN_MARKER} was executed. It must never run.');\n` +
+      'process.exit(97);\n',
+  );
+
+  // The project's own committed declaration: the Brief a human will accept,
+  // the Procedure that names it, and the definition of done.
+  writeProjectBrief(source);
+  writeProjectProcedure(source, DELEGATION_PROCEDURE);
+  writeCaseProposal(source, DELEGATION_PROPOSAL, 'level1.case.json');
+
+  writeFileSync(join(source, '.gitignore'), '.env\nnode_modules/\n');
+  gitInit(source, 'the twin project, with a level-1 suite that fails', 'Played Project Hand');
+  return source;
+}
+
+/** How many delegated workspaces this machine is currently holding, by name. */
+export function delegatedWorkspaceCount() {
+  return readdirSync(tmpdir()).filter((entry) => entry.startsWith('continuity-delegated-')).length;
+}

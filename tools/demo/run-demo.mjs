@@ -8,13 +8,19 @@
 // and I; and the synthetic twin of scenarios J through M, built on the spot as
 // a git repository). If any scenario ends differently from the story, the demo
 // exits non-zero, so it doubles as a smoke check.
-import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
   AGENT_CASE,
   AGENT_OBJECTIVE,
   CASE,
+  DELEGATION_BRIEF_PATH,
+  DELEGATION_PROCEDURE,
+  DELEGATION_PROCEDURE_REF,
+  DELEGATION_TAP_SCRIPT,
+  DELEGATION_WORKER_SCRIPT,
   EXTERNAL_AGENT_CASE,
   MULTI_CASE_PROCEDURE,
   MULTI_CASE_PROPOSAL,
@@ -43,11 +49,13 @@ import {
   TWIN_TEST_SCRIPT,
   appendOnlyContinuation,
   breakTwinSuite,
+  buildDelegationSource,
   buildTwinSource,
   commit,
   commitTwinAcceptance,
   commitTwinRunHistory,
   declareTwinTapVariant,
+  delegatedWorkspaceCount,
   digestContinuityFiles,
   disposeConsumer,
   fixtureRoot,
@@ -62,6 +70,7 @@ import {
   porcelain,
   prepareConsumer,
   prepareTrackedBytesCopy,
+  projectProcedurePath,
   run,
   walkTheCase,
   workspaceRoot,
@@ -1921,6 +1930,231 @@ function playScenarioM(tarball) {
 }
 
 /**
+ * Scenario N: the delegated run. The largest thing this product has added —
+ * work Continuity did not specify, judged by Checks a human did.
+ *
+ * A project declares its own worker, commits a Brief and a delegation
+ * Procedure, and a person accepts each. Its declared suite fails. One Run then
+ * walks the whole arc: a standalone clone, a real detached stand-in worker
+ * reading its Brief on stdin and editing code in that clone, a diff Continuity
+ * computes itself, the declared suite run IN THAT CLONE, the Checks deciding,
+ * and the clone destroyed. Nothing is applied: the project's own tree still
+ * fails afterwards, and what leaves is a patch file the human asked for.
+ */
+function playScenarioN(tarball) {
+  const source = buildDelegationSource('demo-n');
+  const sidecarInstall = installSidecar(tarball);
+  const captureDir = mkdtempSync(join(tmpdir(), 'continuity-demo-diff-'));
+  const copy = prepareTrackedBytesCopy(source, 'demo-n');
+  const cli = sidecarInstall.cliFor(copy);
+  const capturePath = join(captureDir, 'observed.patch');
+
+  const failingBefore = run('npm', ['run', '--silent', DELEGATION_TAP_SCRIPT], { cwd: copy });
+  const accepted = cli([
+    'init',
+    '--accept',
+    '--reason',
+    'reviewed-and-accepted',
+    '--test-script',
+    DELEGATION_TAP_SCRIPT,
+    '--bind-command',
+    DELEGATION_WORKER_SCRIPT,
+    '--format',
+    'json',
+  ]);
+  const profile = accepted.status === 0 ? JSON.parse(accepted.stdout).profile : { commands: {} };
+  const briefAccepted = cli([
+    'brief',
+    'accept',
+    DELEGATION_BRIEF_PATH,
+    '--reason',
+    'reviewed-and-accepted',
+    '--format',
+    'json',
+  ]);
+  const brief = briefAccepted.status === 0 ? JSON.parse(briefAccepted.stdout) : {};
+  cli([
+    'procedure',
+    'accept',
+    projectProcedurePath(DELEGATION_PROCEDURE),
+    '--reason',
+    'reviewed-and-accepted',
+  ]);
+  const signalId = JSON.parse(
+    cli(['signal', 'submit', '-', '--format', 'json'], {
+      input: JSON.stringify(SIGNAL_ENVELOPE),
+    }).stdout,
+  ).signal.signal_id;
+  const caseId = JSON.parse(
+    cli([
+      'case',
+      'open',
+      '--from-signal',
+      signalId,
+      '--from',
+      '.continuity/cases/level1.case.json',
+      '--format',
+      'json',
+    ]).stdout,
+  ).case.case_id;
+  cli(['case', 'accept', caseId, '--reason', 'outcome-agreed']);
+
+  const workspacesBefore = delegatedWorkspaceCount();
+  const started = cli([
+    'run',
+    'start',
+    '--case',
+    caseId,
+    '--procedure',
+    DELEGATION_PROCEDURE_REF,
+    '--diff-out',
+    capturePath,
+    '--format',
+    'json',
+  ]);
+  const result = started.stdout ? JSON.parse(started.stdout) : { steps: [], checks: [] };
+  const delegationStep = (result.steps ?? []).find((step) => step.executor === 'delegation');
+  const delegation = delegationStep?.delegation_result;
+  const commandStep = (result.steps ?? []).find((step) => step.executor === 'command');
+  const failingAfter = run('npm', ['run', '--silent', DELEGATION_TAP_SCRIPT], { cwd: copy });
+  const capturedPatch = existsSync(capturePath) ? readFileSync(capturePath, 'utf8') : '';
+
+  say();
+  say('── Scenario N — the delegated run: work Continuity did not write');
+  say();
+  say(
+    wrap(
+      'Everything so far has been Continuity watching work someone else did. This is the first ' +
+        'time it runs work it did not specify line by line. Nothing about the guarantees ' +
+        'changes: what a person accepted is what runs, and what a person declared is what ' +
+        'decides.',
+      '  ',
+    ),
+  );
+  say();
+  say('  The project, before anything is delegated:');
+  say(
+    `    its own declared suite fails — ${failingBefore.status === 0 ? 'it passes?!' : 'one of its three assertions is false'}.`,
+  );
+  say(`    it declares its own worker as an ordinary script: ${DELEGATION_WORKER_SCRIPT}`);
+  say(
+    wrap(
+      `That script is a deterministic stand-in for a coding agent — a fixture, labelled as ` +
+        'such, which invokes no model and spends nothing. What is real about it is what ' +
+        'matters here: it is a separate process, it reads its instructions, and it really ' +
+        'edits code.',
+      '    ',
+    ),
+  );
+  say();
+  say('  A person accepted four things, and Continuity chose none of them:');
+  say(
+    `    the profile binding the worker  — ${DELEGATION_WORKER_SCRIPT}, ${profile.commands?.[DELEGATION_WORKER_SCRIPT]?.timeout_ms} ms, ${profile.commands?.[DELEGATION_WORKER_SCRIPT]?.max_output_bytes} bytes`,
+  );
+  say(`    the Brief the worker is given   — ${brief.bytes} bytes, pinned at ${brief.digest}`);
+  say(`    the Procedure that names both   — ${DELEGATION_PROCEDURE_REF}`);
+  say(`    the Decision authorising the Run — Case ${caseId}`);
+  say(
+    wrap(
+      'Continuity never names a coding agent, a vendor, or a model for delegated work. The ' +
+        'worker is a command the project declared and a person bound; the Brief is Markdown the ' +
+        'project committed and a person read. Edit either afterwards and the next Run refuses, ' +
+        'naming the drift.',
+      '    ',
+    ),
+  );
+  say();
+  say('  Then one Run, and this is what it did:');
+  say('    it made a standalone clone of the project and ran the worker there;');
+  say(
+    `    the worker exited ${delegation?.exit_code} — which decided nothing, and would have decided`,
+  );
+  say('      nothing had it exited anything else;');
+  say(
+    `    Continuity looked at the clone itself and saw ${delegation?.diff?.files_changed} file changed, ` +
+      `+${delegation?.diff?.insertions} −${delegation?.diff?.deletions}: ` +
+      `${(delegation?.diff?.changed_paths ?? []).join(', ')};`,
+  );
+  say('    it never asked the worker what it had changed, and read nothing it printed;');
+  say(
+    `    the project's own declared suite then ran ${commandStep?.workspace === 'delegated-workspace' ? 'in that same clone' : 'somewhere else'}, ` +
+      `and the three declared`,
+  );
+  say(
+    `      assertions were judged one by one: ${(result.checks ?? []).filter((entry) => entry.status === 'passed').length} of ${(result.checks ?? []).length} passed.`,
+  );
+  say();
+  say(
+    wrap(
+      'And it looked at the project’s own repository before and after the worker ran: ' +
+        `${delegation?.boundary?.unchanged ? 'unchanged — same commit, same working tree' : 'CHANGED'}. ` +
+        'That check exists because the clone is not a sandbox. The worker ran as you, under ' +
+        'your own user, and nothing stopped it from going anywhere on this machine. Continuity ' +
+        'does not claim otherwise: what it can do is notice, and it does, on every delegated ' +
+        'run.',
+      '  ',
+    ),
+  );
+  say();
+  say('  What is left behind:');
+  say(
+    `    the project's own tree is untouched — its suite still ${failingAfter.status === 0 ? 'passes?!' : 'fails there'};`,
+  );
+  say('    the clone is gone;');
+  say(
+    `    and because a person asked for it, the change the worker made left as a patch file:` +
+      `\n      ${capturePath.replace(captureDir, '<a file you named>')} — ${capturedPatch.split('\n').length} lines.`,
+  );
+  say(
+    wrap(
+      'Applying that patch is your hand. Continuity has no way to apply it, push it, or open ' +
+        'anything: a delegated run produces a verified observation, not a delivered change.',
+      '    ',
+    ),
+  );
+
+  expect(
+    'scenario N verifies every declared assertion of the delegated work',
+    result.verification === 'passed',
+  );
+  expect(
+    'scenario N runs the declared suite in the delegated workspace',
+    commandStep?.workspace === 'delegated-workspace',
+  );
+  expect(
+    'scenario N observes the diff itself, and records who produced every observation',
+    delegation?.diff?.producer === 'runner' &&
+      delegation?.stdout?.producer === 'worker' &&
+      delegation?.diff?.files_changed === 1,
+  );
+  expect(
+    'scenario N finds the project’s own repository unchanged',
+    delegation?.boundary?.unchanged === true,
+  );
+  expect(
+    'scenario N leaves the project’s own tree failing: nothing was applied',
+    failingAfter.status !== 0,
+  );
+  expect(
+    'scenario N destroys the clone when the Run ends',
+    delegatedWorkspaceCount() === workspacesBefore,
+  );
+  expect(
+    'scenario N hands the observed diff over only because a person asked',
+    capturedPatch.includes('facts: 2'),
+  );
+  expect(
+    'scenario N writes nothing outside .continuity/',
+    porcelain(copy, { expand: true }).every((path) => path.startsWith('.continuity/')),
+  );
+
+  disposeConsumer(copy);
+  disposeConsumer(source);
+  disposeConsumer(captureDir);
+  sidecarInstall.dispose();
+}
+
+/**
  * Continuity watching Continuity: the packed binary, pointed at this
  * repository itself — its own consumer since increment 2 — renders the first
  * real rescan. It reads and writes nothing; the stability half of invariant 8
@@ -1992,10 +2226,11 @@ try {
   playScenarioK(tarball);
   playScenarioL(tarball);
   playScenarioM(tarball);
+  playScenarioN(tarball);
   playSelfRescan(tarball);
 
   say();
-  say('── All thirteen endings wrote nothing outside .continuity/.');
+  say('── All fourteen endings wrote nothing outside .continuity/.');
   say(
     wrap(
       'A command that exits successfully is not a finished job, and neither is a confident ' +
@@ -2113,6 +2348,31 @@ try {
         'is only what was never committed. And the second run’s history still evaporated with ' +
         'its copy, deliberately: committing the record is the owner’s choice, per run, never ' +
         'the product’s.',
+      '   ',
+    ),
+  );
+  say(
+    wrap(
+      'Scenario N is the largest step this product has taken: work Continuity did not write. ' +
+        'A project declared its own worker as an ordinary script, committed the instructions ' +
+        'it should be given, and a person accepted both — Continuity named no coding agent, no ' +
+        'vendor and no model, and it has no way to. The worker ran in a standalone clone, read ' +
+        'its instructions, and changed code; Continuity looked at the clone itself rather than ' +
+        'asking what had changed, ran the project’s own declared suite in that same clone, and ' +
+        'let the declared checks decide. The worker exited zero and that decided nothing — it ' +
+        'would have decided nothing had it exited anything else.',
+      '   ',
+    ),
+  );
+  say(
+    wrap(
+      'Two honesty notes belong with it. The clone is not a sandbox: the worker ran as you, ' +
+        'under your own user, and nothing stopped it from going anywhere on this machine. What ' +
+        'Continuity does is look at your repository before and after and say whether it moved — ' +
+        'and a run where it moved is failed, not warned about. And nothing was delivered: the ' +
+        'project’s own tree still fails, the clone is gone, and the change left only as a patch ' +
+        'file a person asked for. Applying it is your hand; Continuity has no way to apply it, ' +
+        'push it, or open anything.',
       '   ',
     ),
   );
