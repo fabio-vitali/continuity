@@ -28,7 +28,7 @@ export const EXIT_NOT_VERIFIED = 2;
  * @param {{ deviationCount: number, outcome: string | undefined }} run
  * @returns {0 | 1 | 2}
  */
-export function runnerExitCode({ deviationCount, outcome }) {
+export function runnerExitCode({ deviationCount, verification }) {
   if (deviationCount > 0) return EXIT_MACHINERY;
-  return outcome === 'verified' ? EXIT_VERIFIED : EXIT_NOT_VERIFIED;
+  return verification === 'passed' ? EXIT_VERIFIED : EXIT_NOT_VERIFIED;
 }

@@ -341,8 +341,12 @@ const copy = prepareTrackedBytesCopy(sourceRepo, 'real');
 const sidecarInstall = installSidecar(tarball);
 const cli = sidecarInstall.cliFor(copy);
 
-/** The Case outcome the Run records — the verdict the exit status reports. */
-let caseOutcome;
+/**
+ * The Run's verification outcome — the verdict the exit status reports. The
+ * Run carries two facts since ADR-0024 D-C, and this runner reports the one
+ * the exit contract has always been about: whether the declared Checks passed.
+ */
+let caseVerification;
 
 try {
   const envAtSource = existsSync(join(sourceRepo, '.env'));
@@ -507,7 +511,7 @@ try {
     'json',
   ]);
   const result = started.stdout ? JSON.parse(started.stdout) : { checks: [], steps: [] };
-  caseOutcome = result.outcome;
+  caseVerification = result.verification;
   const commandStep = (result.steps ?? []).find((step) => step.executor === 'command');
   const checkResults = result.checks ?? [];
 
@@ -530,7 +534,10 @@ try {
     );
   }
   say();
-  say(`  The Case is ${result.outcome ?? 'unrecorded'}. Run ${result.run?.run_id ?? '(none)'}.`);
+  say(
+    `  Execution ${result.execution ?? 'unrecorded'}; verification ` +
+      `${result.verification ?? 'unrecorded'}. Run ${result.run?.run_id ?? '(none)'}.`,
+  );
   say(
     wrap(
       'Whatever the verdict above says is the record. This runner does not retry, mask, or ' +
@@ -541,8 +548,8 @@ try {
   );
   machinery(
     'the Run produced a verdict (either way) rather than failing to run',
-    result.outcome === 'verified' || result.outcome === 'blocked',
-    `outcome=${result.outcome}, stderr=${started.stderr}`,
+    result.verification === 'passed' || result.verification === 'failed',
+    `execution=${result.execution}, verification=${result.verification}, stderr=${started.stderr}`,
   );
   machinery(
     'one verdict arrived per declared test of the level-1 suite',
@@ -740,4 +747,4 @@ say(
     '',
   ),
 );
-process.exit(runnerExitCode({ deviationCount: deviations.length, outcome: caseOutcome }));
+process.exit(runnerExitCode({ deviationCount: deviations.length, verification: caseVerification }));

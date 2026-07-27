@@ -393,10 +393,104 @@ seam fails the fact outright.
 
 _Nestfolio's conversion: checkpoint 6._
 
-### D-H. The eighth recorded run
+### D-H. Nestfolio's conversion, and the eighth recorded run
 
-_To be completed at checkpoint 6: Nestfolio's conversion report and the run,
-recorded verbatim the moment it happens._
+**Nestfolio verified read-only first.** HEAD `5f986a698842a8d274e9fd2b94c8fa87afdff8f9`,
+working tree clean, exactly four unpushed commits, committed ledger 40 events
+all at `schema_version` 0.3.0, first line a bare envelope (first-epoch format).
+The deadline was re-verified open in the same breath: exactly two committed
+ledgers exist anywhere, both owned, neither pushed.
+
+**The conversion report, verbatim:**
+
+```text
+convert-ledger 1.0.0
+input:  40 events, 42736 bytes, sha256:ab6a9b002056009e2e52c4f1a35eae6660a409fccbcd617f63e9495bb6d693c2 (first-epoch format)
+output: 1 header + 40 transition lines (one per historical event), 42950 bytes, sha256:a29c6f23b9da7cc593389a08da865bff63f30c0c3277c21aa3394ebfb1e5e353 (format 2)
+equivalence: every event value-identical after unwrapping the output; the header names the input bytes’ digest and event count.
+replay: the runtime replayed the converted file green (40 events).
+converted in place: /Users/fabiovitali/WebstormProjects/nestfolio/.continuity/ledger/events.jsonl
+```
+
+The input digest `sha256:ab6a9b00…` is the one hashed from the file before the
+tool ran. The other two pre-commit checks: the **packed runtime** replayed the
+converted ledger through a read-only state query (`list cases`, exit 0,
+rendering the one committed Case as `accepted` / `completed` in the new
+two-fact vocabulary); and **projection agreement** was checked against the v1
+bytes taken from git — 40 events on both sides, every event value-identical by
+canonical comparison, and identical per-type counts (1 `case.opened`, 1
+`case.accepted`, 1 `case.completed`, 1 `run.started`, 1 `run.completed`, 15
+`run.step.completed`, 14 `check.evaluated`, 3 `decision.recorded`, 1
+`profile.accepted`, 1 `procedure.accepted`, 1 `signal.accepted`).
+
+Committed as Nestfolio's **fifth** unpushed commit, `e97f9733`, one file and
+nothing else. Its tree is clean and exactly one path differs from `5f986a69`.
+Its committed Procedure and Profile are untouched; both still load.
+
+### The eighth recorded run, recorded verbatim
+
+`CONTINUITY_REAL_CONSUMER=1 CONTINUITY_REAL_CONSUMER_ROOT=~/WebstormProjects/nestfolio pnpm test:real-consumer`,
+run **once** on 2026-07-27, both standard variables set explicitly at the
+keyboard, **the capture variable confirmed unset before the run**. No model
+was invoked and nothing was spent.
+
+What the run proved, in its own words:
+
+- **The rescan proposed no change**: "the committed acceptance is current — the
+  rescan proposes no change."
+- **The runner played no hand**: the per-assertion Procedure and the definition
+  of done were read from the consumer's own tracked bytes at HEAD, and the
+  Procedure's digest — pinned by a committed acceptance written in the _first_
+  epoch — still loaded across the seam. **Invariant 4 across the conversion,
+  on the real path.**
+- **The Signal was deduplicated** against the _converted_ committed capture,
+  through the upcast projection: "its fingerprint already lives in the
+  committed history, so it was deduplicated to `sig-60edb057dfb1`". A
+  first-epoch `signal.accepted` event, read as a capture by the new
+  vocabulary, in a converted file.
+- **The bound command exited 0 and the test Check judged all 14 declared
+  assertions on their own names — 14 of 14 passed.** Run `run-01df2e71536b`,
+  evidence digest `sha256:4b5b532ffca9158e…`.
+- **Coexistence held exactly**: "foreign files byte-identical: 40/40"; "the
+  committed ledger: still the byte-exact prefix, 36 events appended, seq
+  continuing without a gap from event 40" — format-2 transition lines
+  appended after a converted 40-event prefix. Git status in the copy reported
+  exactly one modified tracked path, `.continuity/ledger/events.jsonl`.
+- **Source after: HEAD unchanged, working tree exactly as it was.**
+
+**The machinery deviation, recorded rather than smoothed over.** The runner
+exited **1**, and its own deviation list said:
+
+```text
+The machinery deviated (this is about the boundary, never the verdict):
+  - the Run produced a verdict (either way) rather than failing to run — outcome=undefined, stderr=
+```
+
+Two narration lines had already shown the same thing: "The Case is
+unrecorded."
+
+**What it was.** `tools/real-consumer/run-real-consumer.mjs` still read
+`result.outcome` — the fused word C2 retired — so it saw `undefined`, narrated
+"unrecorded", and flagged its own boundary check. The opt-in runner is
+deliberately outside every chain script, so the green hermetic chain could not
+catch it; it is exactly the class of expectation the enumeration above exists
+to cover, and it was missed. **Nothing about the product deviated**: the Run
+produced its verdict, the exit contract's inputs were right, and every
+boundary proof printed clean.
+
+**What was done about it.** The runner and its exit mapping now read the two
+facts (`verification === 'passed'` for the verified exit, `execution` and
+`verification` narrated separately), and the exit-mapping tests were updated
+with them. **The run was not repeated**: a recorded act that has its record is
+never re-run, and whether to spend a second one is the owner's decision, not
+this session's. The fixed narration is therefore proven hermetically and
+**not** on the real path — stated here rather than left for a reader to
+discover.
+
+**Nestfolio ends this increment at exactly five unpushed commits, tree clean,
+exactly one file changed relative to `5f986a69`** — the converted ledger. The
+run's own suffix evaporated, deliberately: nothing was committed from it, and
+a non-committing run is the standing proof that the default did not move.
 
 ### D-I. Self-hosting: eleven facts, the increment's own Case
 
