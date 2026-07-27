@@ -2155,6 +2155,162 @@ function playScenarioN(tarball) {
 }
 
 /**
+ * Scenario O: the review a person actually reads (ADR-0026 D-D/D-E/D-F).
+ *
+ * A bound command has carried four reviewed values since the first increment,
+ * and until now the preview printed one of them. This scenario shows the
+ * review as it is now — every value, for every binding, without asking — a
+ * person choosing different ones, and the rescan afterwards proposing no
+ * change, which is the property that makes a review worth making.
+ */
+function playScenarioO(tarball) {
+  const consumer = prepareConsumer('demo-o', null, nestfolioFixtureRoot);
+  gitInit(consumer, 'nestfolio-shaped consumer fixture');
+  const cli = installPackedArtifact(consumer, tarball);
+  // The project's own hand declares a second script, exactly as scenario I's
+  // project grows. Continuity binds nothing on its own beyond the test.
+  growNestfolioConsumer(consumer);
+
+  const preview = cli([
+    'init',
+    '--test-script',
+    NESTFOLIO_TEST_SCRIPT,
+    '--bind-command',
+    NESTFOLIO_GATE_SCRIPT,
+  ]);
+  const reviewed = cli([
+    'init',
+    '--accept',
+    '--reason',
+    'reviewed-and-accepted',
+    '--test-script',
+    NESTFOLIO_TEST_SCRIPT,
+    '--bind-command',
+    NESTFOLIO_GATE_SCRIPT,
+    '--command-timeout',
+    `${NESTFOLIO_GATE_SCRIPT}=900000`,
+    '--command-env',
+    `${NESTFOLIO_GATE_SCRIPT}=PATH,HOME,LANG,USER`,
+    '--format',
+    'json',
+  ]);
+  const decision = reviewed.status === 0 ? JSON.parse(reviewed.stdout).decision : { summary: '' };
+  const unchanged = cli(['init']);
+  const moved = cli(['init', '--command-timeout', `${NESTFOLIO_GATE_SCRIPT}=1800000`]);
+
+  say();
+  say('── Scenario O — what you are actually accepting');
+  say();
+  say(
+    wrap(
+      'Every command Continuity runs for you carries four reviewed things: the command itself, ' +
+        'how long it may take, how much output is kept, and which environment variables are ' +
+        'handed to it. Three of those used to be invisible unless you asked for extra detail. ' +
+        'Now the preview simply shows them, for every bound command:',
+      '  ',
+    ),
+  );
+  say();
+  for (const line of preview.stdout.split('\n')) {
+    if (
+      line.startsWith('Declared test command') ||
+      line.startsWith('Additional bound command') ||
+      line.trimStart().startsWith('timeout ') ||
+      line.trimStart().startsWith('environment handed over')
+    ) {
+      say(`    ${line.trim()}`);
+    }
+  }
+  say();
+  say(
+    wrap(
+      'And one sentence goes with the last line, because a list of variable names invites the ' +
+        'wrong reading: it bounds what Continuity hands over. It is not a wall. The command ' +
+        'runs as you, under your own user, and can work out anything you could work out.',
+      '  ',
+    ),
+  );
+  say();
+  say(
+    wrap(
+      'The one-hour ceiling was always there; what was missing was a way to say a number ' +
+        'inside it. So a person says one — this project’s gate gets fifteen minutes instead of ' +
+        'two, and one more variable — and the decision that records the acceptance says it in ' +
+        'words rather than only in bytes:',
+      '  ',
+    ),
+  );
+  say();
+  say(wrap(decision.summary.slice(decision.summary.indexOf('The reviewed bounds')).trim(), '    '));
+  say();
+  say(
+    wrap(
+      'Then the ordinary thing happens: nothing changes, and a rescan is run. This is the part ' +
+        'that matters. A rescan re-reads the project and proposes what it finds — and what it ' +
+        'finds, on its own, is the same two-minute default it always proposes. If it simply ' +
+        'reported that, every rescan would ask you to undo the review you just made. It does ' +
+        'not: it compares like with like, so an unchanged project proposes no change.',
+      '  ',
+    ),
+  );
+  say();
+  say('    no change — a fresh deterministic scan proposes exactly the accepted content.');
+  say();
+  say(
+    wrap(
+      'Changing your mind still works, and still looks like a change. Ask for half an hour ' +
+        'instead, and the diff says which value moved, in words:',
+      '  ',
+    ),
+  );
+  say();
+  for (const line of moved.stdout.split('\n')) {
+    if (line.includes('changed:') || line.trimStart().startsWith('timeout 900000 ms →')) {
+      say(`    ${line.trim()}`);
+    }
+  }
+
+  expect(
+    'scenario O shows every bound command’s whole reviewed spec without being asked',
+    preview.stdout.includes('timeout 120000 ms, output limit 1048576 bytes') &&
+      preview.stdout.includes('environment handed over: PATH, HOME, LANG') &&
+      preview.stdout.includes(`Additional bound command "${NESTFOLIO_GATE_SCRIPT}"`),
+  );
+  expect(
+    'scenario O’s accept line repeats every input that shaped the proposal',
+    preview.stdout.includes(`--test-script ${NESTFOLIO_TEST_SCRIPT}`) &&
+      preview.stdout.includes(`--bind-command ${NESTFOLIO_GATE_SCRIPT}`),
+  );
+  expect(
+    'scenario O records the reviewed bounds and names them in the Decision',
+    reviewed.status === 0 &&
+      decision.summary.includes(`The reviewed bounds for "${NESTFOLIO_GATE_SCRIPT}"`) &&
+      decision.summary.includes('environment handed over: PATH, HOME, LANG, USER'),
+  );
+  expect(
+    'scenario O’s rescan proposes no change against the reviewed bounds',
+    unchanged.stdout.includes('no change — a fresh deterministic scan proposes exactly') &&
+      unchanged.stdout.includes('timeout 900000 ms'),
+  );
+  expect(
+    'scenario O names the bound that moved when a person changes their mind',
+    moved.stdout.includes(`command "${NESTFOLIO_GATE_SCRIPT}" changed:`) &&
+      moved.stdout.includes('timeout 900000 ms → 1800000 ms'),
+  );
+  expect(
+    'scenario O never implies the environment list confines anything',
+    preview.stdout.includes('It is not a boundary') &&
+      !/sandbox|confine|restricted/i.test(preview.stdout),
+  );
+  expect(
+    'scenario O writes nothing outside .continuity/',
+    porcelain(consumer, { expand: true }).every((path) => path.startsWith('.continuity')),
+  );
+
+  disposeConsumer(consumer);
+}
+
+/**
  * Continuity watching Continuity: the packed binary, pointed at this
  * repository itself — its own consumer since increment 2 — renders the first
  * real rescan. It reads and writes nothing; the stability half of invariant 8
@@ -2227,10 +2383,11 @@ try {
   playScenarioL(tarball);
   playScenarioM(tarball);
   playScenarioN(tarball);
+  playScenarioO(tarball);
   playSelfRescan(tarball);
 
   say();
-  say('── All fourteen endings wrote nothing outside .continuity/.');
+  say('── All fifteen endings wrote nothing outside .continuity/.');
   say(
     wrap(
       'A command that exits successfully is not a finished job, and neither is a confident ' +

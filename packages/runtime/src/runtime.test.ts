@@ -654,6 +654,37 @@ describe('the command executor', () => {
     }
   }, 20000);
 
+  /**
+   * ADR-0026 D-M — the reviewed value reaches the executor, proven where it is
+   * cheap to prove rather than in the consumer chain (a third fixture twin
+   * would cost a pack and an install for a plumbing property).
+   *
+   * The reviewed timeout is set to the schema's own floor, 1 000 ms, against a
+   * worker that would run for thirty seconds. **Falsifiable by construction:**
+   * the scanner's default is 120 000 ms, so an executor that ignored the
+   * reviewed value would not time out at all and this test would hang past its
+   * own bound. It is verified in the "larger than default" direction by the
+   * record and the render (scenario m), never by a stopwatch — nothing here
+   * makes the chain wait.
+   */
+  it('honours the reviewed timeout a human set, not the scanner’s default', async () => {
+    const runner = new ChildProcessCommandRunner({ cwd, killGraceMs: 200 });
+    const startedAt = Date.now();
+    const outcome = await runner.run(
+      spec([process.execPath, '-e', 'process.stdin.resume(); setTimeout(() => {}, 30000)'], {
+        timeoutMs: 1000,
+      }),
+      { cwd, stdin: '# a Brief a human accepted\n' },
+    );
+    const elapsed = Date.now() - startedAt;
+
+    expect(outcome.timedOut).toBe(true);
+    // Comfortably inside the default: had the default been used, this would
+    // still be running two minutes from now.
+    expect(elapsed).toBeLessThan(10_000);
+    expect(elapsed).toBeGreaterThanOrEqual(900);
+  }, 20000);
+
   it('reports a command that cannot be started as a usage error', async () => {
     const runner = new ChildProcessCommandRunner({ cwd });
     await expect(runner.run(spec(['definitely-not-a-real-binary-xyz']))).rejects.toThrow(

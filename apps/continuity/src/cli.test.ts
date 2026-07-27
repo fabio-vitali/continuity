@@ -560,6 +560,19 @@ describe('continuity init: the reviewed bounds a human is accepting', () => {
     expect(stderr()).toContain('This scan binds: test');
   });
 
+  // Blame assignment on the rescan path: what the human just typed is their
+  // usage error, never reported as drift in the accepted profile. The rescan
+  // catches a scanner refusal and turns it into a diff, so a reviewed bound
+  // has to be probed as the explicit input it is.
+  it('blames the human, not the profile, for a refused bound on an onboarded project', async () => {
+    await cli(['init', '--accept', '--reason', 'reviewed-and-accepted']);
+    expect(await cli(['init', '--command-timeout', 'deploy=900000'])).toBe(2);
+    expect(stderr()).toContain('No bound command is named "deploy"');
+    expect(stdout()).not.toContain('the declaration has drifted');
+    expect(await cli(['init', '--command-timeout', 'test=3600001'])).toBe(2);
+    expect(stderr()).toContain('between 1000 and 3600000');
+  });
+
   it('refuses a value outside the existing ceilings, and moves no ceiling', async () => {
     expect(await cli(['init', '--command-timeout', 'test=3600001'])).toBe(2);
     expect(stderr()).toContain('between 1000 and 3600000');

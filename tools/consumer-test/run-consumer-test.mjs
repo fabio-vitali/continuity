@@ -1158,6 +1158,102 @@ function runGrownConsumerScenario(tarball) {
     ).already_accepted === true,
   );
 
+  // 5b. THE REVIEWED BOUNDS, AND THE PROPERTY THAT MAKES THEM SURVIVE
+  //     (ADR-0026 D-D/D-E), on the real chain. A binding carries four reviewed
+  //     values; three of them had no surface at all. The load-bearing half is
+  //     the rescan: the scanner mints its defaults on every scan, so without
+  //     the carry-forward an unchanged rescan would propose reverting a
+  //     reviewed value to a scanner default — invariant 8 inverted.
+  const reviewedBounds = cli([
+    'init',
+    '--accept',
+    '--reason',
+    'reviewed-and-accepted',
+    '--command-timeout',
+    `${NESTFOLIO_GATE_SCRIPT}=900000`,
+    '--command-output-bytes',
+    `${NESTFOLIO_GATE_SCRIPT}=4194304`,
+    '--command-env',
+    `${NESTFOLIO_GATE_SCRIPT}=PATH,HOME,LANG,USER`,
+    '--format',
+    'json',
+  ]);
+  check(
+    'a human reviews the gate binding’s bounds, and the record carries them',
+    reviewedBounds.status === 0 &&
+      JSON.parse(reviewedBounds.stdout).profile.commands[NESTFOLIO_GATE_SCRIPT]?.timeout_ms ===
+        900000 &&
+      JSON.parse(reviewedBounds.stdout).profile.commands[NESTFOLIO_GATE_SCRIPT]
+        ?.max_output_bytes === 4194304 &&
+      JSON.stringify(
+        JSON.parse(reviewedBounds.stdout).profile.commands[NESTFOLIO_GATE_SCRIPT]?.env_allowlist,
+      ) === JSON.stringify(['PATH', 'HOME', 'LANG', 'USER']),
+    reviewedBounds.stderr,
+  );
+  check(
+    'the Decision says the reviewed bounds in words, not only that bytes moved',
+    reviewedBounds.status === 0 &&
+      JSON.parse(reviewedBounds.stdout).decision.summary.includes(
+        `The reviewed bounds for "${NESTFOLIO_GATE_SCRIPT}"`,
+      ) &&
+      JSON.parse(reviewedBounds.stdout).decision.summary.includes(
+        'environment handed over: PATH, HOME, LANG, USER',
+      ),
+    reviewedBounds.status === 0 ? JSON.parse(reviewedBounds.stdout).decision.summary : '',
+  );
+  // The render a human reads back — the whole reviewed spec of every binding,
+  // at normal verbosity, with the one sentence that says what an environment
+  // list is and is not.
+  const readBack = cli(['init']);
+  check(
+    'the rescan renders every binding’s complete reviewed spec at normal verbosity',
+    readBack.stdout.includes('timeout 900000 ms, output limit 4194304 bytes') &&
+      readBack.stdout.includes('environment handed over: PATH, HOME, LANG, USER') &&
+      readBack.stdout.includes('timeout 120000 ms, output limit 1048576 bytes'),
+    readBack.stdout,
+  );
+  check(
+    'the render says the allowlist bounds what is handed over, and confines nothing',
+    readBack.stdout.includes('bounds what Continuity hands over') &&
+      readBack.stdout.includes('It is not a boundary') &&
+      !/sandbox|confine|restricted/i.test(readBack.stdout),
+  );
+  // THE PROPERTY. No flags: the rescan must compare like with like, or the
+  // scanner silently rewrites what a human accepted.
+  const rescanNoFlags = cli(['init', '--format', 'json']);
+  check(
+    'an unchanged rescan with no flags proposes NO CHANGE against the reviewed bounds',
+    rescanNoFlags.status === 0 &&
+      JSON.parse(rescanNoFlags.stdout).diff?.changed === false &&
+      JSON.parse(rescanNoFlags.stdout).proposal.commands[NESTFOLIO_GATE_SCRIPT]?.timeout_ms ===
+        900000,
+    rescanNoFlags.stdout,
+  );
+  // And an explicit flag still moves one, with the diff naming it in words.
+  const rescanOverride = cli(['init', '--command-timeout', `${NESTFOLIO_GATE_SCRIPT}=1800000`]);
+  check(
+    'an explicit flag overrides the carried-forward bound, and the diff names what moved',
+    rescanOverride.status === 0 &&
+      rescanOverride.stdout.includes(`command "${NESTFOLIO_GATE_SCRIPT}" changed:`) &&
+      rescanOverride.stdout.includes('timeout 900000 ms → 1800000 ms') &&
+      rescanOverride.stdout.includes(`--command-timeout ${NESTFOLIO_GATE_SCRIPT}=1800000`),
+    rescanOverride.stdout,
+  );
+  check(
+    'a bound naming a binding the scan does not produce is refused by name, writing nothing',
+    cli(['init', '--command-timeout', 'deploy:now=900000']).status === 2 &&
+      cli(['init', '--command-timeout', 'deploy:now=900000']).stderr.includes(
+        'No bound command is named "deploy:now"',
+      ),
+  );
+  check(
+    'no ceiling moves: a value past command-spec’s maximum is refused, quoting the bound',
+    cli(['init', '--command-timeout', 'test=3600001']).status === 2 &&
+      cli(['init', '--command-timeout', 'test=3600001']).stderr.includes(
+        'between 1000 and 3600000',
+      ),
+  );
+
   // 6. The grown project's own Procedure: bound test + test Check, bound gate
   //    + exit-code Check. ADR-0013's rung, now with two different Checks.
   const definitionPath = writeProjectProcedure(consumer, NESTFOLIO_GROWN_PROCEDURE);
@@ -2382,6 +2478,9 @@ function runDelegatedRunScenario(tarball) {
     // 1. Onboarding, with the project's own worker script bound by a human
     //    beside the role-named `test` binding. Continuity proposes exactly one
     //    bound command on its own; a worker enters only by human selection.
+    //    Since ADR-0026 D-D the human also reviews that binding's bounds, by
+    //    the same surface every binding uses — there is no worker vocabulary
+    //    anywhere in it, because a worker is not a type in this product.
     const accepted = cli([
       'init',
       '--accept',
@@ -2391,6 +2490,12 @@ function runDelegatedRunScenario(tarball) {
       DELEGATION_TAP_SCRIPT,
       '--bind-command',
       DELEGATION_WORKER_SCRIPT,
+      '--command-timeout',
+      `${DELEGATION_WORKER_SCRIPT}=900000`,
+      '--command-output-bytes',
+      `${DELEGATION_WORKER_SCRIPT}=4194304`,
+      '--command-env',
+      `${DELEGATION_WORKER_SCRIPT}=PATH,HOME,LANG,USER`,
       '--format',
       'json',
     ]);
@@ -2401,10 +2506,37 @@ function runDelegatedRunScenario(tarball) {
     );
     const profile = accepted.status === 0 ? JSON.parse(accepted.stdout).profile : { commands: {} };
     check(
-      'the worker is a reviewed bound command with the same bounds as any other',
-      profile.commands?.[DELEGATION_WORKER_SCRIPT]?.timeout_ms === 120000 &&
-        profile.commands[DELEGATION_WORKER_SCRIPT].max_output_bytes === 1048576,
+      'the record carries the bounds a human reviewed for the worker binding',
+      profile.commands?.[DELEGATION_WORKER_SCRIPT]?.timeout_ms === 900000 &&
+        profile.commands[DELEGATION_WORKER_SCRIPT].max_output_bytes === 4194304 &&
+        JSON.stringify(profile.commands[DELEGATION_WORKER_SCRIPT].env_allowlist) ===
+          JSON.stringify(['PATH', 'HOME', 'LANG', 'USER']),
       JSON.stringify(profile.commands?.[DELEGATION_WORKER_SCRIPT]),
+    );
+    check(
+      'the Decision names those bounds in words — the review, in product truth',
+      accepted.status === 0 &&
+        JSON.parse(accepted.stdout).decision.summary.includes(
+          `The reviewed bounds for "${DELEGATION_WORKER_SCRIPT}"`,
+        ) &&
+        JSON.parse(accepted.stdout).decision.summary.includes('timeout 900000 ms'),
+      accepted.status === 0 ? JSON.parse(accepted.stdout).decision.summary : '',
+    );
+    // The render a human would actually read back, at normal verbosity.
+    const reviewRender = cli(['init']);
+    check(
+      'the render shows the worker binding’s whole reviewed spec, and the test binding’s',
+      reviewRender.stdout.includes(`Additional bound command "${DELEGATION_WORKER_SCRIPT}"`) &&
+        reviewRender.stdout.includes('timeout 900000 ms, output limit 4194304 bytes') &&
+        reviewRender.stdout.includes('environment handed over: PATH, HOME, LANG, USER') &&
+        reviewRender.stdout.includes('timeout 120000 ms, output limit 1048576 bytes'),
+      reviewRender.stdout,
+    );
+    check(
+      'the render says the allowlist bounds a handover and confines nothing',
+      reviewRender.stdout.includes('bounds what Continuity hands over') &&
+        reviewRender.stdout.includes('It is not a boundary') &&
+        !/sandbox|confine|restricted/i.test(reviewRender.stdout),
     );
     check(
       'the role-named test binding is untouched: 120 s, 1 MiB, three variables',

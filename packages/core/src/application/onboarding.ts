@@ -145,8 +145,24 @@ export async function previewProfile(
       // error; a refusal of what the accepted profile re-applied is the drift
       // the diff must report. A probe scan with only the explicit inputs tells
       // the two apart — it throws exactly when the explicit input is at fault.
-      if (options.testScript !== undefined || (options.bindCommands?.length ?? 0) > 0) {
-        await ports.scanner.scan(options);
+      //
+      // A reviewed bound is an explicit input too, and the probe must be able
+      // to represent it: a bound naming a binding the acceptance already holds
+      // needs that binding in the probe, or the probe would invent a "no such
+      // binding" refusal the human is not responsible for.
+      const explicitBounds = Object.keys(options.commandBounds ?? {});
+      const probeBinds = [
+        ...new Set([
+          ...(options.bindCommands ?? []),
+          ...explicitBounds.filter((name) => name !== 'test' && acceptedBinds.includes(name)),
+        ]),
+      ];
+      if (options.testScript !== undefined || probeBinds.length > 0 || explicitBounds.length > 0) {
+        await ports.scanner.scan({
+          ...(options.testScript === undefined ? {} : { testScript: options.testScript }),
+          ...(probeBinds.length === 0 ? {} : { bindCommands: probeBinds }),
+          ...(options.commandBounds === undefined ? {} : { commandBounds: options.commandBounds }),
+        });
       }
       return {
         proposal: null,
