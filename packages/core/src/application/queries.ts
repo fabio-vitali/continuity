@@ -336,6 +336,36 @@ export async function explainRun(
         boundedOutput = sanitized.text;
       }
     }
+    // A delegation step's bounded output is **Continuity's own observation**,
+    // never the worker's account of its own work: a system-authored header
+    // naming the boundary verdict and the diff's shape, then the observed patch
+    // itself, redacted and bounded exactly as command output is. The worker's
+    // own stdout is Proof in the record and is deliberately not surfaced here —
+    // nothing it printed is read, and putting it where a reader looks for facts
+    // would invite it to be (ADR-0025 D-E).
+    if (step.delegationResult) {
+      const delegation = step.delegationResult;
+      const header =
+        `worker "${delegation.workerRef}" against Brief ${delegation.brief.briefId}@` +
+        `${delegation.brief.version} (${delegation.brief.digest}); exited ` +
+        `${delegation.exitCode ?? 'without an exit code'}` +
+        `${delegation.timedOut ? ', timed out' : ''} — an observation, which decided nothing.\n` +
+        `workspace: standalone clone of ${delegation.workspace.baseRevision}, ` +
+        'workspace isolation and not a security boundary.\n' +
+        `runner-observed diff: ${delegation.diff.filesChanged} file(s), ` +
+        `+${delegation.diff.insertions} -${delegation.diff.deletions}` +
+        `${delegation.diff.pathsTruncated ? ' (paths bounded)' : ''}.\n` +
+        `boundary (runner-observed, ${delegation.boundary.excludes} excluded): the consumer ` +
+        `repository was ${delegation.boundary.unchanged ? 'unchanged' : 'CHANGED'} while the ` +
+        `worker ran.\n`;
+      const patch = await ports.evidence.read(delegation.diff.patch.digest);
+      const sanitized = sanitizeText(header + (patch ?? '<the observed diff is not retained>'), {
+        replacements,
+        maxLength: options.boundedOutputChars ?? 2000,
+      });
+      redactionCount += sanitized.redactionCount;
+      boundedOutput = sanitized.text;
+    }
     // The answer takes the same bounded, redacted path as command output: it
     // came from outside the product and is treated that way.
     if (step.agentResult) {
@@ -354,7 +384,10 @@ export async function explainRun(
       title: step.title,
       executor: step.executor,
       status: step.status,
-      action: action.text,
+      action:
+        step.workspace === 'delegated-workspace'
+          ? `${action.text} (in the delegated workspace)`
+          : action.text,
       duration_ms: step.durationMs,
       effect_ids: step.effects.map((effect) => effect.effectId),
       ...(step.checkResultId

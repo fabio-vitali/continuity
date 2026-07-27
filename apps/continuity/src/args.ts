@@ -53,7 +53,7 @@ export type Command =
       /** Where a delegated run's observed diff is handed over. Unset, it evaporates. */
       readonly diffOut: string | null;
     }
-  | { readonly kind: 'agent-brief'; readonly caseId: string; readonly procedure: DefinitionRef }
+  | { readonly kind: 'inference-brief'; readonly caseId: string; readonly procedure: DefinitionRef }
   | {
       readonly kind: 'agent-submit';
       readonly caseId: string;
@@ -324,20 +324,40 @@ export function parseArguments(
       };
     }
 
+    // `inference brief` renders what a pending `inference` step needs. It was
+    // `agent brief` until increment 17, when the Brief became a noun of its own
+    // and the word had to mean one thing (ADR-0025 D-B). No committed record
+    // pins a command name, so no alias exists and none is wanted.
+    case 'inference': {
+      if (second !== 'brief') {
+        throw new UsageError(
+          'Usage: continuity inference brief <case-id> --procedure <id@version>',
+        );
+      }
+      bag.rejectUnknown([...GLOBAL_FLAGS, 'procedure']);
+      if (!third) {
+        throw new UsageError(
+          'Usage: continuity inference brief <case-id> --procedure <id@version>',
+        );
+      }
+      return {
+        options: globals(),
+        command: {
+          kind: 'inference-brief',
+          caseId: third,
+          procedure: parseDefinitionRef('procedure', bag.required('procedure')),
+        },
+      };
+    }
+
     case 'agent': {
       if (second === 'brief') {
-        bag.rejectUnknown([...GLOBAL_FLAGS, 'procedure']);
-        if (!third) {
-          throw new UsageError('Usage: continuity agent brief <case-id> --procedure <id@version>');
-        }
-        return {
-          options: globals(),
-          command: {
-            kind: 'agent-brief',
-            caseId: third,
-            procedure: parseDefinitionRef('procedure', bag.required('procedure')),
-          },
-        };
+        throw new UsageError(
+          '`continuity agent brief` is now `continuity inference brief`. A Brief is the ' +
+            'digest-pinned Markdown a delegated worker is given (`continuity brief accept`), and ' +
+            'the word means that and nothing else; what a pending `inference` step needs is the ' +
+            'inference brief.',
+        );
       }
       if (second === 'submit') {
         bag.rejectUnknown([
@@ -364,7 +384,7 @@ export function parseArguments(
           },
         };
       }
-      throw new UsageError('Usage: continuity agent <brief|submit> …');
+      throw new UsageError('Usage: continuity agent submit …');
     }
 
     case 'list': {

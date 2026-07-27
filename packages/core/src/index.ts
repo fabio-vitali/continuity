@@ -24,11 +24,11 @@ export {
   type OpenCaseResult,
 } from './application/cases.js';
 export {
-  agentBrief,
+  inferenceBrief,
   submitAgentAnswer,
-  type AgentBriefInput,
-  type AgentBriefResult,
-  type AgentBriefStep,
+  type InferenceBriefInput,
+  type InferenceBriefResult,
+  type InferenceBriefStep,
   type SubmitAgentAnswerInput,
   type SubmitAgentAnswerResult,
 } from './application/agent.js';

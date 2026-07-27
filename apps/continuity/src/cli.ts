@@ -8,7 +8,7 @@ import {
   acceptProfileProposal,
   acceptProjectBrief,
   acceptProjectProcedure,
-  agentBrief,
+  inferenceBrief,
   assertDecisionReasonCode,
   ContinuityError,
   explainRun,
@@ -42,7 +42,7 @@ import { parseArguments, type Command, type GlobalOptions } from './args.js';
 import { compose, type Composition } from './composition.js';
 import {
   atLeast,
-  renderAgentBrief,
+  renderInferenceBrief,
   renderCases,
   renderProposal,
   renderRescan,
@@ -89,8 +89,8 @@ const HELP = `continuity ${CONTINUITY_VERSION} — observe mode
        [--diff-out <path>]                         hand the diff a delegated run observed to a fresh
                                                    file outside this repository, before the clone is
                                                    destroyed; unset, it evaporates with the clone
-  continuity agent brief <case-id> --procedure <id@version>
-                                                   what a pending agent step needs, and how to submit
+  continuity inference brief <case-id> --procedure <id@version>
+                                                   what a pending inference step needs, and how to submit
   continuity agent submit --case <id> --procedure <id@version> --reported-model <id>
        [--cite <assertion>]... [--step <id>] [--overwrite]
                                                    submit a Case-bound answer with provenance
@@ -575,13 +575,13 @@ async function dispatch(
       return 0;
     }
 
-    case 'agent-brief': {
-      const brief = await agentBrief(ports, {
+    case 'inference-brief': {
+      const brief = await inferenceBrief(ports, {
         caseId: command.caseId,
         procedureId: command.procedure.id,
         procedureVersion: command.procedure.version,
       });
-      emit(toRecord(brief), renderAgentBrief(brief));
+      emit(toRecord(brief), renderInferenceBrief(brief));
       return 0;
     }
 

@@ -46,7 +46,7 @@ export class AgentSubmissionSource implements ModelInvocationPort {
     if (raw === null) {
       throw new AgentUnavailableError(
         `This step is answered by an external coding agent through ${RECORDED_ANSWERS_FILE}, ` +
-          'which this project does not have. Obtain the brief with `continuity agent brief`, ' +
+          'which this project does not have. Obtain the brief with `continuity inference brief`, ' +
           'submit an answer with `continuity agent submit`, and start the Run again. Nothing ' +
           'falls back to a live call.',
       );

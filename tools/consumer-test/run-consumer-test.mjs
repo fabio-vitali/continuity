@@ -516,8 +516,8 @@ function runProjectProcedureScenario(tarball) {
 
       // The brief works against the consumer's own Procedure, and says whose
       // it is.
-      const brief = cli(['agent', 'brief', caseId, '--procedure', PROJECT_PROCEDURE_REF]);
-      check('`continuity agent brief` succeeds for a project Procedure', brief.status === 0);
+      const brief = cli(['inference', 'brief', caseId, '--procedure', PROJECT_PROCEDURE_REF]);
+      check('`continuity inference brief` succeeds for a project Procedure', brief.status === 0);
       check(
         'the brief names the definition as consumer-owned, with its acceptance date',
         brief.stdout.includes('Consumer-owned, accepted by a human on'),

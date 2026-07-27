@@ -126,7 +126,7 @@ export function assertAcceptableProjectProcedure(
 
 /**
  * The one `DefinitionSourcePort` the composition root installs. Product and
- * project definitions resolve through it, so `run start`, `agent brief`, and
+ * project definitions resolve through it, so `run start`, `inference brief`, and
  * `agent submit` work with a project Procedure through no code path of their
  * own.
  */

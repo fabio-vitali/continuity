@@ -313,7 +313,13 @@ function playScenarioE(tarball) {
 
   const walk = walkTheCase(consumer, cli, EXTERNAL_AGENT_CASE, {
     beforeRun: ({ caseId }) => {
-      const brief = cli(['agent', 'brief', caseId, '--procedure', EXTERNAL_AGENT_CASE.procedure]);
+      const brief = cli([
+        'inference',
+        'brief',
+        caseId,
+        '--procedure',
+        EXTERNAL_AGENT_CASE.procedure,
+      ]);
       const report = run('npm', ['run', '--silent', 'test'], { cwd: consumer });
       const citations = report.stdout
         .split('\n')

@@ -1167,7 +1167,7 @@ describe('scenario C and D: the first agent step, through the public surface', (
   });
 });
 
-describe('the agent surface: brief, submit, and the Run that consumes it', () => {
+describe('the inference surface: brief, submit, and the Run that consumes it', () => {
   const EXTERNAL_PROCEDURE = 'official.name-verifying-tests@1.1.0';
   const SECOND_TEST = 'orders outbox rejects an unknown message';
 
@@ -1190,9 +1190,20 @@ describe('the agent surface: brief, submit, and the Run that consumes it', () =>
     ]);
   }
 
+  it('signposts the old command name rather than failing as unknown', async () => {
+    // The rename resolves a collision the Brief created: `brief` now names the
+    // digest-pinned Markdown a delegated worker is given, so the read-only
+    // rendering of a pending `inference` step could not keep the word
+    // (ADR-0025 D-B). No committed record pins a command name, so there is no
+    // alias — only a message that says where the command went.
+    const code = await cli(['agent', 'brief', 'case-0123456789ab', '--procedure', AGENT_PROCEDURE]);
+    expect(code).toBe(2);
+    expect(stderr()).toContain('is now `continuity inference brief`');
+  });
+
   it('briefs the pending step with the objective, the advisory request, and how to submit', async () => {
     const { caseId } = await walkToAcceptedAgentCase('brief');
-    const code = await cli(['agent', 'brief', caseId, '--procedure', EXTERNAL_PROCEDURE]);
+    const code = await cli(['inference', 'brief', caseId, '--procedure', EXTERNAL_PROCEDURE]);
 
     expect(code).toBe(0);
     expect(stdout()).toContain(AGENT_OBJECTIVE);

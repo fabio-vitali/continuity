@@ -1,6 +1,6 @@
 import type { PresentationVerbosity } from '@continuity/contracts/runtime';
 import type {
-  AgentBriefResult,
+  InferenceBriefResult,
   ListedCase,
   ListedRun,
   ListedSignal,
@@ -44,7 +44,7 @@ export function table(rows: readonly (readonly string[])[]): string {
  * honesty label the product owes appears here: the request is advisory, the
  * answer shape is closed, and the grounding Check is what stands behind it.
  */
-export function renderAgentBrief(brief: AgentBriefResult): string {
+export function renderInferenceBrief(brief: InferenceBriefResult): string {
   const lines: string[] = [
     `Agent brief — Case ${brief.caseId}: ${brief.caseTitle}`,
     `Intended outcome: ${brief.intendedOutcome}`,
@@ -187,9 +187,53 @@ export function renderRunOutcome(result: StartRunResult, verbosity: Presentation
     }
   }
 
+  // A delegation step is named at every verbosity above `quiet`: what ran, what
+  // it was told, what it changed, and what the product does and does not claim
+  // about it are not details a reader should have to ask for (ADR-0025 D-L).
+  for (const step of result.steps) {
+    const delegation = step.delegationResult;
+    if (!delegation) continue;
+    lines.push(
+      `  Step ${step.stepId} delegated to the reviewed bound command "${delegation.workerRef}", ` +
+        `against Brief ${delegation.brief.briefId}@${delegation.brief.version}.`,
+      '    It ran in a standalone clone Continuity made and destroyed — workspace isolation,',
+      '      not a security boundary: the worker ran under your own OS user and nothing',
+      '      confined it.',
+      `    It exited ${delegation.exitCode ?? 'without an exit code'}` +
+        `${delegation.timedOut ? ' after exceeding its reviewed timeout' : ''}. ` +
+        'That is an observation and decided nothing.',
+      `    Continuity observed the change itself: ${delegation.diff.filesChanged} ` +
+        `${delegation.diff.filesChanged === 1 ? 'file' : 'files'}, ` +
+        `+${delegation.diff.insertions} −${delegation.diff.deletions}` +
+        `${delegation.diff.changedPaths.length > 0 ? ` (${delegation.diff.changedPaths.join(', ')})` : ''}. ` +
+        'The worker was never asked what it changed.',
+      delegation.boundary.unchanged
+        ? '    Your own repository was unchanged while it ran: same HEAD, same working tree' +
+            '\n      (.continuity/ excluded — the Run writes its own record there).'
+        : '    YOUR OWN REPOSITORY CHANGED WHILE IT RAN — the Run was failed on that observation.',
+    );
+    if (atLeast(verbosity, 'detailed')) {
+      lines.push(
+        `    the observed diff is Proof: ${delegation.diff.patch.digest}` +
+          `${delegation.diff.patch.truncated ? ' (bounded)' : ''}`,
+        '    nothing was applied, pushed, or merged: a delegated run produces a verified',
+        '      observation, not a delivered change.',
+      );
+    }
+  }
+  if (result.diffCapturedTo !== undefined) {
+    lines.push(
+      `  The observed diff was written to ${result.diffCapturedTo}, before the clone was`,
+      '    destroyed. Applying it is your hand: Continuity has no way to.',
+    );
+  }
+
   if (atLeast(verbosity, 'detailed')) {
     for (const step of result.steps) {
-      lines.push(`  step ${step.stepIndex} ${step.stepId} [${step.executor}] ${step.status}`);
+      lines.push(
+        `  step ${step.stepIndex} ${step.stepId} [${step.executor}] ${step.status}` +
+          (step.workspace === 'delegated-workspace' ? ' (in the delegated workspace)' : ''),
+      );
       if (step.commandResult) {
         lines.push(
           `    exit ${step.commandResult.exitCode ?? 'none'}` +

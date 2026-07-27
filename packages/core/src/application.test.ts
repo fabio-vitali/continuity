@@ -2,7 +2,7 @@ import type { Case, Decision, DomainEvent, PendingEvent } from '@continuity/cont
 import { validateRecord } from '@continuity/contracts/runtime';
 import { describe, expect, it } from 'vitest';
 
-import { agentBrief, submitAgentAnswer } from './application/agent.js';
+import { inferenceBrief, submitAgentAnswer } from './application/agent.js';
 import { acceptProjectBrief } from './application/briefs.js';
 import { acceptCaseCommand, openCaseCommand, openCaseFromProposal } from './application/cases.js';
 import { acceptProfileProposal, proposeProfile } from './application/onboarding.js';
@@ -1496,7 +1496,7 @@ describe('the structured Run explanation', () => {
   });
 });
 
-describe('the agent surface: brief and submit', () => {
+describe('the inference surface: brief and submit', () => {
   /** An accepted project whose Case declares the grounding Check and whose
    *  Procedure routes the agent step through the submission channel. */
   async function externalAgentCase(overrides: TestPortsOverrides = {}) {
@@ -1539,7 +1539,7 @@ describe('the agent surface: brief and submit', () => {
 
   it('briefs the pending step: objective verbatim, channel, advisory request, evidence', async () => {
     const { ports, caseId } = await externalAgentCase();
-    const brief = await agentBrief(ports, { caseId, ...PROCEDURE_REF });
+    const brief = await inferenceBrief(ports, { caseId, ...PROCEDURE_REF });
 
     expect(brief.caseId).toBe(caseId);
     expect(brief.testCommand.join(' ')).toContain('npm run --silent test');
@@ -1561,13 +1561,13 @@ describe('the agent surface: brief and submit', () => {
   it('refuses to brief an unknown Case or a Procedure with no agent step', async () => {
     const { ports, caseId } = await externalAgentCase();
     await expect(
-      agentBrief(ports, { caseId: 'case-ffffffffffff', ...PROCEDURE_REF }),
+      inferenceBrief(ports, { caseId: 'case-ffffffffffff', ...PROCEDURE_REF }),
     ).rejects.toThrow(/Unknown Case/);
 
     const commandOnly = await acceptedProject();
     const walked = await walkToAcceptedCase(commandOnly);
     await expect(
-      agentBrief(commandOnly, {
+      inferenceBrief(commandOnly, {
         caseId: walked.case.caseId,
         procedureId: 'official.verify-declared-test',
         procedureVersion: '1.0.0',

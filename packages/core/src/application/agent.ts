@@ -15,20 +15,20 @@ import { readState, requireAcceptedProfile, type CommandEnvelope } from './conte
  * The agent surface: how an external coding agent — the architecture's named
  * external actor — answers an `agent` step through Continuity's own CLI.
  *
- * `agentBrief` is a read-only query, taken without the lock. `submitAgentAnswer`
+ * `inferenceBrief` is a read-only query, taken without the lock. `submitAgentAnswer`
  * validates everything it can at submission time — before any Run — stamps
  * provenance, and writes the Case-bound submission into the consumer answers
  * file. It appends no ledger event: a submission is consumer input, not
  * product truth, and the Run that consumes it records what was used.
  */
 
-export interface AgentBriefInput {
+export interface InferenceBriefInput {
   readonly caseId: string;
   readonly procedureId: string;
   readonly procedureVersion: string;
 }
 
-export interface AgentBriefStep {
+export interface InferenceBriefStep {
   readonly stepId: string;
   readonly title: string;
   /** Verbatim from the versioned Procedure. */
@@ -44,7 +44,7 @@ export interface AgentBriefStep {
   readonly answerRef: 'cited-assertions';
 }
 
-export interface AgentBriefResult {
+export interface InferenceBriefResult {
   readonly caseId: string;
   readonly caseTitle: string;
   readonly intendedOutcome: string;
@@ -60,7 +60,7 @@ export interface AgentBriefResult {
   readonly procedureAcceptedAt: string | null;
   /** The declared test command whose TAP report is the step's evidence. */
   readonly testCommand: readonly string[];
-  readonly steps: readonly AgentBriefStep[];
+  readonly steps: readonly InferenceBriefStep[];
 }
 
 function agentSteps(steps: readonly { executor: string }[]): ProcedureAgentStep[] {
@@ -73,10 +73,10 @@ function agentSteps(steps: readonly { executor: string }[]): ProcedureAgentStep[
   );
 }
 
-export async function agentBrief(
+export async function inferenceBrief(
   ports: ApplicationPorts,
-  input: AgentBriefInput,
-): Promise<AgentBriefResult> {
+  input: InferenceBriefInput,
+): Promise<InferenceBriefResult> {
   const profile = await requireAcceptedProfile(ports);
   const procedure = await ports.definitions.loadProcedure(
     input.procedureId,
