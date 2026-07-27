@@ -80,6 +80,73 @@ export function assertCommandRefsBound(
   }
 }
 
+/**
+ * The role-named binding the declared-test Check reads. It is the one command
+ * the scanner proposes on its own, it carries the reviewed 120 s / 1 MiB /
+ * three-variable bounds, and a delegation step may never resolve its worker to
+ * it (ADR-0025 D-A).
+ */
+export const TEST_COMMAND_REF = 'test';
+
+/**
+ * Every `worker_ref` must name a command the current profile binds — and it
+ * must be a binding whose review was about a *worker*, not about a test.
+ *
+ * Continuity has no worker catalog and no worker profile, so a "worker binding"
+ * is not a type in the Profile: it is a name a delegation step references. The
+ * rule is therefore stated by name and refused by name (ADR-0025 D-A):
+ *
+ * 1. the binding exists in the accepted Profile;
+ * 2. it is never the role-named `test` binding, whose 120 s / 1 MiB / three
+ *    variables were reviewed for running a suite, not for running an agent;
+ * 3. no name is used as both a `worker_ref` and a `command_ref`, so a command
+ *    step can never quietly execute a worker binding, nor a worker step a
+ *    command one.
+ *
+ * Checked at `procedure accept` and again at Run time, because a later profile
+ * version may have dropped a binding a Procedure still references.
+ */
+export function assertWorkerRefsBound(
+  definition: ProcedureDefinition,
+  commands: Readonly<Record<string, unknown>>,
+  consequence: string,
+): void {
+  const workerRefs = new Set(
+    definition.steps.filter((step) => step.executor === 'delegation').map((step) => step.workerRef),
+  );
+  for (const step of definition.steps) {
+    if (step.executor !== 'delegation') continue;
+    if (commands[step.workerRef] === undefined) {
+      throw new UsageError(
+        `${definition.procedureId}@${definition.version} delegates to the bound command ` +
+          `"${step.workerRef}", which the accepted Project Profile does not bind, ${consequence}. ` +
+          `Bind it with \`continuity init --accept --bind-command ${step.workerRef} --reason ` +
+          '<code>` (a script package.json declares), or fix the worker_ref. Continuity never ' +
+          'chooses a coding agent: the worker is a command you declared and a human bound.',
+      );
+    }
+    if (step.workerRef === TEST_COMMAND_REF) {
+      throw new UsageError(
+        `${definition.procedureId}@${definition.version} step "${step.stepId}" delegates to the ` +
+          `role-named "${TEST_COMMAND_REF}" binding, ${consequence}. That binding is what the ` +
+          'declared-test Check reads, and its bounds were reviewed for running a suite rather ' +
+          'than for running a coding agent. Bind the worker under its own name and reference ' +
+          'that.',
+      );
+    }
+  }
+  for (const step of definition.steps) {
+    if (step.executor !== 'command' || !workerRefs.has(step.commandRef)) continue;
+    throw new UsageError(
+      `${definition.procedureId}@${definition.version} step "${step.stepId}" runs the bound ` +
+        `command "${step.commandRef}", which the same Procedure also delegates to as a worker, ` +
+        `${consequence}. A binding is reviewed as one thing or the other: the two executors have ` +
+        'different bounds and different risk, and conflating them is what the rename to ' +
+        '`inference`/`delegation` exists to prevent.',
+    );
+  }
+}
+
 export async function acceptProjectProcedure(
   ports: ApplicationPorts,
   envelope: CommandEnvelope,
@@ -91,6 +158,7 @@ export async function acceptProjectProcedure(
 
   const { definition, digest } = await validate(input.document);
   assertCommandRefsBound(definition, profile.commands, 'so it was not accepted');
+  assertWorkerRefsBound(definition, profile.commands, 'so it was not accepted');
 
   return withWriteSession(
     ports,

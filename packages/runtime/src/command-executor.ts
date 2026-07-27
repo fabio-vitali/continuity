@@ -1,17 +1,30 @@
 import { spawn } from 'node:child_process';
 
 import type { CommandSpec } from '@continuity/contracts/runtime';
-import { UsageError, type CommandOutcome, type CommandRunnerPort } from '@continuity/core';
+import {
+  UsageError,
+  type CommandOutcome,
+  type CommandRunOptions,
+  type CommandRunnerPort,
+} from '@continuity/core';
 
 /**
- * The `command` executor. It runs the consumer's own declared command as an
- * argv array — never a shell string, never string interpolation — from the
- * consumer root, with an allowlisted environment, a timeout, and a hard output
- * cap.
+ * The `command` executor — and the `delegation` executor's worker, which is the
+ * same thing with a Brief on its stdin and a different working directory. It
+ * runs a reviewed declared command as an argv array — never a shell string,
+ * never string interpolation — with an allowlisted environment, a timeout, and
+ * a hard output cap, all taken from the binding's own reviewed spec.
  *
- * It does not sandbox that command. Observe mode guarantees what *Continuity*
- * writes; a consumer command that writes files will write them, and Continuity
- * neither prevents nor conceals that.
+ * The two executors share one implementation deliberately (ADR-0025 D-G): the
+ * process-group discipline, the output caps and the timeout are the guarantees
+ * a delegated worker most needs, and two copies of them would drift.
+ *
+ * It sandboxes nothing. Observe mode guarantees what *Continuity* writes; a
+ * consumer command that writes files will write them, a delegated worker will
+ * write in the workspace it was given and can read whatever the owner's OS user
+ * can read, and Continuity neither prevents nor conceals either. That is
+ * **workspace isolation, not a security boundary**, and the product claims no
+ * containment it does not enforce.
  */
 export interface ChildProcessCommandRunnerOptions {
   readonly cwd: string;
@@ -103,7 +116,7 @@ export class ChildProcessCommandRunner implements CommandRunnerPort {
     this.#now = options.now ?? Date.now;
   }
 
-  run(spec: CommandSpec): Promise<CommandOutcome> {
+  run(spec: CommandSpec, options: CommandRunOptions = {}): Promise<CommandOutcome> {
     const [command, ...args] = spec.argv;
     if (!command) {
       throw new UsageError('The reviewed Project Profile declares an empty test command.');
@@ -115,13 +128,15 @@ export class ChildProcessCommandRunner implements CommandRunnerPort {
 
     return new Promise<CommandOutcome>((resolve, reject) => {
       const child = spawn(command, args, {
-        cwd: this.#cwd,
+        cwd: options.cwd ?? this.#cwd,
         env: allowlistedEnv(spec, this.#env),
         shell: false,
-        stdio: ['ignore', 'pipe', 'pipe'],
+        // A worker is given its Brief on stdin and nothing else; a command
+        // step is given nothing at all, exactly as before.
+        stdio: [options.stdin === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
         // Not a sandbox and not a widening: the child leads its own process
-        // group so a timeout can terminate the tree it started as a unit. The
-        // bounds are untouched.
+        // group so a timeout — or a Ctrl-C — can terminate the tree it started
+        // as a unit. The bounds are untouched.
         detached: TERMINATES_PROCESS_GROUP,
       });
 
@@ -147,7 +162,27 @@ export class ChildProcessCommandRunner implements CommandRunnerPort {
         child.kill(signal);
       };
 
+      /**
+       * A Ctrl-C that leaves a coding agent running is a real hazard, and
+       * closing it is part of cancel basics (ADR-0025 D-G). The listener
+       * terminates the child's process group and then re-raises the signal
+       * with the default behaviour restored, so the CLI still dies exactly the
+       * way it would have.
+       */
+      const onInterrupt = (signal: NodeJS.Signals) => {
+        terminate(signal);
+        detachInterrupt();
+        process.kill(process.pid, signal);
+      };
+      const detachInterrupt = () => {
+        process.removeListener('SIGINT', onInterrupt);
+        process.removeListener('SIGTERM', onInterrupt);
+      };
+      process.on('SIGINT', onInterrupt);
+      process.on('SIGTERM', onInterrupt);
+
       const clearTimers = () => {
+        detachInterrupt();
         clearTimeout(timeout);
         if (killTimer) clearTimeout(killTimer);
         if (settleTimer) clearTimeout(settleTimer);
@@ -170,6 +205,14 @@ export class ChildProcessCommandRunner implements CommandRunnerPort {
 
       child.stdout?.on('data', (chunk: Buffer) => stdout.append(chunk));
       child.stderr?.on('data', (chunk: Buffer) => stderr.append(chunk));
+
+      if (options.stdin !== undefined && child.stdin) {
+        // A worker that never reads its stdin must not fail the Run: the pipe
+        // is closed either way, and an EPIPE here is the worker's choice, not
+        // an error in the observation.
+        child.stdin.on('error', () => undefined);
+        child.stdin.end(options.stdin, 'utf8');
+      }
 
       const finish = (code: number | null, signal: NodeJS.Signals | null) => {
         if (settled) return;

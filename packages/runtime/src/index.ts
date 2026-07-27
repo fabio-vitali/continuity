@@ -27,6 +27,7 @@ export {
   ChildProcessCommandRunner,
   type ChildProcessCommandRunnerOptions,
 } from './command-executor.js';
+export { GitCloneWorkspace, type GitCloneWorkspaceOptions } from './delegated-workspace.js';
 export {
   DeclaredCommandSucceedsCheck,
   DECLARED_COMMAND_SUCCEEDS_ID,

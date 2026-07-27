@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
-import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -552,6 +552,106 @@ describe('the command executor', () => {
     // after the deadline. Wait past that moment, then look.
     await sleep(Math.max(0, startedAt + markerAfterMs + 1500 - Date.now()));
     await expect(readdir(cwd)).resolves.not.toContain(survivedMarker);
+  }, 20000);
+
+  it('gives a worker its Brief on stdin, in a directory the caller names', async () => {
+    // The Brief reaches a worker on stdin and nowhere else: never as an
+    // interpolated argument, never as a file planted in the workspace (which
+    // would pollute the diff), never through the environment (ADR-0025 D-A).
+    const workspace = await mkdtemp(join(tmpdir(), 'continuity-worker-cwd-'));
+    try {
+      const runner = new ChildProcessCommandRunner({ cwd });
+      const outcome = await runner.run(
+        spec([
+          process.execPath,
+          '-e',
+          'let brief = "";' +
+            'process.stdin.on("data", (c) => { brief += c; });' +
+            'process.stdin.on("end", () => { process.stdout.write(process.cwd() + "|" + brief); });',
+        ]),
+        { cwd: workspace, stdin: '# the Brief a human accepted\n' },
+      );
+      const [reportedCwd, brief] = outcome.stdout.split('|');
+      expect(await realpath(reportedCwd ?? '')).toBe(await realpath(workspace));
+      expect(brief).toBe('# the Brief a human accepted\n');
+    } finally {
+      await rm(workspace, { recursive: true, force: true });
+    }
+  });
+
+  it('does not fail a worker that never reads the Brief it was given', async () => {
+    // A worker closing its stdin unread is its own choice, not an error in the
+    // observation: the pipe's EPIPE must never fail a Run.
+    const runner = new ChildProcessCommandRunner({ cwd });
+    const outcome = await runner.run(
+      spec([process.execPath, '-e', 'process.stdout.write("ignored the brief")']),
+      { stdin: 'x'.repeat(200000) },
+    );
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.stdout).toBe('ignored the brief');
+  });
+
+  it('terminates the whole process tree a timed-out worker started', async () => {
+    // The same discipline the command executor already applies, exercised
+    // through the worker path: one implementation, so the two executors cannot
+    // drift (ADR-0025 D-G). A coding agent spawns compilers, test runners and
+    // language servers; a timeout that left them running would make the record
+    // say something that is not what happened.
+    const workspace = await mkdtemp(join(tmpdir(), 'continuity-worker-tree-'));
+    const survivedMarker = 'worker-grandchild-outlived-the-deadline.txt';
+    const markerPath = join(workspace, survivedMarker);
+    const markerAfterMs = 3000;
+    const resolveBoundMs = 8000;
+
+    await writeFile(
+      join(workspace, 'grandchild.cjs'),
+      'const { writeFileSync } = require("node:fs");\n' +
+        'setTimeout(() => writeFileSync(process.argv[2], "the grandchild outlived the deadline\\n"), Number(process.argv[3]));\n' +
+        'setTimeout(() => {}, 30000);\n',
+      'utf8',
+    );
+    await writeFile(
+      join(workspace, 'worker.cjs'),
+      // A worker that reads its Brief, spawns a child that outlives it, and
+      // then hangs — the shape of a coding agent that wedges.
+      'const { spawn } = require("node:child_process");\n' +
+        'const { join } = require("node:path");\n' +
+        'process.stdin.resume();\n' +
+        'spawn(process.execPath, [join(__dirname, "grandchild.cjs"), process.argv[2], process.argv[3]], { stdio: "inherit" });\n' +
+        'setTimeout(() => {}, 30000);\n',
+      'utf8',
+    );
+
+    try {
+      const runner = new ChildProcessCommandRunner({ cwd, killGraceMs: 200 });
+      const startedAt = Date.now();
+      const outcome = await Promise.race([
+        runner.run(
+          spec(
+            [process.execPath, join(workspace, 'worker.cjs'), markerPath, String(markerAfterMs)],
+            { timeoutMs: 1000 },
+          ),
+          { cwd: workspace, stdin: '# a Brief the worker never finishes reading\n' },
+        ),
+        new Promise<never>((_, reject) => {
+          const bound = setTimeout(
+            () => reject(new Error('run() did not resolve: a surviving grandchild holds stdio.')),
+            resolveBoundMs,
+          );
+          bound.unref?.();
+        }),
+      ]);
+
+      expect(outcome.timedOut).toBe(true);
+      expect(Date.now() - startedAt).toBeLessThan(resolveBoundMs);
+
+      // Falsifiable: had the worker's grandchild survived its process group's
+      // termination, it would have written this marker after the deadline.
+      await sleep(Math.max(0, startedAt + markerAfterMs + 1500 - Date.now()));
+      await expect(readdir(workspace)).resolves.not.toContain(survivedMarker);
+    } finally {
+      await rm(workspace, { recursive: true, force: true });
+    }
   }, 20000);
 
   it('reports a command that cannot be started as a usage error', async () => {

@@ -7,6 +7,7 @@ import type {
   Case,
   CheckDefinition,
   CheckResult,
+  CommandSpec,
   Decision,
   DomainEvent,
   EvidenceReference,
@@ -34,7 +35,10 @@ import type {
   Clock,
   CommandOutcome,
   CommandRunnerPort,
+  CommandRunOptions,
   DefinitionSourcePort,
+  DelegatedWorkspace,
+  DelegatedWorkspacePort,
   DiagnosticsStorePort,
   DigestPort,
   EvidencePutRequest,
@@ -49,9 +53,11 @@ import type {
   ProfileStorePort,
   ProjectScannerPort,
   ResolvedBrief,
+  SourceObservation,
   SpanHandle,
   TelemetryPort,
   TestReportPort,
+  WorkspaceDiff,
 } from './ports.js';
 
 export class FixedClock implements Clock {
@@ -163,6 +169,9 @@ export class InMemoryEvidenceStore implements EvidenceStorePort {
       sanitized: false,
       availability: 'retained',
       retentionReason: request.retentionReason,
+      // Absent means `runner`, which is what it always meant; a delegated run
+      // states it on every observation it records (ADR-0025 D-E).
+      ...(request.producer ? { producer: request.producer } : {}),
     };
   }
   async read(digest: string): Promise<string | null> {
@@ -268,6 +277,51 @@ export const OFFICIAL_PROCEDURE: ProcedureDefinition = {
       checkVersion: '1.0.0',
     },
   ],
+};
+
+/**
+ * A consumer-owned Procedure with a delegation step: the worker runs first in a
+ * standalone clone, then the declared test runs **in that clone**, then the
+ * Check judges the report the test published there. The order is the point —
+ * a test that ran anywhere else would judge the wrong tree (ADR-0025 D-C).
+ */
+export const DELEGATION_PROCEDURE: ProcedureDefinition = {
+  schemaVersion: '0.4.0',
+  procedureId: 'project.delegate-then-verify',
+  version: '1.0.0',
+  title: 'Delegate the work, then verify it with the declared test',
+  provenance: 'project',
+  mutating: false,
+  steps: [
+    {
+      stepId: 'delegate',
+      title: 'Delegate to the declared worker',
+      executor: 'delegation',
+      workerRef: 'worker',
+      briefRef: { briefId: 'project.stand-in', version: '1.0.0' },
+    },
+    {
+      stepId: 'run-declared-test',
+      title: 'Run the declared test command',
+      executor: 'command',
+      commandRef: 'test',
+    },
+    {
+      stepId: 'evaluate-declared-test',
+      title: 'Evaluate the declared-test Check',
+      executor: 'check',
+      checkId: 'official.declared-test-passes',
+      checkVersion: '1.0.0',
+    },
+  ],
+};
+
+/** The reviewed worker binding a human bound beside `test`. */
+export const WORKER_COMMAND: CommandSpec = {
+  argv: ['npm', 'run', '--silent', 'agent'],
+  timeoutMs: 600000,
+  maxOutputBytes: 1048576,
+  envAllowlist: ['PATH', 'HOME', 'LANG'],
 };
 
 export const OFFICIAL_CHECK: CheckDefinition = {
@@ -452,6 +506,70 @@ export class StubBriefSource implements BriefSourcePort {
   }
 }
 
+/**
+ * A delegated workspace that exists only in memory. It reports a clone that
+ * changed nothing and a consumer repository that did not move, so a test has to
+ * ask for a boundary breach or a diff deliberately.
+ */
+export class StubWorkspace implements DelegatedWorkspacePort {
+  #created = 0;
+  #disposed = 0;
+  readonly captured: { path: string; patch: string }[] = [];
+
+  constructor(
+    private readonly options: {
+      readonly diff?: Partial<WorkspaceDiff>;
+      readonly before?: SourceObservation;
+      readonly after?: SourceObservation;
+      readonly refuseCapture?: string;
+    } = {},
+  ) {}
+
+  get createdCount(): number {
+    return this.#created;
+  }
+  get disposedCount(): number {
+    return this.#disposed;
+  }
+
+  async create(): Promise<DelegatedWorkspace> {
+    this.#created += 1;
+    return { path: `/tmp/continuity-workspace-${this.#created}`, baseRevision: 'a'.repeat(40) };
+  }
+
+  async observeSource(): Promise<SourceObservation> {
+    const seen = this.#created === 0;
+    const observation = seen ? this.options.before : this.options.after;
+    return observation ?? { head: 'a'.repeat(40), changedPaths: [], pathsTruncated: false };
+  }
+
+  async diff(): Promise<WorkspaceDiff> {
+    return {
+      changedPaths: [],
+      pathsTruncated: false,
+      filesChanged: 0,
+      insertions: 0,
+      deletions: 0,
+      patch: '',
+      patchTruncated: false,
+      ...this.options.diff,
+    };
+  }
+
+  async dispose(): Promise<void> {
+    this.#disposed += 1;
+  }
+
+  async assertCaptureTarget(path: string): Promise<void> {
+    if (this.options.refuseCapture) throw new UsageError(this.options.refuseCapture);
+    if (path.length === 0) throw new UsageError('--diff-out expects a path.');
+  }
+
+  async captureDiff(path: string, patch: string): Promise<void> {
+    this.captured.push({ path, patch });
+  }
+}
+
 export const STUB_BRIEF =
   '# Make the declared suite pass\n\nA stand-in Brief, used by tests only.\n';
 
@@ -500,9 +618,16 @@ export class UnavailableModelInvocation implements ModelInvocationPort {
 
 export class StubCommandRunner implements CommandRunnerPort {
   calls = 0;
-  constructor(private readonly outcome: Partial<CommandOutcome> = {}) {}
-  async run(): Promise<CommandOutcome> {
+  /** Every invocation, so a test can assert where a step ran and what it was given. */
+  readonly invocations: { argv: readonly string[]; options: CommandRunOptions }[] = [];
+  constructor(
+    private readonly outcome: Partial<CommandOutcome> = {},
+    /** Keyed by the binding's first argv element, for a Run with more than one command. */
+    private readonly byArgv: Readonly<Record<string, Partial<CommandOutcome>>> = {},
+  ) {}
+  async run(spec: CommandSpec, options: CommandRunOptions = {}): Promise<CommandOutcome> {
     this.calls += 1;
+    this.invocations.push({ argv: spec.argv, options });
     return {
       exitCode: 0,
       signal: null,
@@ -513,6 +638,7 @@ export class StubCommandRunner implements CommandRunnerPort {
       stderrTruncated: false,
       durationMs: 0,
       ...this.outcome,
+      ...(this.byArgv[spec.argv[0] ?? ''] ?? {}),
     };
   }
 }
@@ -571,6 +697,7 @@ export interface TestPortsOverrides {
   readonly checks?: CheckEvaluatorPort;
   readonly definitions?: DefinitionSourcePort;
   readonly briefs?: BriefSourcePort;
+  readonly workspace?: DelegatedWorkspacePort;
   readonly scanner?: ProjectScannerPort;
   readonly clock?: Clock;
   readonly models?: ModelInvocationPort;
@@ -595,6 +722,7 @@ export function createTestPorts(overrides: TestPortsOverrides = {}): Application
     scanner: overrides.scanner ?? new StubScanner(),
     definitions: overrides.definitions ?? new StubDefinitions(),
     briefs: overrides.briefs ?? new StubBriefSource(),
+    workspace: overrides.workspace ?? new StubWorkspace(),
     commands: overrides.commands ?? new StubCommandRunner(),
     checks: overrides.checks ?? new StubCheckEvaluator(),
     reports: new StubTestReport(),

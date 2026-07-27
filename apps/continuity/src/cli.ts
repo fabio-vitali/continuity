@@ -86,6 +86,9 @@ const HELP = `continuity ${CONTINUITY_VERSION} — observe mode
                                                    Markdown a delegated worker is given — pinning
                                                    the bytes you read
   continuity run start --case <id> --procedure <id@version>
+       [--diff-out <path>]                         hand the diff a delegated run observed to a fresh
+                                                   file outside this repository, before the clone is
+                                                   destroyed; unset, it evaporates with the clone
   continuity agent brief <case-id> --procedure <id@version>
                                                    what a pending agent step needs, and how to submit
   continuity agent submit --case <id> --procedure <id@version> --reported-model <id>
@@ -611,6 +614,7 @@ async function dispatch(
         caseId: command.caseId,
         procedureId: command.procedure.id,
         procedureVersion: command.procedure.version,
+        ...(command.diffOut === null ? {} : { diffOut: resolve(deps.cwd, command.diffOut) }),
       });
       emit(
         {
@@ -621,6 +625,9 @@ async function dispatch(
           summary: result.summary,
           steps: result.steps.map((step) => toRecord(step)),
           checks: result.checkResults.map((check) => toRecord(check)),
+          ...(result.diffCapturedTo === undefined
+            ? {}
+            : { diff_captured_to: result.diffCapturedTo }),
         },
         renderRunOutcome(result, options.verbosity),
       );

@@ -674,7 +674,17 @@ export interface RunStepCompletedDataThrough03 {
 export interface EvidenceReference {
   evidence_id: string;
   digest: string;
-  kind: 'command-stdout' | 'command-stderr' | 'agent-answer';
+  kind:
+    | 'command-stdout'
+    | 'command-stderr'
+    | 'agent-answer'
+    | 'worker-stdout'
+    | 'worker-stderr'
+    | 'workspace-diff';
+  /**
+   * Who produced this observation: the `runner` — Continuity's own evaluator, which computed or captured it — or the `worker`, a delegated coding agent whose output is recorded and never believed (ADR-0025 D-E). Absent means `runner`, which is what it always meant: until delegation arrived there was no second possible producer, so no field was needed. It is stated explicitly on every observation a delegated run records, which is what makes an unenforced boundary observable.
+   */
+  producer?: 'runner' | 'worker';
   bytes: number;
   truncated: boolean;
   sanitized: boolean;
@@ -771,9 +781,13 @@ export interface RunStepCompletedData {
   step_index: number;
   title: string;
   /**
-   * The typed executor that ran. `inference` is the canonical name of the one bounded model-answered executor; the first epoch recorded it as `agent`, a name that described what it was not yet (ADR-0024 D-E).
+   * The typed executor that ran. `inference` is the canonical name of the one bounded model-answered executor; the first epoch recorded it as `agent`, a name that described what it was not yet (ADR-0024 D-E). `delegation` is the coding-worker executor the delegated-run loop added at 0.5.0 (ADR-0025) — a different risk profile, and deliberately a different name.
    */
-  executor: 'command' | 'check' | 'inference';
+  executor: 'command' | 'check' | 'inference' | 'delegation';
+  /**
+   * Where a `command` step executed. `consumer-root` is the default and was the only possibility before delegation existed. `delegated-workspace` means it ran in the standalone clone a delegation step earlier in the same Run created — which is what makes “the declared Checks judged the agent’s work” true rather than a claim about the wrong tree (ADR-0025 D-C). Absent on a step for which the question does not arise.
+   */
+  workspace?: 'consumer-root' | 'delegated-workspace';
   status: 'passed' | 'failed';
   action: string;
   started_at: string;
@@ -795,12 +809,79 @@ export interface RunStepCompletedData {
     answer: AgentAnswer;
     answer_evidence: EvidenceReference;
   };
+  /**
+   * What a delegated run observed. Every field here is an OBSERVATION and none of it is a verdict: the worker’s exit code, signal and output are recorded and change nothing, exactly as a command’s do, and the declared Checks are the only thing that decides (invariant 6). Nothing the worker printed is ever read as an instruction, a parameter, or a claim about what it changed — the diff is Continuity’s own, computed with bounded read-only git commands in the clone.
+   */
+  delegation_result?: {
+    /**
+     * The reviewed bound command the consumer declared as its worker. Continuity named no agent, vendor, or model.
+     */
+    worker_ref: string;
+    /**
+     * The accepted Brief the worker was given on stdin, pinned by the digest its acceptance recorded.
+     */
+    brief: {
+      brief_id: string;
+      version: string;
+      digest: string;
+    };
+    /**
+     * The disposable clone the worker ran in: a directory Continuity created in temporary space and destroyed at the end of the Run. `isolation` is a label, not a boundary — the agent ran under the owner’s OS user and could read whatever that user can read.
+     */
+    workspace: {
+      kind: 'standalone-clone';
+      isolation: 'workspace-isolation-not-a-security-boundary';
+      /**
+       * The commit the clone started from — the Run’s own source revision, which is what the diff below is taken against.
+       */
+      base_revision: string;
+    };
+    exit_code: number | null;
+    signal: string | null;
+    timed_out: boolean;
+    duration_ms: number;
+    stdout: EvidenceReference;
+    stderr: EvidenceReference;
+    /**
+     * Continuity’s own observation of what changed in the clone, computed after the worker exited with bounded read-only git commands. The worker was never asked what it changed and its account of its own work is never parsed.
+     */
+    diff: {
+      producer: 'runner';
+      changed_paths: string[];
+      paths_truncated: boolean;
+      files_changed: number;
+      insertions: number;
+      deletions: number;
+      patch: EvidenceReference;
+    };
+    /**
+     * The consumer repository’s own HEAD and working-tree status, read immediately before and immediately after the worker ran (ADR-0025 D-F). A diff of the clone cannot see outside the clone, so this is the only thing that can make deferral entry 5’s trigger — “an agent run mutates something outside its workspace” — fire on evidence rather than on worry. Its failure fails the Run.
+     */
+    boundary: {
+      producer: 'runner';
+      /**
+       * The one directory whose change is not the worker’s: the Run is writing its own record there. Everything else in the consumer’s tree is compared.
+       */
+      excludes: '.continuity/';
+      before: SourceObservation;
+      after: SourceObservation;
+      unchanged: boolean;
+    };
+  };
   effects: {
     effect_id: string;
     type: 'none';
     summary: string;
     reversible: boolean;
   }[];
+}
+/**
+ * One bounded, read-only reading of the consumer repository: its HEAD and the paths its working tree reports as changed, with `.continuity/` excluded.
+ */
+export interface SourceObservation {
+  head: string;
+  changed_paths: string[];
+  paths_truncated: boolean;
 }
 export interface EnvelopeCheckEvaluated {
   type: 'check.evaluated';
@@ -1143,7 +1224,7 @@ export interface CheckDefinition {
  * A reusable, versioned way to perform work through a small set of typed executors. Immutable by id and version.
  */
 export interface ProcedureDefinition {
-  schema_version: '0.1.0' | '0.2.0' | '0.3.0';
+  schema_version: '0.1.0' | '0.2.0' | '0.3.0' | '0.4.0';
   procedure_id: string;
   version: string;
   title: string;
@@ -1153,8 +1234,8 @@ export interface ProcedureDefinition {
    * @minItems 1
    */
   steps: [
-    ProcedureCommandStep | ProcedureCheckStep | ProcedureAgentStep,
-    ...(ProcedureCommandStep | ProcedureCheckStep | ProcedureAgentStep)[],
+    ProcedureCommandStep | ProcedureCheckStep | ProcedureAgentStep | ProcedureDelegationStep,
+    ...(ProcedureCommandStep | ProcedureCheckStep | ProcedureAgentStep | ProcedureDelegationStep)[],
   ];
 }
 export interface ProcedureCommandStep {
@@ -1174,7 +1255,7 @@ export interface ProcedureCheckStep {
   check_version: string;
 }
 /**
- * A step answered from outside the product. Everything it may be given and everything it may return is declared here and nowhere else: the objective is system-authored and versioned with the Procedure, the model and effort come from this definition rather than from any per-run flag, and the answer shape is closed. The executor is named `inference`: one bounded, structured model answer. `agent` is a frozen deprecated alias for exactly the same executor, dispatched identically, and it exists for one reason only — so a Procedure whose digest a committed ledger already pins keeps loading byte-identical (ADR-0024 D-E). No newly authored definition uses it, and `delegation` is reserved, not defined: it enters the schema the day the delegated-run loop does.
+ * A step answered from outside the product. Everything it may be given and everything it may return is declared here and nowhere else: the objective is system-authored and versioned with the Procedure, the model and effort come from this definition rather than from any per-run flag, and the answer shape is closed. The executor is named `inference`: one bounded, structured model answer. `agent` is a frozen deprecated alias for exactly the same executor, dispatched identically, and it exists for one reason only — so a Procedure whose digest a committed ledger already pins keeps loading byte-identical (ADR-0024 D-E). No newly authored definition uses it. `delegation` is now defined — the delegated-run loop arrived in increment 17 — and the two executors can never be silently conflated, which is what the rename was for.
  */
 export interface ProcedureAgentStep {
   step_id: string;
@@ -1208,6 +1289,25 @@ export interface ProcedureAgentStep {
 export interface ModelSelection1 {
   catalog_id: string;
   effort: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+}
+/**
+ * A step performed by a coding agent the CONSUMER declared — the delegated-run loop, §6 step 1 (ADR-0025). It names two things and nothing else: a `worker_ref`, the name of a reviewed bound command in the accepted Project Profile, exactly as a `command` step names a `command_ref`; and a `brief_ref`, an accepted Brief pinned by digest. There is no worker catalog, no worker profile, no model selection, and no per-run choice of agent: Continuity never names a coding agent, a vendor, or a model for delegated work. The worker runs in a standalone clone Continuity makes and destroys, reads the Brief on stdin, and writes only there — that is **workspace isolation, not a security boundary**: the agent runs under the owner's OS user, and the product claims no containment it does not enforce. Its exit code is an observation and decides nothing; the declared Checks decide.
+ */
+export interface ProcedureDelegationStep {
+  step_id: string;
+  title: string;
+  executor: 'delegation';
+  /**
+   * The name of a reviewed bound command in the Project Profile, verbatim. Resolution happens at `procedure accept` and again at Run time; a name the current profile does not bind refuses by name. It may never be the role-named `test` binding, and a `command` step may never reference a name a delegation step uses as its worker — the two executors keep their own reviewed bounds.
+   */
+  worker_ref: string;
+  /**
+   * The accepted Brief the worker is given, by id and version. At Run time it loads only while its bytes still hash to the digest its acceptance recorded; an edit refuses by name, exactly as a drifted Procedure does.
+   */
+  brief_ref: {
+    brief_id: string;
+    version: string;
+  };
 }
 /**
  * The product-shipped, versioned catalog an `agent` step's model reference resolves against. Each entry declares how it is answered; who answers a step is routed on that declaration alone, never inferred from the entry id, from key presence, or from answer absence, and nothing falls back from one channel to another. Environment resolution and catalog-version snapshots are deferred.

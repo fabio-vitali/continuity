@@ -48,6 +48,9 @@ export {
 } from './application/briefs.js';
 export {
   acceptProjectProcedure,
+  assertCommandRefsBound,
+  assertWorkerRefsBound,
+  TEST_COMMAND_REF,
   type AcceptProcedureInput,
   type AcceptProcedureResult,
   type ProjectProcedureValidator,
@@ -113,8 +116,11 @@ export type {
   Clock,
   CommandOutcome,
   CommandRunnerPort,
+  CommandRunOptions,
   ContextSlice,
   DefinitionSourcePort,
+  DelegatedWorkspace,
+  DelegatedWorkspacePort,
   DiagnosticsStorePort,
   DiagnosticsSummary,
   DigestPort,
@@ -135,12 +141,14 @@ export type {
   ProjectScanOptions,
   ResolvedBrief,
   ResolvedDefinition,
+  SourceObservation,
   SourceRevisionPort,
   SpanAttributes,
   SpanHandle,
   SpanOptions,
   TelemetryPort,
   TestReportPort,
+  WorkspaceDiff,
 } from './ports.js';
 export {
   emptyProjection,

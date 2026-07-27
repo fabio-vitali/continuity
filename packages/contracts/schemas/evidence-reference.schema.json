@@ -22,7 +22,18 @@
       "$ref": "./common.schema.json#/$defs/sha256_digest"
     },
     "kind": {
-      "enum": ["command-stdout", "command-stderr", "agent-answer"]
+      "enum": [
+        "command-stdout",
+        "command-stderr",
+        "agent-answer",
+        "worker-stdout",
+        "worker-stderr",
+        "workspace-diff"
+      ]
+    },
+    "producer": {
+      "description": "Who produced this observation: the `runner` \u2014 Continuity's own evaluator, which computed or captured it \u2014 or the `worker`, a delegated coding agent whose output is recorded and never believed (ADR-0025 D-E). Absent means `runner`, which is what it always meant: until delegation arrived there was no second possible producer, so no field was needed. It is stated explicitly on every observation a delegated run records, which is what makes an unenforced boundary observable.",
+      "enum": ["runner", "worker"]
     },
     "bytes": {
       "type": "integer",

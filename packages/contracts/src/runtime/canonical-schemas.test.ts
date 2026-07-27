@@ -428,16 +428,79 @@ describe('additive versioning over immutable instances', () => {
     ],
   });
 
-  it('procedure-definition accepts every version it has written and refuses a fourth', () => {
-    for (const schemaVersion of ['0.1.0', '0.2.0', '0.3.0']) {
+  it('procedure-definition accepts every version it has written and refuses a fifth', () => {
+    for (const schemaVersion of ['0.1.0', '0.2.0', '0.3.0', '0.4.0']) {
       expect(
         validateRecord('procedure-definition.schema.json', procedureFor(schemaVersion)).valid,
         schemaVersion,
       ).toBe(true);
     }
-    expect(validateRecord('procedure-definition.schema.json', procedureFor('0.4.0')).valid).toBe(
+    expect(validateRecord('procedure-definition.schema.json', procedureFor('0.5.0')).valid).toBe(
       false,
     );
+  });
+
+  it('admits a delegation step naming a worker and a Brief, and nothing else', () => {
+    const withDelegation = (step: Record<string, unknown>) => ({
+      schema_version: '0.4.0',
+      procedure_id: 'project.delegate-then-verify',
+      version: '1.0.0',
+      title: 'Delegate the work, then verify it',
+      provenance: 'project',
+      mutating: false,
+      steps: [step],
+    });
+    const step = {
+      step_id: 'delegate',
+      title: 'Delegate to the declared worker',
+      executor: 'delegation',
+      worker_ref: 'agent',
+      brief_ref: { brief_id: 'project.fix-the-suite', version: '1.0.0' },
+    };
+    expect(validateRecord('procedure-definition.schema.json', withDelegation(step))).toEqual({
+      valid: true,
+    });
+    // A delegation step names a worker and a Brief. It never names a model, an
+    // agent, a vendor, or an isolation profile: Continuity chooses none of
+    // those, so there is nowhere for one to be written (ADR-0025 D-A).
+    for (const extra of [
+      { model: { catalog_id: 'anthropic.claude-haiku-4-5', effort: 'low' } },
+      { worker_profile: 'claude-code' },
+      { isolation: 'microvm' },
+      { objective: 'free text has nowhere to go' },
+    ]) {
+      expect(
+        validateRecord('procedure-definition.schema.json', withDelegation({ ...step, ...extra }))
+          .valid,
+        JSON.stringify(extra),
+      ).toBe(false);
+    }
+  });
+
+  it('records producer identity on evidence, optional and bounded to two values', () => {
+    const reference = {
+      evidence_id: 'ev-0123456789ab',
+      digest: `sha256:${'3'.repeat(64)}`,
+      kind: 'worker-stdout',
+      bytes: 12,
+      truncated: false,
+      sanitized: false,
+      availability: 'retained',
+      retention_reason: 'explanation-context',
+    };
+    // Absent means `runner`: every reference written before delegation existed
+    // is exactly this shape, and it stays valid.
+    expect(validateRecord('evidence-reference.schema.json', reference).valid).toBe(true);
+    expect(
+      validateRecord('evidence-reference.schema.json', { ...reference, producer: 'worker' }).valid,
+    ).toBe(true);
+    expect(
+      validateRecord('evidence-reference.schema.json', { ...reference, producer: 'runner' }).valid,
+    ).toBe(true);
+    expect(
+      validateRecord('evidence-reference.schema.json', { ...reference, producer: 'the agent' })
+        .valid,
+    ).toBe(false);
   });
 
   it('keeps the advisory request optional, closed, and catalog-shaped', () => {

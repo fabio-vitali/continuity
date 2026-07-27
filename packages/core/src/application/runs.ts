@@ -4,6 +4,7 @@ import type {
   CheckDefinition,
   CheckResult,
   ComposedContext,
+  DelegationResult,
   EvidenceReference,
   ProcedureAgentStep,
   ProcedureDefinition,
@@ -35,16 +36,26 @@ import type {
   ApplicationPorts,
   CommandOutcome,
   ContextSlice,
+  DelegatedWorkspace,
+  ResolvedBrief,
   ResolvedDefinition,
 } from '../ports.js';
 import type { CaseState } from '../projection.js';
 import { requireAcceptedProfile, withWriteSession, type CommandEnvelope } from './context.js';
-import { assertCommandRefsBound } from './procedures.js';
+import { assertCommandRefsBound, assertWorkerRefsBound } from './procedures.js';
 
 export interface StartRunInput {
   readonly caseId: string;
   readonly procedureId: string;
   readonly procedureVersion: string;
+  /**
+   * A fresh file, outside the consumer repository, to receive the diff a
+   * delegated run observed, before the clone is disposed (ADR-0025 D-K). Unset,
+   * the diff evaporates with the clone, and that stays the default. It is not
+   * an external effect of any kind: no branch, no push, no pull request. The
+   * human applies the patch by hand or does not.
+   */
+  readonly diffOut?: string;
 }
 
 export interface StartRunResult {
@@ -68,6 +79,12 @@ export interface StartRunResult {
    * already pins the definition digest, which is the stronger statement.
    */
   readonly procedureProvenance: 'product' | 'project';
+  /**
+   * Where the observed diff was handed over, when `--diff-out` asked for it and
+   * the boundary observation held. Rendered, never persisted: the diff itself
+   * is Proof, cited by digest in the record.
+   */
+  readonly diffCapturedTo?: string;
 }
 
 const NO_EFFECT_SUMMARY = 'No effect: the Procedure declares no mutation.';
@@ -121,18 +138,25 @@ function conditionEvaluations(
 async function storeCommandEvidence(
   ports: ApplicationPorts,
   outcome: CommandOutcome,
+  /**
+   * Stated explicitly on a delegated run, where a second possible producer
+   * exists; absent otherwise, which is what it has always meant (ADR-0025 D-E).
+   */
+  producer?: 'runner',
 ): Promise<{ stdout: EvidenceReference; stderr: EvidenceReference }> {
   const stdout = await ports.evidence.put({
     kind: 'command-stdout',
     payload: outcome.stdout,
     truncated: outcome.stdoutTruncated,
     retentionReason: 'required-by-completion-rule',
+    ...(producer ? { producer } : {}),
   });
   const stderr = await ports.evidence.put({
     kind: 'command-stderr',
     payload: outcome.stderr,
     truncated: outcome.stderrTruncated,
     retentionReason: 'explanation-context',
+    ...(producer ? { producer } : {}),
   });
   return { stdout, stderr };
 }
@@ -229,6 +253,34 @@ export async function startRunCommand(
   // Re-resolved at every Run, not only at acceptance: a later profile version
   // may have dropped a binding this Procedure still references.
   assertCommandRefsBound(procedure.definition, profile.commands, 'so the Run cannot start');
+  assertWorkerRefsBound(procedure.definition, profile.commands, 'so the Run cannot start');
+
+  // Every Brief a delegation step names is resolved here, before the Run
+  // record exists: a Brief that was never accepted, or whose bytes no longer
+  // hash to the digest the acceptance recorded, refuses by name exactly as a
+  // drifted Procedure does — and it refuses before anything is written
+  // (ADR-0025 D-B).
+  const briefs = new Map<string, ResolvedBrief>();
+  const delegates = procedure.definition.steps.some((step) => step.executor === 'delegation');
+  for (const step of procedure.definition.steps) {
+    if (step.executor !== 'delegation') continue;
+    const key = `${step.briefRef.briefId}@${step.briefRef.version}`;
+    if (briefs.has(key)) continue;
+    briefs.set(key, await ports.briefs.loadBrief(step.briefRef.briefId, step.briefRef.version));
+  }
+
+  // The diff-capture target is judged before anything runs, so a refusal can
+  // never arrive after a worker has already done its work.
+  if (input.diffOut !== undefined) {
+    if (!delegates) {
+      throw new UsageError(
+        `--diff-out names the file that receives the diff a delegated run observed, and ` +
+          `${procedure.definition.procedureId}@${procedure.definition.version} has no delegation ` +
+          'step. There is no diff to hand over.',
+      );
+    }
+    await ports.workspace.assertCaptureTarget(input.diffOut);
+  }
 
   return withWriteSession(ports, envelope, 'continuity.run.start', undefined, async (session) => {
     const caseState = session.state.cases.get(input.caseId);
@@ -325,6 +377,15 @@ export async function startRunCommand(
     // condition, and `recordStep` requires each index to be exactly the next in
     // sequence.
     let recordedStepIndex = 0;
+    /**
+     * The delegated workspace, created by the first delegation step and
+     * destroyed when the Run ends. Its existence is what makes every
+     * *subsequent* `command` step run in the clone rather than in the
+     * consumer's tree (ADR-0025 D-C): a command step before the delegation
+     * step runs where it always did.
+     */
+    let workspace: DelegatedWorkspace | null = null;
+    let diffCapturedTo: string | undefined;
 
     /** Fail the Run closed with a bounded reason, and report it as the outcome. */
     const failClosed = async (
@@ -345,362 +406,562 @@ export async function startRunCommand(
         steps: finished?.steps ?? [],
         summary: message,
         procedureProvenance: procedure.definition.provenance,
+        ...(diffCapturedTo === undefined ? {} : { diffCapturedTo }),
       };
     };
 
-    for (const step of procedure.definition.steps) {
-      const stepSpan = ports.telemetry.startSpan(`continuity.run.step.${step.executor}`, {
-        attributes: { 'continuity.run.id': runId, 'continuity.step.id': step.stepId },
-      });
-      const stepStartedAt = ports.clock.now();
-      try {
-        if (step.executor === 'command') {
-          const spec = profile.commands[step.commandRef];
-          // Unreachable: every command_ref was resolved against the profile
-          // before the Run started.
-          if (!spec) throw new UsageError(`Unbound command_ref: ${step.commandRef}`);
-          const outcome = await ports.commands.run(spec);
-          const evidence = await storeCommandEvidence(ports, outcome);
-          lastCommandOutcome = { ref: step.commandRef, outcome, evidence };
+    // The delegated workspace is Continuity's own directory in temporary
+    // space, and it is destroyed however the Run ends — verified, failed,
+    // refused, or thrown. Continuity mutates no working tree, and the one
+    // directory it does write is one it made and one it takes away.
+    try {
+      for (const step of procedure.definition.steps) {
+        const stepSpan = ports.telemetry.startSpan(`continuity.run.step.${step.executor}`, {
+          attributes: { 'continuity.run.id': runId, 'continuity.step.id': step.stepId },
+        });
+        const stepStartedAt = ports.clock.now();
+        try {
+          if (step.executor === 'command') {
+            const spec = profile.commands[step.commandRef];
+            // Unreachable: every command_ref was resolved against the profile
+            // before the Run started.
+            if (!spec) throw new UsageError(`Unbound command_ref: ${step.commandRef}`);
+            // Where this step runs is not an optimization: it is what makes
+            // "the declared Checks verified the agent's work" true rather than a
+            // statement about the wrong tree.
+            const outcome = await ports.commands.run(
+              spec,
+              workspace ? { cwd: workspace.path } : {},
+            );
+            const evidence = await storeCommandEvidence(
+              ports,
+              outcome,
+              workspace ? 'runner' : undefined,
+            );
+            lastCommandOutcome = { ref: step.commandRef, outcome, evidence };
 
-          const aborted = outcome.timedOut || outcome.exitCode === null;
-          recordedStepIndex += 1;
-          const stepData: RunStepCompletedData = {
-            runId,
-            caseId: input.caseId,
-            stepId: step.stepId,
-            stepIndex: recordedStepIndex,
-            title: step.title,
-            executor: 'command',
-            status: outcome.exitCode === 0 && !outcome.timedOut ? 'passed' : 'failed',
-            action: spec.argv.join(' '),
-            startedAt: stepStartedAt,
-            durationMs: outcome.durationMs,
-            commandResult: {
+            const aborted = outcome.timedOut || outcome.exitCode === null;
+            recordedStepIndex += 1;
+            const stepData: RunStepCompletedData = {
+              runId,
+              caseId: input.caseId,
+              stepId: step.stepId,
+              stepIndex: recordedStepIndex,
+              title: step.title,
+              executor: 'command',
+              status: outcome.exitCode === 0 && !outcome.timedOut ? 'passed' : 'failed',
+              action: spec.argv.join(' '),
+              startedAt: stepStartedAt,
+              durationMs: outcome.durationMs,
+              workspace: workspace ? 'delegated-workspace' : 'consumer-root',
+              commandResult: {
+                exitCode: outcome.exitCode,
+                signal: outcome.signal,
+                timedOut: outcome.timedOut,
+                stdout: evidence.stdout,
+                stderr: evidence.stderr,
+              },
+              effects: [
+                {
+                  effectId: ports.ids.next('effect'),
+                  type: 'none',
+                  summary: NO_EFFECT_SUMMARY,
+                  reversible: true,
+                },
+              ],
+            };
+            await session.apply(recordStep(session.state, session.context, { step: stepData }));
+
+            // A non-zero exit does not abort: the declared Check still reads the
+            // report, which is what makes "the command passed but the Check failed"
+            // — and its converse — expressible. A timeout or a process that never
+            // produced an exit code leaves no trustworthy report, so it does.
+            if (aborted) {
+              const reasonCode: ReasonCode = outcome.timedOut ? 'step-timeout' : 'command-failed';
+              const message = outcome.timedOut
+                ? `The declared command exceeded its ${spec.timeoutMs} ms timeout.`
+                : `The declared command did not produce an exit code (signal ${outcome.signal ?? 'unknown'}).`;
+              await session.apply(
+                failRun(session.state, session.context, {
+                  runId,
+                  reasonCode,
+                  message,
+                  stepId: step.stepId,
+                }),
+              );
+              stepSpan.recordFailure(reasonCode, message);
+              const finished = session.state.runs.get(runId);
+              return {
+                run,
+                execution: 'failed',
+                verification: finished?.verification ?? 'pending',
+                alreadyRun: false,
+                checkResults: finished?.checkResults ?? [],
+                steps: finished?.steps ?? [],
+                summary: message,
+                procedureProvenance: procedure.definition.provenance,
+                ...(diffCapturedTo === undefined ? {} : { diffCapturedTo }),
+              };
+            }
+            continue;
+          }
+
+          if (step.executor === 'delegation') {
+            const spec = profile.commands[step.workerRef];
+            // Unreachable: every worker_ref was resolved against the profile
+            // before the Run started.
+            if (!spec) throw new UsageError(`Unbound worker_ref: ${step.workerRef}`);
+            const brief = briefs.get(`${step.briefRef.briefId}@${step.briefRef.version}`);
+            if (!brief) throw new UsageError(`Unresolved brief_ref on step "${step.stepId}"`);
+
+            // The consumer's own tree, before and after. A diff of the clone
+            // cannot see outside the clone, so this is the only observation that
+            // can ever say a worker reached back into the repository it was
+            // cloned from (ADR-0025 D-F).
+            const before = await ports.workspace.observeSource();
+            workspace = workspace ?? (await ports.workspace.create());
+
+            // The Brief reaches the worker on stdin, bounded — never as an
+            // interpolated argument, never as a file planted in the clone, never
+            // through the environment. Whatever the worker prints back is
+            // recorded and read by nothing.
+            const outcome = await ports.commands.run(spec, {
+              cwd: workspace.path,
+              stdin: brief.text,
+            });
+            const after = await ports.workspace.observeSource();
+            const diff = await ports.workspace.diff(workspace, spec.maxOutputBytes);
+
+            const stdout = await ports.evidence.put({
+              kind: 'worker-stdout',
+              payload: outcome.stdout,
+              truncated: outcome.stdoutTruncated,
+              retentionReason: 'explanation-context',
+              producer: 'worker',
+            });
+            const stderr = await ports.evidence.put({
+              kind: 'worker-stderr',
+              payload: outcome.stderr,
+              truncated: outcome.stderrTruncated,
+              retentionReason: 'explanation-context',
+              producer: 'worker',
+            });
+            const patch = await ports.evidence.put({
+              kind: 'workspace-diff',
+              payload: diff.patch,
+              truncated: diff.patchTruncated,
+              retentionReason: 'explanation-context',
+              producer: 'runner',
+            });
+
+            const boundaryHeld =
+              before.head === after.head &&
+              JSON.stringify([...before.changedPaths].sort()) ===
+                JSON.stringify([...after.changedPaths].sort());
+
+            const delegationResult: DelegationResult = {
+              workerRef: step.workerRef,
+              brief: {
+                briefId: brief.briefId,
+                version: brief.version,
+                digest: brief.digest,
+              },
+              workspace: {
+                kind: 'standalone-clone',
+                isolation: 'workspace-isolation-not-a-security-boundary',
+                baseRevision: workspace.baseRevision,
+              },
               exitCode: outcome.exitCode,
               signal: outcome.signal,
               timedOut: outcome.timedOut,
-              stdout: evidence.stdout,
-              stderr: evidence.stderr,
-            },
-            effects: [
-              {
-                effectId: ports.ids.next('effect'),
-                type: 'none',
-                summary: NO_EFFECT_SUMMARY,
-                reversible: true,
+              durationMs: outcome.durationMs,
+              stdout,
+              stderr,
+              diff: {
+                producer: 'runner',
+                changedPaths: [...diff.changedPaths],
+                pathsTruncated: diff.pathsTruncated,
+                filesChanged: diff.filesChanged,
+                insertions: diff.insertions,
+                deletions: diff.deletions,
+                patch,
               },
-            ],
-          };
-          await session.apply(recordStep(session.state, session.context, { step: stepData }));
-
-          // A non-zero exit does not abort: the declared Check still reads the
-          // report, which is what makes "the command passed but the Check failed"
-          // — and its converse — expressible. A timeout or a process that never
-          // produced an exit code leaves no trustworthy report, so it does.
-          if (aborted) {
-            const reasonCode: ReasonCode = outcome.timedOut ? 'step-timeout' : 'command-failed';
-            const message = outcome.timedOut
-              ? `The declared command exceeded its ${spec.timeoutMs} ms timeout.`
-              : `The declared command did not produce an exit code (signal ${outcome.signal ?? 'unknown'}).`;
-            await session.apply(
-              failRun(session.state, session.context, {
-                runId,
-                reasonCode,
-                message,
-                stepId: step.stepId,
-              }),
-            );
-            stepSpan.recordFailure(reasonCode, message);
-            const finished = session.state.runs.get(runId);
-            return {
-              run,
-              execution: 'failed',
-              verification: finished?.verification ?? 'pending',
-              alreadyRun: false,
-              checkResults: finished?.checkResults ?? [],
-              steps: finished?.steps ?? [],
-              summary: message,
-              procedureProvenance: procedure.definition.provenance,
+              boundary: {
+                producer: 'runner',
+                excludes: '.continuity/',
+                before: {
+                  head: before.head,
+                  changedPaths: [...before.changedPaths],
+                  pathsTruncated: before.pathsTruncated,
+                },
+                after: {
+                  head: after.head,
+                  changedPaths: [...after.changedPaths],
+                  pathsTruncated: after.pathsTruncated,
+                },
+                unchanged: boundaryHeld,
+              },
             };
-          }
-          continue;
-        }
 
-        if (step.executor === 'inference' || step.executor === 'agent') {
+            recordedStepIndex += 1;
+            const stepData: RunStepCompletedData = {
+              runId,
+              caseId: input.caseId,
+              stepId: step.stepId,
+              stepIndex: recordedStepIndex,
+              title: step.title,
+              executor: 'delegation',
+              // The same rule a `command` step follows, and for the same reason:
+              // the step's status mirrors how the process ended, and the Run's
+              // verdict is the declared Checks' alone (invariant 6).
+              status: outcome.exitCode === 0 && !outcome.timedOut ? 'passed' : 'failed',
+              action:
+                `Delegate to the reviewed bound command "${step.workerRef}" in a standalone ` +
+                `clone, against Brief ${brief.briefId}@${brief.version}`,
+              startedAt: stepStartedAt,
+              durationMs: outcome.durationMs,
+              delegationResult,
+              effects: [
+                {
+                  effectId: ports.ids.next('effect'),
+                  type: 'none',
+                  summary: NO_EFFECT_SUMMARY,
+                  reversible: true,
+                },
+              ],
+            };
+            await session.apply(recordStep(session.state, session.context, { step: stepData }));
+            stepSpan.setAttributes({
+              'continuity.reason_code': boundaryHeld ? 'check-passed' : 'other',
+            });
+
+            // The boundary observation's failure is a failure of the Run, not a
+            // warning: the worker changed something outside the workspace it was
+            // given, and no verdict taken afterwards would mean anything.
+            if (!boundaryHeld) {
+              const message =
+                `The worker changed the consumer's own repository while it ran, outside the ` +
+                `workspace it was given. HEAD ${before.head === after.head ? 'did not move' : `moved from ${before.head} to ${after.head}`}; ` +
+                `the working tree reported ${before.changedPaths.length} changed ` +
+                `${before.changedPaths.length === 1 ? 'path' : 'paths'} before and ` +
+                `${after.changedPaths.length} after (\`.continuity/\` excluded — the Run writes ` +
+                'its own record there). Workspace isolation is a label, not a boundary: nothing ' +
+                'prevented this, and the Run is failed because the observation is what makes it ' +
+                'visible.';
+              stepSpan.recordFailure('other', message);
+              return await failClosed('other', message, step.stepId);
+            }
+
+            // The one place an observed diff may leave, and only after the
+            // boundary held: never hand the owner bytes from a broken boundary
+            // (ADR-0022's capture discipline, reused verbatim).
+            if (input.diffOut !== undefined) {
+              await ports.workspace.captureDiff(input.diffOut, diff.patch);
+              diffCapturedTo = input.diffOut;
+            }
+
+            // A non-zero exit changes nothing — a worker that gave up produces an
+            // empty diff and failing Checks, and a worker that exited non-zero
+            // having fixed the problem is judged by the Checks like any other. A
+            // timeout or a process that never produced an exit code leaves no
+            // trustworthy observation, so it fails the step closed.
+            if (outcome.timedOut || outcome.exitCode === null) {
+              const reasonCode: ReasonCode = outcome.timedOut ? 'step-timeout' : 'command-failed';
+              const message = outcome.timedOut
+                ? `The worker exceeded its reviewed ${spec.timeoutMs} ms timeout and its process ` +
+                  'group was terminated. What it had written by then is in the observed diff; ' +
+                  'there is no trustworthy observation of a worker that was cut off, so the Run ' +
+                  'fails rather than judging one.'
+                : `The worker did not produce an exit code (signal ${outcome.signal ?? 'unknown'}).`;
+              stepSpan.recordFailure(reasonCode, message);
+              return await failClosed(reasonCode, message, step.stepId);
+            }
+            continue;
+          }
+
+          if (step.executor === 'inference' || step.executor === 'agent') {
+            if (!lastCommandOutcome) {
+              throw new UsageError(
+                `Step "${step.stepId}" reads the preceding command's report, but it has no ` +
+                  'preceding command step.',
+                'other',
+              );
+            }
+
+            const { slices, composed } = composeAgentContext(
+              step,
+              caseState.record,
+              ports.reports.assertionDescriptions(lastCommandOutcome.outcome.stdout),
+            );
+
+            // The adapter composes whatever it needs and drops it. Only the
+            // system-authored objective — versioned in the Procedure — is recorded.
+            let returned: unknown;
+            let provenance;
+            let catalogVersion;
+            try {
+              const invocation = await ports.models.invoke({
+                objective: step.objective,
+                modelId: step.model.catalogId,
+                effort: step.model.effort,
+                answerRef: step.answerRef,
+                caseId: input.caseId,
+                evidence: slices,
+              });
+              returned = invocation.answer;
+              provenance = invocation.provenance;
+              catalogVersion = invocation.catalogVersion;
+              // Actual usage is operational telemetry: a span attribute retained
+              // only under a diagnostic capture policy, never product truth.
+              if (invocation.usage) {
+                stepSpan.setAttributes({
+                  'gen_ai.usage.input_tokens': String(invocation.usage.inputTokens),
+                  'gen_ai.usage.output_tokens': String(invocation.usage.outputTokens),
+                });
+              }
+            } catch (error) {
+              if (error instanceof ModelMismatchError) {
+                stepSpan.recordFailure('model-mismatch', error.message);
+                return await failClosed('model-mismatch', error.message, step.stepId);
+              }
+              if (!(error instanceof AgentUnavailableError)) throw error;
+              stepSpan.recordFailure('agent-unavailable', error.message);
+              return await failClosed('agent-unavailable', error.message, step.stepId);
+            }
+
+            // Validation happens before anything is recorded: an answer that does
+            // not match the closed shape is never persisted, and the failure that
+            // reports it never echoes the answer back.
+            const answerRecord = toRecord<unknown>(returned);
+            const validation = validateRecord('agent-answer.schema.json', answerRecord);
+            if (!validation.valid) {
+              const message =
+                `The answer for step "${step.stepId}" does not match the declared ` +
+                `"${step.answerRef}" shape, so it was not recorded. ` +
+                new SchemaValidationError('agent-answer.schema.json', validation.errors).message;
+              stepSpan.recordFailure('agent-answer-invalid', message);
+              return await failClosed('agent-answer-invalid', message, step.stepId);
+            }
+            const answer = returned as AgentAnswer;
+
+            const answerEvidence = await ports.evidence.put({
+              kind: 'agent-answer',
+              payload: canonicalJson(answerRecord),
+              truncated: false,
+              retentionReason: 'required-by-completion-rule',
+            });
+            lastAgentAnswer = { answer, evidence: answerEvidence };
+
+            // Model and effort come from the versioned Procedure, so the selection
+            // was made by publishing a reviewed definition, not by a per-run flag.
+            // Provenance is the submitter's claim, recorded as such; the advisory
+            // request is recorded so every surface can label it advisory.
+            const execution: StepExecution = {
+              modelId: step.model.catalogId,
+              effort: step.model.effort,
+              selectedBy: 'policy',
+              justification: step.justification,
+              composedContext: composed,
+              ...(provenance ? { provenance } : {}),
+              ...(step.requested ? { requested: step.requested } : {}),
+              ...(catalogVersion ? { catalogVersion } : {}),
+            };
+
+            recordedStepIndex += 1;
+            const stepData: RunStepCompletedData = {
+              runId,
+              caseId: input.caseId,
+              stepId: step.stepId,
+              stepIndex: recordedStepIndex,
+              title: step.title,
+              executor: 'inference',
+              status: 'passed',
+              // System-authored, naming the objective. Never model text.
+              action: `Answer one objective from the evidence given: ${step.objective}`,
+              startedAt: stepStartedAt,
+              durationMs: Math.max(0, Date.parse(ports.clock.now()) - Date.parse(stepStartedAt)),
+              execution,
+              agentResult: {
+                answerRef: step.answerRef,
+                answer,
+                answerEvidence,
+              },
+              effects: [
+                {
+                  effectId: ports.ids.next('effect'),
+                  type: 'none',
+                  summary: NO_EFFECT_SUMMARY,
+                  reversible: true,
+                },
+              ],
+            };
+            await session.apply(recordStep(session.state, session.context, { step: stepData }));
+            continue;
+          }
+
+          if (step.executor !== 'check') continue;
+          const resolved = checkDefinitions.get(`${step.checkId}@${step.checkVersion}`);
+          if (!resolved) {
+            throw new UsageError(
+              `Procedure step "${step.stepId}" evaluates ${step.checkId}@${step.checkVersion}, ` +
+                'which this Case does not declare as a completion Check.',
+              'other',
+            );
+          }
           if (!lastCommandOutcome) {
             throw new UsageError(
-              `Step "${step.stepId}" reads the preceding command's report, but it has no ` +
-                'preceding command step.',
+              `Check ${resolved.definition.checkId} reads the preceding command's report, but ` +
+                `step "${step.stepId}" has no preceding command step.`,
+              'other',
+            );
+          }
+          const readsAgentAnswer = resolved.definition.evidenceSource === 'preceding-agent-answer';
+          if (readsAgentAnswer && !lastAgentAnswer) {
+            throw new UsageError(
+              `Check ${resolved.definition.checkId} reads the preceding agent step's answer, but ` +
+                `step "${step.stepId}" has no preceding agent step.`,
               'other',
             );
           }
 
-          const { slices, composed } = composeAgentContext(
-            step,
-            caseState.record,
-            ports.reports.assertionDescriptions(lastCommandOutcome.outcome.stdout),
+          // One check step, one evaluation per completion condition it verifies —
+          // each reading that condition's own parameters and attributed to it
+          // alone. A Case that declares this Check names at least one condition, or
+          // the Procedure step would have been refused above.
+          const evaluations = conditionEvaluations(
+            caseState,
+            resolved.definition.checkId,
+            resolved.definition.version,
           );
-
-          // The adapter composes whatever it needs and drops it. Only the
-          // system-authored objective — versioned in the Procedure — is recorded.
-          let returned: unknown;
-          let provenance;
-          let catalogVersion;
-          try {
-            const invocation = await ports.models.invoke({
-              objective: step.objective,
-              modelId: step.model.catalogId,
-              effort: step.model.effort,
-              answerRef: step.answerRef,
-              caseId: input.caseId,
-              evidence: slices,
+          for (const target of evaluations) {
+            const evaluation = await ports.checks.evaluate({
+              definition: resolved.definition,
+              params: target.params,
+              report: lastCommandOutcome.outcome.stdout,
+              reportTruncated: lastCommandOutcome.outcome.stdoutTruncated,
+              // Which binding the preceding step ran, and how it exited — the
+              // exit-code Check's whole evidence.
+              command: {
+                ref: lastCommandOutcome.ref,
+                exitCode: lastCommandOutcome.outcome.exitCode,
+              },
+              // Grounding is a comparison, so the evaluator receives the answer and
+              // the report it was composed from.
+              ...(readsAgentAnswer && lastAgentAnswer
+                ? { agentAnswer: lastAgentAnswer.answer }
+                : {}),
             });
-            returned = invocation.answer;
-            provenance = invocation.provenance;
-            catalogVersion = invocation.catalogVersion;
-            // Actual usage is operational telemetry: a span attribute retained
-            // only under a diagnostic capture policy, never product truth.
-            if (invocation.usage) {
-              stepSpan.setAttributes({
-                'gen_ai.usage.input_tokens': String(invocation.usage.inputTokens),
-                'gen_ai.usage.output_tokens': String(invocation.usage.outputTokens),
-              });
-            }
-          } catch (error) {
-            if (error instanceof ModelMismatchError) {
-              stepSpan.recordFailure('model-mismatch', error.message);
-              return await failClosed('model-mismatch', error.message, step.stepId);
-            }
-            if (!(error instanceof AgentUnavailableError)) throw error;
-            stepSpan.recordFailure('agent-unavailable', error.message);
-            return await failClosed('agent-unavailable', error.message, step.stepId);
-          }
+            const durationMs = Math.max(
+              0,
+              Date.parse(ports.clock.now()) - Date.parse(stepStartedAt),
+            );
 
-          // Validation happens before anything is recorded: an answer that does
-          // not match the closed shape is never persisted, and the failure that
-          // reports it never echoes the answer back.
-          const answerRecord = toRecord<unknown>(returned);
-          const validation = validateRecord('agent-answer.schema.json', answerRecord);
-          if (!validation.valid) {
-            const message =
-              `The answer for step "${step.stepId}" does not match the declared ` +
-              `"${step.answerRef}" shape, so it was not recorded. ` +
-              new SchemaValidationError('agent-answer.schema.json', validation.errors).message;
-            stepSpan.recordFailure('agent-answer-invalid', message);
-            return await failClosed('agent-answer-invalid', message, step.stepId);
-          }
-          const answer = returned as AgentAnswer;
+            const result: CheckResult = {
+              resultId: ports.ids.next('check-result'),
+              checkId: resolved.definition.checkId,
+              version: resolved.definition.version,
+              digest: resolved.digest,
+              name: resolved.definition.title,
+              status: evaluation.status,
+              completionConditionIds: [target.conditionId],
+              params: target.params,
+              // The stored answer joins the command's stdout as Proof, so what the
+              // Check compared is content-addressed on both sides.
+              proof:
+                readsAgentAnswer && lastAgentAnswer
+                  ? [lastCommandOutcome.evidence.stdout, lastAgentAnswer.evidence]
+                  : [lastCommandOutcome.evidence.stdout],
+              durationMs,
+              reasonCode: boundedReasonCode(evaluation.reasonCode),
+              detail: evaluation.detail,
+            };
 
-          const answerEvidence = await ports.evidence.put({
-            kind: 'agent-answer',
-            payload: canonicalJson(answerRecord),
-            truncated: false,
-            retentionReason: 'required-by-completion-rule',
-          });
-          lastAgentAnswer = { answer, evidence: answerEvidence };
-
-          // Model and effort come from the versioned Procedure, so the selection
-          // was made by publishing a reviewed definition, not by a per-run flag.
-          // Provenance is the submitter's claim, recorded as such; the advisory
-          // request is recorded so every surface can label it advisory.
-          const execution: StepExecution = {
-            modelId: step.model.catalogId,
-            effort: step.model.effort,
-            selectedBy: 'policy',
-            justification: step.justification,
-            composedContext: composed,
-            ...(provenance ? { provenance } : {}),
-            ...(step.requested ? { requested: step.requested } : {}),
-            ...(catalogVersion ? { catalogVersion } : {}),
-          };
-
-          recordedStepIndex += 1;
-          const stepData: RunStepCompletedData = {
-            runId,
-            caseId: input.caseId,
-            stepId: step.stepId,
-            stepIndex: recordedStepIndex,
-            title: step.title,
-            executor: 'inference',
-            status: 'passed',
-            // System-authored, naming the objective. Never model text.
-            action: `Answer one objective from the evidence given: ${step.objective}`,
-            startedAt: stepStartedAt,
-            durationMs: Math.max(0, Date.parse(ports.clock.now()) - Date.parse(stepStartedAt)),
-            execution,
-            agentResult: {
-              answerRef: step.answerRef,
-              answer,
-              answerEvidence,
-            },
-            effects: [
-              {
-                effectId: ports.ids.next('effect'),
-                type: 'none',
-                summary: NO_EFFECT_SUMMARY,
-                reversible: true,
-              },
-            ],
-          };
-          await session.apply(recordStep(session.state, session.context, { step: stepData }));
-          continue;
-        }
-
-        if (step.executor !== 'check') continue;
-        const resolved = checkDefinitions.get(`${step.checkId}@${step.checkVersion}`);
-        if (!resolved) {
-          throw new UsageError(
-            `Procedure step "${step.stepId}" evaluates ${step.checkId}@${step.checkVersion}, ` +
-              'which this Case does not declare as a completion Check.',
-            'other',
-          );
-        }
-        if (!lastCommandOutcome) {
-          throw new UsageError(
-            `Check ${resolved.definition.checkId} reads the preceding command's report, but ` +
-              `step "${step.stepId}" has no preceding command step.`,
-            'other',
-          );
-        }
-        const readsAgentAnswer = resolved.definition.evidenceSource === 'preceding-agent-answer';
-        if (readsAgentAnswer && !lastAgentAnswer) {
-          throw new UsageError(
-            `Check ${resolved.definition.checkId} reads the preceding agent step's answer, but ` +
-              `step "${step.stepId}" has no preceding agent step.`,
-            'other',
-          );
-        }
-
-        // One check step, one evaluation per completion condition it verifies —
-        // each reading that condition's own parameters and attributed to it
-        // alone. A Case that declares this Check names at least one condition, or
-        // the Procedure step would have been refused above.
-        const evaluations = conditionEvaluations(
-          caseState,
-          resolved.definition.checkId,
-          resolved.definition.version,
-        );
-        for (const target of evaluations) {
-          const evaluation = await ports.checks.evaluate({
-            definition: resolved.definition,
-            params: target.params,
-            report: lastCommandOutcome.outcome.stdout,
-            reportTruncated: lastCommandOutcome.outcome.stdoutTruncated,
-            // Which binding the preceding step ran, and how it exited — the
-            // exit-code Check's whole evidence.
-            command: {
-              ref: lastCommandOutcome.ref,
-              exitCode: lastCommandOutcome.outcome.exitCode,
-            },
-            // Grounding is a comparison, so the evaluator receives the answer and
-            // the report it was composed from.
-            ...(readsAgentAnswer && lastAgentAnswer ? { agentAnswer: lastAgentAnswer.answer } : {}),
-          });
-          const durationMs = Math.max(0, Date.parse(ports.clock.now()) - Date.parse(stepStartedAt));
-
-          const result: CheckResult = {
-            resultId: ports.ids.next('check-result'),
-            checkId: resolved.definition.checkId,
-            version: resolved.definition.version,
-            digest: resolved.digest,
-            name: resolved.definition.title,
-            status: evaluation.status,
-            completionConditionIds: [target.conditionId],
-            params: target.params,
-            // The stored answer joins the command's stdout as Proof, so what the
-            // Check compared is content-addressed on both sides.
-            proof:
-              readsAgentAnswer && lastAgentAnswer
-                ? [lastCommandOutcome.evidence.stdout, lastAgentAnswer.evidence]
-                : [lastCommandOutcome.evidence.stdout],
-            durationMs,
-            reasonCode: boundedReasonCode(evaluation.reasonCode),
-            detail: evaluation.detail,
-          };
-
-          recordedStepIndex += 1;
-          const stepData: RunStepCompletedData = {
-            runId,
-            caseId: input.caseId,
-            stepId: step.stepId,
-            stepIndex: recordedStepIndex,
-            title: step.title,
-            executor: 'check',
-            status: evaluation.status === 'passed' ? 'passed' : 'failed',
-            action:
-              `Evaluate ${resolved.definition.checkId}@${resolved.definition.version} ` +
-              `for completion condition "${target.conditionId}"`,
-            startedAt: stepStartedAt,
-            durationMs,
-            checkResultId: result.resultId,
-            effects: [
-              {
-                effectId: ports.ids.next('effect'),
-                type: 'none',
-                summary: NO_EFFECT_SUMMARY,
-                reversible: true,
-              },
-            ],
-          };
-
-          // One transition: the Check was evaluated and the step it belongs to
-          // completed. Both events are appended together, so no reader can
-          // observe a step that completed without its result.
-          await session.apply([
-            ...recordCheck(session.state, session.context, {
+            recordedStepIndex += 1;
+            const stepData: RunStepCompletedData = {
               runId,
               caseId: input.caseId,
               stepId: step.stepId,
-              result,
-            }),
-            ...recordStep(session.state, session.context, { step: stepData }),
-          ]);
-          stepSpan.setAttributes({
-            'continuity.check.id': result.checkId,
-            'continuity.check.version': result.version,
-            'continuity.check.result.id': result.resultId,
-            'continuity.check.status': result.status,
-            'continuity.reason_code': result.reasonCode,
-          });
+              stepIndex: recordedStepIndex,
+              title: step.title,
+              executor: 'check',
+              status: evaluation.status === 'passed' ? 'passed' : 'failed',
+              action:
+                `Evaluate ${resolved.definition.checkId}@${resolved.definition.version} ` +
+                `for completion condition "${target.conditionId}"`,
+              startedAt: stepStartedAt,
+              durationMs,
+              checkResultId: result.resultId,
+              effects: [
+                {
+                  effectId: ports.ids.next('effect'),
+                  type: 'none',
+                  summary: NO_EFFECT_SUMMARY,
+                  reversible: true,
+                },
+              ],
+            };
+
+            // One transition: the Check was evaluated and the step it belongs to
+            // completed. Both events are appended together, so no reader can
+            // observe a step that completed without its result.
+            await session.apply([
+              ...recordCheck(session.state, session.context, {
+                runId,
+                caseId: input.caseId,
+                stepId: step.stepId,
+                result,
+              }),
+              ...recordStep(session.state, session.context, { step: stepData }),
+            ]);
+            stepSpan.setAttributes({
+              'continuity.check.id': result.checkId,
+              'continuity.check.version': result.version,
+              'continuity.check.result.id': result.resultId,
+              'continuity.check.status': result.status,
+              'continuity.reason_code': result.reasonCode,
+            });
+          }
+        } finally {
+          stepSpan.end();
         }
-      } finally {
-        stepSpan.end();
       }
+
+      const closingContext = { ...session.context, at: ports.clock.now() };
+      await session.apply(
+        completeRun(session.state, closingContext, {
+          runId,
+          durationMs: Math.max(0, Date.parse(closingContext.at) - runStartedAt),
+        }),
+      );
+
+      const finished = session.state.runs.get(runId);
+      const verification = finished?.verification ?? 'pending';
+      // The attention reason is derived, not read off a stage the engine wrote:
+      // an open Case whose latest Run did not verify says why, and a Case that
+      // completed has nothing to say (ADR-0024 D-C).
+      const attention = caseAttention(session.state, input.caseId);
+      session.span.setAttributes({
+        'continuity.run.execution': finished?.execution ?? 'succeeded',
+        'continuity.run.verification': verification,
+        'continuity.reason_code': verification === 'passed' ? 'checks-passed' : 'check-failed',
+      });
+
+      return {
+        run,
+        execution: 'succeeded',
+        verification,
+        alreadyRun: false,
+        checkResults: finished?.checkResults ?? [],
+        steps: finished?.steps ?? [],
+        summary: attention
+          ? attention.summary
+          : `Case ${input.caseId} is complete: every declared Check passed with Proof.`,
+        procedureProvenance: procedure.definition.provenance,
+        ...(diffCapturedTo === undefined ? {} : { diffCapturedTo }),
+      };
+    } finally {
+      if (workspace) await ports.workspace.dispose(workspace);
     }
-
-    const closingContext = { ...session.context, at: ports.clock.now() };
-    await session.apply(
-      completeRun(session.state, closingContext, {
-        runId,
-        durationMs: Math.max(0, Date.parse(closingContext.at) - runStartedAt),
-      }),
-    );
-
-    const finished = session.state.runs.get(runId);
-    const verification = finished?.verification ?? 'pending';
-    // The attention reason is derived, not read off a stage the engine wrote:
-    // an open Case whose latest Run did not verify says why, and a Case that
-    // completed has nothing to say (ADR-0024 D-C).
-    const attention = caseAttention(session.state, input.caseId);
-    session.span.setAttributes({
-      'continuity.run.execution': finished?.execution ?? 'succeeded',
-      'continuity.run.verification': verification,
-      'continuity.reason_code': verification === 'passed' ? 'checks-passed' : 'check-failed',
-    });
-
-    return {
-      run,
-      execution: 'succeeded',
-      verification,
-      alreadyRun: false,
-      checkResults: finished?.checkResults ?? [],
-      steps: finished?.steps ?? [],
-      summary: attention
-        ? attention.summary
-        : `Case ${input.caseId} is complete: every declared Check passed with Proof.`,
-      procedureProvenance: procedure.definition.provenance,
-    };
   });
 }
 

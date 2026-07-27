@@ -36,8 +36,12 @@
       "minLength": 1
     },
     "executor": {
-      "description": "The typed executor that ran. `inference` is the canonical name of the one bounded model-answered executor; the first epoch recorded it as `agent`, a name that described what it was not yet (ADR-0024 D-E).",
-      "enum": ["command", "check", "inference"]
+      "description": "The typed executor that ran. `inference` is the canonical name of the one bounded model-answered executor; the first epoch recorded it as `agent`, a name that described what it was not yet (ADR-0024 D-E). `delegation` is the coding-worker executor the delegated-run loop added at 0.5.0 (ADR-0025) \u2014 a different risk profile, and deliberately a different name.",
+      "enum": ["command", "check", "inference", "delegation"]
+    },
+    "workspace": {
+      "description": "Where a `command` step executed. `consumer-root` is the default and was the only possibility before delegation existed. `delegated-workspace` means it ran in the standalone clone a delegation step earlier in the same Run created \u2014 which is what makes \u201cthe declared Checks judged the agent\u2019s work\u201d true rather than a claim about the wrong tree (ADR-0025 D-C). Absent on a step for which the question does not arise.",
+      "enum": ["consumer-root", "delegated-workspace"]
     },
     "status": {
       "enum": ["passed", "failed"]
@@ -98,6 +102,154 @@
       },
       "additionalProperties": false
     },
+    "delegation_result": {
+      "description": "What a delegated run observed. Every field here is an OBSERVATION and none of it is a verdict: the worker\u2019s exit code, signal and output are recorded and change nothing, exactly as a command\u2019s do, and the declared Checks are the only thing that decides (invariant 6). Nothing the worker printed is ever read as an instruction, a parameter, or a claim about what it changed \u2014 the diff is Continuity\u2019s own, computed with bounded read-only git commands in the clone.",
+      "type": "object",
+      "required": [
+        "worker_ref",
+        "brief",
+        "workspace",
+        "exit_code",
+        "signal",
+        "timed_out",
+        "duration_ms",
+        "stdout",
+        "stderr",
+        "diff",
+        "boundary"
+      ],
+      "properties": {
+        "worker_ref": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9:._-]*$",
+          "description": "The reviewed bound command the consumer declared as its worker. Continuity named no agent, vendor, or model."
+        },
+        "brief": {
+          "description": "The accepted Brief the worker was given on stdin, pinned by the digest its acceptance recorded.",
+          "type": "object",
+          "required": ["brief_id", "version", "digest"],
+          "properties": {
+            "brief_id": {
+              "$ref": "./common.schema.json#/$defs/definition_id"
+            },
+            "version": {
+              "$ref": "./common.schema.json#/$defs/semantic_version"
+            },
+            "digest": {
+              "$ref": "./common.schema.json#/$defs/sha256_digest"
+            }
+          },
+          "additionalProperties": false
+        },
+        "workspace": {
+          "description": "The disposable clone the worker ran in: a directory Continuity created in temporary space and destroyed at the end of the Run. `isolation` is a label, not a boundary \u2014 the agent ran under the owner\u2019s OS user and could read whatever that user can read.",
+          "type": "object",
+          "required": ["kind", "isolation", "base_revision"],
+          "properties": {
+            "kind": {
+              "const": "standalone-clone"
+            },
+            "isolation": {
+              "const": "workspace-isolation-not-a-security-boundary"
+            },
+            "base_revision": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{40,64}$",
+              "description": "The commit the clone started from \u2014 the Run\u2019s own source revision, which is what the diff below is taken against."
+            }
+          },
+          "additionalProperties": false
+        },
+        "exit_code": {
+          "type": ["integer", "null"]
+        },
+        "signal": {
+          "type": ["string", "null"]
+        },
+        "timed_out": {
+          "type": "boolean"
+        },
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "stdout": {
+          "$ref": "./evidence-reference.schema.json"
+        },
+        "stderr": {
+          "$ref": "./evidence-reference.schema.json"
+        },
+        "diff": {
+          "description": "Continuity\u2019s own observation of what changed in the clone, computed after the worker exited with bounded read-only git commands. The worker was never asked what it changed and its account of its own work is never parsed.",
+          "type": "object",
+          "required": [
+            "producer",
+            "changed_paths",
+            "paths_truncated",
+            "files_changed",
+            "insertions",
+            "deletions",
+            "patch"
+          ],
+          "properties": {
+            "producer": {
+              "const": "runner"
+            },
+            "changed_paths": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "paths_truncated": {
+              "type": "boolean"
+            },
+            "files_changed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "insertions": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "deletions": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "patch": {
+              "$ref": "./evidence-reference.schema.json"
+            }
+          },
+          "additionalProperties": false
+        },
+        "boundary": {
+          "description": "The consumer repository\u2019s own HEAD and working-tree status, read immediately before and immediately after the worker ran (ADR-0025 D-F). A diff of the clone cannot see outside the clone, so this is the only thing that can make deferral entry 5\u2019s trigger \u2014 \u201can agent run mutates something outside its workspace\u201d \u2014 fire on evidence rather than on worry. Its failure fails the Run.",
+          "type": "object",
+          "required": ["producer", "excludes", "before", "after", "unchanged"],
+          "properties": {
+            "producer": {
+              "const": "runner"
+            },
+            "excludes": {
+              "const": ".continuity/",
+              "description": "The one directory whose change is not the worker\u2019s: the Run is writing its own record there. Everything else in the consumer\u2019s tree is compared."
+            },
+            "before": {
+              "$ref": "#/$defs/source_observation"
+            },
+            "after": {
+              "$ref": "#/$defs/source_observation"
+            },
+            "unchanged": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
     "effects": {
       "type": "array",
       "items": {
@@ -122,5 +274,30 @@
       }
     }
   },
-  "additionalProperties": false
+  "additionalProperties": false,
+  "$defs": {
+    "source_observation": {
+      "title": "SourceObservation",
+      "description": "One bounded, read-only reading of the consumer repository: its HEAD and the paths its working tree reports as changed, with `.continuity/` excluded.",
+      "type": "object",
+      "required": ["head", "changed_paths", "paths_truncated"],
+      "properties": {
+        "head": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40,64}$"
+        },
+        "changed_paths": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "paths_truncated": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
 }

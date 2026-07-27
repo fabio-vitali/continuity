@@ -12,6 +12,7 @@ import {
   assertAcceptableProjectProcedure,
   CatalogRoutedAnswerSource,
   ChildProcessCommandRunner,
+  GitCloneWorkspace,
   GitSourceRevisionReader,
   OfficialCheckEvaluators,
   OfficialDefinitionSource,
@@ -133,6 +134,10 @@ export function compose(options: CompositionOptions): Composition {
     definitions,
     briefs,
     commands: new ChildProcessCommandRunner({ cwd: options.projectRoot, env: options.env }),
+    // The delegated workspace: a standalone clone this product makes in
+    // temporary space and destroys, plus the two bounded read-only questions it
+    // asks of the consumer's own repository before and after a worker runs.
+    workspace: new GitCloneWorkspace({ root: options.projectRoot }),
     checks: new OfficialCheckEvaluators(),
     reports: new TapTestReport(),
     sourceRevision: new GitSourceRevisionReader({ cwd: options.projectRoot }),

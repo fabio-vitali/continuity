@@ -6,7 +6,11 @@ import { agentBrief, submitAgentAnswer } from './application/agent.js';
 import { acceptProjectBrief } from './application/briefs.js';
 import { acceptCaseCommand, openCaseCommand, openCaseFromProposal } from './application/cases.js';
 import { acceptProfileProposal, proposeProfile } from './application/onboarding.js';
-import { acceptProjectProcedure } from './application/procedures.js';
+import {
+  acceptProjectProcedure,
+  assertWorkerRefsBound,
+  TEST_COMMAND_REF,
+} from './application/procedures.js';
 import {
   explainRun,
   inspectCase,
@@ -33,6 +37,7 @@ import {
   CONTEXT,
   countingIds,
   createTestPorts,
+  DELEGATION_PROCEDURE,
   EXTERNAL_AGENT_PROCEDURE,
   FailingLedger,
   FakeTelemetry,
@@ -42,14 +47,19 @@ import {
   InMemoryProfileStore,
   InMemorySubmissionStore,
   OFFICIAL_PROCEDURE,
+  PROPOSAL,
   RecordingLock,
   SIGNAL_ENVELOPE,
+  StubBriefSource,
   StubCheckEvaluator,
   StubCommandRunner,
   StubDefinitions,
   StubModelInvocation,
+  StubScanner,
+  StubWorkspace,
   TEST_ENVELOPE,
   UnavailableModelInvocation,
+  WORKER_COMMAND,
   type TestPortsOverrides,
 } from './test-doubles.js';
 
@@ -926,6 +936,242 @@ describe('the Brief: a human accepts the only free text a delegated worker is gi
     const ports = await acceptedProject();
     await expect(acceptBriefWith(ports, '\n  \n')).rejects.toThrow(/is empty/);
     expect(project(await ports.ledger.read()).acceptedBriefs.size).toBe(0);
+  });
+});
+
+/**
+ * Delegation — Flow 1 step 1 (ADR-0025). Every assertion here is about the same
+ * sentence: the worker's exit is an observation, Continuity's own diff is the
+ * only account of what changed, the declared tests run in the clone, and the
+ * declared Checks are the only thing that decides.
+ */
+describe('the delegation executor: work Continuity did not specify, judged by Checks it did', () => {
+  const WORKER_PROFILE = {
+    ...PROPOSAL,
+    commands: { ...PROPOSAL.commands, worker: WORKER_COMMAND },
+  };
+
+  async function delegatingProject(overrides: TestPortsOverrides = {}) {
+    const ports = createTestPorts({
+      definitions: new StubDefinitions(DELEGATION_PROCEDURE),
+      scanner: new StubScanner(WORKER_PROFILE),
+      ...overrides,
+    });
+    const proposal = await proposeProfile(ports);
+    await acceptProfileProposal(ports, TEST_ENVELOPE, {
+      proposal,
+      reasonCode: 'matches-observed-facts',
+    });
+    return ports;
+  }
+
+  const startDelegatedRun = (ports: ApplicationPorts, caseId: string, diffOut?: string) =>
+    startRunCommand(ports, TEST_ENVELOPE, {
+      caseId,
+      procedureId: DELEGATION_PROCEDURE.procedureId,
+      procedureVersion: DELEGATION_PROCEDURE.version,
+      ...(diffOut === undefined ? {} : { diffOut }),
+    });
+
+  it('runs the worker in a clone, observes the diff itself, and lets the Checks decide', async () => {
+    const commands = new StubCommandRunner();
+    const workspace = new StubWorkspace({
+      diff: {
+        changedPaths: ['src/outbox.ts'],
+        filesChanged: 1,
+        insertions: 3,
+        deletions: 1,
+        patch: 'diff --git a/src/outbox.ts b/src/outbox.ts\n',
+      },
+    });
+    const ports = await delegatingProject({ commands, workspace });
+    const { case: opened } = await walkToAcceptedCase(ports);
+
+    const result = await startDelegatedRun(ports, opened.caseId);
+    expect(result.execution).toBe('succeeded');
+    expect(result.verification).toBe('passed');
+
+    const delegation = result.steps.find((step) => step.executor === 'delegation');
+    expect(delegation?.delegationResult?.workerRef).toBe('worker');
+    expect(delegation?.delegationResult?.brief).toMatchObject({
+      briefId: 'project.stand-in',
+      version: '1.0.0',
+    });
+    // The label is on the record, not only in prose: the product claims
+    // workspace isolation and nothing more.
+    expect(delegation?.delegationResult?.workspace).toEqual({
+      kind: 'standalone-clone',
+      isolation: 'workspace-isolation-not-a-security-boundary',
+      baseRevision: 'a'.repeat(40),
+    });
+    // The diff is the runner's; the worker's own output is the worker's and is
+    // never read as an account of what changed.
+    expect(delegation?.delegationResult?.diff.producer).toBe('runner');
+    expect(delegation?.delegationResult?.diff.changedPaths).toEqual(['src/outbox.ts']);
+    expect(delegation?.delegationResult?.stdout.producer).toBe('worker');
+    expect(delegation?.delegationResult?.stderr.producer).toBe('worker');
+    expect(delegation?.delegationResult?.boundary).toMatchObject({
+      producer: 'runner',
+      excludes: '.continuity/',
+      unchanged: true,
+    });
+
+    // The worker got the Brief on stdin and ran in the clone; the declared test
+    // ran in the same clone afterwards, which is what makes the Check's verdict
+    // about the agent's work.
+    expect(commands.invocations[0]?.options.stdin).toContain('Make the declared suite pass');
+    expect(commands.invocations[0]?.options.cwd).toBe('/tmp/continuity-workspace-1');
+    expect(commands.invocations[1]?.options.cwd).toBe('/tmp/continuity-workspace-1');
+    const testStep = result.steps.find((step) => step.executor === 'command');
+    expect(testStep?.workspace).toBe('delegated-workspace');
+
+    // One clone per Run, destroyed when the Run ends.
+    expect(workspace.createdCount).toBe(1);
+    expect(workspace.disposedCount).toBe(1);
+  });
+
+  it('records a non-zero worker exit as an observation and changes nothing', async () => {
+    // The sharpest form of invariant 6 this product has taken: the worker
+    // reported failure, and the declared Checks still decided.
+    const ports = await delegatingProject({ commands: new StubCommandRunner({ exitCode: 3 }) });
+    const { case: opened } = await walkToAcceptedCase(ports);
+    const result = await startDelegatedRun(ports, opened.caseId);
+
+    const delegation = result.steps.find((step) => step.executor === 'delegation');
+    expect(delegation?.delegationResult?.exitCode).toBe(3);
+    expect(delegation?.status).toBe('failed');
+    // The Run continued and the Checks decided it.
+    expect(result.execution).toBe('succeeded');
+    expect(result.verification).toBe('passed');
+  });
+
+  it('fails the Run when the worker changed the consumer’s own tree', async () => {
+    const workspace = new StubWorkspace({
+      before: { head: 'a'.repeat(40), changedPaths: [], pathsTruncated: false },
+      after: { head: 'a'.repeat(40), changedPaths: ['README.md'], pathsTruncated: false },
+    });
+    const ports = await delegatingProject({ workspace });
+    const { case: opened } = await walkToAcceptedCase(ports);
+    const result = await startDelegatedRun(ports, opened.caseId);
+
+    expect(result.execution).toBe('failed');
+    expect(result.summary).toContain("changed the consumer's own repository");
+    expect(result.summary).toContain('a label, not a boundary');
+    const delegation = result.steps.find((step) => step.executor === 'delegation');
+    expect(delegation?.delegationResult?.boundary.unchanged).toBe(false);
+    // The observation is recorded before the Run fails: what crossed the
+    // boundary is a fact in the ledger, not a message that scrolled past.
+    expect(delegation?.delegationResult?.boundary.after.changedPaths).toEqual(['README.md']);
+    // The declared test never ran, and the clone was still disposed.
+    expect(result.steps.filter((step) => step.executor === 'command')).toHaveLength(0);
+    expect(workspace.disposedCount).toBe(1);
+  });
+
+  it('fails the Run when the worker overran its reviewed timeout', async () => {
+    const ports = await delegatingProject({
+      commands: new StubCommandRunner({ timedOut: true, exitCode: null, signal: 'SIGKILL' }),
+    });
+    const { case: opened } = await walkToAcceptedCase(ports);
+    const result = await startDelegatedRun(ports, opened.caseId);
+
+    expect(result.execution).toBe('failed');
+    expect(result.summary).toContain('exceeded its reviewed');
+    expect(result.summary).toContain('no trustworthy observation');
+  });
+
+  it('hands the observed diff over only when asked, and only once the boundary held', async () => {
+    const clean = new StubWorkspace({ diff: { patch: 'diff --git a/x b/x\n' } });
+    const ports = await delegatingProject({ workspace: clean });
+    const { case: opened } = await walkToAcceptedCase(ports);
+
+    const withoutCapture = await startDelegatedRun(ports, opened.caseId);
+    expect(withoutCapture.diffCapturedTo).toBeUndefined();
+    expect(clean.captured).toEqual([]);
+
+    const breached = new StubWorkspace({
+      diff: { patch: 'diff --git a/x b/x\n' },
+      before: { head: 'a'.repeat(40), changedPaths: [], pathsTruncated: false },
+      after: { head: 'b'.repeat(40), changedPaths: [], pathsTruncated: false },
+    });
+    const breachedPorts = await delegatingProject({ workspace: breached });
+    const second = await walkToAcceptedCase(breachedPorts);
+    await startDelegatedRun(breachedPorts, second.case.caseId, '/tmp/observed.patch');
+    // Never hand the owner bytes from a broken boundary.
+    expect(breached.captured).toEqual([]);
+  });
+
+  it('refuses --diff-out on a Procedure with no delegation step, before anything runs', async () => {
+    const ports = await acceptedProject();
+    const { case: opened } = await walkToAcceptedCase(ports);
+    await expect(
+      startRunCommand(ports, TEST_ENVELOPE, {
+        caseId: opened.caseId,
+        procedureId: 'official.verify-declared-test',
+        procedureVersion: '1.0.0',
+        diffOut: '/tmp/nothing.patch',
+      }),
+    ).rejects.toThrow(/has no delegation step/);
+    await expect(listRuns(ports)).resolves.toEqual([]);
+  });
+
+  it('refuses a Run whose Brief has drifted, before the Run record exists', async () => {
+    const ports = await delegatingProject({ briefs: new StubBriefSource({}) });
+    const { case: opened } = await walkToAcceptedCase(ports);
+    await expect(startDelegatedRun(ports, opened.caseId)).rejects.toThrow(/Unknown Brief/);
+    await expect(listRuns(ports)).resolves.toEqual([]);
+  });
+});
+
+describe('a worker binding is reviewed as a worker, and refuses to be anything else', () => {
+  const profileWith = (commands: Record<string, unknown>) => ({
+    ...PROPOSAL.commands,
+    ...commands,
+  });
+
+  it('refuses a worker_ref the accepted Profile does not bind', () => {
+    expect(() =>
+      assertWorkerRefsBound(DELEGATION_PROCEDURE, PROPOSAL.commands, 'so the Run cannot start'),
+    ).toThrow(
+      /delegates to the bound command "worker", which the accepted Project Profile does not bind/,
+    );
+  });
+
+  it('refuses a delegation step that names the role-named test binding', () => {
+    const onTest = {
+      ...DELEGATION_PROCEDURE,
+      steps: DELEGATION_PROCEDURE.steps.map((step) =>
+        step.executor === 'delegation' ? { ...step, workerRef: TEST_COMMAND_REF } : step,
+      ),
+    };
+    expect(() =>
+      assertWorkerRefsBound(onTest, PROPOSAL.commands, 'so it was not accepted'),
+    ).toThrow(/reviewed for running a suite rather than for running a coding agent/);
+  });
+
+  it('refuses one binding used as both a worker and a command', () => {
+    const both = {
+      ...DELEGATION_PROCEDURE,
+      steps: DELEGATION_PROCEDURE.steps.map((step) =>
+        step.executor === 'command' ? { ...step, commandRef: 'worker' } : step,
+      ),
+    };
+    expect(() =>
+      assertWorkerRefsBound(
+        both,
+        profileWith({ worker: WORKER_COMMAND }),
+        'so it was not accepted',
+      ),
+    ).toThrow(/reviewed as one thing or the other/);
+  });
+
+  it('accepts a bound worker that is neither the test binding nor a command step', () => {
+    expect(() =>
+      assertWorkerRefsBound(
+        DELEGATION_PROCEDURE,
+        profileWith({ worker: WORKER_COMMAND }),
+        'so the Run cannot start',
+      ),
+    ).not.toThrow();
   });
 });
 

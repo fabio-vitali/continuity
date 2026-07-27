@@ -30,6 +30,7 @@ import type {
   ProcedureAgentStep as ProcedureAgentStepJson,
   ProcedureCheckStep as ProcedureCheckStepJson,
   ProcedureCommandStep as ProcedureCommandStepJson,
+  ProcedureDelegationStep as ProcedureDelegationStepJson,
   ProcedureAcceptedData as ProcedureAcceptedDataJson,
   ProcedureDefinition as ProcedureDefinitionJson,
   ProfileAcceptedData as ProfileAcceptedDataJson,
@@ -83,6 +84,7 @@ export type {
   ProcedureAgentStepJson,
   ProcedureCheckStepJson,
   ProcedureCommandStepJson,
+  ProcedureDelegationStepJson,
   ProcedureAcceptedDataJson,
   ProcedureDefinitionJson,
   ProfileAcceptedDataJson,
@@ -156,6 +158,13 @@ export type ProcedureStep = ProcedureDefinition['steps'][number];
 export type ProcedureCommandStep = Camelize<ProcedureCommandStepJson>;
 export type ProcedureCheckStep = Camelize<ProcedureCheckStepJson>;
 export type ProcedureAgentStep = Camelize<ProcedureAgentStepJson>;
+export type ProcedureDelegationStep = Camelize<ProcedureDelegationStepJson>;
+/** What a delegated run observed. Every field is an observation; none is a verdict. */
+export type DelegationResult = NonNullable<RunStepCompletedData['delegationResult']>;
+/** Which tree a `command` step ran in: the consumer's, or the delegated clone. */
+export type StepWorkspace = NonNullable<RunStepCompletedData['workspace']>;
+/** Who produced an observation: the runner's own evaluator, or a delegated worker. */
+export type EvidenceProducer = NonNullable<EvidenceReference['producer']>;
 /** The rescan's typed comparison. Rendered and exchanged, never persisted. */
 export type ProfileDiff = Camelize<ProfileDiffJson>;
 export type ProfileDiffCommandChange = ProfileDiff['commands'][number];

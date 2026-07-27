@@ -46,7 +46,13 @@ export type Command =
   | { readonly kind: 'case-accept'; readonly caseId: string; readonly reason: string }
   | { readonly kind: 'procedure-accept'; readonly path: string; readonly reason: string }
   | { readonly kind: 'brief-accept'; readonly path: string; readonly reason: string }
-  | { readonly kind: 'run-start'; readonly caseId: string; readonly procedure: DefinitionRef }
+  | {
+      readonly kind: 'run-start';
+      readonly caseId: string;
+      readonly procedure: DefinitionRef;
+      /** Where a delegated run's observed diff is handed over. Unset, it evaporates. */
+      readonly diffOut: string | null;
+    }
   | { readonly kind: 'agent-brief'; readonly caseId: string; readonly procedure: DefinitionRef }
   | {
       readonly kind: 'agent-submit';
@@ -306,13 +312,14 @@ export function parseArguments(
     case 'run': {
       if (second !== 'start')
         throw new UsageError('Usage: continuity run start --case <id> --procedure <id@version>');
-      bag.rejectUnknown([...GLOBAL_FLAGS, 'case', 'procedure']);
+      bag.rejectUnknown([...GLOBAL_FLAGS, 'case', 'procedure', 'diff-out']);
       return {
         options: globals(),
         command: {
           kind: 'run-start',
           caseId: bag.required('case'),
           procedure: parseDefinitionRef('procedure', bag.required('procedure')),
+          diffOut: bag.optional('diff-out'),
         },
       };
     }

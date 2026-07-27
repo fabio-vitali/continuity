@@ -1168,8 +1168,13 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       title: { type: 'string', minLength: 1 },
       executor: {
         description:
-          'The typed executor that ran. `inference` is the canonical name of the one bounded model-answered executor; the first epoch recorded it as `agent`, a name that described what it was not yet (ADR-0024 D-E).',
-        enum: ['command', 'check', 'inference'],
+          'The typed executor that ran. `inference` is the canonical name of the one bounded model-answered executor; the first epoch recorded it as `agent`, a name that described what it was not yet (ADR-0024 D-E). `delegation` is the coding-worker executor the delegated-run loop added at 0.5.0 (ADR-0025) — a different risk profile, and deliberately a different name.',
+        enum: ['command', 'check', 'inference', 'delegation'],
+      },
+      workspace: {
+        description:
+          'Where a `command` step executed. `consumer-root` is the default and was the only possibility before delegation existed. `delegated-workspace` means it ran in the standalone clone a delegation step earlier in the same Run created — which is what makes “the declared Checks judged the agent’s work” true rather than a claim about the wrong tree (ADR-0025 D-C). Absent on a step for which the question does not arise.',
+        enum: ['consumer-root', 'delegated-workspace'],
       },
       status: { enum: ['passed', 'failed'] },
       action: { type: 'string', minLength: 1 },
@@ -1201,6 +1206,110 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
         },
         additionalProperties: false,
       },
+      delegation_result: {
+        description:
+          'What a delegated run observed. Every field here is an OBSERVATION and none of it is a verdict: the worker’s exit code, signal and output are recorded and change nothing, exactly as a command’s do, and the declared Checks are the only thing that decides (invariant 6). Nothing the worker printed is ever read as an instruction, a parameter, or a claim about what it changed — the diff is Continuity’s own, computed with bounded read-only git commands in the clone.',
+        type: 'object',
+        required: [
+          'worker_ref',
+          'brief',
+          'workspace',
+          'exit_code',
+          'signal',
+          'timed_out',
+          'duration_ms',
+          'stdout',
+          'stderr',
+          'diff',
+          'boundary',
+        ],
+        properties: {
+          worker_ref: {
+            type: 'string',
+            pattern: '^[a-z][a-z0-9:._-]*$',
+            description:
+              'The reviewed bound command the consumer declared as its worker. Continuity named no agent, vendor, or model.',
+          },
+          brief: {
+            description:
+              'The accepted Brief the worker was given on stdin, pinned by the digest its acceptance recorded.',
+            type: 'object',
+            required: ['brief_id', 'version', 'digest'],
+            properties: {
+              brief_id: { $ref: './common.schema.json#/$defs/definition_id' },
+              version: { $ref: './common.schema.json#/$defs/semantic_version' },
+              digest: { $ref: './common.schema.json#/$defs/sha256_digest' },
+            },
+            additionalProperties: false,
+          },
+          workspace: {
+            description:
+              'The disposable clone the worker ran in: a directory Continuity created in temporary space and destroyed at the end of the Run. `isolation` is a label, not a boundary — the agent ran under the owner’s OS user and could read whatever that user can read.',
+            type: 'object',
+            required: ['kind', 'isolation', 'base_revision'],
+            properties: {
+              kind: { const: 'standalone-clone' },
+              isolation: { const: 'workspace-isolation-not-a-security-boundary' },
+              base_revision: {
+                type: 'string',
+                pattern: '^[0-9a-f]{40,64}$',
+                description:
+                  'The commit the clone started from — the Run’s own source revision, which is what the diff below is taken against.',
+              },
+            },
+            additionalProperties: false,
+          },
+          exit_code: { type: ['integer', 'null'] },
+          signal: { type: ['string', 'null'] },
+          timed_out: { type: 'boolean' },
+          duration_ms: { type: 'integer', minimum: 0 },
+          stdout: { $ref: './evidence-reference.schema.json' },
+          stderr: { $ref: './evidence-reference.schema.json' },
+          diff: {
+            description:
+              'Continuity’s own observation of what changed in the clone, computed after the worker exited with bounded read-only git commands. The worker was never asked what it changed and its account of its own work is never parsed.',
+            type: 'object',
+            required: [
+              'producer',
+              'changed_paths',
+              'paths_truncated',
+              'files_changed',
+              'insertions',
+              'deletions',
+              'patch',
+            ],
+            properties: {
+              producer: { const: 'runner' },
+              changed_paths: { type: 'array', items: { type: 'string', minLength: 1 } },
+              paths_truncated: { type: 'boolean' },
+              files_changed: { type: 'integer', minimum: 0 },
+              insertions: { type: 'integer', minimum: 0 },
+              deletions: { type: 'integer', minimum: 0 },
+              patch: { $ref: './evidence-reference.schema.json' },
+            },
+            additionalProperties: false,
+          },
+          boundary: {
+            description:
+              'The consumer repository’s own HEAD and working-tree status, read immediately before and immediately after the worker ran (ADR-0025 D-F). A diff of the clone cannot see outside the clone, so this is the only thing that can make deferral entry 5’s trigger — “an agent run mutates something outside its workspace” — fire on evidence rather than on worry. Its failure fails the Run.',
+            type: 'object',
+            required: ['producer', 'excludes', 'before', 'after', 'unchanged'],
+            properties: {
+              producer: { const: 'runner' },
+              excludes: {
+                const: '.continuity/',
+                description:
+                  'The one directory whose change is not the worker’s: the Run is writing its own record there. Everything else in the consumer’s tree is compared.',
+              },
+              before: { $ref: '#/$defs/source_observation' },
+              after: { $ref: '#/$defs/source_observation' },
+              unchanged: { type: 'boolean' },
+            },
+            additionalProperties: false,
+          },
+        },
+        additionalProperties: false,
+      },
       effects: {
         type: 'array',
         items: {
@@ -1217,6 +1326,21 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       },
     },
     additionalProperties: false,
+    $defs: {
+      source_observation: {
+        title: 'SourceObservation',
+        description:
+          'One bounded, read-only reading of the consumer repository: its HEAD and the paths its working tree reports as changed, with `.continuity/` excluded.',
+        type: 'object',
+        required: ['head', 'changed_paths', 'paths_truncated'],
+        properties: {
+          head: { type: 'string', pattern: '^[0-9a-f]{40,64}$' },
+          changed_paths: { type: 'array', items: { type: 'string', minLength: 1 } },
+          paths_truncated: { type: 'boolean' },
+        },
+        additionalProperties: false,
+      },
+    },
   },
   'event-signal-accepted.schema.json': {
     $schema: 'https://json-schema.org/draft/2020-12/schema',
@@ -1281,7 +1405,21 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
     properties: {
       evidence_id: { $ref: './common.schema.json#/$defs/entity_id' },
       digest: { $ref: './common.schema.json#/$defs/sha256_digest' },
-      kind: { enum: ['command-stdout', 'command-stderr', 'agent-answer'] },
+      kind: {
+        enum: [
+          'command-stdout',
+          'command-stderr',
+          'agent-answer',
+          'worker-stdout',
+          'worker-stderr',
+          'workspace-diff',
+        ],
+      },
+      producer: {
+        description:
+          "Who produced this observation: the `runner` — Continuity's own evaluator, which computed or captured it — or the `worker`, a delegated coding agent whose output is recorded and never believed (ADR-0025 D-E). Absent means `runner`, which is what it always meant: until delegation arrived there was no second possible producer, so no field was needed. It is stated explicitly on every observation a delegated run records, which is what makes an unenforced boundary observable.",
+        enum: ['runner', 'worker'],
+      },
       bytes: { type: 'integer', minimum: 0 },
       truncated: { type: 'boolean' },
       sanitized: { type: 'boolean' },
@@ -1373,7 +1511,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       'steps',
     ],
     properties: {
-      schema_version: { enum: ['0.1.0', '0.2.0', '0.3.0'] },
+      schema_version: { enum: ['0.1.0', '0.2.0', '0.3.0', '0.4.0'] },
       procedure_id: { $ref: './common.schema.json#/$defs/definition_id' },
       version: { $ref: './common.schema.json#/$defs/semantic_version' },
       title: { type: 'string', minLength: 1 },
@@ -1386,6 +1524,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
             { $ref: '#/$defs/command_step' },
             { $ref: '#/$defs/check_step' },
             { $ref: '#/$defs/agent_step' },
+            { $ref: '#/$defs/delegation_step' },
           ],
         },
         minItems: 1,
@@ -1423,10 +1562,40 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
         },
         additionalProperties: false,
       },
+      delegation_step: {
+        title: 'ProcedureDelegationStep',
+        description:
+          "A step performed by a coding agent the CONSUMER declared — the delegated-run loop, §6 step 1 (ADR-0025). It names two things and nothing else: a `worker_ref`, the name of a reviewed bound command in the accepted Project Profile, exactly as a `command` step names a `command_ref`; and a `brief_ref`, an accepted Brief pinned by digest. There is no worker catalog, no worker profile, no model selection, and no per-run choice of agent: Continuity never names a coding agent, a vendor, or a model for delegated work. The worker runs in a standalone clone Continuity makes and destroys, reads the Brief on stdin, and writes only there — that is **workspace isolation, not a security boundary**: the agent runs under the owner's OS user, and the product claims no containment it does not enforce. Its exit code is an observation and decides nothing; the declared Checks decide.",
+        type: 'object',
+        required: ['step_id', 'title', 'executor', 'worker_ref', 'brief_ref'],
+        properties: {
+          step_id: { type: 'string', pattern: '^[a-z][a-z0-9-]*$' },
+          title: { type: 'string', minLength: 1 },
+          executor: { const: 'delegation' },
+          worker_ref: {
+            type: 'string',
+            pattern: '^[a-z][a-z0-9:._-]*$',
+            description:
+              'The name of a reviewed bound command in the Project Profile, verbatim. Resolution happens at `procedure accept` and again at Run time; a name the current profile does not bind refuses by name. It may never be the role-named `test` binding, and a `command` step may never reference a name a delegation step uses as its worker — the two executors keep their own reviewed bounds.',
+          },
+          brief_ref: {
+            description:
+              'The accepted Brief the worker is given, by id and version. At Run time it loads only while its bytes still hash to the digest its acceptance recorded; an edit refuses by name, exactly as a drifted Procedure does.',
+            type: 'object',
+            required: ['brief_id', 'version'],
+            properties: {
+              brief_id: { $ref: './common.schema.json#/$defs/definition_id' },
+              version: { $ref: './common.schema.json#/$defs/semantic_version' },
+            },
+            additionalProperties: false,
+          },
+        },
+        additionalProperties: false,
+      },
       agent_step: {
         title: 'ProcedureAgentStep',
         description:
-          'A step answered from outside the product. Everything it may be given and everything it may return is declared here and nowhere else: the objective is system-authored and versioned with the Procedure, the model and effort come from this definition rather than from any per-run flag, and the answer shape is closed. The executor is named `inference`: one bounded, structured model answer. `agent` is a frozen deprecated alias for exactly the same executor, dispatched identically, and it exists for one reason only — so a Procedure whose digest a committed ledger already pins keeps loading byte-identical (ADR-0024 D-E). No newly authored definition uses it, and `delegation` is reserved, not defined: it enters the schema the day the delegated-run loop does.',
+          'A step answered from outside the product. Everything it may be given and everything it may return is declared here and nowhere else: the objective is system-authored and versioned with the Procedure, the model and effort come from this definition rather than from any per-run flag, and the answer shape is closed. The executor is named `inference`: one bounded, structured model answer. `agent` is a frozen deprecated alias for exactly the same executor, dispatched identically, and it exists for one reason only — so a Procedure whose digest a committed ledger already pins keeps loading byte-identical (ADR-0024 D-E). No newly authored definition uses it. `delegation` is now defined — the delegated-run loop arrived in increment 17 — and the two executors can never be silently conflated, which is what the rename was for.',
         type: 'object',
         required: [
           'step_id',

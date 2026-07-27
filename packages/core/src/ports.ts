@@ -66,6 +66,13 @@ export interface EvidencePutRequest {
   readonly payload: string;
   readonly truncated: boolean;
   readonly retentionReason: string;
+  /**
+   * Who produced this observation (ADR-0025 D-E). Absent means `runner`, which
+   * is what it always meant: before delegation there was no second possible
+   * producer. A delegated run states it explicitly on every observation it
+   * records, which is what makes an unenforced boundary observable.
+   */
+  readonly producer?: NonNullable<EvidenceReference['producer']>;
 }
 
 export interface EvidenceStorePort {
@@ -104,9 +111,89 @@ export interface CommandOutcome {
   readonly durationMs: number;
 }
 
+export interface CommandRunOptions {
+  /**
+   * Where to execute. Absent means the consumer root. A Run that has a
+   * delegation step runs every subsequent `command` step in the delegated
+   * workspace instead, so that the declared Checks judge the agent's work
+   * rather than the wrong tree (ADR-0025 D-C).
+   */
+  readonly cwd?: string;
+  /**
+   * Bounded text written to the child's stdin, which is then closed. It is how
+   * an accepted Brief reaches a worker: never as an interpolated argument,
+   * never as a file planted in the workspace (which would pollute the diff),
+   * never through the environment.
+   */
+  readonly stdin?: string;
+}
+
 export interface CommandRunnerPort {
-  /** Execute a declared command as an argv array, bounded by its own spec. */
-  run(spec: CommandSpec): Promise<CommandOutcome>;
+  /**
+   * Execute a declared command as an argv array, bounded by its own spec. The
+   * same executor runs a `command` step and a `delegation` step's worker: the
+   * process-group discipline, the output caps and the timeout are one
+   * implementation on purpose, so the two executors cannot drift apart.
+   */
+  run(spec: CommandSpec, options?: CommandRunOptions): Promise<CommandOutcome>;
+}
+
+/** The disposable clone a delegated run works in. */
+export interface DelegatedWorkspace {
+  readonly path: string;
+  /** The commit the clone started from — the Run's own source revision. */
+  readonly baseRevision: string;
+}
+
+/** Continuity's own observation of what changed in the workspace. */
+export interface WorkspaceDiff {
+  readonly changedPaths: readonly string[];
+  readonly pathsTruncated: boolean;
+  readonly filesChanged: number;
+  readonly insertions: number;
+  readonly deletions: number;
+  readonly patch: string;
+  readonly patchTruncated: boolean;
+}
+
+/** One bounded, read-only reading of the consumer repository itself. */
+export interface SourceObservation {
+  readonly head: string;
+  readonly changedPaths: readonly string[];
+  readonly pathsTruncated: boolean;
+}
+
+/**
+ * The delegated workspace: a standalone clone Continuity makes and destroys,
+ * what it observed about it, and the one place an observed diff may leave.
+ *
+ * Continuity mutates no working tree. This port is the whole of the exception
+ * and its boundary: the directory it creates is Continuity's own, in temporary
+ * space, and it is disposed at the end of the Run. The consumer repository is
+ * read — cloned, and asked two bounded read-only questions before and after the
+ * worker runs — and never written.
+ */
+export interface DelegatedWorkspacePort {
+  /**
+   * Clone the consumer repository at HEAD into a fresh temporary directory.
+   * Ignored and untracked files structurally cannot reach it, which is the same
+   * guarantee (and the same reason) the real-consumer runner's tracked-bytes
+   * copy makes.
+   */
+  create(): Promise<DelegatedWorkspace>;
+  /** The consumer repository's own HEAD and changed paths, with `.continuity/` excluded. */
+  observeSource(): Promise<SourceObservation>;
+  /** What changed in the workspace, computed by Continuity and never asked of the worker. */
+  diff(workspace: DelegatedWorkspace, maxPatchBytes: number): Promise<WorkspaceDiff>;
+  dispose(workspace: DelegatedWorkspace): Promise<void>;
+  /**
+   * Refuse a diff-capture target before anything runs: it must not resolve
+   * inside the source repository, and it must not already exist. The refusals
+   * name the rule and never echo a path (ADR-0022's capture rules, reused).
+   */
+  assertCaptureTarget(path: string): Promise<void>;
+  /** Hand the observed diff to the operator, at a fresh path, never overwriting. */
+  captureDiff(path: string, patch: string): Promise<void>;
 }
 
 export interface ResolvedDefinition<T> {
@@ -357,6 +444,7 @@ export interface ApplicationPorts {
   readonly definitions: DefinitionSourcePort;
   readonly briefs: BriefSourcePort;
   readonly commands: CommandRunnerPort;
+  readonly workspace: DelegatedWorkspacePort;
   readonly checks: CheckEvaluatorPort;
   readonly reports: TestReportPort;
   readonly models: ModelInvocationPort;
