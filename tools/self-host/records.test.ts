@@ -20,37 +20,164 @@ import { describe, expect, it } from 'vitest';
  *
  * It reads and never writes. It must also never spawn a `continuity` command:
  * it runs inside a Run that holds the single-writer lock.
+ *
+ * The committed ledger is a format-2 file (increment 16, ADR-0024): its first
+ * line is the format header, and every subsequent line carries one transition
+ * — a JSON array of envelopes. These readers parse the file directly, never
+ * through the runtime, so the unwrap below is their own.
  */
 
 const repositoryRoot = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 const continuityDir = join(repositoryRoot, '.continuity');
 
+/** Unwrap a format-2 ledger file: skip the header line, flatten transitions. */
+function unwrapLedger(content: string): unknown[] {
+  return content
+    .split('\n')
+    .filter((line) => line.trim().length > 0)
+    .slice(1)
+    .flatMap((line) => JSON.parse(line) as unknown[]);
+}
+
+interface RevisionVerdict {
+  readonly ok: boolean;
+  readonly seams: number;
+  readonly detail: string;
+}
+
+/** Which epoch a committed revision's bytes belong to, by its first line. */
+function revisionFormat(revision: string): 'first-epoch' | 'format-2' | 'unknown' {
+  const firstLine = revision.split('\n', 1)[0] ?? '';
+  try {
+    const parsed: unknown = JSON.parse(firstLine);
+    if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const record = parsed as Record<string, unknown>;
+      if (record['ledger_format'] === 2) return 'format-2';
+      if ('type' in record && 'seq' in record) return 'first-epoch';
+    }
+  } catch {
+    // Fall through: an unreadable first line is no known format.
+  }
+  return 'unknown';
+}
+
+/** The seam check: the successor's header must name the predecessor's exact
+ * final bytes, and its events, unwrapped, must be value-identical to the
+ * predecessor's parse — same count, same values, nothing dropped or altered. */
+function seamIsValuePreserving(
+  predecessor: string,
+  successor: string,
+): { ok: boolean; detail: string } {
+  let provenance: { digest?: unknown; events?: unknown } | undefined;
+  try {
+    const header = JSON.parse(successor.split('\n', 1)[0] ?? '') as Record<string, unknown>;
+    provenance = header['converted_from'] as { digest?: unknown; events?: unknown } | undefined;
+  } catch {
+    provenance = undefined;
+  }
+  if (provenance === undefined) {
+    return { ok: false, detail: 'the seam successor’s header names no conversion provenance' };
+  }
+  const digest = `sha256:${createHash('sha256').update(predecessor, 'utf8').digest('hex')}`;
+  if (provenance.digest !== digest) {
+    return {
+      ok: false,
+      detail:
+        'the seam header’s digest does not match the final first-epoch revision’s exact bytes',
+    };
+  }
+  const predecessorEvents = predecessor
+    .split('\n')
+    .filter((line) => line.trim().length > 0)
+    .map((line) => JSON.parse(line) as unknown);
+  if (provenance.events !== predecessorEvents.length) {
+    return {
+      ok: false,
+      detail: `the seam header counts ${String(provenance.events)} events where the final first-epoch revision carried ${predecessorEvents.length}`,
+    };
+  }
+  const successorEvents = unwrapLedger(successor);
+  if (successorEvents.length !== predecessorEvents.length) {
+    return {
+      ok: false,
+      detail: `the seam revision unwraps to ${successorEvents.length} events where the final first-epoch revision carried ${predecessorEvents.length} — the conversion commit carries the converted ledger exactly`,
+    };
+  }
+  for (const [index, event] of predecessorEvents.entries()) {
+    if (canonicalJson(successorEvents[index]) !== canonicalJson(event)) {
+      return {
+        ok: false,
+        detail: `event ${index + 1} is not value-identical across the seam — the conversion preserves every accepted fact or it is a rewrite`,
+      };
+    }
+  }
+  return { ok: true, detail: 'the seam is digest-linked and value-preserving' };
+}
+
 /**
- * The across-commits append-only decision (increment 14, ADR-0022 D-F): given
- * the ledger's committed revisions in history order, every revision must be a
- * byte-prefix of its successor. This is a different fact from the first one
- * above — that one judges the CURRENT bytes (schema validity, strict `seq`);
- * no other fact reads git history. It is exactly the property the opt-in
- * runner's design assigns to the consumer's own concern, exercised here by
- * this repository as its own consumer — the pattern a consumer may copy. Pure
- * on purpose, so the falsifiability test below can prove it fails on a
- * fabricated non-prefix sequence without touching real history.
+ * The across-commits append-only decision, in its taught form (increment 14,
+ * ADR-0022 D-F; taught its one seam by increment 16, ADR-0024 D-G): given the
+ * ledger's committed revisions in history order, every revision must be a
+ * byte-prefix of its successor **within its format epoch**; the history
+ * contains **at most one seam** (this repository's history, after the
+ * conversion, exactly one — asserted below); and at the seam the successor's
+ * header must name the SHA-256 and event count of the predecessor's exact
+ * final bytes, with the successor's events value-identical to the
+ * predecessor's parse. The seam data is read from the committed file's own
+ * header and git history — no external registry. Pure on purpose, so the
+ * falsifiability tests below can prove every clause fails on fabricated
+ * history without touching the real one.
  */
-export function ledgerRevisionsGrowAppendOnly(revisions: readonly string[]): {
-  ok: boolean;
-  detail: string;
-} {
+export function ledgerRevisionsGrowAppendOnly(revisions: readonly string[]): RevisionVerdict {
+  for (const [index, revision] of revisions.entries()) {
+    if (revisionFormat(revision) === 'unknown') {
+      return {
+        ok: false,
+        seams: 0,
+        detail: `committed revision ${index + 1} is in no known ledger format`,
+      };
+    }
+  }
+  const kinds = revisions.map(revisionFormat);
+  let seams = 0;
   for (let index = 1; index < revisions.length; index += 1) {
+    const previous = kinds[index - 1]!;
+    const current = kinds[index]!;
+    if (previous === 'format-2' && current === 'first-epoch') {
+      return {
+        ok: false,
+        seams,
+        detail: `committed revision ${index + 1} returns to the first-epoch format after the seam — history was rewritten`,
+      };
+    }
+    if (previous === 'first-epoch' && current === 'format-2') {
+      seams += 1;
+      if (seams > 1) {
+        return {
+          ok: false,
+          seams,
+          detail:
+            'the history contains more than one format seam — a ledger is converted exactly once',
+        };
+      }
+      const seam = seamIsValuePreserving(revisions[index - 1]!, revisions[index]!);
+      if (!seam.ok) return { ok: false, seams, detail: seam.detail };
+      continue;
+    }
     if (!revisions[index]!.startsWith(revisions[index - 1]!)) {
       return {
         ok: false,
-        detail: `committed revision ${index} is not a byte-prefix of revision ${index + 1} — history was rewritten or truncated`,
+        seams,
+        detail: `committed revision ${index} is not a byte-prefix of revision ${index + 1} within its format epoch — history was rewritten or truncated`,
       };
     }
   }
   return {
     ok: true,
-    detail: `${revisions.length} committed revisions, each a byte-prefix of its successor`,
+    seams,
+    detail:
+      `${revisions.length} committed revisions, each a byte-prefix of its successor within its ` +
+      `format epoch${seams === 1 ? ', across one digest-linked, value-preserving seam' : ''}`,
   };
 }
 
@@ -79,10 +206,10 @@ describe('self-hosting records', () => {
       join(continuityDir, 'ledger', 'events.jsonl'),
       'The accepted-event ledger',
     );
-    const events = ledger
-      .split('\n')
-      .filter((line) => line.trim().length > 0)
-      .map((line) => JSON.parse(line) as unknown);
+    // The file is self-describing: the first line must be the format-2 header.
+    const firstLine: unknown = JSON.parse(ledger.split('\n', 1)[0] ?? '');
+    expect((firstLine as Record<string, unknown>)['ledger_format']).toBe(2);
+    const events = unwrapLedger(ledger);
 
     expect(events.length).toBeGreaterThan(0);
     for (const event of events) {
@@ -113,10 +240,8 @@ describe('self-hosting records', () => {
       join(continuityDir, 'ledger', 'events.jsonl'),
       'The accepted-event ledger',
     );
-    const acceptances = ledger
-      .split('\n')
-      .filter((line) => line.trim().length > 0)
-      .map((line) => JSON.parse(line) as { type: string; data: Record<string, string> })
+    const acceptances = unwrapLedger(ledger)
+      .map((event) => event as { type: string; data: Record<string, string> })
       .filter((event) => event.type === 'profile.accepted');
     expect(acceptances.length).toBeGreaterThan(0);
 
@@ -143,10 +268,8 @@ describe('self-hosting records', () => {
       'The accepted-event ledger',
     );
     const accepted = new Map(
-      ledger
-        .split('\n')
-        .filter((line) => line.trim().length > 0)
-        .map((line) => JSON.parse(line) as { type: string; data: Record<string, string> })
+      unwrapLedger(ledger)
+        .map((event) => event as { type: string; data: Record<string, string> })
         .filter((event) => event.type === 'procedure.accepted')
         .map((event) => [`${event.data['procedure_id']}@${event.data['version']}`, event.data]),
     );
@@ -180,12 +303,14 @@ describe('self-hosting records', () => {
   });
 
   /**
-   * The eleventh fact (increment 14, ADR-0022 D-F). It reads git history —
-   * `git log --reverse` over the one committed ledger path, then each
-   * revision's bytes — and never writes; spawning `git` is fine inside a Run
-   * (the increment-facts rule), and no `continuity` command is spawned.
+   * The eleventh fact (increment 14, ADR-0022 D-F; taught its seam by
+   * increment 16, ADR-0024 D-G). It reads git history — `git log --reverse`
+   * over the one committed ledger path, then each revision's bytes — and
+   * never writes; spawning `git` is fine inside a Run (the increment-facts
+   * rule), and no `continuity` command is spawned. The seam is read from the
+   * committed file's own header and git history — no external registry.
    */
-  it('every committed revision of the ledger is a byte-prefix of its successor', () => {
+  it('every committed ledger revision is a byte-prefix of its successor within its format epoch, across exactly one digest-linked seam', () => {
     const log = spawnSync(
       'git',
       ['log', '--reverse', '--format=%H', '--', '.continuity/ledger/events.jsonl'],
@@ -204,21 +329,92 @@ describe('self-hosting records', () => {
     });
     const verdict = ledgerRevisionsGrowAppendOnly(revisions);
     expect(verdict.ok, verdict.detail).toBe(true);
+    // This repository crossed the seam once, in increment 16. "At most one
+    // seam" is the pure rule; "exactly one" is this repository's own history,
+    // and a second one appearing would be a second conversion nobody decided.
+    expect(verdict.seams, verdict.detail).toBe(1);
   });
 });
 
 describe('self-hosting records: the fact assertion fails when its fact is false', () => {
-  it('the append-only-history decision fails on a fabricated non-prefix sequence', () => {
-    // Growing by appends is the designed history.
-    expect(ledgerRevisionsGrowAppendOnly(['a\n', 'a\nb\n', 'a\nb\nc\n']).ok).toBe(true);
-    // A rewritten beginning is not append-only.
-    expect(ledgerRevisionsGrowAppendOnly(['a\n', 'x\nb\n']).ok).toBe(false);
-    // A truncated successor is not append-only.
-    expect(ledgerRevisionsGrowAppendOnly(['a\nb\n', 'a\n']).ok).toBe(false);
-    // An edited middle line is not append-only, even at equal length.
-    expect(ledgerRevisionsGrowAppendOnly(['a\nb\nc\n', 'a\nX\nc\n']).ok).toBe(false);
+  // Tiny fabricated revisions for the falsifiability proofs. The pure decision
+  // parses events as raw JSON, so minimal envelopes suffice.
+  const v1 = (events: readonly { seq: number; type: string }[]) =>
+    `${events.map((event) => JSON.stringify(event)).join('\n')}\n`;
+  const header = (predecessor: string, events: number) =>
+    `${JSON.stringify({
+      ledger_format: 2,
+      converted_from: {
+        digest: `sha256:${createHash('sha256').update(predecessor, 'utf8').digest('hex')}`,
+        events,
+      },
+    })}\n`;
+  const v2 = (headerLine: string, events: readonly { seq: number; type: string }[]) =>
+    `${headerLine}${events.map((event) => `[${JSON.stringify(event)}]`).join('\n')}\n`;
+
+  const e1 = { seq: 1, type: 'a' };
+  const e2 = { seq: 2, type: 'b' };
+  const e3 = { seq: 3, type: 'c' };
+
+  it('the append-only-history decision holds on the designed shapes', () => {
+    // Growing by appends within one epoch is the designed history.
+    expect(ledgerRevisionsGrowAppendOnly([v1([e1]), v1([e1, e2]), v1([e1, e2, e3])]).ok).toBe(true);
+    // The designed seam: conversion, digest-linked, value-identical, then growth.
+    const predecessor = v1([e1, e2]);
+    const seam = v2(header(predecessor, 2), [e1, e2]);
+    const grown = `${seam}[${JSON.stringify(e3)}]\n`;
+    const verdict = ledgerRevisionsGrowAppendOnly([v1([e1]), predecessor, seam, grown]);
+    expect(verdict.ok, verdict.detail).toBe(true);
+    expect(verdict.seams).toBe(1);
     // A single revision (or none) has no successor to violate.
-    expect(ledgerRevisionsGrowAppendOnly(['a\n']).ok).toBe(true);
+    expect(ledgerRevisionsGrowAppendOnly([v1([e1])]).ok).toBe(true);
     expect(ledgerRevisionsGrowAppendOnly([]).ok).toBe(true);
+  });
+
+  it('fails on rewritten, truncated, or edited history within an epoch', () => {
+    // A rewritten beginning is not append-only.
+    expect(ledgerRevisionsGrowAppendOnly([v1([e1]), v1([{ seq: 1, type: 'x' }, e2])]).ok).toBe(
+      false,
+    );
+    // A truncated successor is not append-only.
+    expect(ledgerRevisionsGrowAppendOnly([v1([e1, e2]), v1([e1])]).ok).toBe(false);
+    // An edited middle line is not append-only, even at equal length.
+    expect(
+      ledgerRevisionsGrowAppendOnly([v1([e1, e2, e3]), v1([e1, { seq: 2, type: 'X' }, e3])]).ok,
+    ).toBe(false);
+  });
+
+  it('fails on a fabricated second seam', () => {
+    const first = v1([e1]);
+    const seamOne = v2(header(first, 1), [e1]);
+    const backToV1 = v1([e1, e2]);
+    // Returning to the first epoch after the seam is a rewrite.
+    const returned = ledgerRevisionsGrowAppendOnly([first, seamOne, backToV1]);
+    expect(returned.ok).toBe(false);
+    expect(returned.detail).toMatch(/returns to the first-epoch format/);
+    // Two v1→v2 crossings are two conversions; one is the rule.
+    const seamTwo = v2(header(backToV1, 2), [e1, e2]);
+    const twice = ledgerRevisionsGrowAppendOnly([first, seamOne, backToV1, seamTwo]);
+    expect(twice.ok).toBe(false);
+  });
+
+  it('fails on a seam whose header digest does not match the predecessor', () => {
+    const predecessor = v1([e1, e2]);
+    const wrongDigest = v2(header(`${predecessor}tampered`, 2), [e1, e2]);
+    const verdict = ledgerRevisionsGrowAppendOnly([predecessor, wrongDigest]);
+    expect(verdict.ok).toBe(false);
+    expect(verdict.detail).toMatch(/digest does not match/);
+  });
+
+  it('fails on a seam that drops or alters an event', () => {
+    const predecessor = v1([e1, e2]);
+    const dropped = ledgerRevisionsGrowAppendOnly([predecessor, v2(header(predecessor, 2), [e1])]);
+    expect(dropped.ok).toBe(false);
+    const altered = ledgerRevisionsGrowAppendOnly([
+      predecessor,
+      v2(header(predecessor, 2), [e1, { seq: 2, type: 'ALTERED' }]),
+    ]);
+    expect(altered.ok).toBe(false);
+    expect(altered.detail).toMatch(/not value-identical/);
   });
 });

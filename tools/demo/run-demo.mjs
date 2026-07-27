@@ -55,6 +55,7 @@ import {
   growNestfolioConsumer,
   installPackedArtifact,
   installSidecar,
+  ledgerEvents,
   mustRun,
   nestfolioFixtureRoot,
   packArtifact,
@@ -909,11 +910,9 @@ function playScenarioI(tarball) {
       'json',
     ]).stdout,
   );
-  const acceptances = readFileSync(join(consumer, '.continuity', 'ledger', 'events.jsonl'), 'utf8')
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => JSON.parse(line))
-    .filter((event) => event.type === 'profile.accepted');
+  const acceptances = ledgerEvents(
+    readFileSync(join(consumer, '.continuity', 'ledger', 'events.jsonl'), 'utf8'),
+  ).filter((event) => event.type === 'profile.accepted');
 
   // The grown definition of done: the project's own Procedure and Case.
   const definitionPath = writeProjectProcedure(consumer, NESTFOLIO_GROWN_PROCEDURE);
@@ -1538,9 +1537,7 @@ function playScenarioL(tarball) {
   const proposalPath = writeCaseProposal(source, TWIN_TAP_PROPOSAL, 'level1-assertions.case.json');
   commit(source, 'commit the per-assertion level-1 Procedure and definition of done');
   const acceptance = commitTwinAcceptance(source, sidecarInstall.cliFor, 'demo-l');
-  const acceptanceEventCount = acceptance.files['ledger/events.jsonl']
-    .split('\n')
-    .filter(Boolean).length;
+  const acceptanceEventCount = ledgerEvents(acceptance.files['ledger/events.jsonl']).length;
 
   // The per-run arc, in a fresh copy of the tracked bytes at HEAD.
   const copy = prepareTrackedBytesCopy(source, 'demo-l');
@@ -1572,7 +1569,8 @@ function playScenarioL(tarball) {
   const continuation = appendOnlyContinuation(committedLedger, afterLedger);
   const touched = porcelain(copy, { expand: true });
 
-  // The botched merge: a middle committed line's seq is rewritten by hand.
+  // The botched merge: a committed event's seq is rewritten by hand (an
+  // event inside the first transition line).
   const lines = afterLedger.split('\n');
   const corrupted = [lines[0], lines[1].replace(/"seq":2\b/, '"seq":99'), ...lines.slice(2)].join(
     '\n',
@@ -1794,7 +1792,8 @@ function playScenarioM(tarball) {
     .slice(acceptancePrefix.length)
     .split('\n')
     .filter(Boolean)
-    .map((line) => JSON.parse(line).type);
+    .flatMap((line) => JSON.parse(line))
+    .map((event) => event.type);
   const resubmittedAfterRestore = cli(['signal', 'submit', '-', '--format', 'json'], {
     input: JSON.stringify(SIGNAL_ENVELOPE),
   });

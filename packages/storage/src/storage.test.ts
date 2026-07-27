@@ -71,17 +71,72 @@ describe('append-only ledger', () => {
     expect(new Set(replayed.map((event) => event.eventId)).size).toBe(3);
   });
 
-  it('writes one transition as a single buffer terminated by a newline', async () => {
+  it('writes a format header first, then one transition per line', async () => {
     await ledger().append([dedupEvent('one'), dedupEvent('two')]);
+    await ledger('second').append([dedupEvent('three')]);
     const content = await readFile(paths.ledgerFile, 'utf8');
     expect(content.endsWith('\n')).toBe(true);
-    expect(content.trimEnd().split('\n')).toHaveLength(2);
+
+    const lines = content.trimEnd().split('\n');
+    expect(lines).toHaveLength(3);
+    // The file is self-describing: the header identifies format 2 and appears
+    // exactly once, at birth.
+    expect(JSON.parse(lines[0]!)).toEqual({ ledger_format: 2 });
+    // Each subsequent line is one whole transition: the complete list of
+    // envelopes one append call accepted.
+    const first = JSON.parse(lines[1]!) as unknown[];
+    const second = JSON.parse(lines[2]!) as unknown[];
+    expect(first).toHaveLength(2);
+    expect(second).toHaveLength(1);
+    expect((first as { seq: number }[]).map((event) => event.seq)).toEqual([1, 2]);
+    expect((second as { seq: number }[]).map((event) => event.seq)).toEqual([3]);
+  });
+
+  it('replays a converted file whose header names its provenance', async () => {
+    await ledger().append([dedupEvent('one')]);
+    const lines = (await readFile(paths.ledgerFile, 'utf8')).trimEnd().split('\n');
+    const provenance = { digest: `sha256:${'b'.repeat(64)}`, events: 1 };
+    await writeFile(
+      paths.ledgerFile,
+      `${JSON.stringify({ ledger_format: 2, converted_from: provenance })}\n${lines[1]}\n`,
+      'utf8',
+    );
+
+    const replayed = await ledger().read();
+    expect(replayed).toHaveLength(1);
+    expect(replayed[0]?.seq).toBe(1);
+  });
+
+  it('refuses a first-epoch file by name, not as corruption', async () => {
+    await ledger().append([dedupEvent('one')]);
+    const lines = (await readFile(paths.ledgerFile, 'utf8')).trimEnd().split('\n');
+    const transition = JSON.parse(lines[1]!) as unknown[];
+    // A first-epoch file is one bare envelope per line, no header.
+    await writeFile(paths.ledgerFile, `${JSON.stringify(transition[0])}\n`, 'utf8');
+
+    const error = (await ledger()
+      .read()
+      .catch((thrown) => thrown)) as Error;
+    expect(error).toBeInstanceOf(PersistenceError);
+    expect(error.message).toMatch(/first-epoch format/);
+    expect(error.message).toMatch(/tools\/convert-ledger/);
+    expect(error.message).toMatch(/ADR-0024/);
+    expect(error.message).not.toMatch(/corrupt/);
+  });
+
+  it('fails closed on a header naming a format this runtime does not read', async () => {
+    await ledger().append([dedupEvent('one')]);
+    const lines = (await readFile(paths.ledgerFile, 'utf8')).trimEnd().split('\n');
+    await writeFile(paths.ledgerFile, `{"ledger_format":3}\n${lines[1]}\n`, 'utf8');
+
+    await expect(ledger().read()).rejects.toThrow(PersistenceError);
+    await expect(ledger().read()).rejects.toThrow(/reads only format 2/);
   });
 
   it('ignores a crash-truncated final line and truncates it on the next append', async () => {
     await ledger().append([dedupEvent('one')]);
     const complete = await readFile(paths.ledgerFile, 'utf8');
-    await writeFile(paths.ledgerFile, `${complete}{"schema_version":"0.1.0","seq":2,"eve`, 'utf8');
+    await writeFile(paths.ledgerFile, `${complete}[{"schema_version":"0.3.0","seq":2,"eve`, 'utf8');
 
     const warnings: string[] = [];
     const recovering = new JsonlLedger({
@@ -99,8 +154,30 @@ describe('append-only ledger', () => {
     const after = await ledger().read();
     expect(after.map((event) => event.seq)).toEqual([1, 2]);
     const rewritten = await readFile(paths.ledgerFile, 'utf8');
-    expect(rewritten.trimEnd().split('\n')).toHaveLength(2);
+    expect(rewritten.trimEnd().split('\n')).toHaveLength(3);
     expect(rewritten.endsWith('\n')).toBe(true);
+  });
+
+  it('never lets tail truncation half-apply a multi-event transition', async () => {
+    // One append call, two events: one transition. The ledger's own contract
+    // says a transition can never be partially applied.
+    await ledger().append([dedupEvent('one'), dedupEvent('two')]);
+
+    // Simulate the torn write: the file keeps the first event's bytes whole
+    // and loses the transition's tail mid-way through the second event's.
+    const content = await readFile(paths.ledgerFile);
+    const text = content.toString('utf8');
+    const firstEvent = text.indexOf('"one"');
+    const cut = text.indexOf('"two"');
+    expect(firstEvent).toBeGreaterThan(-1);
+    expect(cut).toBeGreaterThan(firstEvent);
+    await writeFile(paths.ledgerFile, content.subarray(0, cut));
+
+    // Replay must surface the transition whole or not at all. Any events
+    // visible here would be a half-applied transition: state no engine
+    // accepted, presented as accepted history.
+    const replayed = await ledger().read();
+    expect(replayed).toEqual([]);
   });
 
   it('fails closed on an invalid line anywhere but the tail', async () => {

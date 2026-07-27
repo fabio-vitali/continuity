@@ -181,6 +181,15 @@ export function rescanProposesNoChange(diff: ProfileDiff): Verdict {
 
 // ----------------------------------------------------------- real-repo reads --
 
+/** Unwrap a format-2 ledger file: skip the header line, flatten transitions. */
+function unwrapLedger(content: string): unknown[] {
+  return content
+    .split('\n')
+    .filter((line) => line.trim().length > 0)
+    .slice(1)
+    .flatMap((line) => JSON.parse(line) as unknown[]);
+}
+
 async function readOrThrow(path: string, what: string): Promise<string> {
   try {
     return await readFile(path, 'utf8');
@@ -213,10 +222,8 @@ async function readOpenedCases(): Promise<CaseContent[]> {
     join(repositoryRoot, '.continuity', 'ledger', 'events.jsonl'),
     'The accepted-event ledger',
   );
-  return ledger
-    .split('\n')
-    .filter((line) => line.trim().length > 0)
-    .map((line) => JSON.parse(line) as { type: string; data: { case?: CaseContent } })
+  return unwrapLedger(ledger)
+    .map((event) => event as { type: string; data: { case?: CaseContent } })
     .filter((event) => event.type === 'case.opened')
     .map((event) => event.data.case ?? {});
 }
@@ -249,10 +256,8 @@ async function readAcceptedProfile(): Promise<{
     'The accepted-event ledger',
   );
   const latestAcceptedDigest =
-    ledger
-      .split('\n')
-      .filter((line) => line.trim().length > 0)
-      .map((line) => JSON.parse(line) as { type: string; data: { profile_digest?: string } })
+    unwrapLedger(ledger)
+      .map((event) => event as { type: string; data: { profile_digest?: string } })
       .filter((event) => event.type === 'profile.accepted')
       .at(-1)?.data.profile_digest ?? null;
   return { profile: toDomain<ProjectProfile>(record), digest, latestAcceptedDigest };

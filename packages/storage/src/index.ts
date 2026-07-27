@@ -11,7 +11,15 @@ export {
 } from './diagnostics.js';
 export { ContentAddressedEvidenceStore, Sha256Digest } from './evidence.js';
 export { createIdGenerator, FixedClock, newIdempotencyKey, SystemClock } from './identity.js';
-export { JsonlLedger, type JsonlLedgerOptions } from './ledger.js';
+export {
+  JsonlLedger,
+  LEDGER_FORMAT,
+  ledgerHeaderLine,
+  ledgerTransitionLine,
+  parseLedgerHeader,
+  type JsonlLedgerOptions,
+  type LedgerConversionProvenance,
+} from './ledger.js';
 export { FileLock, type FileLockOptions } from './lock.js';
 export {
   CONTINUITY_GITIGNORE,

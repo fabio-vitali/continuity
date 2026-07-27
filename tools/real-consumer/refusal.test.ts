@@ -7,17 +7,18 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 
 /**
- * The opt-in runner's refusal modes, proven hermetically: the five standing
+ * The opt-in runner's refusal modes, proven hermetically: the six standing
  * modes (ADR-0019 D-E; the fourth since ADR-0020 D-B, the fifth since
- * ADR-0021 D-B) plus the two capture-path refusals of the opt-in ledger
- * capture (ADR-0022 D-A — the named file must not resolve inside the source
- * repository and must not already exist). Every mode refuses loudly — never
- * silently skips — before building anything: no pack, no copy, no scan
+ * ADR-0021 D-B, the sixth — a first-epoch committed ledger, refused by name —
+ * since ADR-0024 D-B) plus the two capture-path refusals of the opt-in
+ * ledger capture (ADR-0022 D-A — the named file must not resolve inside the
+ * source repository and must not already exist). Every mode refuses loudly —
+ * never silently skips — before building anything: no pack, no copy, no scan
  * happens ahead of the gate. The runner takes the source repository and the
  * capture path from the environment only; no default path exists, and its
  * refusals name the variables (or the relative product paths of the missing
- * half, or the capture rule), never a path into an evidence repository and
- * never an echoed operator path.
+ * half, or the capture rule, or the format conversion), never a path into an
+ * evidence repository and never an echoed operator path.
  */
 
 const repositoryRoot = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
@@ -75,6 +76,32 @@ declaredOnly.git([
   'the declaration, but no acceptance',
 ]);
 
+// A tiny throwaway repository whose HEAD carries declaration and acceptance
+// paths but whose committed ledger is in the first-epoch format — one bare
+// envelope per line, no format header — the sixth mode's source. Dummy bytes
+// suffice everywhere but the ledger's first line, whose shape is the gate.
+const firstEpoch = tinyRepository('continuity-refusal-first-epoch-');
+mkdirSync(join(firstEpoch.root, '.continuity', 'procedures'), { recursive: true });
+mkdirSync(join(firstEpoch.root, '.continuity', 'cases'), { recursive: true });
+mkdirSync(join(firstEpoch.root, '.continuity', 'ledger'), { recursive: true });
+writeFileSync(
+  join(
+    firstEpoch.root,
+    '.continuity',
+    'procedures',
+    'project.verify-declared-level1-tests.1.0.0.procedure.json',
+  ),
+  '{}\n',
+);
+writeFileSync(join(firstEpoch.root, '.continuity', 'cases', 'level1.case.json'), '{}\n');
+writeFileSync(join(firstEpoch.root, '.continuity', 'profile.json'), '{}\n');
+writeFileSync(
+  join(firstEpoch.root, '.continuity', 'ledger', 'events.jsonl'),
+  '{"type":"decision.recorded","seq":1}\n',
+);
+firstEpoch.git(['add', '-A']);
+firstEpoch.git(['commit', '--quiet', '--no-gpg-sign', '-m', 'a first-epoch acceptance']);
+
 // A scratch directory outside every repository, holding one pre-existing
 // file — the already-exists capture refusal's target.
 const captureScratch = mkdtempSync(join(tmpdir(), 'continuity-refusal-capture-'));
@@ -85,6 +112,7 @@ afterAll(() => {
   rmSync(notARepository, { recursive: true, force: true });
   rmSync(undeclared.root, { recursive: true, force: true });
   rmSync(declaredOnly.root, { recursive: true, force: true });
+  rmSync(firstEpoch.root, { recursive: true, force: true });
   rmSync(captureScratch, { recursive: true, force: true });
 });
 
@@ -157,6 +185,21 @@ describe('the opt-in real-consumer runner refuses loudly', () => {
     expect(result.stderr).toContain('never re-accepts in the copy');
   });
 
+  it('with a committed ledger in the first-epoch format, naming the epoch and the conversion', () => {
+    const result = invoke({
+      CONTINUITY_REAL_CONSUMER: '1',
+      CONTINUITY_REAL_CONSUMER_ROOT: firstEpoch.root,
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('first-epoch format');
+    expect(result.stderr).toContain('reads only ledger format 2');
+    expect(result.stderr).toContain('tools/convert-ledger');
+    expect(result.stderr).toContain('ADR-0024');
+    // The conversion is the owner's one deliberate act, never the runner's.
+    expect(result.stderr).toContain('never converts on the consumer’s behalf');
+    expect(result.stderr).not.toContain('corrupt');
+  });
+
   it('with a capture path inside the source repository, naming the rule and echoing no path', () => {
     const insidePath = join(undeclared.root, 'captured-ledger.jsonl');
     const result = invoke({
@@ -201,6 +244,10 @@ describe('the opt-in real-consumer runner refuses loudly', () => {
       invoke({
         CONTINUITY_REAL_CONSUMER: '1',
         CONTINUITY_REAL_CONSUMER_ROOT: declaredOnly.root,
+      }),
+      invoke({
+        CONTINUITY_REAL_CONSUMER: '1',
+        CONTINUITY_REAL_CONSUMER_ROOT: firstEpoch.root,
       }),
       invoke({
         CONTINUITY_REAL_CONSUMER: '1',

@@ -19,6 +19,15 @@ const GROUNDING_CHECK = 'official.citations-are-grounded@1.0.0';
 const AGENT_OBJECTIVE =
   "Name the assertions in the declared test report that bear on this Case's intended outcome.";
 
+/**
+ * Unwrap a format-2 ledger file into its events: skip the header line and
+ * flatten each transition line's array (one line per accepted transition).
+ */
+function ledgerEvents(content: string) {
+  const transitions = content.split('\n').filter(Boolean).slice(1);
+  return transitions.flatMap((line) => JSON.parse(line));
+}
+
 /** The consumer-owned file an `agent` step is answered from. A human writes it. */
 async function recordAnswer(dir: string, citedAssertions: readonly string[]) {
   await mkdir(join(dir, '.continuity'), { recursive: true });
@@ -529,11 +538,7 @@ describe('continuity init on an onboarded project: the rescan', () => {
     expect(profile.profile_id).toBe(payload.profile.profile_id);
 
     const ledger = await readFile(join(root, '.continuity', 'ledger', 'events.jsonl'), 'utf8');
-    const acceptances = ledger
-      .split('\n')
-      .filter(Boolean)
-      .map((line) => JSON.parse(line) as { type: string; data: Record<string, unknown> })
-      .filter((event) => event.type === 'profile.accepted');
+    const acceptances = ledgerEvents(ledger).filter((event) => event.type === 'profile.accepted');
     expect(acceptances).toHaveLength(2);
     expect(acceptances[0]?.data['supersedes_profile_id']).toBeUndefined();
     expect(acceptances[1]?.data['supersedes_profile_id']).toBe(first.profile_id);
@@ -744,10 +749,9 @@ describe('scenario B: the command passes and the declared Check does not', () =>
     expect(result.checks[0]).toMatchObject({ status: 'failed', reason_code: 'test-skipped' });
 
     // The command step itself passed: the suite exited 0.
-    const events = (await readFile(join(root, '.continuity', 'ledger', 'events.jsonl'), 'utf8'))
-      .split('\n')
-      .filter(Boolean)
-      .map((line) => JSON.parse(line));
+    const events = ledgerEvents(
+      await readFile(join(root, '.continuity', 'ledger', 'events.jsonl'), 'utf8'),
+    );
     const commandStep = events.find(
       (event) => event.type === 'run.step.completed' && event.data.executor === 'command',
     );
@@ -1108,10 +1112,9 @@ describe('scenario C and D: the first agent step, through the public surface', (
 
     expect(code).toBe(1);
     expect(JSON.parse(stdout()).outcome).toBe('failed');
-    const events = (await readFile(join(root, '.continuity', 'ledger', 'events.jsonl'), 'utf8'))
-      .split('\n')
-      .filter(Boolean)
-      .map((line) => JSON.parse(line));
+    const events = ledgerEvents(
+      await readFile(join(root, '.continuity', 'ledger', 'events.jsonl'), 'utf8'),
+    );
     expect(events.find((event) => event.type === 'run.failed').data.reason_code).toBe(
       'agent-unavailable',
     );
@@ -1408,10 +1411,7 @@ describe('a project Procedure is accepted, pinned, and only then loads', () => {
     // Acceptance writes the ledger and nothing else: the definition file is
     // the consumer's, and Continuity never touches it.
     const ledger = await readFile(join(root, '.continuity', 'ledger', 'events.jsonl'), 'utf8');
-    const events = ledger
-      .split('\n')
-      .filter(Boolean)
-      .map((line) => JSON.parse(line) as { type: string; data: Record<string, unknown> });
+    const events = ledgerEvents(ledger);
     const event = events.find((entry) => entry.type === 'procedure.accepted');
     expect(event?.data).toMatchObject({
       procedure_id: PROJECT_ID,

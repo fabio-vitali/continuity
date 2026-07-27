@@ -59,6 +59,7 @@ import {
   digestContinuityFiles,
   disposeConsumer,
   installSidecar,
+  ledgerEvents,
   mustRun,
   packArtifact,
   porcelain,
@@ -270,6 +271,38 @@ if (missingAcceptance.length > 0) {
   process.exit(EXIT_MACHINERY);
 }
 
+// The sixth refusal mode (ADR-0024 D-B), pre-copy and read-only: the
+// committed acceptance ledger must be in the second format — a format
+// header line, then one transition per line. A first-epoch file (one bare
+// envelope per line, no header) is recognized by its first committed line
+// and refused by name before anything is built: the packed runtime reads
+// only format 2, and the conversion is the owner's one deliberate act,
+// never something a runner performs on the consumer's behalf.
+const committedLedgerAtHead = run('git', ['show', `HEAD:${REAL_LEDGER_PATH}`], { cwd: sourceRepo });
+const committedFirstLine = (committedLedgerAtHead.stdout ?? '').split('\n', 1)[0] ?? '';
+let firstEpochLedger = false;
+try {
+  const parsedFirstLine = JSON.parse(committedFirstLine);
+  firstEpochLedger =
+    typeof parsedFirstLine === 'object' &&
+    parsedFirstLine !== null &&
+    'type' in parsedFirstLine &&
+    'seq' in parsedFirstLine;
+} catch {
+  firstEpochLedger = false;
+}
+if (firstEpochLedger) {
+  console.error(
+    'The committed acceptance ledger is in the first-epoch format: one event per line, with no ' +
+      'format header. The packed runtime reads only ledger format 2 — a header line, then one ' +
+      'transition per line. Convert the ledger once, by the owner’s own hand, with the ' +
+      'conversion tool (tools/convert-ledger), and commit the converted file in the consumer’s ' +
+      'own tree; the seam and its guarantees are recorded in ADR-0024. This runner refuses ' +
+      'loudly rather than skipping, and it never converts on the consumer’s behalf.',
+  );
+  process.exit(EXIT_MACHINERY);
+}
+
 // -------------------------------------------------- the source, read-only --
 
 const readGit = (args) => mustRun('git', args, { cwd: sourceRepo }).stdout.trim();
@@ -338,7 +371,7 @@ try {
       `The project's own foreign .continuity/ rode along in the tracked bytes: ` +
         `${Object.keys(foreignBefore).length} files, digested before Continuity runs. The ` +
         `committed ledger's ${
-          committedLedger.split('\n').filter(Boolean).length
+          ledgerEvents(committedLedger).length
         } committed events are the prefix every per-run event must append after.`,
       '  ',
     ),

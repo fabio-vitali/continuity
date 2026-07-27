@@ -72,10 +72,13 @@ async function readLedger(): Promise<LedgerEvent[]> {
         `Continuity records; restore them or re-run onboarding. (${(error as Error).message})`,
     );
   }
+  // A format-2 ledger file: the first line is the format header, and every
+  // subsequent line carries one transition — a JSON array of envelopes.
   return raw
     .split('\n')
     .filter((line) => line.trim().length > 0)
-    .map((line) => JSON.parse(line) as LedgerEvent);
+    .slice(1)
+    .flatMap((line) => JSON.parse(line) as LedgerEvent[]);
 }
 
 describe('self-hosting agent records', () => {

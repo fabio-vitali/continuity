@@ -67,6 +67,7 @@ import {
   headRevision,
   installPackedArtifact,
   installSidecar,
+  ledgerEvents,
   listFiles,
   mustRun,
   nestfolioFixtureRoot,
@@ -188,10 +189,9 @@ function runScenario(scenario, tarball) {
     String(validate('project-profile.schema.json', profile)),
   );
 
-  const ledgerLines = readFileSync(join(continuityDir, 'ledger', 'events.jsonl'), 'utf8')
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => JSON.parse(line));
+  const ledgerLines = ledgerEvents(
+    readFileSync(join(continuityDir, 'ledger', 'events.jsonl'), 'utf8'),
+  );
   const invalidEvent = ledgerLines
     .map((event) => validate('event-envelope.schema.json', event))
     .find((error) => error !== null);
@@ -813,10 +813,9 @@ function runMultiConditionScenario(tarball) {
     ),
   );
 
-  const ledger = readFileSync(join(consumer, '.continuity', 'ledger', 'events.jsonl'), 'utf8')
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => JSON.parse(line));
+  const ledger = ledgerEvents(
+    readFileSync(join(consumer, '.continuity', 'ledger', 'events.jsonl'), 'utf8'),
+  );
   check(
     'the ledger records one check.evaluated per condition',
     ledger.filter((event) => event.type === 'check.evaluated').length === 3,
@@ -1122,11 +1121,9 @@ function runGrownConsumerScenario(tarball) {
       profile.commands.test.argv.at(-1) === NESTFOLIO_TEST_SCRIPT &&
       profile.commands[NESTFOLIO_GATE_SCRIPT]?.argv.at(-1) === NESTFOLIO_GATE_SCRIPT,
   );
-  const acceptances = readFileSync(join(consumer, '.continuity', 'ledger', 'events.jsonl'), 'utf8')
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => JSON.parse(line))
-    .filter((event) => event.type === 'profile.accepted');
+  const acceptances = ledgerEvents(
+    readFileSync(join(consumer, '.continuity', 'ledger', 'events.jsonl'), 'utf8'),
+  ).filter((event) => event.type === 'profile.accepted');
   check(
     'the ledger shows two profile.accepted events, the second superseding the first',
     acceptances.length === 2 &&
@@ -1256,10 +1253,9 @@ function runGrownConsumerScenario(tarball) {
     'the test condition still passed: the block is the gate, by name',
     blockedByCondition['portfolio-test-passes']?.status === 'passed',
   );
-  const ledger = readFileSync(join(consumer, '.continuity', 'ledger', 'events.jsonl'), 'utf8')
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => JSON.parse(line));
+  const ledger = ledgerEvents(
+    readFileSync(join(consumer, '.continuity', 'ledger', 'events.jsonl'), 'utf8'),
+  );
   check(
     'the block names the gate condition, not merely "a check failed"',
     ledger.some(
@@ -1525,14 +1521,10 @@ function runSpecTwinScenario(tarball) {
   const ledger = readFileSync(join(copy, '.continuity', 'ledger', 'events.jsonl'), 'utf8');
   check(
     'the block names the condition, not merely "a check failed"',
-    ledger
-      .split('\n')
-      .filter(Boolean)
-      .map((line) => JSON.parse(line))
-      .some(
-        (event) =>
-          event.type === 'case.blocked' && event.data.summary.includes('level1-suite-exits-zero'),
-      ),
+    ledgerEvents(ledger).some(
+      (event) =>
+        event.type === 'case.blocked' && event.data.summary.includes('level1-suite-exits-zero'),
+    ),
   );
 
   // 7. The source repository is untouched by all of it, and the copy and the
@@ -1757,10 +1749,9 @@ function runTapMoveScenario(tarball) {
       brokenResult.checks.map((entry) => [entry.completion_condition_ids[0], entry.status]),
     ),
   );
-  const ledger = readFileSync(join(copy, '.continuity', 'ledger', 'events.jsonl'), 'utf8')
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => JSON.parse(line));
+  const ledger = ledgerEvents(
+    readFileSync(join(copy, '.continuity', 'ledger', 'events.jsonl'), 'utf8'),
+  );
   check(
     'the block names the broken condition, not merely "a check failed"',
     ledger.some(
@@ -1845,10 +1836,7 @@ function runCommittedAcceptanceScenario(tarball) {
       acceptance.files['.gitignore'].includes('is committed'),
     acceptance.files['.gitignore'],
   );
-  const acceptanceEvents = acceptance.files['ledger/events.jsonl']
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => JSON.parse(line));
+  const acceptanceEvents = ledgerEvents(acceptance.files['ledger/events.jsonl']);
   check(
     'the committed ledger holds the acceptance events and nothing else',
     acceptanceEvents.length > 0 &&
@@ -1938,7 +1926,8 @@ function runCommittedAcceptanceScenario(tarball) {
     .slice(committedLedger.length)
     .split('\n')
     .filter(Boolean)
-    .map((line) => JSON.parse(line).type);
+    .flatMap((line) => JSON.parse(line))
+    .map((event) => event.type);
   check(
     'the appended history re-accepts nothing: no profile or Procedure acceptance per run',
     appendedTypes.length > 0 &&
@@ -1963,13 +1952,13 @@ function runCommittedAcceptanceScenario(tarball) {
     touched.join(', '),
   );
 
-  // 4. Fail-closed at the public surface: a middle committed line's seq is
-  //    rewritten — the botched-merge shape, never the crash-tail (the
-  //    trailing newline stays).
+  // 4. Fail-closed at the public surface: a committed event's seq is
+  //    rewritten inside the first transition line — the botched-merge shape,
+  //    never the crash-tail (the trailing newline stays).
   const lines = afterLedger.split('\n');
   const corruptedLine = lines[1].replace(/"seq":2\b/, '"seq":99');
   check(
-    "the corruption rewrites a middle committed line's seq — the botched-merge shape",
+    "the corruption rewrites a committed event's seq in place — the botched-merge shape",
     corruptedLine !== lines[1],
   );
   const corrupted = [lines[0], corruptedLine, ...lines.slice(2)].join('\n');
@@ -2236,7 +2225,8 @@ function runCommittedRunHistoryScenario(tarball) {
     .slice(grownLedger.length)
     .split('\n')
     .filter(Boolean)
-    .map((line) => JSON.parse(line).type);
+    .flatMap((line) => JSON.parse(line))
+    .map((event) => event.type);
   check(
     'the appended history records the deduplication and no second signal acceptance',
     appendedTypes.includes('signal.deduplicated') && !appendedTypes.includes('signal.accepted'),
@@ -2287,7 +2277,8 @@ function runCommittedRunHistoryScenario(tarball) {
     .slice(acceptancePrefix.length)
     .split('\n')
     .filter(Boolean)
-    .map((line) => JSON.parse(line).type);
+    .flatMap((line) => JSON.parse(line))
+    .map((event) => event.type);
   check(
     'the restore recovers exactly the grown committed history — the first run’s record included',
     restored === grownLedger &&

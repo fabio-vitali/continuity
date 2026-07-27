@@ -1008,16 +1008,32 @@ export function breakTwinSuite(copy) {
 export const ACCEPTANCE_FILES = ['.gitignore', 'profile.json', 'ledger/events.jsonl'];
 
 /**
+ * Unwrap a format-2 ledger file into its events: skip the header line (the
+ * file's first line, identifying the format) and flatten each transition
+ * line's array. The persisted unit is the transition — one line carries the
+ * complete list of envelopes one append accepted (increment 16, ADR-0024).
+ */
+export function ledgerEvents(bytes) {
+  return bytes
+    .split('\n')
+    .filter((line) => line.trim().length > 0)
+    .slice(1)
+    .flatMap((line) => JSON.parse(line));
+}
+
+/**
  * The append-only continuation proof, computed and never asserted (the
  * harness rule): given the committed ledger's bytes and the ledger's bytes
  * after a run, decide whether the current ledger (a) begins byte-exactly
- * with the committed prefix and (b) appends only lines that parse as JSON
- * with `seq` continuing strictly from the prefix's event count. Scenario k,
- * demo L, and the opt-in real runner all judge a run's ledger with exactly
- * this function, so the chain pins the same proof the real runner applies.
+ * with the committed prefix and (b) appends only whole transition lines
+ * whose events' `seq` continues strictly from the prefix's event count.
+ * Scenario k, demo L, and the opt-in real runner all judge a run's ledger
+ * with exactly this function, so the chain pins the same proof the real
+ * runner applies. `appendedCount` counts events, not lines: one appended
+ * line is one transition and may carry several events.
  */
 export function appendOnlyContinuation(prefixBytes, currentBytes) {
-  const prefixEventCount = prefixBytes.split('\n').filter((line) => line.trim().length > 0).length;
+  const prefixEventCount = ledgerEvents(prefixBytes).length;
   const beginsWithPrefix = currentBytes.startsWith(prefixBytes);
   const appendedLines = beginsWithPrefix
     ? currentBytes
@@ -1029,7 +1045,12 @@ export function appendOnlyContinuation(prefixBytes, currentBytes) {
   let parseFailure = null;
   for (const line of appendedLines) {
     try {
-      appendedSeqs.push(JSON.parse(line).seq);
+      const transition = JSON.parse(line);
+      if (!Array.isArray(transition) || transition.length === 0) {
+        parseFailure = 'a format-2 ledger line must be one transition: a non-empty JSON array';
+        break;
+      }
+      for (const event of transition) appendedSeqs.push(event.seq);
     } catch (error) {
       parseFailure = error.message;
       break;
@@ -1037,12 +1058,11 @@ export function appendOnlyContinuation(prefixBytes, currentBytes) {
   }
   const seqContinues =
     parseFailure === null &&
-    appendedSeqs.length === appendedLines.length &&
     appendedSeqs.every((seq, index) => seq === prefixEventCount + index + 1);
   return {
     prefixEventCount,
     beginsWithPrefix,
-    appendedCount: appendedLines.length,
+    appendedCount: appendedSeqs.length,
     appendedSeqs,
     seqContinues,
     parseFailure,
