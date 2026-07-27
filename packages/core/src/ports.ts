@@ -125,6 +125,26 @@ export interface DefinitionSourcePort {
   loadModelCatalog(): Promise<ResolvedDefinition<ModelCatalog>>;
 }
 
+/** One accepted Brief, resolved: its bytes and the digest they hash to. */
+export interface ResolvedBrief {
+  readonly briefId: string;
+  readonly version: string;
+  /** The reviewed Markdown, verbatim. It reaches a worker on stdin and nowhere else. */
+  readonly text: string;
+  readonly digest: string;
+  readonly bytes: number;
+}
+
+/**
+ * Where a digest-pinned Brief comes from: the consumer's own committed file
+ * under `.continuity/briefs/`, loaded only while its bytes still hash to the
+ * digest the acceptance recorded. Continuity never writes one, so there is no
+ * write method here and nowhere for one to be added (ADR-0025 D-B).
+ */
+export interface BriefSourcePort {
+  loadBrief(id: string, version: string): Promise<ResolvedBrief>;
+}
+
 /**
  * A bounded test report, read as the assertions it published rather than as
  * text. The parser lives in the package that owns the report format, so the
@@ -335,6 +355,7 @@ export interface ApplicationPorts {
   readonly diagnostics: DiagnosticsStorePort;
   readonly scanner: ProjectScannerPort;
   readonly definitions: DefinitionSourcePort;
+  readonly briefs: BriefSourcePort;
   readonly commands: CommandRunnerPort;
   readonly checks: CheckEvaluatorPort;
   readonly reports: TestReportPort;

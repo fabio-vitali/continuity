@@ -3,6 +3,7 @@ import { validateRecord } from '@continuity/contracts/runtime';
 import { describe, expect, it } from 'vitest';
 
 import { agentBrief, submitAgentAnswer } from './application/agent.js';
+import { acceptProjectBrief } from './application/briefs.js';
 import { acceptCaseCommand, openCaseCommand, openCaseFromProposal } from './application/cases.js';
 import { acceptProfileProposal, proposeProfile } from './application/onboarding.js';
 import { acceptProjectProcedure } from './application/procedures.js';
@@ -859,6 +860,72 @@ describe('a stranded command_ref fails closed, by name', () => {
         reasonCode: 'reviewed-and-accepted',
       }),
     ).rejects.toThrow(/does not bind, so it was not accepted/);
+  });
+});
+
+describe('the Brief: a human accepts the only free text a delegated worker is given', () => {
+  const BRIEF = '# Make the declared suite pass\n\nOne assertion is false. Fix the source.\n';
+  const acceptBriefWith = (ports: ApplicationPorts, text: string, envelope = TEST_ENVELOPE) =>
+    acceptProjectBrief(ports, envelope, {
+      text,
+      location: '.continuity/briefs/project.fix-the-suite.1.0.0.brief.md',
+      briefId: 'project.fix-the-suite',
+      version: '1.0.0',
+      reasonCode: 'reviewed-and-accepted',
+    });
+
+  it('records a Decision and a brief.accepted pinning the digest, and writes no file', async () => {
+    const ports = await acceptedProject();
+    const accepted = await acceptBriefWith(ports, BRIEF);
+
+    expect(accepted.alreadyAccepted).toBe(false);
+    expect(accepted.decision.kind).toBe('brief-acceptance');
+    expect(accepted.decision.target).toEqual({ type: 'brief', id: 'project.fix-the-suite@1.0.0' });
+
+    const state = project(await ports.ledger.read());
+    const record = state.acceptedBriefs.get('project.fix-the-suite@1.0.0');
+    expect(record?.digest).toBe(accepted.digest);
+    expect(record?.bytes).toBe(accepted.bytes);
+    expect(record?.provenance).toBe('project');
+    // The ledger is the only thing acceptance writes; the Brief's text is not
+    // carried into product truth, only its digest and its size.
+    const event = state.events.find((entry) => entry.type === 'brief.accepted');
+    expect(event && JSON.stringify(event)).not.toContain('Fix the source');
+  });
+
+  it('is a friendly no-op when the same bytes are accepted again', async () => {
+    const ports = await acceptedProject();
+    const first = await acceptBriefWith(ports, BRIEF);
+    const again = await acceptBriefWith(ports, BRIEF, {
+      ...TEST_ENVELOPE,
+      correlationId: 'corr-000000000009',
+      causationId: 'corr-000000000009',
+      idempotencyKey: 'idem-000000000009',
+    });
+    expect(again.alreadyAccepted).toBe(true);
+    expect(again.decision.decisionId).toBe(first.decision.decisionId);
+    expect(
+      project(await ports.ledger.read()).events.filter((e) => e.type === 'brief.accepted'),
+    ).toHaveLength(1);
+  });
+
+  it('refuses to re-accept the same version with different bytes: that is a new version', async () => {
+    const ports = await acceptedProject();
+    await acceptBriefWith(ports, BRIEF);
+    await expect(
+      acceptBriefWith(ports, `${BRIEF}\nAnd also rewrite the tests.\n`, {
+        ...TEST_ENVELOPE,
+        correlationId: 'corr-000000000010',
+        causationId: 'corr-000000000010',
+        idempotencyKey: 'idem-000000000010',
+      }),
+    ).rejects.toThrow(/never a rewrite/);
+  });
+
+  it('refuses an empty Brief before anything is recorded', async () => {
+    const ports = await acceptedProject();
+    await expect(acceptBriefWith(ports, '\n  \n')).rejects.toThrow(/is empty/);
+    expect(project(await ports.ledger.read()).acceptedBriefs.size).toBe(0);
   });
 });
 

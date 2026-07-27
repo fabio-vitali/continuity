@@ -182,6 +182,62 @@ export function acceptProcedureDefinition(
   ];
 }
 
+export interface AcceptBriefInput {
+  readonly briefId: string;
+  readonly version: string;
+  readonly briefDigest: string;
+  readonly bytes: number;
+  readonly decision: Decision;
+}
+
+/**
+ * Accept a consumer-owned Brief — the Markdown a delegated worker is given.
+ *
+ * The rule is the Procedure's, verbatim, because the guarantee is the same one
+ * (ADR-0025 D-B): re-accepting the same version with the same digest is a
+ * friendly no-op, and re-accepting it with a *different* digest is refused —
+ * a changed Brief is a new version, never a rewrite. Continuity never writes a
+ * Brief; this record is the only thing acceptance writes, and it is what gives
+ * a committed file any authority at all.
+ */
+export function acceptBrief(
+  state: ProjectionState,
+  context: EngineContext,
+  input: AcceptBriefInput,
+): PendingEvent[] {
+  requireProfile(state);
+  if (state.decisions.has(input.decision.decisionId)) return [];
+
+  const key = `${input.briefId}@${input.version}`;
+  const existing = state.acceptedBriefs.get(key);
+  if (existing) {
+    if (existing.digest === input.briefDigest) return [];
+    throw new TransitionRejectedError(
+      `${key} was already accepted on ${existing.acceptedAt}, with different contents. A changed ` +
+        'Brief is a new version, never a rewrite: publish it as the next version and accept ' +
+        'that. Restoring the accepted bytes is the other way out.',
+      'other',
+      { briefId: input.briefId, version: input.version, acceptedDigest: existing.digest },
+    );
+  }
+
+  return [
+    pending(context, { type: 'decision.recorded', data: { decision: input.decision } }),
+    pending(context, {
+      type: 'brief.accepted',
+      data: {
+        briefId: input.briefId,
+        version: input.version,
+        provenance: 'project',
+        briefDigest: input.briefDigest,
+        bytes: input.bytes,
+        decisionId: input.decision.decisionId,
+        acceptedAt: context.at,
+      },
+    }),
+  ];
+}
+
 // ------------------------------------------------------------------ signals --
 
 /**

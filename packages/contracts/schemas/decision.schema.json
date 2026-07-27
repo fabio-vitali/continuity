@@ -23,7 +23,7 @@
       "$ref": "./common.schema.json#/$defs/entity_id"
     },
     "kind": {
-      "enum": ["profile-change", "case-acceptance", "procedure-acceptance"]
+      "enum": ["profile-change", "case-acceptance", "procedure-acceptance", "brief-acceptance"]
     },
     "status": {
       "enum": ["approved"]
@@ -33,7 +33,7 @@
       "required": ["type", "id"],
       "properties": {
         "type": {
-          "enum": ["project-profile", "case", "procedure-definition"]
+          "enum": ["project-profile", "case", "procedure-definition", "brief"]
         },
         "id": {
           "type": "string",

@@ -4,10 +4,10 @@
 /* eslint-disable @typescript-eslint/no-empty-object-type */
 
 /**
- * One accepted domain event. The ledger persists one transition per line — the complete list of envelopes one append accepted — and `seq` is assigned by the ledger and is monotonic across transitions (ADR-0024 D-B). The vocabulary is scoped by version: an event validates against the shape its own epoch wrote, so historical events stay valid forever without the current vocabulary having to admit retired names.
+ * One accepted domain event. The ledger persists one transition per line — the complete list of envelopes one append accepted — and `seq` is assigned by the ledger and is monotonic across transitions (ADR-0024 D-B). The vocabulary is scoped by version: an event validates against the shape its own epoch wrote, so historical events stay valid forever without the current vocabulary having to admit retired names. The rule that decides whether a shape is frozen or widened (ADR-0025): a change that retires or alters an existing field freezes the old shape as its own `-through-<version>` schema; a purely additive change widens the current shape's version range instead, because nothing becomes unreadable and nothing retired becomes writable. 0.5.0 is additive throughout — `brief.accepted`, the `delegation` executor, and the fields a delegated run records.
  */
 export type EventEnvelope = {
-  schema_version: '0.1.0' | '0.2.0' | '0.3.0' | '0.4.0';
+  schema_version: '0.1.0' | '0.2.0' | '0.3.0' | '0.4.0' | '0.5.0';
   seq: number;
   event_id: string;
   at: string;
@@ -15,6 +15,7 @@ export type EventEnvelope = {
     | 'decision.recorded'
     | 'profile.accepted'
     | 'procedure.accepted'
+    | 'brief.accepted'
     | 'signal.accepted'
     | 'signal.captured'
     | 'signal.deduplicated'
@@ -38,6 +39,7 @@ export type EventEnvelope = {
   | EnvelopeProfileAcceptedThrough_0_3
   | EnvelopeProfileAccepted
   | EnvelopeProcedureAccepted
+  | EnvelopeBriefAccepted
   | EnvelopeSignalAcceptedThrough_0_3
   | EnvelopeSignalCaptured
   | EnvelopeSignalDeduplicated
@@ -108,10 +110,10 @@ export interface DecisionRecordedData {
  */
 export interface Decision {
   decision_id: string;
-  kind: 'profile-change' | 'case-acceptance' | 'procedure-acceptance';
+  kind: 'profile-change' | 'case-acceptance' | 'procedure-acceptance' | 'brief-acceptance';
   status: 'approved';
   target: {
-    type: 'project-profile' | 'case' | 'procedure-definition';
+    type: 'project-profile' | 'case' | 'procedure-definition' | 'brief';
     id: string;
   };
   basis: {
@@ -173,7 +175,7 @@ export interface ProfileAcceptedDataThrough03 {
   supersedes_profile_id?: string;
 }
 export interface EnvelopeProfileAccepted {
-  schema_version: '0.4.0';
+  schema_version: '0.4.0' | '0.5.0';
   type: 'profile.accepted';
   data: ProfileAcceptedData;
 }
@@ -271,6 +273,28 @@ export interface ProcedureAcceptedData {
   decision_id: string;
   accepted_at: string;
 }
+export interface EnvelopeBriefAccepted {
+  type: 'brief.accepted';
+  data: BriefAcceptedData;
+}
+/**
+ * A consumer-owned Brief — the Markdown a delegated worker is given — reviewed and accepted by a human. The digest pins the exact bytes that were reviewed: the Brief loads afterwards only while the file still hashes to it, and an edit refuses by name. Continuity never writes a Brief; acceptance writes this record and nothing else. The Brief is the only free text that reaches a worker, and it is system-input: nothing a worker prints ever becomes an instruction, a parameter, or a change to what Continuity does next.
+ */
+export interface BriefAcceptedData {
+  brief_id: string;
+  version: string;
+  /**
+   * Only `project` exists: a Brief is always the consumer's, committed in the consumer's own tree. The product ships none.
+   */
+  provenance: 'project';
+  brief_digest: string;
+  /**
+   * The size of the reviewed bytes. The Brief's text is deliberately not carried here: unlike the Profile (ADR-0024 D-F), which is small and whose reconstruction the acceptance-completion rule needs, a Brief is free text a consumer commits in git and can carry kilobytes per acceptance. The digest is what binds it.
+   */
+  bytes: number;
+  decision_id: string;
+  accepted_at: string;
+}
 export interface EnvelopeSignalAcceptedThrough_0_3 {
   schema_version: '0.1.0' | '0.2.0' | '0.3.0';
   type: 'signal.accepted';
@@ -305,7 +329,7 @@ export interface SignalRecord {
   evidence_refs: string[];
 }
 export interface EnvelopeSignalCaptured {
-  schema_version: '0.4.0';
+  schema_version: '0.4.0' | '0.5.0';
   type: 'signal.captured';
   data: SignalCapturedData;
 }
@@ -409,7 +433,7 @@ export interface CaseThrough03 {
   acceptance_decision_id?: string;
 }
 export interface EnvelopeCaseOpened {
-  schema_version: '0.4.0';
+  schema_version: '0.4.0' | '0.5.0';
   type: 'case.opened';
   data: CaseOpenedData;
 }
@@ -549,7 +573,7 @@ export interface RunThrough03 {
   causation_id: string;
 }
 export interface EnvelopeRunStarted {
-  schema_version: '0.4.0';
+  schema_version: '0.4.0' | '0.5.0';
   type: 'run.started';
   data: RunStartedData;
 }
@@ -736,7 +760,7 @@ export interface AgentAnswer {
     | [string, string, string, string, string];
 }
 export interface EnvelopeRunStepCompleted {
-  schema_version: '0.4.0';
+  schema_version: '0.4.0' | '0.5.0';
   type: 'run.step.completed';
   data: RunStepCompletedData;
 }
@@ -850,7 +874,7 @@ export interface RunCompletedDataThrough03 {
   checks_passed: boolean;
 }
 export interface EnvelopeRunCompleted {
-  schema_version: '0.4.0';
+  schema_version: '0.4.0' | '0.5.0';
   type: 'run.completed';
   data: RunCompletedData;
 }

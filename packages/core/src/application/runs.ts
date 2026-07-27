@@ -21,6 +21,7 @@ import {
   validateRecord,
 } from '@continuity/contracts/runtime';
 
+import { utf8ByteLength } from '../bytes.js';
 import {
   caseAttention,
   completeRun,
@@ -137,23 +138,6 @@ async function storeCommandEvidence(
 }
 
 /**
- * UTF-8 byte length, counted from the code points themselves. The domain has no
- * `Buffer` and no `TextEncoder`, and a byte count that varied with the host
- * would make the composed-context record depend on where a Run happened to run.
- */
-function byteLength(text: string): number {
-  let bytes = 0;
-  for (const character of text) {
-    const code = character.codePointAt(0) ?? 0;
-    if (code < 0x80) bytes += 1;
-    else if (code < 0x800) bytes += 2;
-    else if (code < 0x10000) bytes += 3;
-    else bytes += 4;
-  }
-  return bytes;
-}
-
-/**
  * A declared estimate, derived from the composed byte count alone and labelled
  * an estimate wherever it is shown. It is never multiplied by anything: this
  * version derives, displays, and persists no cost.
@@ -194,7 +178,7 @@ function composeAgentContext(
   const included = slices.map((slice) => ({
     type: slice.type,
     label: slice.label,
-    bytes: byteLength(slice.text),
+    bytes: utf8ByteLength(slice.text),
   }));
   return {
     slices,

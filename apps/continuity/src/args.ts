@@ -45,6 +45,7 @@ export type Command =
     ))
   | { readonly kind: 'case-accept'; readonly caseId: string; readonly reason: string }
   | { readonly kind: 'procedure-accept'; readonly path: string; readonly reason: string }
+  | { readonly kind: 'brief-accept'; readonly path: string; readonly reason: string }
   | { readonly kind: 'run-start'; readonly caseId: string; readonly procedure: DefinitionRef }
   | { readonly kind: 'agent-brief'; readonly caseId: string; readonly procedure: DefinitionRef }
   | {
@@ -285,6 +286,20 @@ export function parseArguments(
       return {
         options: globals(),
         command: { kind: 'procedure-accept', path: third, reason: bag.required('reason') },
+      };
+    }
+
+    case 'brief': {
+      if (second !== 'accept') {
+        throw new UsageError('Usage: continuity brief accept <path> --reason <code>');
+      }
+      bag.rejectUnknown([...GLOBAL_FLAGS, 'reason']);
+      if (!third) {
+        throw new UsageError('Usage: continuity brief accept <path> --reason <code>');
+      }
+      return {
+        options: globals(),
+        command: { kind: 'brief-accept', path: third, reason: bag.required('reason') },
       };
     }
 

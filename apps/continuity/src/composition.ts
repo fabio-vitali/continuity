@@ -15,6 +15,7 @@ import {
   GitSourceRevisionReader,
   OfficialCheckEvaluators,
   OfficialDefinitionSource,
+  ProjectBriefSource,
   ProjectDefinitionSource,
   RecordedAnswerSource,
   TapTestReport,
@@ -27,6 +28,7 @@ import {
   FileLock,
   JsonlLedger,
   JsonProfileStore,
+  projectBriefFile,
   projectProcedureFile,
   readConsumerFile,
   Sha256Digest,
@@ -97,6 +99,18 @@ export function compose(options: CompositionOptions): Composition {
       `.continuity/procedures/${procedureId}.${version}.procedure.json`,
     acceptedProcedures: async () => project(await ledger.read()).acceptedProcedures,
   });
+  // The consumer's own Briefs, on exactly the Procedure's rule: the file is
+  // theirs, the ledger records the digest a human accepted, and a delegation
+  // step loads it only while the bytes still hash to that digest. There is no
+  // write path here, and nowhere for one to be added.
+  const briefs = new ProjectBriefSource({
+    sha256: (input) => digest.sha256(input),
+    readBriefFile: (briefId, version) =>
+      readConsumerFile(projectBriefFile(paths, briefId, version)),
+    describeLocation: (briefId, version) => `.continuity/briefs/${briefId}.${version}.brief.md`,
+    acceptedBriefs: async () => project(await ledger.read()).acceptedBriefs,
+  });
+
   const readAnswersDocument = () => readConsumerFile(paths.recordedAnswersFile);
 
   // The one place the product reads the provider credential. It is handed to
@@ -117,6 +131,7 @@ export function compose(options: CompositionOptions): Composition {
     diagnostics,
     scanner: new DeterministicProjectScanner({ root: options.projectRoot }),
     definitions,
+    briefs,
     commands: new ChildProcessCommandRunner({ cwd: options.projectRoot, env: options.env }),
     checks: new OfficialCheckEvaluators(),
     reports: new TapTestReport(),

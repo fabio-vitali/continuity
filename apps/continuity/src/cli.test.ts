@@ -968,7 +968,7 @@ describe('the three planes stay separate', () => {
     // and the answer's own content address is compared rather than elided.
     expect(ledgers[0]).toContain('"executor":"inference"');
     expect(ledgers[0]).toContain('"kind":"agent-answer"');
-    expect(ledgers[0]).toContain('"schema_version":"0.4.0"');
+    expect(ledgers[0]).toContain('"schema_version":"0.5.0"');
     expect(new Set(ledgers.map(withoutExecutionTiming)).size).toBe(1);
   }, 120000);
 
@@ -1333,6 +1333,103 @@ describe('the agent surface: brief, submit, and the Run that consumes it', () =>
  * `continuity procedure accept` — or deliberately does not, to prove the
  * refusal.
  */
+describe('continuity brief accept: the ninth noun, through the public surface', () => {
+  const BRIEF_ID = 'project.fix-the-level1-suite';
+  const BRIEF_PATH = `.continuity/briefs/${BRIEF_ID}.1.0.0.brief.md`;
+  const BRIEF =
+    '# Make the declared suite pass\n\nOne assertion is false. Fix the source, not the test.\n';
+
+  async function writeBrief(text = BRIEF, path = BRIEF_PATH) {
+    const file = join(root, path);
+    await mkdir(join(file, '..'), { recursive: true });
+    await writeFile(file, text, 'utf8');
+    return path;
+  }
+
+  it('accepts a committed Brief, records the Decision and the event, and writes no file', async () => {
+    await walkToAcceptedCase('brief-accept');
+    await writeBrief();
+    const before = await readdir(join(root, '.continuity'));
+
+    const code = await cli([
+      'brief',
+      'accept',
+      BRIEF_PATH,
+      '--reason',
+      'reviewed-and-accepted',
+      '--format',
+      'json',
+    ]);
+    expect(code, stderr()).toBe(0);
+    const accepted = JSON.parse(stdout());
+    expect(accepted.brief_id).toBe(BRIEF_ID);
+    expect(accepted.version).toBe('1.0.0');
+    expect(accepted.provenance).toBe('project');
+    expect(accepted.digest).toMatch(/^sha256:[0-9a-f]{64}$/);
+    expect(accepted.bytes).toBe(Buffer.byteLength(BRIEF, 'utf8'));
+    expect(accepted.decision.kind).toBe('brief-acceptance');
+
+    // Acceptance writes the ledger and nothing else: the Brief is the
+    // consumer's file, and Continuity never writes one.
+    const ledger = await readFile(join(root, '.continuity', 'ledger', 'events.jsonl'), 'utf8');
+    const event = ledgerEvents(ledger).find((entry) => entry.type === 'brief.accepted');
+    expect(event?.data).toMatchObject({
+      brief_id: BRIEF_ID,
+      version: '1.0.0',
+      provenance: 'project',
+      brief_digest: accepted.digest,
+    });
+    expect(await readFile(join(root, BRIEF_PATH), 'utf8')).toBe(BRIEF);
+    expect((await readdir(join(root, '.continuity'))).sort()).toEqual(
+      [...new Set([...before, 'briefs'])].sort(),
+    );
+  });
+
+  it('refuses a Brief offered from anywhere but the path its name implies', async () => {
+    await walkToAcceptedCase('brief-misplaced');
+    await writeBrief(BRIEF, `docs/${BRIEF_ID}.1.0.0.brief.md`);
+    const code = await cli([
+      'brief',
+      'accept',
+      `docs/${BRIEF_ID}.1.0.0.brief.md`,
+      '--reason',
+      'reviewed-and-accepted',
+    ]);
+    expect(code).toBe(2);
+    expect(stderr()).toContain('is loaded from the path its own id and version imply');
+    expect(stderr()).toContain('never writes a Brief on your behalf');
+  });
+
+  it('refuses a file whose name declares no Brief identity', async () => {
+    await walkToAcceptedCase('brief-unnamed');
+    await mkdir(join(root, '.continuity', 'briefs'), { recursive: true });
+    await writeFile(join(root, '.continuity', 'briefs', 'notes.md'), BRIEF, 'utf8');
+    const code = await cli([
+      'brief',
+      'accept',
+      '.continuity/briefs/notes.md',
+      '--reason',
+      'reviewed-and-accepted',
+    ]);
+    expect(code).toBe(2);
+    expect(stderr()).toContain('declares its own id and version in its file name');
+  });
+
+  it('refuses an id in the reserved product namespace', async () => {
+    await walkToAcceptedCase('brief-namespace');
+    await writeBrief(BRIEF, '.continuity/briefs/official.impostor.1.0.0.brief.md');
+    const code = await cli([
+      'brief',
+      'accept',
+      '.continuity/briefs/official.impostor.1.0.0.brief.md',
+      '--reason',
+      'reviewed-and-accepted',
+    ]);
+    expect(code).toBe(2);
+    expect(stderr()).toContain('must begin with "project."');
+  });
+});
+
 describe('a project Procedure is accepted, pinned, and only then loads', () => {
   const PROJECT_ID = 'project.name-verifying-tests';
   const PROJECT_REF = `${PROJECT_ID}@1.0.0`;

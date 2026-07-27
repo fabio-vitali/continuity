@@ -458,13 +458,15 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
     ],
     properties: {
       decision_id: { $ref: './common.schema.json#/$defs/entity_id' },
-      kind: { enum: ['profile-change', 'case-acceptance', 'procedure-acceptance'] },
+      kind: {
+        enum: ['profile-change', 'case-acceptance', 'procedure-acceptance', 'brief-acceptance'],
+      },
       status: { enum: ['approved'] },
       target: {
         type: 'object',
         required: ['type', 'id'],
         properties: {
-          type: { enum: ['project-profile', 'case', 'procedure-definition'] },
+          type: { enum: ['project-profile', 'case', 'procedure-definition', 'brief'] },
           id: { type: 'string', minLength: 1 },
         },
         additionalProperties: false,
@@ -485,6 +487,42 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       decided_at: { $ref: './common.schema.json#/$defs/iso_date_time' },
       summary: { type: 'string', minLength: 1 },
       reason_code: { $ref: './common.schema.json#/$defs/reason_code' },
+    },
+    additionalProperties: false,
+  },
+  'event-brief-accepted.schema.json': {
+    $schema: 'https://json-schema.org/draft/2020-12/schema',
+    $id: 'https://continuity.local/schemas/event-brief-accepted.schema.json',
+    title: 'BriefAcceptedData',
+    description:
+      'A consumer-owned Brief — the Markdown a delegated worker is given — reviewed and accepted by a human. The digest pins the exact bytes that were reviewed: the Brief loads afterwards only while the file still hashes to it, and an edit refuses by name. Continuity never writes a Brief; acceptance writes this record and nothing else. The Brief is the only free text that reaches a worker, and it is system-input: nothing a worker prints ever becomes an instruction, a parameter, or a change to what Continuity does next.',
+    type: 'object',
+    required: [
+      'brief_id',
+      'version',
+      'provenance',
+      'brief_digest',
+      'bytes',
+      'decision_id',
+      'accepted_at',
+    ],
+    properties: {
+      brief_id: { $ref: './common.schema.json#/$defs/definition_id' },
+      version: { $ref: './common.schema.json#/$defs/semantic_version' },
+      provenance: {
+        description:
+          "Only `project` exists: a Brief is always the consumer's, committed in the consumer's own tree. The product ships none.",
+        enum: ['project'],
+      },
+      brief_digest: { $ref: './common.schema.json#/$defs/sha256_digest' },
+      bytes: {
+        description:
+          "The size of the reviewed bytes. The Brief's text is deliberately not carried here: unlike the Profile (ADR-0024 D-F), which is small and whose reconstruction the acceptance-completion rule needs, a Brief is free text a consumer commits in git and can carry kilobytes per acceptance. The digest is what binds it.",
+        type: 'integer',
+        minimum: 1,
+      },
+      decision_id: { $ref: './common.schema.json#/$defs/entity_id' },
+      accepted_at: { $ref: './common.schema.json#/$defs/iso_date_time' },
     },
     additionalProperties: false,
   },
@@ -584,7 +622,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
     $id: 'https://continuity.local/schemas/event-envelope.schema.json',
     title: 'EventEnvelope',
     description:
-      'One accepted domain event. The ledger persists one transition per line — the complete list of envelopes one append accepted — and `seq` is assigned by the ledger and is monotonic across transitions (ADR-0024 D-B). The vocabulary is scoped by version: an event validates against the shape its own epoch wrote, so historical events stay valid forever without the current vocabulary having to admit retired names.',
+      "One accepted domain event. The ledger persists one transition per line — the complete list of envelopes one append accepted — and `seq` is assigned by the ledger and is monotonic across transitions (ADR-0024 D-B). The vocabulary is scoped by version: an event validates against the shape its own epoch wrote, so historical events stay valid forever without the current vocabulary having to admit retired names. The rule that decides whether a shape is frozen or widened (ADR-0025): a change that retires or alters an existing field freezes the old shape as its own `-through-<version>` schema; a purely additive change widens the current shape's version range instead, because nothing becomes unreadable and nothing retired becomes writable. 0.5.0 is additive throughout — `brief.accepted`, the `delegation` executor, and the fields a delegated run records.",
     type: 'object',
     required: [
       'schema_version',
@@ -599,7 +637,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       'data',
     ],
     properties: {
-      schema_version: { enum: ['0.1.0', '0.2.0', '0.3.0', '0.4.0'] },
+      schema_version: { enum: ['0.1.0', '0.2.0', '0.3.0', '0.4.0', '0.5.0'] },
       seq: { type: 'integer', minimum: 1 },
       event_id: { $ref: './common.schema.json#/$defs/entity_id' },
       at: { $ref: './common.schema.json#/$defs/iso_date_time' },
@@ -608,6 +646,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
           'decision.recorded',
           'profile.accepted',
           'procedure.accepted',
+          'brief.accepted',
           'signal.accepted',
           'signal.captured',
           'signal.deduplicated',
@@ -635,6 +674,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       { $ref: '#/$defs/envelope_profile_accepted_through_0_3' },
       { $ref: '#/$defs/envelope_profile_accepted' },
       { $ref: '#/$defs/envelope_procedure_accepted' },
+      { $ref: '#/$defs/envelope_brief_accepted' },
       { $ref: '#/$defs/envelope_signal_accepted_through_0_3' },
       { $ref: '#/$defs/envelope_signal_captured' },
       { $ref: '#/$defs/envelope_signal_deduplicated' },
@@ -674,7 +714,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       envelope_profile_accepted: {
         type: 'object',
         properties: {
-          schema_version: { const: '0.4.0' },
+          schema_version: { enum: ['0.4.0', '0.5.0'] },
           type: { const: 'profile.accepted' },
           data: { $ref: './event-profile-accepted.schema.json' },
         },
@@ -685,6 +725,14 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
         properties: {
           type: { const: 'procedure.accepted' },
           data: { $ref: './event-procedure-accepted.schema.json' },
+        },
+        required: ['type', 'data'],
+      },
+      envelope_brief_accepted: {
+        type: 'object',
+        properties: {
+          type: { const: 'brief.accepted' },
+          data: { $ref: './event-brief-accepted.schema.json' },
         },
         required: ['type', 'data'],
       },
@@ -700,7 +748,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       envelope_signal_captured: {
         type: 'object',
         properties: {
-          schema_version: { const: '0.4.0' },
+          schema_version: { enum: ['0.4.0', '0.5.0'] },
           type: { const: 'signal.captured' },
           data: { $ref: './event-signal-captured.schema.json' },
         },
@@ -726,7 +774,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       envelope_case_opened: {
         type: 'object',
         properties: {
-          schema_version: { const: '0.4.0' },
+          schema_version: { enum: ['0.4.0', '0.5.0'] },
           type: { const: 'case.opened' },
           data: { $ref: './event-case-opened.schema.json' },
         },
@@ -752,7 +800,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       envelope_run_started: {
         type: 'object',
         properties: {
-          schema_version: { const: '0.4.0' },
+          schema_version: { enum: ['0.4.0', '0.5.0'] },
           type: { const: 'run.started' },
           data: { $ref: './event-run-started.schema.json' },
         },
@@ -770,7 +818,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       envelope_run_step_completed: {
         type: 'object',
         properties: {
-          schema_version: { const: '0.4.0' },
+          schema_version: { enum: ['0.4.0', '0.5.0'] },
           type: { const: 'run.step.completed' },
           data: { $ref: './event-run-step-completed.schema.json' },
         },
@@ -796,7 +844,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       envelope_run_completed: {
         type: 'object',
         properties: {
-          schema_version: { const: '0.4.0' },
+          schema_version: { enum: ['0.4.0', '0.5.0'] },
           type: { const: 'run.completed' },
           data: { $ref: './event-run-completed.schema.json' },
         },

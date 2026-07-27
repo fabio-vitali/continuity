@@ -40,6 +40,13 @@ export {
   type ProfilePreview,
 } from './application/onboarding.js';
 export {
+  acceptProjectBrief,
+  assertAcceptableBrief,
+  MAX_BRIEF_BYTES,
+  type AcceptBriefInput,
+  type AcceptBriefResult,
+} from './application/briefs.js';
+export {
   acceptProjectProcedure,
   type AcceptProcedureInput,
   type AcceptProcedureResult,
@@ -60,6 +67,7 @@ export {
 export { startRunCommand, type StartRunInput, type StartRunResult } from './application/runs.js';
 export { submitSignal, type SubmitSignalResult } from './application/signals.js';
 export {
+  acceptBrief,
   acceptCase,
   acceptProcedureDefinition,
   acceptProfile,
@@ -98,6 +106,7 @@ export {
 export type {
   AnswerSubmissionStorePort,
   ApplicationPorts,
+  BriefSourcePort,
   CheckEvaluation,
   CheckEvaluationRequest,
   CheckEvaluatorPort,
@@ -124,6 +133,7 @@ export type {
   ProfileStorePort,
   ProjectScannerPort,
   ProjectScanOptions,
+  ResolvedBrief,
   ResolvedDefinition,
   SourceRevisionPort,
   SpanAttributes,
@@ -137,6 +147,7 @@ export {
   project,
   projectionFingerprint,
   reduce,
+  type AcceptedBrief,
   type AcceptedProcedure,
   type AcceptedProfile,
   type CaseState,

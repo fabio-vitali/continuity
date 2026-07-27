@@ -66,6 +66,23 @@ export interface AcceptedProcedure {
   readonly acceptedAt: string;
 }
 
+/**
+ * One consumer-owned Brief a human accepted, as the ledger recorded it. The
+ * digest pins the exact bytes that were reviewed; the Brief loads afterwards
+ * only while the file still hashes to it. Continuity holds no copy of the text
+ * — the file is the consumer's, committed in their repository, and this record
+ * is what gives it authority (ADR-0025 D-B).
+ */
+export interface AcceptedBrief {
+  readonly briefId: string;
+  readonly version: string;
+  readonly provenance: 'project';
+  readonly digest: string;
+  readonly bytes: number;
+  readonly decisionId: string;
+  readonly acceptedAt: string;
+}
+
 export interface CaseState {
   /** Normalized to the current vocabulary, whichever epoch opened it. */
   readonly record: Case;
@@ -106,6 +123,8 @@ export interface ProjectionState {
   readonly acceptedProfileDigests: ReadonlySet<string>;
   /** Keyed `id@version`: a Procedure version is accepted, never a Procedure. */
   readonly acceptedProcedures: ReadonlyMap<string, AcceptedProcedure>;
+  /** Keyed `id@version`, on the same rule: a Brief version is accepted, never a Brief. */
+  readonly acceptedBriefs: ReadonlyMap<string, AcceptedBrief>;
   readonly signals: ReadonlyMap<string, SignalRecord>;
   readonly signalIdByFingerprint: ReadonlyMap<string, string>;
   readonly cases: ReadonlyMap<string, CaseState>;
@@ -119,6 +138,7 @@ export const emptyProjection: ProjectionState = {
   profile: null,
   acceptedProfileDigests: new Set(),
   acceptedProcedures: new Map(),
+  acceptedBriefs: new Map(),
   signals: new Map(),
   signalIdByFingerprint: new Map(),
   cases: new Map(),
@@ -277,6 +297,26 @@ export function reduce(state: ProjectionState, event: DomainEvent): ProjectionSt
             version: event.data.version,
             provenance: event.data.provenance,
             digest: event.data.procedureDigest,
+            decisionId: event.data.decisionId,
+            acceptedAt: event.data.acceptedAt,
+          },
+        ),
+      };
+
+    // The same rule, one noun later: a Brief version is accepted once, and the
+    // map only ever grows (ADR-0025 D-B).
+    case 'brief.accepted':
+      return {
+        ...base,
+        acceptedBriefs: withEntry(
+          state.acceptedBriefs,
+          `${event.data.briefId}@${event.data.version}`,
+          {
+            briefId: event.data.briefId,
+            version: event.data.version,
+            provenance: event.data.provenance,
+            digest: event.data.briefDigest,
+            bytes: event.data.bytes,
             decisionId: event.data.decisionId,
             acceptedAt: event.data.acceptedAt,
           },
@@ -464,6 +504,7 @@ export function projectionFingerprint(state: ProjectionState): string {
     lastSeq: state.lastSeq,
     profile: state.profile,
     acceptedProcedures: sortedEntries(state.acceptedProcedures),
+    acceptedBriefs: sortedEntries(state.acceptedBriefs),
     signals: sortedEntries(state.signals),
     signalIdByFingerprint: sortedEntries(state.signalIdByFingerprint),
     cases: sortedEntries(state.cases),

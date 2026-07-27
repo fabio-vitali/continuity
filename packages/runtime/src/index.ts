@@ -38,6 +38,15 @@ export {
   type OfficialDefinitionSourceOptions,
 } from './definitions.js';
 export {
+  assertProjectBriefNamespace,
+  briefIdentityFromFilename,
+  ProjectBriefSource,
+  PROJECT_BRIEF_NAMESPACE,
+  type AcceptedBriefRecord,
+  type BriefIdentity,
+  type ProjectBriefSourceOptions,
+} from './project-briefs.js';
+export {
   assertAcceptableProjectProcedure,
   ProjectDefinitionSource,
   PROJECT_PROCEDURE_NAMESPACE,

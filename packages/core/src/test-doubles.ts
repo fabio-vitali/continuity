@@ -27,6 +27,7 @@ import { AgentUnavailableError, PersistenceError, UsageError } from './errors.js
 import type {
   AnswerSubmissionStorePort,
   ApplicationPorts,
+  BriefSourcePort,
   CheckEvaluation,
   CheckEvaluationRequest,
   CheckEvaluatorPort,
@@ -47,6 +48,7 @@ import type {
   ModelInvocationResult,
   ProfileStorePort,
   ProjectScannerPort,
+  ResolvedBrief,
   SpanHandle,
   TelemetryPort,
   TestReportPort,
@@ -423,6 +425,36 @@ export class StubDefinitions implements DefinitionSourcePort {
   }
 }
 
+/**
+ * A Brief source with one accepted Brief in it. It applies the same digest-pin
+ * the real source applies, so a test that edits the text sees the drift refusal
+ * rather than a convenient stub.
+ */
+export class StubBriefSource implements BriefSourcePort {
+  #briefs = new Map<string, string>();
+
+  constructor(
+    entries: Readonly<Record<string, string>> = { 'project.stand-in@1.0.0': STUB_BRIEF },
+  ) {
+    for (const [key, text] of Object.entries(entries)) this.#briefs.set(key, text);
+  }
+
+  async loadBrief(id: string, version: string): Promise<ResolvedBrief> {
+    const text = this.#briefs.get(`${id}@${version}`);
+    if (text === undefined) throw new UsageError(`Unknown Brief: ${id}@${version}`);
+    return {
+      briefId: id,
+      version,
+      text,
+      digest: `sha256:${'b'.repeat(64)}`,
+      bytes: text.length,
+    };
+  }
+}
+
+export const STUB_BRIEF =
+  '# Make the declared suite pass\n\nA stand-in Brief, used by tests only.\n';
+
 /** The assertion descriptions of a TAP report, without depending on the parser. */
 export class StubTestReport implements TestReportPort {
   assertionDescriptions(report: string): readonly string[] {
@@ -538,6 +570,7 @@ export interface TestPortsOverrides {
   readonly commands?: CommandRunnerPort;
   readonly checks?: CheckEvaluatorPort;
   readonly definitions?: DefinitionSourcePort;
+  readonly briefs?: BriefSourcePort;
   readonly scanner?: ProjectScannerPort;
   readonly clock?: Clock;
   readonly models?: ModelInvocationPort;
@@ -561,6 +594,7 @@ export function createTestPorts(overrides: TestPortsOverrides = {}): Application
     diagnostics: new NoDiagnostics(),
     scanner: overrides.scanner ?? new StubScanner(),
     definitions: overrides.definitions ?? new StubDefinitions(),
+    briefs: overrides.briefs ?? new StubBriefSource(),
     commands: overrides.commands ?? new StubCommandRunner(),
     checks: overrides.checks ?? new StubCheckEvaluator(),
     reports: new StubTestReport(),

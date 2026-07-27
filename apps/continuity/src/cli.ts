@@ -1,11 +1,12 @@
 import { readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { basename, resolve } from 'node:path';
 import { userInfo } from 'node:os';
 
 import { toRecord } from '@continuity/contracts/runtime';
 import {
   acceptCaseCommand,
   acceptProfileProposal,
+  acceptProjectBrief,
   acceptProjectProcedure,
   agentBrief,
   assertDecisionReasonCode,
@@ -28,10 +29,12 @@ import {
   type CommandEnvelope,
   type ExitCode,
 } from '@continuity/core';
+import { assertProjectBriefNamespace, briefIdentityFromFilename } from '@continuity/runtime';
 import {
   continuityPaths,
   initializeWorkspace,
   newIdempotencyKey,
+  projectBriefFile,
   projectProcedureFile,
 } from '@continuity/storage';
 
@@ -79,6 +82,9 @@ const HELP = `continuity ${CONTINUITY_VERSION} — observe mode
   continuity procedure accept <path> --reason <code>
                                                    review and accept one of your own Procedure
                                                    definitions, pinning the bytes you read
+  continuity brief accept <path> --reason <code>   review and accept one of your own Briefs — the
+                                                   Markdown a delegated worker is given — pinning
+                                                   the bytes you read
   continuity run start --case <id> --procedure <id@version>
   continuity agent brief <case-id> --procedure <id@version>
                                                    what a pending agent step needs, and how to submit
@@ -494,6 +500,74 @@ async function dispatch(
               'never a rewrite. Start a Run with:\n' +
               `  continuity run start --case <id> --procedure ${accepted.procedureId}@` +
               `${accepted.version}`,
+      );
+      return 0;
+    }
+
+    case 'brief-accept': {
+      const file = resolve(projectRoot, command.path);
+      const identity = briefIdentityFromFilename(basename(file));
+      if (!identity) {
+        throw new UsageError(
+          `A Brief declares its own id and version in its file name, because Markdown cannot ` +
+            `name itself the way a JSON definition does. ${command.path} does not: a Brief file ` +
+            'is named\n  .continuity/briefs/<brief-id>.<version>.brief.md\n' +
+            'with an id beginning "project.", for example ' +
+            '.continuity/briefs/project.fix-the-failing-test.1.0.0.brief.md.',
+        );
+      }
+      assertProjectBriefNamespace(identity.briefId);
+      const expected = projectBriefFile(composition.paths, identity.briefId, identity.version);
+      if (resolve(expected) !== file) {
+        throw new UsageError(
+          `A Brief is loaded from the path its own id and version imply. ` +
+            `${identity.briefId}@${identity.version} belongs at\n  ` +
+            `.continuity/briefs/${identity.briefId}.${identity.version}.brief.md\n` +
+            `and was offered from ${command.path}. Move it there, then accept it: Continuity ` +
+            'never writes a Brief on your behalf.',
+        );
+      }
+      let text: string;
+      try {
+        text = await readFile(file, 'utf8');
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+          throw new UsageError(`There is no file at ${command.path}.`);
+        }
+        throw error;
+      }
+
+      const accepted = await acceptProjectBrief(ports, envelope, {
+        text,
+        location: command.path,
+        briefId: identity.briefId,
+        version: identity.version,
+        reasonCode: command.reason,
+      });
+      emit(
+        {
+          brief_id: accepted.briefId,
+          version: accepted.version,
+          provenance: 'project',
+          digest: accepted.digest,
+          bytes: accepted.bytes,
+          decision: toRecord(accepted.decision),
+          accepted_at: accepted.acceptedAt,
+          already_accepted: accepted.alreadyAccepted,
+        },
+        accepted.alreadyAccepted
+          ? `${accepted.briefId}@${accepted.version} was already accepted on ` +
+              `${accepted.acceptedAt}, with these exact bytes; nothing changed.`
+          : `Accepted the consumer-owned Brief ${accepted.briefId}@${accepted.version} ` +
+              `(${accepted.bytes} bytes).\n` +
+              `Decision ${accepted.decision.decisionId} recorded with reason ` +
+              `${accepted.decision.reasonCode}.\n` +
+              `Its digest is pinned: ${accepted.digest}\n` +
+              'The Brief stays yours — Continuity wrote only the ledger. Edit the file and a\n' +
+              'delegation step stops loading it, naming the drift; a changed Brief is a new\n' +
+              'version, never a rewrite.\n' +
+              'It is the only free text a delegated worker is given, and it grants no authority:\n' +
+              'what a delegated Run proves is decided by the Checks the Case declares.',
       );
       return 0;
     }

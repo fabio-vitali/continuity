@@ -85,18 +85,20 @@ describe('canonical schemas', () => {
       oneOf: unknown[];
     };
     expect(envelope.properties.type.enum).toEqual([...DOMAIN_EVENT_TYPES]);
-    // Sixteen types, twenty-one branches: six shapes changed at 0.4.0 and each
-    // keeps a frozen first-epoch branch beside its current one, so a
+    // Seventeen types, twenty-two branches: six shapes changed at 0.4.0 and
+    // each keeps a frozen first-epoch branch beside its current one, so a
     // historical event validates against what its own epoch wrote
     // (ADR-0024 D-A). Retired types have a first-epoch branch and no current
     // one, which is what makes them unwritable rather than merely unused.
-    expect(envelope.properties.type.enum).toHaveLength(16);
-    expect(envelope.oneOf).toHaveLength(21);
+    // 0.5.0 added `brief.accepted` and nothing else: it is additive throughout,
+    // so it froze no shape and added exactly one branch (ADR-0025).
+    expect(envelope.properties.type.enum).toHaveLength(17);
+    expect(envelope.oneOf).toHaveLength(22);
   });
 
   it('scopes retired and current vocabulary to the versions that wrote it', () => {
     const versionsAdmitting = (type: string) =>
-      ['0.1.0', '0.2.0', '0.3.0', '0.4.0'].filter(
+      ['0.1.0', '0.2.0', '0.3.0', '0.4.0', '0.5.0'].filter(
         (schemaVersion) =>
           validateRecord('event-envelope.schema.json', {
             schema_version: schemaVersion,
@@ -114,7 +116,7 @@ describe('canonical schemas', () => {
     // The rename is a version boundary, not a widening: neither name is valid
     // in the other's epoch, so no ledger can carry both spellings at once.
     expect(versionsAdmitting('signal.accepted')).toEqual(['0.1.0', '0.2.0', '0.3.0']);
-    expect(versionsAdmitting('signal.captured')).toEqual(['0.4.0']);
+    expect(versionsAdmitting('signal.captured')).toEqual(['0.4.0', '0.5.0']);
   });
 });
 
@@ -147,11 +149,62 @@ describe('additive versioning over immutable instances', () => {
     expect(validateRecord('event-envelope.schema.json', envelopeFor('0.2.0')).valid).toBe(true);
     expect(validateRecord('event-envelope.schema.json', envelopeFor('0.3.0')).valid).toBe(true);
     expect(validateRecord('event-envelope.schema.json', envelopeFor('0.4.0')).valid).toBe(true);
-    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.4.0');
+    expect(validateRecord('event-envelope.schema.json', envelopeFor('0.5.0')).valid).toBe(true);
+    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.5.0');
   });
 
   it('refuses a version it has never written', () => {
-    expect(validateRecord('event-envelope.schema.json', envelopeFor('0.5.0')).valid).toBe(false);
+    expect(validateRecord('event-envelope.schema.json', envelopeFor('0.6.0')).valid).toBe(false);
+  });
+
+  it('validates the acceptance of a consumer-owned Brief, and refuses a product one', () => {
+    const accepted = {
+      ...envelopeFor('0.5.0'),
+      type: 'brief.accepted',
+      data: {
+        brief_id: 'project.fix-the-level1-suite',
+        version: '1.0.0',
+        provenance: 'project',
+        brief_digest: `sha256:${'9'.repeat(64)}`,
+        bytes: 412,
+        decision_id: 'dec-0123456789ab',
+        accepted_at: '2026-07-27T10:00:00.000Z',
+      },
+    };
+    expect(validateRecord('event-envelope.schema.json', accepted)).toEqual({ valid: true });
+    // The Brief's own text has no field here: the digest is what binds it, and
+    // free text a worker was given never becomes product truth.
+    expect(
+      validateRecord('event-envelope.schema.json', {
+        ...accepted,
+        data: { ...accepted.data, text: '# do the thing' },
+      }).valid,
+    ).toBe(false);
+    expect(
+      validateRecord('event-envelope.schema.json', {
+        ...accepted,
+        data: { ...accepted.data, provenance: 'product' },
+      }).valid,
+    ).toBe(false);
+  });
+
+  it('admits the Decision kind that authorises a Brief', () => {
+    expect(
+      validateRecord('decision.schema.json', {
+        decision_id: 'dec-0123456789ab',
+        kind: 'brief-acceptance',
+        status: 'approved',
+        target: { type: 'brief', id: 'project.fix-the-level1-suite@1.0.0' },
+        basis: { id: 'human-review', version: '1.0.0' },
+        scope: ['brief'],
+        requested_by: 'human:fabio',
+        requested_at: '2026-07-27T10:00:00.000Z',
+        actor: 'human:fabio',
+        decided_at: '2026-07-27T10:00:00.000Z',
+        summary: 'Accept the consumer-owned Brief project.fix-the-level1-suite@1.0.0.',
+        reason_code: 'reviewed-and-accepted',
+      }),
+    ).toEqual({ valid: true });
   });
 
   it('validates the acceptance of a consumer-owned Procedure definition', () => {

@@ -24,6 +24,7 @@ export { FileLock, type FileLockOptions } from './lock.js';
 export {
   CONTINUITY_GITIGNORE,
   continuityPaths,
+  projectBriefFile,
   projectProcedureFile,
   type ContinuityPaths,
 } from './paths.js';

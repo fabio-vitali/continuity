@@ -14,6 +14,7 @@ import type {
   CaseCompletedData as CaseCompletedDataJson,
   CaseOpenedData as CaseOpenedDataJson,
   CaseOpenedDataThrough03 as CaseOpenedDataThrough03Json,
+  BriefAcceptedData as BriefAcceptedDataJson,
   CaseProposal as CaseProposalJson,
   CheckDefinition as CheckDefinitionJson,
   CheckEvaluatedData as CheckEvaluatedDataJson,
@@ -66,6 +67,7 @@ export type {
   CaseCompletedDataJson,
   CaseOpenedDataJson,
   CaseOpenedDataThrough03Json,
+  BriefAcceptedDataJson,
   CaseProposalJson,
   CheckDefinitionJson,
   CheckEvaluatedDataJson,
@@ -176,6 +178,7 @@ export type RunStatusThrough03 = RunThrough03['status'];
 export type SignalRecord = Camelize<SignalRecordJson>;
 export type StepExecution = Camelize<StepExecutionJson>;
 
+export type BriefAcceptedData = Camelize<BriefAcceptedDataJson>;
 export type CaseAcceptedData = Camelize<CaseAcceptedDataJson>;
 export type CaseBlockedData = Camelize<CaseBlockedDataJson>;
 export type CaseCompletedData = Camelize<CaseCompletedDataJson>;
@@ -210,6 +213,7 @@ export type PendingEventPayload =
   | { type: 'decision.recorded'; data: DecisionRecordedData }
   | { type: 'profile.accepted'; data: ProfileAcceptedData }
   | { type: 'procedure.accepted'; data: ProcedureAcceptedData }
+  | { type: 'brief.accepted'; data: BriefAcceptedData }
   | { type: 'signal.captured'; data: SignalCapturedData }
   | { type: 'signal.deduplicated'; data: SignalDeduplicatedData }
   | { type: 'case.opened'; data: CaseOpenedData }
@@ -240,7 +244,9 @@ export type HistoricalEventPayload =
  * The domain event set. Increment 1 closed at fourteen; increment 5 added the
  * fifteenth — `procedure.accepted`. Increment 16 renamed one and retired one
  * without adding a concept: `signal.captured` replaced `signal.accepted`, and
- * `case.blocked` left the write path. A seventeenth type is a scope signal.
+ * `case.blocked` left the write path. Increment 17 added the sixteenth,
+ * `brief.accepted`, with the ninth noun it records (ADR-0025 D-B). A
+ * seventeenth type is a scope signal.
  */
 export type DomainEventPayload = PendingEventPayload | HistoricalEventPayload;
 
@@ -252,18 +258,22 @@ export type DomainEventType = DomainEventPayload['type'];
  * A schema whose instances are immutable must accept every version it has ever
  * written: the twelve lines increment 2 committed stay `0.1.0` and stay valid,
  * the lines increments 3 and 4 wrote stay `0.2.0`, the lines increments 5–15
- * wrote stay `0.3.0`, and every event written from increment 16 onwards
- * declares `0.4.0` — the version that splits the Case's and the Run's fused
- * enums, names the Run's source revision, and speaks `signal.captured` and
- * `inference`. Nothing already written is rewritten or re-validated against a
- * narrower contract (ADR-0011 D6, ADR-0024 D-A): the envelope scopes each
- * shape to the versions that wrote it, so retired vocabulary stays readable
- * without staying writable.
+ * wrote stay `0.3.0`, the lines increment 16 wrote stay `0.4.0` — the version
+ * that split the Case's and the Run's fused enums, named the Run's source
+ * revision, and spoke `signal.captured` and `inference` — and every event
+ * written from increment 17 onwards declares `0.5.0`, the version that speaks
+ * `brief.accepted` and `delegation`. Nothing already written is rewritten or
+ * re-validated against a narrower contract (ADR-0011 D6, ADR-0024 D-A): the
+ * envelope scopes each shape to the versions that wrote it, so retired
+ * vocabulary stays readable without staying writable. 0.5.0 is **additive
+ * only**, so it widens the current shapes' version range rather than freezing
+ * them (ADR-0025): nothing became unreadable, and nothing retired became
+ * writable.
  */
 export type EventSchemaVersion = EventEnvelopeJson['schema_version'];
 
 /** The version every newly written event declares. */
-export const CURRENT_EVENT_SCHEMA_VERSION = '0.4.0' satisfies EventSchemaVersion;
+export const CURRENT_EVENT_SCHEMA_VERSION = '0.5.0' satisfies EventSchemaVersion;
 
 /** Envelope fields the ledger assigns, separated from the caller-supplied ones. */
 export interface EventEnvelopeHeader {
@@ -295,6 +305,7 @@ export const DOMAIN_EVENT_TYPES: readonly DomainEventType[] = [
   'decision.recorded',
   'profile.accepted',
   'procedure.accepted',
+  'brief.accepted',
   'signal.accepted',
   'signal.captured',
   'signal.deduplicated',

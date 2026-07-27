@@ -29,6 +29,14 @@ export interface ContinuityPaths {
    * the ledger, which is what gives a file in here any authority at all.
    */
   readonly proceduresDir: string;
+  /**
+   * Consumer-owned and read-only to Continuity: the directory holding the
+   * project's own Briefs — the Markdown a delegated worker is given. Continuity
+   * never writes a Brief, exactly as it never writes a Procedure definition;
+   * acceptance writes the ledger, and the ledger is what gives the file any
+   * authority at all (ADR-0025 D-B).
+   */
+  readonly briefsDir: string;
 }
 
 /** Where a project Procedure definition of a given id and version must live. */
@@ -38,6 +46,11 @@ export function projectProcedureFile(
   version: string,
 ): string {
   return join(paths.proceduresDir, `${procedureId}.${version}.procedure.json`);
+}
+
+/** Where a project Brief of a given id and version must live. */
+export function projectBriefFile(paths: ContinuityPaths, briefId: string, version: string): string {
+  return join(paths.briefsDir, `${briefId}.${version}.brief.md`);
 }
 
 export function continuityPaths(projectRoot: string): ContinuityPaths {
@@ -55,6 +68,7 @@ export function continuityPaths(projectRoot: string): ContinuityPaths {
     gitignoreFile: join(continuityDir, '.gitignore'),
     recordedAnswersFile: join(continuityDir, 'recorded-answers.json'),
     proceduresDir: join(continuityDir, 'procedures'),
+    briefsDir: join(continuityDir, 'briefs'),
   };
 }
 
