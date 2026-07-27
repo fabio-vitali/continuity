@@ -6,6 +6,7 @@ import type {
   ListedSignal,
   StartRunResult,
 } from '@continuity/core';
+import { describeBoundChanges } from '@continuity/core';
 import { RECORDED_MODEL_ID } from '@continuity/runtime';
 
 /**
@@ -270,18 +271,87 @@ export function renderRunOutcome(result: StartRunResult, verbosity: Presentation
   return lines.join('\n');
 }
 
+interface RenderableSpec {
+  argv: readonly string[];
+  timeoutMs: number;
+  maxOutputBytes: number;
+  envAllowlist: readonly string[];
+}
+
 interface RenderableProposal {
   projectName: string;
   mode: string;
   facts: readonly { kind: string; value: string; source: string; confidence: number }[];
-  commands: Readonly<
-    Record<string, { argv: readonly string[]; timeoutMs: number; maxOutputBytes: number }>
-  > & { test: { argv: readonly string[]; timeoutMs: number; maxOutputBytes: number } };
+  commands: Readonly<Record<string, RenderableSpec>> & { test: RenderableSpec };
+}
+
+/**
+ * The scan inputs an invocation carried. The accept line reproduces every one
+ * of them, because a human who follows a printed instruction must end up with
+ * the profile they just reviewed and not a different one (ADR-0026 D-C, F5).
+ */
+export interface ReviewedScanInputs {
+  readonly testScript?: string | undefined;
+  readonly bindCommands?: readonly string[] | undefined;
+  readonly commandBounds?:
+    | Readonly<
+        Record<
+          string,
+          {
+            readonly timeoutMs?: number | undefined;
+            readonly maxOutputBytes?: number | undefined;
+            readonly envAllowlist?: readonly string[] | undefined;
+          }
+        >
+      >
+    | undefined;
+}
+
+/**
+ * The one sentence every surface showing a reviewed environment owes its
+ * reader (ADR-0026 D-F). Printing an allowlist invites a reader to see
+ * containment; there is none.
+ */
+const HANDOVER_NOTE =
+  '  The environment list bounds what Continuity hands over. It is not a boundary: a\n' +
+  '  bound command runs under your own OS user and can compute anything that user can.';
+
+/**
+ * One binding's complete reviewed spec — argv, timeout, output cap, and the
+ * environment variable **names**. Values are never read, never printed, never
+ * logged. Shown at `normal`, because a proposal preview is *the* review
+ * artifact for invariant 8 and one that hides three of four reviewed values by
+ * default is the defect (ADR-0026 D-D).
+ */
+function specLines(spec: RenderableSpec): string[] {
+  return [
+    `  timeout ${spec.timeoutMs} ms, output limit ${spec.maxOutputBytes} bytes`,
+    `  environment handed over: ${spec.envAllowlist.length === 0 ? '(nothing)' : spec.envAllowlist.join(', ')}`,
+  ];
+}
+
+/** The flags an accept line must repeat to reproduce the proposal above it. */
+function acceptFlags(inputs: ReviewedScanInputs): string {
+  const flags: string[] = [];
+  if (inputs.testScript !== undefined) flags.push(`--test-script ${inputs.testScript}`);
+  for (const name of inputs.bindCommands ?? []) flags.push(`--bind-command ${name}`);
+  for (const name of Object.keys(inputs.commandBounds ?? {}).sort()) {
+    const bounds = inputs.commandBounds?.[name];
+    if (bounds?.timeoutMs !== undefined) {
+      flags.push(`--command-timeout ${name}=${bounds.timeoutMs}`);
+    }
+    if (bounds?.maxOutputBytes !== undefined) {
+      flags.push(`--command-output-bytes ${name}=${bounds.maxOutputBytes}`);
+    }
+    if (bounds?.envAllowlist !== undefined) {
+      flags.push(`--command-env ${name}=${bounds.envAllowlist.join(',')}`);
+    }
+  }
+  return flags.length === 0 ? '' : ` \\\n    ${flags.join(' \\\n    ')}`;
 }
 
 function proposalLines(
   proposal: RenderableProposal,
-  verbosity: PresentationVerbosity,
   heading: string,
   selectionNote: string | null,
 ): string[] {
@@ -301,36 +371,35 @@ function proposalLines(
     `Declared test command: ${proposal.commands.test.argv.join(' ')}`,
   ];
   if (selectionNote !== null) lines.push(selectionNote);
-  if (atLeast(verbosity, 'detailed')) {
-    lines.push(
-      `  timeout ${proposal.commands.test.timeoutMs} ms, output limit ${proposal.commands.test.maxOutputBytes} bytes`,
-    );
-  }
+  lines.push(...specLines(proposal.commands.test));
   for (const [name, spec] of Object.entries(proposal.commands)) {
     if (name === 'test') continue;
-    lines.push(`Additional bound command "${name}": ${spec.argv.join(' ')}`);
+    lines.push(`Additional bound command "${name}": ${spec.argv.join(' ')}`, ...specLines(spec));
   }
+  lines.push(HANDOVER_NOTE);
   return lines;
 }
 
+/**
+ * Verbosity is deliberately absent from this render, and its absence is the
+ * point. A proposal preview is *the* review artifact for invariant 8: what a
+ * human is accepting cannot be a detail they have to ask for (ADR-0026 D-D).
+ */
 export function renderProposal(
   proposal: RenderableProposal,
-  verbosity: PresentationVerbosity,
-  testScript?: string,
+  inputs: ReviewedScanInputs = {},
 ): string {
   const lines = proposalLines(
     proposal,
-    verbosity,
     `Proposed Project Profile for ${proposal.projectName} (mode: ${proposal.mode})`,
-    testScript === undefined
+    inputs.testScript === undefined
       ? null
-      : `  selected from package.json#scripts.${testScript}, reviewed by you rather than detected`,
+      : `  selected from package.json#scripts.${inputs.testScript}, reviewed by you rather than detected`,
   );
   lines.push(
     '',
     'Nothing has been written. Accept this proposal with:',
-    `  continuity init --accept --reason reviewed-and-accepted` +
-      (testScript === undefined ? '' : ` --test-script ${testScript}`),
+    `  continuity init --accept --reason reviewed-and-accepted${acceptFlags(inputs)}`,
   );
   return lines.join('\n');
 }
@@ -346,8 +415,8 @@ interface RenderableDiff {
   commands: readonly {
     name: string;
     change: 'added' | 'removed' | 'changed';
-    accepted?: { argv: readonly string[] };
-    proposed?: { argv: readonly string[] };
+    accepted?: RenderableSpec;
+    proposed?: RenderableSpec;
   }[];
   scanRefusal?: string;
 }
@@ -393,10 +462,11 @@ function diffLines(diff: RenderableDiff): string[] {
 
   for (const command of diff.commands) {
     if (command.change === 'changed' && command.accepted && command.proposed) {
-      lines.push(
-        `  command "${command.name}" changed: ${command.accepted.argv.join(' ')} → ` +
-          command.proposed.argv.join(' '),
-      );
+      // A binding carries four reviewed values, and three of them used to move
+      // without the diff saying so (ADR-0026 D-D). Each is named in words.
+      const moved = describeBoundChanges(command.accepted, command.proposed);
+      lines.push(`  command "${command.name}" changed:`);
+      for (const change of moved) lines.push(`    ${change}`);
     } else if (command.change === 'added' && command.proposed) {
       lines.push(`  command "${command.name}" added: ${command.proposed.argv.join(' ')}`);
     } else if (command.change === 'removed' && command.accepted) {
@@ -421,7 +491,7 @@ export function renderRescan(
     diff: RenderableDiff;
     testScript: { name: string; source: 'explicit' | 'accepted-binding' } | null;
   },
-  verbosity: PresentationVerbosity,
+  inputs: ReviewedScanInputs = {},
 ): string {
   const { proposal, diff, testScript } = preview;
 
@@ -448,7 +518,6 @@ export function renderRescan(
         : `  selected from package.json#scripts.${testScript.name}, reviewed by you rather than detected`;
   const lines = proposalLines(
     proposal,
-    verbosity,
     `Rescan of ${proposal.projectName} against the accepted Project Profile (mode: ${proposal.mode})`,
     selectionNote,
   );
@@ -468,8 +537,11 @@ export function renderRescan(
     '',
     RESCAN_HONEST_LIMIT,
     'Nothing has been written. Accept this as a new profile version with:',
-    '  continuity init --accept --reason reviewed-and-accepted' +
-      (testScript?.source === 'explicit' ? ` --test-script ${testScript.name}` : ''),
+    // The accept line reproduces every input that shaped the proposal above
+    // it — the whole of F5 (ADR-0026 D-C). A rescan re-applies the accepted
+    // selections and the accepted bounds on its own, so what has to be
+    // repeated is exactly what the human typed.
+    `  continuity init --accept --reason reviewed-and-accepted${acceptFlags(inputs)}`,
   );
   return lines.join('\n');
 }

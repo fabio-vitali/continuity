@@ -367,6 +367,30 @@ export interface DiagnosticsStorePort {
   summarize(runId: string): Promise<DiagnosticsSummary>;
 }
 
+/**
+ * The bounds a human reviewed for one binding (ADR-0026 D-D). Every field is
+ * optional: an absent one keeps the scanner's default, so a review states what
+ * it changed rather than restating what it did not.
+ *
+ * **`argv` is deliberately absent and will stay absent.** It comes from the
+ * project's own declared script. The scanner narrows a project's declarations;
+ * it never extends them, and a field that composed a command would break that
+ * line.
+ */
+export interface ReviewedCommandBounds {
+  readonly timeoutMs?: number;
+  readonly maxOutputBytes?: number;
+  /**
+   * The environment variable **names** handed to the command, replacing the
+   * reviewed list rather than adding to it: a review states what is handed
+   * over, in full, readable off one line.
+   *
+   * It bounds what Continuity **hands over**. It has never been a boundary —
+   * a script that runs can compute anything the owner's user can compute.
+   */
+  readonly envAllowlist?: readonly string[];
+}
+
 export interface ProjectScanOptions {
   /**
    * The name of a script the manifest already declares, selected by a human as
@@ -381,6 +405,18 @@ export interface ProjectScanOptions {
    * its own, and a second one enters only by human selection.
    */
   readonly bindCommands?: readonly string[];
+  /**
+   * Reviewed bounds, keyed by the binding name the scan produces — `test`
+   * included, because a worker is not a type in this product: it is a binding
+   * a Procedure happens to name as `worker_ref`, and a worker-only surface
+   * would be the worker profile deferral entry 4 keeps deferred.
+   *
+   * These are **scan inputs**, exactly as `testScript` and `bindCommands` are,
+   * so `init` and `init --accept` see the identical proposal. A name the scan
+   * does not produce is refused by name; a value outside `command-spec`'s
+   * existing bounds is refused with the ceiling quoted. No ceiling moves.
+   */
+  readonly commandBounds?: Readonly<Record<string, ReviewedCommandBounds>>;
 }
 
 export interface ProjectScannerPort {

@@ -102,9 +102,11 @@ export {
 export { assertModeSupported, assertProcedureAllowed, SUPPORTED_MODES } from './policy.js';
 export {
   boundScriptName,
+  describeBoundChanges,
   diffProfile,
   summarizeProfileDiff,
   type ProfileDiffInput,
+  type ReviewedSpecView,
 } from './profile-diff.js';
 export type {
   AnswerSubmissionStorePort,
@@ -141,6 +143,7 @@ export type {
   ProjectScanOptions,
   ResolvedBrief,
   ResolvedDefinition,
+  ReviewedCommandBounds,
   SourceObservation,
   SourceRevisionPort,
   SpanAttributes,

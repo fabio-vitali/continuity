@@ -114,14 +114,52 @@ export function summarizeProfileDiff(diff: ProfileDiff): string {
   for (const command of diff.commands) {
     if (command.change === 'removed') {
       parts.push(`command "${command.name}" removed`);
-    } else if (command.proposed) {
-      parts.push(
-        `command "${command.name}" ${command.change === 'added' ? 'bound to' : 'is now'} ` +
-          `${command.proposed.argv.join(' ')}`,
-      );
+    } else if (command.change === 'added' && command.proposed) {
+      parts.push(`command "${command.name}" bound to ${command.proposed.argv.join(' ')}`);
+    } else if (command.accepted && command.proposed) {
+      // A binding carries four reviewed values, and three of them used to
+      // change without the summary saying so (ADR-0026 D-D). Name what moved,
+      // and only what moved.
+      const moved = describeBoundChanges(command.accepted, command.proposed);
+      parts.push(`command "${command.name}" changed: ${moved.join(', ')}`);
     }
   }
   return parts.join('; ');
+}
+
+/**
+ * What changed between two reviewed specs, in words: argv, timeout, output
+ * limit, and the environment **names** handed over. Values are never read,
+ * never printed, never logged — only names appear anywhere.
+ */
+export interface ReviewedSpecView {
+  readonly argv: readonly string[];
+  readonly timeoutMs: number;
+  readonly maxOutputBytes: number;
+  readonly envAllowlist: readonly string[];
+}
+
+export function describeBoundChanges(
+  accepted: ReviewedSpecView,
+  proposed: ReviewedSpecView,
+): string[] {
+  const moved: string[] = [];
+  if (accepted.argv.join(' ') !== proposed.argv.join(' ')) {
+    moved.push(`argv ${accepted.argv.join(' ')} → ${proposed.argv.join(' ')}`);
+  }
+  if (accepted.timeoutMs !== proposed.timeoutMs) {
+    moved.push(`timeout ${accepted.timeoutMs} ms → ${proposed.timeoutMs} ms`);
+  }
+  if (accepted.maxOutputBytes !== proposed.maxOutputBytes) {
+    moved.push(`output limit ${accepted.maxOutputBytes} bytes → ${proposed.maxOutputBytes} bytes`);
+  }
+  if (accepted.envAllowlist.join(',') !== proposed.envAllowlist.join(',')) {
+    moved.push(
+      `environment handed over ${accepted.envAllowlist.join(', ') || '(none)'} → ` +
+        `${proposed.envAllowlist.join(', ') || '(none)'}`,
+    );
+  }
+  return moved;
 }
 
 /**

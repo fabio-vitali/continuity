@@ -1,5 +1,5 @@
 import type { CapturePolicy, PresentationVerbosity } from '@continuity/contracts/runtime';
-import { UsageError } from '@continuity/core';
+import { UsageError, type ReviewedCommandBounds } from '@continuity/core';
 
 /**
  * A hand-rolled parser, kept small on purpose. There is exactly one
@@ -30,6 +30,13 @@ export type Command =
       readonly reason: string | null;
       readonly testScript: string | null;
       readonly bindCommands: readonly string[];
+      /**
+       * The bounds a human reviewed, keyed by the binding name — `test`
+       * included. Deliberately not worker-specific: a worker is not a type in
+       * this product, it is a binding a Procedure happens to name as
+       * `worker_ref` (ADR-0026 D-D).
+       */
+      readonly commandBounds: Readonly<Record<string, ReviewedCommandBounds>>;
     }
   | { readonly kind: 'signal-submit'; readonly source: string }
   | ({ readonly kind: 'case-open'; readonly fromSignal: string } & (
@@ -198,7 +205,14 @@ export function parseArguments(
 
   switch (first) {
     case 'init': {
-      bag.rejectUnknown([...GLOBAL_FLAGS, 'accept', 'reason', 'test-script', 'bind-command']);
+      bag.rejectUnknown([
+        ...GLOBAL_FLAGS,
+        'accept',
+        'reason',
+        'test-script',
+        'bind-command',
+        ...BOUND_FLAGS.map((entry) => entry.flag),
+      ]);
       const accept = bag.has('accept');
       const reason = bag.optional('reason');
       if (accept && !reason) {
@@ -219,7 +233,14 @@ export function parseArguments(
       }
       return {
         options: globals(),
-        command: { kind: 'init', accept, reason, testScript, bindCommands },
+        command: {
+          kind: 'init',
+          accept,
+          reason,
+          testScript,
+          bindCommands,
+          commandBounds: parseCommandBounds(bag),
+        },
       };
     }
 
@@ -407,6 +428,61 @@ export function parseArguments(
     default:
       throw new UsageError(`Unknown command "${first}". Run \`continuity --help\`.`);
   }
+}
+
+/**
+ * The reviewed-bound flags, one per value a `CommandSpec` has carried since
+ * increment 1. Each names the binding it applies to, `test` included, and
+ * there is no worker vocabulary anywhere in the surface: a worker-only flag
+ * would be the worker profile deferral entry 4 keeps deferred (ADR-0026 D-D).
+ *
+ * `argv` has no flag and will not get one — it comes from the project's own
+ * declared script, and the scanner narrows a project's declarations rather
+ * than extending them.
+ */
+const BOUND_FLAGS = [
+  { flag: 'command-timeout', field: 'timeoutMs', unit: 'a whole number of milliseconds' },
+  { flag: 'command-output-bytes', field: 'maxOutputBytes', unit: 'a whole number of bytes' },
+  { flag: 'command-env', field: 'envAllowlist', unit: 'a comma-separated list of variable names' },
+] as const;
+
+/**
+ * Parse `--command-<something> <binding>=<value>`, repeatable, into the bounds
+ * keyed by binding name. Only the shape is judged here; whether the binding
+ * exists and whether the value is inside `command-spec`'s ceilings is the
+ * scanner's, so `init` and `init --accept` refuse identically.
+ */
+function parseCommandBounds(bag: FlagBag): Record<string, ReviewedCommandBounds> {
+  const bounds: Record<
+    string,
+    { -readonly [K in keyof ReviewedCommandBounds]: ReviewedCommandBounds[K] }
+  > = {};
+  for (const { flag, field, unit } of BOUND_FLAGS) {
+    for (const entry of bag.all(flag)) {
+      const equals = entry.indexOf('=');
+      if (equals <= 0 || equals === entry.length - 1) {
+        throw new UsageError(
+          `--${flag} expects <binding>=<value>, naming the bound command it applies to — for ` +
+            `example --${flag} test=…. Received "${entry}".`,
+        );
+      }
+      const name = entry.slice(0, equals);
+      const value = entry.slice(equals + 1);
+      const target = (bounds[name] ??= {});
+      if (field === 'envAllowlist') {
+        // The list replaces the reviewed list; it never appends to it. A
+        // review states what is handed over, in full, readable off one line.
+        target.envAllowlist = value.split(',').map((part) => part.trim());
+        continue;
+      }
+      const parsed = Number(value);
+      if (!Number.isInteger(parsed)) {
+        throw new UsageError(`--${flag} expects ${unit}. Received "${value}" for "${name}".`);
+      }
+      target[field] = parsed;
+    }
+  }
+  return bounds;
 }
 
 /**

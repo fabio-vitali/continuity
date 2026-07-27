@@ -69,6 +69,13 @@ const HELP = `continuity ${CONTINUITY_VERSION} — observe mode
                                                    recorded as a sourced fact and a named command entry; \`test\`
                                                    remains the one role-named, TAP-checked binding, and the
                                                    scanner itself still proposes exactly one bound command
+       [--command-timeout <binding>=<ms>]...       review the bounds of a binding by name, \`test\` included; a
+       [--command-output-bytes <binding>=<n>]...   rescan re-applies the accepted values, so these say what
+       [--command-env <binding>=A,B,C]...          moves. The environment list replaces the reviewed list and
+                                                   names variables only — Continuity never reads, prints, or
+                                                   records a value, and the list bounds what it hands over
+                                                   rather than confining anything. The command a binding runs
+                                                   is never settable: it is the project's own declared script
   continuity signal submit <file|->                validate a Signal envelope, deduplicate by fingerprint, accept it
   continuity case open --from-signal <id> --from <path>
                                                    open a Case from a reviewed proposal file
@@ -278,14 +285,23 @@ async function dispatch(
       const scan = {
         ...(command.testScript === null ? {} : { testScript: command.testScript }),
         ...(command.bindCommands.length === 0 ? {} : { bindCommands: command.bindCommands }),
+        ...(Object.keys(command.commandBounds).length === 0
+          ? {}
+          : { commandBounds: command.commandBounds }),
+      };
+      // What the human typed, so a printed accept line can reproduce every
+      // input that shaped the proposal it is printed under (ADR-0026 D-C, F5).
+      const reviewed = {
+        ...(command.testScript === null ? {} : { testScript: command.testScript }),
+        ...(command.bindCommands.length === 0 ? {} : { bindCommands: command.bindCommands }),
+        ...(Object.keys(command.commandBounds).length === 0
+          ? {}
+          : { commandBounds: command.commandBounds }),
       };
       if (!command.accept) {
         const preview = await previewProfile(ports, scan);
         if (preview.diff === null && preview.proposal !== null) {
-          emit(
-            toRecord(preview.proposal),
-            renderProposal(preview.proposal, options.verbosity, command.testScript ?? undefined),
-          );
+          emit(toRecord(preview.proposal), renderProposal(preview.proposal, reviewed));
           return 0;
         }
         if (preview.diff === null) throw new Error('a first scan always carries a proposal');
@@ -296,7 +312,7 @@ async function dispatch(
           },
           renderRescan(
             { proposal: preview.proposal, diff: preview.diff, testScript: preview.testScript },
-            options.verbosity,
+            reviewed,
           ),
         );
         return 0;

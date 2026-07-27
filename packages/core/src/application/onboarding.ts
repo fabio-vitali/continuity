@@ -9,7 +9,7 @@ import { canonicalJson, toRecord } from '@continuity/contracts/runtime';
 import { acceptProfile } from '../engine.js';
 import { UsageError } from '../errors.js';
 import { assertModeSupported } from '../policy.js';
-import type { ApplicationPorts, ProjectScanOptions } from '../ports.js';
+import type { ApplicationPorts, ProjectScanOptions, ReviewedCommandBounds } from '../ports.js';
 import { boundScriptName, diffProfile, summarizeProfileDiff } from '../profile-diff.js';
 import {
   assertDecisionReasonCode,
@@ -38,6 +38,38 @@ export async function proposeProfile(
   } finally {
     span.end();
   }
+}
+
+/**
+ * The accepted bounds of every accepted binding, with an explicit review
+ * layered over them per bound. A rescan compares like with like: the values a
+ * human accepted are the comparison basis, and only what they typed this time
+ * moves (ADR-0026 D-E).
+ *
+ * A binding the fresh scan no longer produces simply has no entry to apply —
+ * the scanner refuses an unknown name, so the entry is dropped here rather
+ * than turned into a refusal about a binding the human never mentioned.
+ */
+function carryAcceptedBounds(
+  accepted: ProjectProfile,
+  explicit: Readonly<Record<string, ReviewedCommandBounds>> | undefined,
+): Record<string, ReviewedCommandBounds> {
+  const carried: Record<string, ReviewedCommandBounds> = {};
+  for (const [name, spec] of Object.entries(accepted.commands)) {
+    carried[name] = {
+      timeoutMs: spec.timeoutMs,
+      maxOutputBytes: spec.maxOutputBytes,
+      envAllowlist: [...spec.envAllowlist],
+      ...(explicit?.[name] ?? {}),
+    };
+  }
+  // A bound reviewed for a binding the acceptance does not carry — a name
+  // arriving with its own `--bind-command` in the same invocation — passes
+  // through untouched, and the scanner decides whether the name is real.
+  for (const [name, bounds] of Object.entries(explicit ?? {})) {
+    if (!(name in carried)) carried[name] = bounds;
+  }
+  return carried;
 }
 
 export interface ProfilePreview {
@@ -93,10 +125,18 @@ export async function previewProfile(
     // case at first acceptance or at rescan.
     const acceptedBinds = Object.keys(accepted.commands).filter((name) => name !== 'test');
     const bindCommands = [...new Set([...acceptedBinds, ...(options.bindCommands ?? [])])];
+    // …and so are the accepted **bounds**, for exactly the same reason
+    // (ADR-0026 D-E). The scanner mints its defaults on every scan, so without
+    // this an unchanged rescan would propose reverting a reviewed 900 s
+    // timeout to 120 s — invariant 8 inverted, the scanner silently rewriting
+    // reviewed configuration. An explicit flag overrides, per binding and per
+    // bound, and the diff then shows what moved.
+    const commandBounds = carryAcceptedBounds(accepted, options.commandBounds);
     try {
       const proposal = await ports.scanner.scan({
         testScript: testScript.name,
         ...(bindCommands.length === 0 ? {} : { bindCommands }),
+        commandBounds,
       });
       return { proposal, diff: diffProfile({ accepted, proposal }), testScript };
     } catch (error) {
@@ -155,6 +195,12 @@ export async function acceptProfileProposal(
      * proposal, exactly like the test selection.
      */
     readonly bindCommands?: readonly string[];
+    /**
+     * The bounds the human reviewed for a binding, for the Decision summary
+     * only — the values themselves arrive through the proposal, exactly like
+     * the test selection and the bindings.
+     */
+    readonly commandBounds?: Readonly<Record<string, ReviewedCommandBounds>>;
   },
 ): Promise<AcceptProfileResult> {
   const reasonCode = assertDecisionReasonCode(input.reasonCode);
@@ -236,6 +282,30 @@ export async function acceptProfileProposal(
             return spec
               ? ` The reviewed additional bound command "${name}": ${spec.argv.join(' ')}.`
               : '';
+          })
+          .join('') +
+        // The bounds a Decision approves are the bounds that run, so the
+        // Decision says them in words (ADR-0026 D-D). Only what the human
+        // reviewed this time is named: a summary restating every default
+        // would bury the one line that matters.
+        Object.keys(input.commandBounds ?? {})
+          .sort()
+          .map((name) => {
+            const spec = profile.commands[name];
+            const reviewed = input.commandBounds?.[name];
+            if (!spec || !reviewed) return '';
+            const parts = [
+              reviewed.timeoutMs === undefined ? '' : `timeout ${spec.timeoutMs} ms`,
+              reviewed.maxOutputBytes === undefined
+                ? ''
+                : `output limit ${spec.maxOutputBytes} bytes`,
+              reviewed.envAllowlist === undefined
+                ? ''
+                : `environment handed over: ${spec.envAllowlist.join(', ')}`,
+            ].filter(Boolean);
+            return parts.length === 0
+              ? ''
+              : ` The reviewed bounds for "${name}": ${parts.join('; ')}.`;
           })
           .join(''),
       reasonCode,

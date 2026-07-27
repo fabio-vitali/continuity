@@ -52,6 +52,7 @@ import type {
   ModelInvocationResult,
   ProfileStorePort,
   ProjectScannerPort,
+  ProjectScanOptions,
   ResolvedBrief,
   SourceObservation,
   SpanHandle,
@@ -686,6 +687,48 @@ export class StubScanner implements ProjectScannerPort {
   constructor(private readonly proposal: ProjectProfileProposal = PROPOSAL) {}
   async scan(): Promise<ProjectProfileProposal> {
     return this.proposal;
+  }
+}
+
+/**
+ * A scanner that behaves like the real one where the reviewed bounds are
+ * concerned: it mints the scanner's defaults on every scan, and honours
+ * `commandBounds` when a caller passes them. It remembers the options it was
+ * given, so a test can assert what the rescan re-applied and not merely what
+ * came out (ADR-0026 D-E).
+ *
+ * A double that simply echoed a fixed proposal would make the carry-forward
+ * property untestable — the defect it guards against is precisely the scanner
+ * re-minting its defaults, which a fixed proposal cannot do.
+ */
+export class BoundsHonouringScanner implements ProjectScannerPort {
+  readonly seen: ProjectScanOptions[] = [];
+
+  constructor(private readonly bindings: readonly string[] = ['test']) {}
+
+  async scan(options: ProjectScanOptions = {}): Promise<ProjectProfileProposal> {
+    this.seen.push(options);
+    const names = [...new Set([...this.bindings, ...(options.bindCommands ?? [])])];
+    const commands = Object.fromEntries(
+      names.map((name) => {
+        const reviewed = options.commandBounds?.[name];
+        return [
+          name,
+          {
+            argv: [
+              'npm',
+              'run',
+              '--silent',
+              name === 'test' ? (options.testScript ?? 'test') : name,
+            ],
+            timeoutMs: reviewed?.timeoutMs ?? 120000,
+            maxOutputBytes: reviewed?.maxOutputBytes ?? 1048576,
+            envAllowlist: [...(reviewed?.envAllowlist ?? ['PATH', 'HOME', 'LANG'])],
+          },
+        ];
+      }),
+    ) as ProjectProfileProposal['commands'];
+    return { ...PROPOSAL, commands };
   }
 }
 

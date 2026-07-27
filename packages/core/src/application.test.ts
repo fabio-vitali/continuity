@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { inferenceBrief, submitAgentAnswer } from './application/agent.js';
 import { acceptProjectBrief } from './application/briefs.js';
 import { acceptCaseCommand, openCaseCommand, openCaseFromProposal } from './application/cases.js';
-import { acceptProfileProposal, proposeProfile } from './application/onboarding.js';
+import { acceptProfileProposal, previewProfile, proposeProfile } from './application/onboarding.js';
 import {
   acceptProjectProcedure,
   assertWorkerRefsBound,
@@ -33,6 +33,7 @@ import type {
 import { project } from './projection.js';
 import {
   AGENT_PROCEDURE,
+  BoundsHonouringScanner,
   CASE_DECISION,
   CONTEXT,
   countingIds,
@@ -1175,6 +1176,90 @@ describe('a worker binding is reviewed as a worker, and refuses to be anything e
   });
 });
 
+/**
+ * ADR-0026 D-E — the design's load-bearing part, and the one a naive
+ * implementation breaks.
+ *
+ * `previewProfile` already carried the accepted test selection and the accepted
+ * bind names forward so "the rescan compares like with like". It did not carry
+ * the accepted **bounds**, and the scanner mints its defaults on every scan. So
+ * the moment a human accepted a 900 s worker timeout, an unchanged rescan would
+ * have proposed changing it back to 120 s — invariant 8 inverted: the scanner
+ * silently rewriting reviewed configuration.
+ *
+ * One test stands for the whole design: accept a binding with a non-default
+ * timeout, output cap and environment list; rescan with no flags; the diff must
+ * say **no change**.
+ */
+describe('the rescan carries reviewed bounds forward', () => {
+  const REVIEWED = {
+    timeoutMs: 900_000,
+    maxOutputBytes: 4_194_304,
+    envAllowlist: ['PATH', 'HOME', 'LANG', 'USER'],
+  };
+
+  async function projectWithReviewedWorker() {
+    const scanner = new BoundsHonouringScanner(['test']);
+    const ports = createTestPorts({ scanner });
+    const proposal = await proposeProfile(ports, {
+      bindCommands: ['delegated-worker'],
+      commandBounds: { 'delegated-worker': REVIEWED },
+    });
+    await acceptProfileProposal(ports, TEST_ENVELOPE, {
+      proposal,
+      reasonCode: 'reviewed-and-accepted',
+      bindCommands: ['delegated-worker'],
+      commandBounds: { 'delegated-worker': REVIEWED },
+    });
+    return { ports, scanner };
+  }
+
+  it('proposes no change on an unchanged rescan with no flags', async () => {
+    const { ports } = await projectWithReviewedWorker();
+
+    const preview = await previewProfile(ports);
+
+    expect(preview.diff?.commands).toEqual([]);
+    expect(preview.diff?.changed).toBe(false);
+    expect(preview.proposal?.commands['delegated-worker']).toEqual({
+      argv: ['npm', 'run', '--silent', 'delegated-worker'],
+      ...REVIEWED,
+    });
+  });
+
+  it('re-applies the accepted bounds of every binding, `test` included', async () => {
+    const { ports, scanner } = await projectWithReviewedWorker();
+    await previewProfile(ports);
+
+    const rescan = scanner.seen.at(-1);
+    expect(rescan?.commandBounds?.['delegated-worker']).toEqual(REVIEWED);
+    expect(rescan?.commandBounds?.['test']).toEqual({
+      timeoutMs: 120_000,
+      maxOutputBytes: 1_048_576,
+      envAllowlist: ['PATH', 'HOME', 'LANG'],
+    });
+  });
+
+  it('lets an explicit flag override the carried-forward bound, and shows it moving', async () => {
+    const { ports } = await projectWithReviewedWorker();
+
+    const preview = await previewProfile(ports, {
+      commandBounds: { 'delegated-worker': { timeoutMs: 1_800_000 } },
+    });
+
+    expect(preview.diff?.changed).toBe(true);
+    expect(preview.diff?.commands).toHaveLength(1);
+    const [change] = preview.diff?.commands ?? [];
+    expect(change?.name).toBe('delegated-worker');
+    expect(change?.change).toBe('changed');
+    expect(change?.accepted?.timeoutMs).toBe(900_000);
+    expect(change?.proposed?.timeoutMs).toBe(1_800_000);
+    // An override names one bound; the two it did not name stay reviewed.
+    expect(change?.proposed?.maxOutputBytes).toBe(REVIEWED.maxOutputBytes);
+    expect(change?.proposed?.envAllowlist).toEqual(REVIEWED.envAllowlist);
+  });
+});
+
 describe('invariant 8, enforced: the profile drift refusal and the digest-aware acceptance', () => {
   const FRESH_ENVELOPE = {
     actor: 'human:fabio',
@@ -1358,10 +1443,11 @@ describe('invariant 8, enforced: the profile drift refusal and the digest-aware 
     expect(result.supersededProfileId).toBe(first.profileId);
     expect(result.profile.profileId).not.toBe(first.profileId);
     expect(result.decision.decisionId).not.toBe(first.decisionId);
-    // The Decision summary names what changed — the diff in words.
+    // The Decision summary names what changed — the diff in words, and since
+    // ADR-0026 D-D that means every reviewed value that moved, not only argv.
     expect(result.decision.summary).toContain(`superseding ${first.profileId}`);
     expect(result.decision.summary).toContain(
-      'command "test" is now npm run --silent test:hermetic',
+      'command "test" changed: argv npm run --silent test → npm run --silent test:hermetic',
     );
     // The file now holds the new version, written after the Decision.
     expect(store.profile?.profileId).toBe(result.profile.profileId);

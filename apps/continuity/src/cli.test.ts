@@ -414,6 +414,186 @@ describe('continuity init --bind-command', () => {
   });
 });
 
+/**
+ * The reviewed bounds, at the public surface (ADR-0026 D-D, D-E, D-F, and F5).
+ * A bound command has carried four reviewed values since increment 1, and
+ * before this increment the human-readable preview printed one of them by
+ * default. A proposal preview is *the* review artifact for invariant 8, and one
+ * that hides three of four reviewed values is the defect.
+ */
+describe('continuity init: the reviewed bounds a human is accepting', () => {
+  beforeEach(async () => {
+    const manifestPath = join(root, 'package.json');
+    const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as {
+      scripts: Record<string, string>;
+    };
+    manifest.scripts['delegated-worker'] = 'some-agent --print';
+    await writeFile(manifestPath, JSON.stringify(manifest, null, 2), 'utf8');
+  });
+
+  it('prints every binding’s complete reviewed spec at normal verbosity', async () => {
+    expect(await cli(['init', '--bind-command', 'delegated-worker'])).toBe(0);
+    const printed = stdout();
+    // The test binding, in full — no `--verbosity detailed` needed.
+    expect(printed).toContain('Declared test command: npm run --silent test');
+    expect(printed).toContain('timeout 120000 ms, output limit 1048576 bytes');
+    expect(printed).toContain('environment handed over: PATH, HOME, LANG');
+    // And every other binding, in full, by the same rule.
+    expect(printed).toContain('Additional bound command "delegated-worker"');
+    expect(printed.match(/timeout 120000 ms, output limit 1048576 bytes/g)).toHaveLength(2);
+    expect(printed.match(/environment handed over: PATH, HOME, LANG/g)).toHaveLength(2);
+  });
+
+  it('says what the environment list is, and refuses to imply containment', async () => {
+    await cli(['init']);
+    const printed = stdout();
+    expect(printed).toContain('bounds what Continuity hands over');
+    expect(printed).toContain('It is not a boundary');
+    expect(printed).toContain('can compute anything that user can');
+    for (const claim of ['restricted', 'sandbox', 'confine', 'isolated from']) {
+      expect(printed.toLowerCase(), claim).not.toContain(claim);
+    }
+  });
+
+  it('reproduces every input that shaped the proposal in the printed accept line (F5)', async () => {
+    expect(
+      await cli([
+        'init',
+        '--bind-command',
+        'delegated-worker',
+        '--command-timeout',
+        'delegated-worker=900000',
+        '--command-env',
+        'delegated-worker=PATH,HOME,LANG,USER',
+      ]),
+    ).toBe(0);
+    const accept = stdout().slice(stdout().indexOf('continuity init --accept'));
+    expect(accept).toContain('--reason reviewed-and-accepted');
+    expect(accept).toContain('--bind-command delegated-worker');
+    expect(accept).toContain('--command-timeout delegated-worker=900000');
+    expect(accept).toContain('--command-env delegated-worker=PATH,HOME,LANG,USER');
+  });
+
+  it('accepts the reviewed bounds and names them in the Decision', async () => {
+    expect(
+      await cli([
+        'init',
+        '--accept',
+        '--reason',
+        'reviewed-and-accepted',
+        '--bind-command',
+        'delegated-worker',
+        '--command-timeout',
+        'delegated-worker=900000',
+        '--command-output-bytes',
+        'delegated-worker=4194304',
+        '--command-env',
+        'delegated-worker=PATH,HOME,LANG,USER',
+        '--format',
+        'json',
+      ]),
+    ).toBe(0);
+    const payload = JSON.parse(stdout()) as {
+      profile: {
+        commands: Record<
+          string,
+          { argv: string[]; timeout_ms: number; max_output_bytes: number; env_allowlist: string[] }
+        >;
+      };
+      decision: { summary: string };
+    };
+    expect(payload.profile.commands['delegated-worker']).toEqual({
+      argv: ['npm', 'run', '--silent', 'delegated-worker'],
+      timeout_ms: 900000,
+      max_output_bytes: 4194304,
+      env_allowlist: ['PATH', 'HOME', 'LANG', 'USER'],
+    });
+    expect(payload.decision.summary).toContain('The reviewed bounds for "delegated-worker"');
+    expect(payload.decision.summary).toContain('timeout 900000 ms');
+    expect(payload.decision.summary).toContain('output limit 4194304 bytes');
+    expect(payload.decision.summary).toContain('environment handed over: PATH, HOME, LANG, USER');
+  });
+
+  it('shows the accepted bounds unchanged on a rescan with no flags (D-E)', async () => {
+    await cli([
+      'init',
+      '--accept',
+      '--reason',
+      'reviewed-and-accepted',
+      '--bind-command',
+      'delegated-worker',
+      '--command-timeout',
+      'delegated-worker=900000',
+      '--command-env',
+      'delegated-worker=PATH,HOME,LANG,USER',
+    ]);
+
+    expect(await cli(['init'])).toBe(0);
+    expect(stdout()).toContain('no change — a fresh deterministic scan proposes exactly');
+    expect(stdout()).toContain('timeout 900000 ms');
+    expect(stdout()).toContain('environment handed over: PATH, HOME, LANG, USER');
+  });
+
+  it('names the bound that moved, in words, when a flag overrides one', async () => {
+    await cli([
+      'init',
+      '--accept',
+      '--reason',
+      'reviewed-and-accepted',
+      '--bind-command',
+      'delegated-worker',
+      '--command-timeout',
+      'delegated-worker=900000',
+    ]);
+
+    expect(await cli(['init', '--command-timeout', 'delegated-worker=1800000'])).toBe(0);
+    expect(stdout()).toContain('command "delegated-worker" changed:');
+    expect(stdout()).toContain('timeout 900000 ms → 1800000 ms');
+    // The accept line carries the override, so following it reproduces the
+    // diff the human just read.
+    expect(stdout()).toContain('--command-timeout delegated-worker=1800000');
+  });
+
+  it('refuses a bound naming a binding the scan does not produce, by name', async () => {
+    expect(await cli(['init', '--command-timeout', 'deploy=900000'])).toBe(2);
+    expect(stderr()).toContain('No bound command is named "deploy"');
+    expect(stderr()).toContain('This scan binds: test');
+  });
+
+  it('refuses a value outside the existing ceilings, and moves no ceiling', async () => {
+    expect(await cli(['init', '--command-timeout', 'test=3600001'])).toBe(2);
+    expect(stderr()).toContain('between 1000 and 3600000');
+    expect(await cli(['init', '--command-output-bytes', 'test=67108865'])).toBe(2);
+    expect(stderr()).toContain('between 1024 and 67108864');
+  });
+
+  it('refuses a malformed flag, naming the shape it wanted', async () => {
+    expect(await cli(['init', '--command-timeout', '900000'])).toBe(2);
+    expect(stderr()).toContain('expects <binding>=<value>');
+    expect(await cli(['init', '--command-timeout', 'test=soon'])).toBe(2);
+    expect(stderr()).toContain('expects a whole number of milliseconds');
+  });
+
+  it('refuses to accept when a bound is refused, writing nothing', async () => {
+    expect(
+      await cli([
+        'init',
+        '--accept',
+        '--reason',
+        'reviewed-and-accepted',
+        '--command-timeout',
+        'test=1',
+      ]),
+    ).toBe(2);
+    await expect(readdir(join(root, '.continuity'))).rejects.toThrow();
+  });
+
+  it('offers no way to set a binding’s argv: the command is the project’s declaration', async () => {
+    expect(await cli(['init', '--command-argv', 'test=rm -rf /'])).toBe(2);
+    expect(stderr()).toContain('Unknown option --command-argv');
+  });
+});
+
 describe('continuity init on an onboarded project: the rescan', () => {
   it('says plainly that the rescan proposes no change, and writes nothing', async () => {
     await cli(['init', '--accept', '--reason', 'reviewed-and-accepted']);
