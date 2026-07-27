@@ -13,7 +13,10 @@ import type { SourceRevisionPort } from '@continuity/core';
  * name" from "nobody looked".
  *
  * A copy names the copy's own HEAD. That is what the Run actually ran against,
- * and the record claims no more than that.
+ * and the record claims no more than that. So does a nested workspace: the
+ * revision named is the one of the repository the directory *belongs to*, which
+ * may be an ancestor, and the dirty flag is that whole repository's — which is
+ * what git itself answers (ADR-0024 D-D, sharpened by ADR-0026 D-C's F2).
  */
 export interface GitSourceRevisionReaderOptions {
   readonly cwd: string;
@@ -22,7 +25,16 @@ export interface GitSourceRevisionReaderOptions {
 }
 
 const DEFAULT_TIMEOUT_MS = 5000;
-const HEAD_PATTERN = /^[0-9a-f]{40}$/;
+/**
+ * An object id, in either hash the repository may have been created with:
+ * 40 hex characters under git's default sha1 object format, 64 under
+ * `--object-format=sha256`. Gating on 40 alone reported a plainly existing
+ * sha256 repository as `{untracked: true}` — "there was nothing to look at"
+ * about something that was there (ADR-0026 D-C, F1). The shape is still
+ * checked rather than trusted: an id is what git prints for a resolved HEAD,
+ * and anything else means there was no revision to name.
+ */
+const HEAD_PATTERN = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 
 interface GitOutcome {
   readonly ok: boolean;

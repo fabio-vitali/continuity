@@ -1,8 +1,9 @@
 # ADR-0024: The Format Revision
 
-- Status: **Accepted** (2026-07-27, on Fabio's approval of the increment-16
-  completion report; recorded by the increment-17 session, which owns every
-  repository mutation)
+- Status: **Accepted, amended by ADR-0026** (2026-07-27, on Fabio's approval of
+  the increment-16 completion report; recorded by the increment-17 session,
+  which owns every repository mutation. D-D carries an amendment note in place,
+  sharpening what `{head, dirty}` names — see it there.)
 - Date: 2026-07-27
 - Scope: increment 16 — the format revision: C1, C2, C4, C5, C6b and C8, as one
   increment. The ledger's persisted unit becomes the transition; the Case and
@@ -244,6 +245,32 @@ verified _then_, at those digests.
 copies, so the recorded revision is the copy's own HEAD — which is what the Run
 actually targeted, and the record claims no more. Scenario assertions assert
 shape, never a stable SHA, and no demo narration prints one.
+
+> **Amendment (2026-07-27, by ADR-0026 D-C).** Two sentences above are looser
+> than the code, and the correction is written here rather than left implicit.
+>
+> **"`{head, dirty}` where the workspace is a git repository"** is imprecise in
+> a way that matters for a monorepo. The reader runs `git rev-parse HEAD` and
+> `git status --porcelain` in the workspace directory, and git answers for the
+> repository that directory **belongs to** — which may be an ancestor several
+> levels up. So a Run started in `packages/runtime` of a repository rooted three
+> directories above records **that repository's** HEAD, and `dirty` is that
+> repository's whole-tree answer, not the subdirectory's. The code was always
+> right and this is what a reader wants; the sentence simply did not say it.
+> Read it as: `{head, dirty}` where the workspace **is inside** a git
+> repository, naming that repository. `packages/runtime/src/source-revision.test.ts`
+> pins the nested case.
+>
+> **"`GitSourceRevisionReader` asks git two bounded, read-only questions"** was
+> true, but the first answer was then gated on `/^[0-9a-f]{40}$/` — git's
+> default sha1 object format and nothing else. A repository created with
+> `--object-format=sha256` prints 64-hex object ids, so it was recorded as
+> `{untracked: true}` — "there was nothing to look at" — about a repository that
+> plainly exists, which is precisely the confusion the two-branch union was
+> built to make impossible. Fixed red-first in increment 18, in the reader and
+> in `run.schema.json`'s own pattern, and proven against a real
+> sha256-object-format repository. No committed event anywhere carries a 64-hex
+> head, so nothing historical is reinterpreted.
 
 **One mechanical deviation, recorded.** `source_revision` is _optional_ in
 `run.schema.json` and required by the Case Engine, which refuses to start a Run

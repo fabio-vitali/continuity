@@ -2253,13 +2253,18 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       source_revision: {
         title: 'SourceRevision',
         description:
-          'What the Run ran against, stated rather than left absent: a git workspace names its HEAD and whether the tree was dirty; a workspace that is not a git repository says so explicitly. A copy names the copy’s own HEAD — the record claims no more than that.',
+          'What the Run ran against, stated rather than left absent: a git workspace names its HEAD and whether the tree was dirty; a workspace that is not a git repository says so explicitly. A copy names the copy’s own HEAD — the record claims no more than that, and so does a nested workspace, whose revision is the one of the repository it belongs to.',
         oneOf: [
           {
             type: 'object',
             required: ['head', 'dirty'],
             properties: {
-              head: { type: 'string', pattern: '^[0-9a-f]{40}$' },
+              head: {
+                description:
+                  'A git object id, in either hash the repository was created with: 40 hex characters under the default sha1 object format, 64 under --object-format=sha256 (ADR-0026 D-C, F1).',
+                type: 'string',
+                pattern: '^(?:[0-9a-f]{40}|[0-9a-f]{64})$',
+              },
               dirty: {
                 type: 'boolean',
                 description: 'Whether the working tree differed from HEAD when the Run started.',
@@ -2413,13 +2418,18 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       source_revision: {
         title: 'SourceRevision',
         description:
-          'What the Run ran against, stated rather than left absent: a git workspace names its HEAD and whether the tree was dirty; a workspace that is not a git repository says so explicitly. A copy names the copy’s own HEAD — the record claims no more than that.',
+          'What the Run ran against, stated rather than left absent: a git workspace names its HEAD and whether the tree was dirty; a workspace that is not a git repository says so explicitly. A copy names the copy’s own HEAD — the record claims no more than that, and so does a nested workspace, whose revision is the one of the repository it belongs to.',
         oneOf: [
           {
             type: 'object',
             required: ['head', 'dirty'],
             properties: {
-              head: { type: 'string', pattern: '^[0-9a-f]{40}$' },
+              head: {
+                description:
+                  'A git object id, in either hash the repository was created with: 40 hex characters under the default sha1 object format, 64 under --object-format=sha256. Gating on 40 alone reported a plainly existing sha256 repository as untracked (ADR-0026 D-C, F1).',
+                type: 'string',
+                pattern: '^(?:[0-9a-f]{40}|[0-9a-f]{64})$',
+              },
               dirty: {
                 type: 'boolean',
                 description: 'Whether the working tree differed from HEAD when the Run started.',

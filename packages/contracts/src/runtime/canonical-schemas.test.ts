@@ -477,6 +477,53 @@ describe('additive versioning over immutable instances', () => {
     }
   });
 
+  it('names a HEAD in either object format a repository may have been created with', () => {
+    const run = (sourceRevision: unknown) => ({
+      run_id: 'run-0123456789ab',
+      case_id: 'case-0123456789ab',
+      attempt: 1,
+      procedure_id: 'official.verify-declared-test',
+      procedure_version: '1.0.0',
+      procedure_digest: `sha256:${'b'.repeat(64)}`,
+      resolved_checks: [
+        {
+          check_id: 'official.declared-test-passes',
+          version: '1.0.0',
+          digest: `sha256:${'c'.repeat(64)}`,
+        },
+      ],
+      execution: 'succeeded',
+      verification: 'passed',
+      source_revision: sourceRevision,
+      started_at: '2026-07-27T10:00:00.000Z',
+      started_by: 'fabio',
+      decision_id: 'dec-0123456789ab',
+      signal_id: 'sig-0123456789ab',
+      trace_id: '0af7651916cd43dd8448eb211c80319c',
+      correlation_id: 'corr-1',
+      causation_id: 'corr-1',
+    });
+    // 40 hex under git's default sha1 object format; 64 under
+    // `--object-format=sha256`. Gating on 40 alone made a Run in a plainly
+    // existing sha256 repository unrecordable, which is the other half of
+    // F1's defect — fixing the reader alone would have turned a wrong answer
+    // into a refusal (ADR-0026 D-C).
+    expect(
+      validateRecord('run.schema.json', run({ head: 'a'.repeat(40), dirty: false })).valid,
+    ).toBe(true);
+    expect(
+      validateRecord('run.schema.json', run({ head: 'a'.repeat(64), dirty: true })).valid,
+    ).toBe(true);
+    expect(validateRecord('run.schema.json', run({ untracked: true })).valid).toBe(true);
+    // Still a shape check, not a free-text field: neither a truncated id nor a
+    // length git never prints is a revision.
+    for (const head of ['a'.repeat(7), 'a'.repeat(41), 'a'.repeat(63), 'A'.repeat(40)]) {
+      expect(validateRecord('run.schema.json', run({ head, dirty: false })).valid, head).toBe(
+        false,
+      );
+    }
+  });
+
   it('records producer identity on evidence, optional and bounded to two values', () => {
     const reference = {
       evidence_id: 'ev-0123456789ab',

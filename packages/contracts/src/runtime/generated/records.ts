@@ -63,6 +63,9 @@ export type EventEnvelope = {
  */
 export type SourceRevision =
   | {
+      /**
+       * A git object id, in either hash the repository was created with: 40 hex characters under the default sha1 object format, 64 under --object-format=sha256. Gating on 40 alone reported a plainly existing sha256 repository as untracked (ADR-0026 D-C, F1).
+       */
       head: string;
       /**
        * Whether the working tree differed from HEAD when the Run started.

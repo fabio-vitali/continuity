@@ -32,7 +32,131 @@ the review was never possible.
 
 ## Decision
 
-_To be completed at checkpoint 8, as each checkpoint lands._
+### D-A. What increment 18 took, and what it cut
+
+**Taken**, in this order of value: the hermetic full-arc proof for the opt-in
+runner (D-B) with the standing corrections F1–F5 (D-C); reviewed bounds for
+every command binding (D-D, D-E, D-F) and Nestfolio's one acceptance act (D-I);
+the documentation consolidation ADR-0025 D-N filed (D-K); and a reason code for
+the boundary observation (D-J).
+
+**Cut, with the reason each:**
+
+- **Candidate 5, the declaration paths as product surface.** Its condition was
+  "a second real declaration", and Nestfolio now carries two accepted Procedures
+  the runner can reach only one of — so the condition is arguably met, and the
+  honest response is still not this. The remedy candidate 5 describes is a
+  **product** surface (a `.continuity/` index, a convention scan); what
+  increment 17 actually hit is a **development tool** hard-coded to one file
+  name. Conflating the two is how a tool's convenience becomes a product
+  commitment. The tool's widening is filed for increment 19 with its condition
+  recorded as **already met** (D-G); candidate 5 stays filed on its own terms.
+- **Candidate 6, retained evidence.** Condition-gated; nothing in increment 17
+  or 18 supplied the condition. `--diff-out` remains the only way to keep an
+  observed diff, and that is still enough.
+- **Candidate 7, the ignore-file yield in the acceptance record.** Still open,
+  still without weight. Carried unchanged.
+
+Nothing was removed from the deferral ledger, and nothing was added to it beyond
+the two filings D-G and D-J name.
+
+### D-C. F1–F5, the standing corrections
+
+Each landed with its own test, except F4, which is a measurement and deliberately
+not a test.
+
+**F1 — the sha256 object-format gate, fixed red-first.**
+`packages/runtime/src/source-revision.ts` gated HEAD on `/^[0-9a-f]{40}$/`, so a
+repository created with `--object-format=sha256` (64-hex object ids) was recorded
+as `{untracked: true}` — "there was nothing to look at" — about a repository that
+plainly exists. That is exactly the confusion the two-branch union was built to
+make impossible.
+
+The local git (2.50.1) **can** create such a repository, so the proof is a real
+one and not a stubbed reader: `packages/runtime/src/source-revision.test.ts`
+initializes a real `--object-format=sha256` repository, commits, and asserts the
+revision. **The red output, verbatim:**
+
+```text
+FAIL  packages/runtime/src/source-revision.test.ts > GitSourceRevisionReader >
+      names the HEAD of a sha256-object-format repository (F1)
+AssertionError: expected { untracked: true } to deeply equal { …(2) }
+- Expected
++ Received
+  {
+-   "dirty": false,
+-   "head": "7ff7547a4372c6cf90a2f8b21b3c0d9f76dca5f4b2c208a87401d5dee16184d2",
++   "untracked": true,
+  }
+```
+
+After the fix: six tests pass, and the sha256 repository's 64-hex HEAD is named.
+
+**One deviation, and it is the half the design did not name.** The same 40-hex
+gate lived in `run.schema.json`'s `source_revision` (and in
+`run-explanation.schema.json`'s copy of it). Fixing the reader alone would have
+turned a wrong answer into a **refusal**: the reader would report a 64-hex head
+and the `run.started` envelope would fail validation, so a Run in a sha256
+repository would stop being startable at all. Both patterns were therefore
+widened to `^(?:[0-9a-f]{40}|[0-9a-f]{64})$`, and a contracts test pins both
+lengths admitted, `untracked` still admitted, and four wrong shapes still
+refused.
+
+**No envelope version moved for it, on purpose.** The epoch marks _vocabulary_,
+and no vocabulary changed: a HEAD is a HEAD, and the pattern was simply wrong
+about what git prints. No committed event in either owned ledger carries a
+64-hex head, so nothing historical is reinterpreted, and the widening cannot
+make anything retired writable.
+
+**F2 — the `{head, dirty}` wording, sharpened as an amendment note in place.**
+The code was right; ADR-0024 D-D's sentence was loose. `{head, dirty}` names the
+repository the workspace _belongs to_, which may be an ancestor several
+directories up, and `dirty` is that repository's whole-tree answer. The
+correction is written into ADR-0024 D-D itself as an **Amendment** block — the
+shape ADR-0007's increment-9 amendment used, never a silent rewrite — and
+ADR-0024's status line now says it is amended. The nested case is pinned by a
+test: a workspace at `packages/inner` reports the root repository's HEAD.
+
+**F3 — `requireAcceptedProfile` outside the write session, documented and
+pinned; deliberately not "fixed".** It runs on read-only queries as well as
+commands and is not wrapped in `withWriteSession`, so the interrupted-acceptance
+completion (ADR-0024 D-F) can write `profile.json` **without holding the writer
+lock**. Written down at the function itself, with the reasons: the bytes written
+are not a decision but the exact bytes an acceptance event already pinned, so no
+product truth can be written without the lock; refusing on read paths would
+reintroduce the accusation C6 removed — the product blaming a user for the
+product's own half-finished write, on a command as innocent as
+`continuity list cases`; and the race it leaves is two processes writing the
+same bytes to the same path, the one race whose outcome does not depend on who
+wins. It is a real hole all the same, and its honest closing place is the
+supervisor (entry 2). The test asserts all three halves: the file is completed
+on a read-only query, **no lock is taken**, and **not one event is appended**.
+
+**F4 — the projection's replay budget, measured once and recorded.** Deferral
+entry 18's trigger is "replay time becomes noticeable in normal use on real
+history". Measured on this repository's own committed ledger (433 661 bytes,
+372 transitions, **398 events**), warm, median of twenty samples:
+
+```text
+replay median: 0.20 ms   (min 0.15, max 0.49) — about 0.5 µs per event
+×10  (3 980 events):   8.1 ms
+×50  (19 900 events): 437.3 ms
+```
+
+Two facts follow, and both are worth having on the record. The cost today is
+**invisible**: every command replays the whole ledger and pays a fifth of a
+millisecond for it. And the growth is **superlinear** — 5× the events cost 54×
+the time, roughly n^2.5 on this machine — which is precisely the whole-map copy
+per event that the catalog's §16.2 names. Extrapolating on the same shape,
+replay reaches ~100 ms somewhere near 11 000 events. This repository has added
+about 22 events per increment across eighteen increments, so at that rate the
+trigger is roughly **480 increments** away. Entry 18 stays deferred, now with a
+number behind it rather than an intuition. **This is not a test:** a timing
+assertion in the chain would be a flake generator, and the measurement's value
+is the extrapolation, not a threshold.
+
+**F5 — the printed accept line, found by the increment-18 design session.**
+Landed with D-D; see there.
 
 ## Consequences
 

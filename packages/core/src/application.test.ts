@@ -1234,6 +1234,55 @@ describe('invariant 8, enforced: the profile drift refusal and the digest-aware 
     expect(store.profile?.profileId).toBe(accepted.profile.profileId);
   });
 
+  /**
+   * F3 (ADR-0026 D-C), written down and pinned rather than "fixed". The
+   * completion above is the one write this product performs outside a write
+   * session: `requireAcceptedProfile` runs on read-only queries too, and is not
+   * wrapped in `withWriteSession`. This test states exactly what that costs and
+   * exactly what it does not — the file is written without the lock, and
+   * nothing else happens: no lock is taken, and not one event is appended.
+   *
+   * Refusing on read paths is the obvious wrong answer: it would put the
+   * product back to accusing a user of an edit they did not make, on a command
+   * as innocent as listing Cases.
+   */
+  it('completes an interrupted acceptance on a read-only query, without the lock and without appending', async () => {
+    const lock = new RecordingLock();
+    const ports = await acceptedProject({ lock });
+    const store = ports.profiles as InMemoryProfileStore;
+    const ledger = ports.ledger as InMemoryLedger;
+    const first = store.profile;
+    if (!first) throw new Error('expected an accepted profile');
+
+    const proposal = await proposeProfile(ports);
+    const accepted = await acceptProfileProposal(ports, FRESH_ENVELOPE, {
+      proposal: {
+        ...proposal,
+        commands: {
+          test: { ...proposal.commands.test, argv: ['npm', 'run', '--silent', 'test:hermetic'] },
+        },
+      },
+      reasonCode: 'reviewed-and-accepted',
+      testScript: 'test:hermetic',
+    });
+    store.profile = first;
+
+    // Everything the two acceptances did, and nothing after it.
+    const eventsBefore = (await ledger.read()).length;
+    const operationsBefore = [...lock.operations];
+
+    await expect(listCases(ports)).resolves.toEqual([]);
+
+    // The file was written from the acceptance record…
+    expect(store.profile?.profileId).toBe(accepted.profile.profileId);
+    // …with no lock taken for it — the hole, stated rather than implied…
+    expect(lock.operations).toEqual(operationsBefore);
+    expect(lock.held).toBe(false);
+    // …and no product truth written without one: the bytes were already
+    // accepted, so the completion appends nothing and can re-accept nothing.
+    expect((await ledger.read()).length).toBe(eventsBefore);
+  });
+
   it('still refuses bytes matching no accepted revision — that is a human edit', async () => {
     const ports = await acceptedProject();
     const store = ports.profiles as InMemoryProfileStore;

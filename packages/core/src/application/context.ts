@@ -80,6 +80,33 @@ export function profileDriftError(acceptedAt: string): UsageError {
  * digest. Invariant 8, enforced rather than described: after this, the only
  * way to change reviewed configuration is a reviewed rescan — a hand-edited,
  * schema-valid profile stops loading.
+ *
+ * **One write happens outside every write session, deliberately** (ADR-0026
+ * D-C, F3). This function is called from read-only queries as well as from
+ * commands, and it is not itself wrapped in `withWriteSession`, so the
+ * interrupted-acceptance completion below can write `profile.json` **without
+ * holding the writer lock**. That is documented rather than fixed, and the
+ * reasons are worth stating because "refuse on read paths" is the obvious
+ * wrong answer:
+ *
+ * - the bytes written are not a decision. They are the exact bytes an
+ *   acceptance event already pinned; the completion writes what a human
+ *   already accepted and appends nothing to the ledger. It cannot invent,
+ *   supersede, or re-accept configuration, so no product truth can be
+ *   written without the lock;
+ * - refusing on read paths would reintroduce exactly the accusation C6
+ *   removed — the product telling a user their profile drifted, about the
+ *   product's own half-finished write, on a command as innocent as
+ *   `continuity list cases`;
+ * - the concurrent-writer race it leaves is two processes writing the same
+ *   bytes to the same path, which is the one race whose outcome does not
+ *   depend on who wins.
+ *
+ * It is a real hole all the same: a lockless write is a lockless write, and
+ * the honest place for it to close is the supervisor (deferral entry 2), where
+ * a write path that does not hold the lock is a design question rather than a
+ * footnote. `application.test.ts` pins the behaviour — the completion happens
+ * on a read-only query, and nothing is appended.
  */
 export async function requireAcceptedProfile(ports: ApplicationPorts) {
   const profile = await ports.profiles.read();
