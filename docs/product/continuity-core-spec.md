@@ -13,10 +13,23 @@
 > increments, of the same target `docs/architecture/target-architecture.md`
 > describes. Where the two differ, both stand as proposals and the difference is
 > filed in ADR-0023 rather than resolved. `docs/product/vision.md`'s product
-> position is unchanged — this document restates it. §6's destination, "Flow 1",
-> whose step 3 has Continuity itself pushing a branch and opening a pull request,
-> is **not adopted** and needs its own increment and its own ADR before one line
-> is built toward it.
+> position is unchanged — this document restates it.
+>
+> **Jurisdiction, decided at increment 17 (ADR-0025 D-N).** Neither document is
+> retired or merged. This document owns **product direction**, the deferral
+> ledger (§7), and the destination (§6); the architecture document owns the
+> **structural read** — runtime topology, the application boundary, target source
+> organization, telemetry conventions, the consumer boundary, and the
+> safety/privacy boundaries. Where the two overlap, **this document governs and
+> the architecture document stops restating it.**
+>
+> **§6's destination, "Flow 1", has started.** Its **step 1 (delegation) landed
+> in increment 17** (ADR-0025), as its own increment and its own ADR, on the
+> owner's explicit product decision of 2026-07-27 — which is exactly what §7
+> entry 4 says an owner-fireable trigger is. Steps 2, 3 and 4 are **not adopted**
+> and each still needs its own increment and its own ADR before one line is built
+> toward it; step 3, which has Continuity itself pushing a branch and opening a
+> pull request, is untouched.
 
 - **Status:** Review Draft — proposed simplicity baseline; direction, not an authorization.
 - **Entered this repository:** increment 15, 2026-07-26 (ADR-0023 D-E). The reference

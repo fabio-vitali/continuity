@@ -1,6 +1,8 @@
 # ADR-0024: The Format Revision
 
-- Status: **Proposed** (2026-07-27, awaiting the increment-16 completion report)
+- Status: **Accepted** (2026-07-27, on Fabio's approval of the increment-16
+  completion report; recorded by the increment-17 session, which owns every
+  repository mutation)
 - Date: 2026-07-27
 - Scope: increment 16 — the format revision: C1, C2, C4, C5, C6b and C8, as one
   increment. The ledger's persisted unit becomes the transition; the Case and

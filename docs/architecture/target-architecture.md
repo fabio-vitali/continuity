@@ -12,6 +12,16 @@
 > Where they differ — chiefly on what is deferred behind a named trigger rather
 > than on what is authoritative — the difference is filed in ADR-0023 rather than
 > resolved, and nothing below is rewritten to match.
+>
+> **Jurisdiction, decided at increment 17 (ADR-0025 D-N).** Neither document is
+> retired or merged, and each owns a part of the target. This document owns the
+> **structural read**: runtime topology, the application boundary, target source
+> organization, telemetry conventions, the consumer boundary, and the
+> safety/privacy boundaries. The core spec owns **product direction**, the
+> deferral ledger, and the destination. Where the two overlap, **the core spec
+> governs and this document stops restating it.** Removing the restatements the
+> rule now makes redundant is filed as increment 18's first small item; the rule
+> lands now so that any edit made here in the meantime is bounded by it.
 
 ## Scope of this document
 
