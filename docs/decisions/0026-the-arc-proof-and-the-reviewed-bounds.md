@@ -395,6 +395,90 @@ drive a delegation Procedure, so a real delegated run stops needing a
 hand-written driver outside this repository. Recording the condition as met is
 what keeps this from being a fake deferral.
 
+### D-H. No second real delegated run
+
+Decided rather than asked. Increment 17's run took the happy branch — exit 0,
+boundary clean — and the two branches that are hermetic-only (a non-zero exit, a
+boundary breach) cannot be provoked on the real path without deliberately making
+Nestfolio misbehave, which would be worse evidence than the hermetic proofs
+already are. A second happy-branch run buys one more data point, costs Fabio's
+own agent budget, and holds the writer lock for two minutes.
+
+**This increment therefore closes with no second real delegated run**, and says
+so in those words rather than implying the reviewed bounds were exercised on the
+real path. They were not (D-I).
+
+### D-I. Nestfolio's one act: the worker binding, reviewed
+
+The finding that justified D-D came from Nestfolio's tree, and leaving that tree
+at a 120 s worker timeout after building the surface that fixes it would have
+been shipping the tool and not the repair. **Exactly two changes, each
+consumer-plausible, each committed locally in Nestfolio's own tree by this
+session acting as its authorized contributor, neither pushed nor tagged:**
+
+- **`cc84757f`** — the worker script drops its `USER=$(id -un)` prefix. A
+  workaround left standing beside the surface that retires it is a lie about why
+  the surface exists;
+- **`f952ac39`** — the superseding accepted Profile `prof-b8cc6c97b28d`,
+  superseding `prof-82900ded811e`, whose `delegated-worker` binding carries
+  **900 000 ms** and an `env_allowlist` naming **`USER`** explicitly.
+
+**The timeout is justified by the observation, not by the ceiling.** The one
+real delegated run's worker took 119 492 ms of the 120 000 it had — it passed,
+and it very nearly did not. Fifteen minutes is about seven times that one
+observation: room for a harder Brief, and nowhere near the hour `command-spec`
+permits, because an hour is how long a wedged agent would hold the writer lock.
+**The output cap was not touched**: that run's worker printed 612 bytes against
+a 1 MiB bound, so there was nothing to review. A review states what it changed.
+
+**Captured from a disposable tracked-bytes copy, and the seam checked before the
+hand committed** — the increment-13/17 shape, unchanged. The product wrote none
+of it into Nestfolio's tree:
+
+```text
+source HEAD: cc84757f3870fde8b66627b640e704d33232ddce, working tree clean
+committed ledger: 46 events
+
+the rescan before the review, changed: true
+  fact removed: bound-command "USER=$(id -un) claude -p …"
+  fact added:   bound-command "claude -p --permission-mode acceptEdits --model sonnet"
+  commands: []          ← argv did not move; the script's body is a fact, not a command
+
+the acceptance, in the copy:
+  profile prof-b8cc6c97b28d, superseding prof-82900ded811e
+  delegated-worker: timeout_ms 900000, max_output_bytes 1048576,
+                    env_allowlist ["PATH","HOME","LANG","USER"]
+  test:             timeout_ms 120000, max_output_bytes 1048576,
+                    env_allowlist ["PATH","HOME","LANG"]     ← untouched
+
+  Decision dec-3775af6431ab: … command "delegated-worker" changed: timeout 120000 ms
+  → 900000 ms, environment handed over PATH, HOME, LANG → PATH, HOME, LANG, USER.
+  The reviewed bounds for "delegated-worker": timeout 900000 ms; environment
+  handed over: PATH, HOME, LANG, USER.
+
+the rescan afterwards: no change — a fresh deterministic scan proposes exactly
+the accepted content.                      ← D-E, on a copy of the real tree
+
+the seam: begins byte-exactly with the committed prefix: true; 2 events
+appended; seq continues: true from event 46
+the committed ignore file is byte-identical: true
+staged: .continuity/profile.json, .continuity/ledger/events.jsonl — and nothing else
+```
+
+The rescan-afterwards line is D-E holding on a copy of a real consumer's tree
+rather than on a fixture: without the carry-forward, that same rescan would have
+proposed reverting the fifteen minutes to two.
+
+**Stated plainly: this combination is unexercised on the real path.** No
+delegated run was performed with it (D-H). The next real delegated run is its
+first test, and if it fails to authenticate under an allowlist that now names
+`USER` explicitly, that is a recorded finding, exactly as increment 17's was.
+
+**Nestfolio ends this increment at nine unpushed commits, tree clean**, five
+paths different from `e97f9733`: `package.json`, the Brief, the Procedure, the
+profile, and the ledger — the same five as increment 17, two of them moved.
+Everything else there was treated as read-only evidence.
+
 ### D-J. `workspace-boundary-crossed`
 
 `other` was what the most serious failure this product can record reported
