@@ -716,14 +716,17 @@ evaporated with its copy because nobody asked to keep it.
 
 Named from what this increment actually surfaced, not invented.
 
-1. **A hermetic full-arc proof for the opt-in runner.** Carried from ADR-0024's
-   candidate 1, whose trigger had already fired twice, and now sharper: this
-   increment's real act could not use that runner at all, because it is
-   hard-coded to one Procedure. Its full design is preserved in
+1. **A hermetic full-arc proof for the opt-in runner — this is increment 18's
+   first item.** _Briefed 2026-07-27 in `~/continuity-handoffs/inc18-design.md`._
+   Carried from ADR-0024's candidate 1, whose trigger had already fired twice,
+   and now sharper: this increment's real act could not use that runner at all,
+   because it is hard-coded to one Procedure and one proposal path — a third
+   firing. Its full design is preserved in
    `~/continuity-handoffs/inc17-implement.md`'s appendix, together with F1–F4
    (the sha256 object-format gate, the `{head, dirty}` wording, the
    `requireAcceptedProfile` read-path note, and the projection replay budget).
-2. **A reviewed `env_allowlist` and reviewed bounds for a worker binding.** The
+2. **A reviewed `env_allowlist` and reviewed bounds for a worker binding — this
+   is increment 18's second item.** The
    first real delegated run finished 508 ms inside a timeout reviewed for a test
    suite, and needed a fourth environment variable that only the consumer's own
    script could supply. `command-spec` already permits an hour; there is simply
