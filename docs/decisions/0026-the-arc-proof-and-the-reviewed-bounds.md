@@ -827,11 +827,13 @@ a human hand. Nothing in this increment changes that.
 Named from what this increment actually surfaced, not invented.
 
 1. **The opt-in runner's widening — filed here with its condition recorded as
-   already met** (D-G). It takes its declaration pair from the environment,
-   defaults unchanged, and learns to drive a delegation Procedure, so a real
-   delegated run stops needing a hand-written driver outside this repository.
-   The proof it needed first now exists.
+   already met** (D-G). _Briefed 2026-07-28 in
+   `~/continuity-handoffs/inc19-design.md`._ It takes its declaration pair from
+   the environment, defaults unchanged, and learns to drive a delegation
+   Procedure, so a real delegated run stops needing a hand-written driver
+   outside this repository. The proof it needed first now exists.
 2. **A second real delegated run, against the reviewed bounds** (D-H, D-I).
+   _Briefed with candidate 1, and gated exactly as ADR-0025 D-J was._
    Nestfolio's fifteen-minute timeout and its `USER`-naming allowlist are
    recorded and unexercised. One run tests both, and the first thing it tests is
    whether the consumer's agent authenticates without the shell workaround this
