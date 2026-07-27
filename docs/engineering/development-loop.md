@@ -86,7 +86,8 @@ code on a branch  +  inc<N+1>-design.md
 
 ## Closing a session
 
-Every session closes with, in order:
+Every session closes with, in order. **All four items are required; none of them
+is optional, and none may be folded into another.**
 
 1. **A plain-language summary.** Short sentences, everyday words. What was
    asked, what is done, what is not, whether it works. Implementation
@@ -95,6 +96,21 @@ Every session closes with, in order:
 3. **One line to paste:** exactly `Run ~/continuity-handoffs/<next-file>.md`,
    with a reminder that the same line is safe to paste again if the session
    dies.
+4. **A bare model/effort line for the next session:** on a line of its own, with
+   no explanation and no surrounding prose — **exactly one named model and
+   exactly one named effort**.
+
+Item 4 exists because of point 2 of "Why this loop exists": Fabio switches
+models between sessions, and the recommendation is what he acts on when he
+starts the next one. It must be the last thing he reads, not a clause inside a
+paragraph. **It is the item sessions drop most often**, and a closing message
+without it is incomplete even when the work is correct.
+
+Its two failure modes are equally wrong and equally common. A **range**
+("high or extra-high") and a **class** ("the strongest available") are not
+recommendations; neither is a **choice of two models**. Name the model and name
+the effort. The same single call goes in the next handoff's own "Recommended
+model" header, so the two never disagree.
 
 A dense or jargon-heavy closing is a defect even when the work is correct.
 
