@@ -21,6 +21,7 @@
     "test:e2e": "nx e2e studio",
     "test:consumer": "node tools/consumer-test/run-consumer-test.mjs",
     "test:real-consumer": "node tools/real-consumer/run-real-consumer.mjs",
+    "test:runner-arc": "node tools/real-consumer/prove-arc.mjs",
     "demo": "node tools/demo/run-demo.mjs",
     "continuity": "node apps/continuity/build.mjs 1>&2 && node apps/continuity/dist/continuity.js",
     "contracts:generate": "node packages/contracts/scripts/generate-contracts.mjs",
@@ -28,7 +29,7 @@
     "guards": "node tools/guards/check-boundaries.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "verify": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm contracts:check && pnpm test && pnpm test:tap && pnpm build && pnpm test:e2e && pnpm test:consumer && pnpm guards && pnpm demo"
+    "verify": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm contracts:check && pnpm test && pnpm test:tap && pnpm build && pnpm test:e2e && pnpm test:consumer && pnpm test:runner-arc && pnpm guards && pnpm demo"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

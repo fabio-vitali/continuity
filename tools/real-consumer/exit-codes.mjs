@@ -25,7 +25,10 @@ export const EXIT_NOT_VERIFIED = 2;
 /**
  * Map a completed run to the runner's documented exit status.
  *
- * @param {{ deviationCount: number, outcome: string | undefined }} run
+ * The Run carries two facts since ADR-0024 D-C, and the exit contract reports
+ * the one it has always been about: whether the declared Checks passed.
+ *
+ * @param {{ deviationCount: number, verification: string | undefined }} run
  * @returns {0 | 1 | 2}
  */
 export function runnerExitCode({ deviationCount, verification }) {
