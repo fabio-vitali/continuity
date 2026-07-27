@@ -573,6 +573,268 @@ number; the cited passage exists and is untouched, which is the property that
 matters. Line-number citations into a living document are unreliable, and this
 is the evidence.
 
+### D-L. C3 stays cut, said in words rather than implied
+
+Nothing in this increment moves toward C3. Its trigger is **the first delegated
+run that outlives the invocation that started it** (ADR-0025 D-H's tightening),
+and increment 18 adds no detached-beyond-invocation execution: §6 step 4 has not
+been fired, and no timer, daemon, scheduler or resident process exists. Increment
+15's lock-premise test — the one that goes red the day someone releases the
+writer lock — is **green and untouched**, byte for byte.
+
+C3 remains the last unlanded course correction of the eight §5 named.
+
+### D-M. The proof in the chain
+
+Hermetic, `$0`, no model. **No new consumer scenario letter**: the reviewed
+bounds are the same act scenarios a/b/h already perform, and minting a letter
+for a flag is inflation.
+
+- **Scenario h extended** with D-E's property on the real chain, through the
+  packed CLI: a human reviews the gate binding's timeout, output cap and
+  environment; the record carries them; the Decision names them in words; the
+  render shows every binding's whole spec at normal verbosity with the handover
+  sentence; an unchanged rescan with **no flags** proposes **no change**; an
+  explicit flag moves one bound and the diff names it; an unknown binding is
+  refused by name; and a value past a ceiling is refused with the bound quoted.
+- **Scenario m extended** to assert a worker binding's reviewed bounds in the
+  **record** (900 000 ms / 4 MiB / four variables), in the **Decision**, and in
+  the **render** a human reads back — with the `test` binding still at 120 s /
+  1 MiB / three variables beside it. Its escaping half now also asserts the
+  ledger records `workspace-boundary-crossed` rather than `other`.
+- **A reviewed value reaches the executor**, proven in `runtime.test.ts` rather
+  than in the consumer chain, where a third fixture twin would have cost a pack
+  and an install for a plumbing property. The reviewed timeout is the schema's
+  own floor, 1 000 ms, against a worker that would run for thirty seconds. It is
+  **falsifiable by construction**, and the falsification was performed: with
+  `spec.timeoutMs` replaced by the scanner's 120 000 default, the test hung and
+  failed at its 20 s bound; restored, it passes in 1.3 s. The "larger than
+  default" direction is proven by the record and the render, never by a
+  stopwatch — nothing here makes the chain wait.
+- **Demo scenario O**, narrated in plain words and ending as narrated: what the
+  review now shows you are accepting, a person choosing a bound command's
+  timeout and environment, the rescan proposing no change afterwards, and the
+  diff naming what moved when they change their mind. It carries D-F's sentence.
+- **The count line moved**: "All fourteen endings" → "All fifteen endings".
+
+**Every changed expectation, enumerated. Anything not on this list is
+byte-untouched.**
+
+**Consumer scenarios (`tools/consumer-test`), a–m:**
+
+1. Scenario **h** gained eight assertions (5b, the reviewed bounds and the
+   carry-forward). Nothing else in h changed.
+2. Scenario **m**'s acceptance now passes three bound flags; its assertion "the
+   worker is a reviewed bound command with the same bounds as any other" became
+   "the record carries the bounds a human reviewed for the worker binding", and
+   three assertions were added (the Decision's words, the render, the handover
+   sentence). The `test`-binding-untouched assertion is unchanged.
+3. Scenario **m**'s escaping half gained one assertion: the ledger's
+   `reason_code` is `workspace-boundary-crossed`.
+4. Total: 355 assertions → **367**. Scenarios a–g and i–l are byte-untouched.
+
+**Demo scenarios (`tools/demo`), A–O:**
+
+5. "All fourteen endings" became "All fifteen endings".
+6. Scenario **O** and its seven expectations are new. A–N are byte-untouched.
+
+**Unit and contract tests:**
+
+7. `canonical-schemas.test.ts`: two new tests — the source-revision head in
+   either object format (F1), and the envelope-version rule applied to a new
+   reason code (D-J).
+8. `application.test.ts`: a new `describe` for the rescan's carry-forward (three
+   tests, D-E); a new test for the lockless interrupted-acceptance completion
+   (F3); the boundary-failure test gained the reason-code assertion; and one
+   changed expectation — the Decision summary's `command "test" is now …` became
+   `command "test" changed: argv … → …` (D-D).
+9. `cli.test.ts`: a new `describe` for the reviewed bounds at the public surface
+   (twelve tests, D-D/D-E/D-F/F5, including the rescan-path blame assignment).
+10. `scanner.test.ts`: a new `describe` for reviewed bounds per binding (nine
+    tests).
+11. `runtime.test.ts`: one new test — the reviewed timeout reaches the executor.
+12. Two new test files: `packages/runtime/src/source-revision.test.ts` (six,
+    F1/F2) and `tools/real-consumer/chain-fence.test.ts` (three, the fence).
+13. `test-doubles.ts`: a `BoundsHonouringScanner` — a double that mints the
+    scanner's defaults and honours `commandBounds`, because a double echoing a
+    fixed proposal cannot express the defect D-E guards against.
+
+**Documentation:** ADR-0024 D-D's amendment note and its status line (F2); the
+four removals in `target-architecture.md` (D-K). Nothing else in either
+document changed, and the core spec was not touched.
+
+### D-N. Self-hosting: eleven facts, and this increment's own Case
+
+**Eleven. No twelfth, and here is why.** The twelfth already filed — "every
+committed Brief still hashes to the digest its acceptance recorded" — is earned
+the day this repository delegates on itself, which is a rung-2 event and not this
+increment. Nothing here earns a different one: the arc proof is a test of a
+**development tool**, not a property of this repository's own committed record,
+and the reviewed bounds are a schema property the contracts tests already own.
+**The count is not a score** — increments 13 and 15 declined one, 14 earned one,
+16 re-shaped one, 17 declined one, and this one declines one.
+
+**This repository's increment-18 Case:** committed proposal
+`.continuity/cases/increment-18.case.json`, the same eleven conditions, opened
+with `case open --from`, accepted with the human-floor Decision, and run on the
+already-accepted `project.increment-is-complete@1.0.0` — bytes and digest
+untouched. The ADR number derives as increment + 8 → **26**, and no constant in
+`tools/self-host/` changed.
+
+**Fact eleven is untouched.** No ledger was converted, no shape was frozen, no
+second seam exists, and the one seam increment 16 created is still the only one.
+The reason code widened a shared definition additively, which under D-J's rule
+moved no version at all.
+
+## Mechanical deviations from the implementation handoff
+
+The handoff's design outcomes were binding; mechanical detail was this session's.
+On the record:
+
+1. **F1 needed a second half the design did not name: the schema's own gate.**
+   `run.schema.json` (and `run-explanation.schema.json`) constrained
+   `source_revision.head` to 40 hex characters. Fixing the reader alone would
+   have turned a wrong answer into a refusal. Both patterns were widened, no
+   envelope version moved, and the reasoning is recorded in D-C.
+2. **Verbosity was removed from `renderProposal` and `renderRescan`**, rather
+   than left as an ignored parameter. Once every reviewed value prints at
+   `normal`, verbosity gated nothing in those two renders, and a dead parameter
+   on a review surface is the kind of thing that grows a meaning back.
+3. **The rescan's blame assignment needed widening, and scenario h caught it.**
+   `previewProfile` catches a scanner refusal and reports it as drift unless a
+   probe scan of the explicit inputs also refuses. A reviewed bound is an
+   explicit input, and it was not in that probe — so `init --command-timeout
+deploy=900000` on an onboarded project reported "the declaration has drifted"
+   instead of "no bound command is named deploy". The probe now carries the
+   explicit bounds **and** any accepted binding they name, so it can neither miss
+   the human's error nor invent one they are not responsible for. Pinned by a
+   test at the public surface and by scenario h end to end.
+4. **`exit-codes.mjs`'s `@param` was corrected** from `outcome` to
+   `verification` — the word C2 retired, and the very word the eighth recorded
+   act tripped over. The mapping itself was already right.
+5. **The red-first proofs that needed an oracle were performed as experiments
+   and restored immediately**, each recorded here with both outputs: the arc
+   proof against `a7188ff`'s bytes (D-B), and the reviewed-timeout test against
+   an executor edited to ignore `spec.timeoutMs` (D-M). `git status` was
+   confirmed clean after each; nothing of either experiment is in the tree.
+6. **A fourth passage was removed from the architecture document** beyond the
+   design's three candidates — the Stage-0 status sentence in "Scope of this
+   document" — because leaving it while removing the identical claim later in
+   the same file would have been incoherent. Enumerated in D-K.
+7. **Nestfolio's reviewed output cap was not touched.** D-I named the timeout
+   and the environment; the one real run printed 612 bytes against a 1 MiB
+   bound, so there was nothing to review, and a review states what it changed.
+
 ## Consequences
 
-_To be completed at checkpoint 8._
+### Positive
+
+- **The last untested machinery in this repository is tested.** The opt-in
+  runner's four branches now run in `verify` in twelve seconds, including the
+  honest non-verified verdict at exit 2 that no recorded act has ever taken. The
+  defect class that produced three findings across increments 14, 16 and 17 —
+  "the runner sits outside every chain script" — is closed, and a fence keeps it
+  closed in both directions.
+- **A human can see what they are accepting.** Every reviewed value of every
+  bound command prints at normal verbosity, and the Decision that approves them
+  says them in words. Invariant 8's review artifact stopped hiding three
+  quarters of what it was reviewing.
+- **A rescan can no longer silently revert a reviewed value.** The
+  carry-forward is the load-bearing half, and its red output is on the record:
+  without it, an unchanged rescan proposed reverting a reviewed 900 s worker
+  timeout to 120 s.
+- **The bounds a Decision approves are the bounds that run**, proven from the
+  flag to the executor: a reviewed 1 000 ms timeout fires, and an executor that
+  ignored it fails the test.
+- **The sharpest failure this product can record has its own word.** `other` is
+  gone from the boundary observation, and the word chosen says what was
+  observed rather than a rule that was enforced.
+- **The architecture document stopped answering a question it gets wrong.** Four
+  stale restatements left; every passage an ADR cites stayed.
+
+### Costs and risks
+
+- **A twin is not the real consumer**, and D-B's six limits are the honest list.
+  The sharpest is that the twin and the runner are built by the same repository,
+  so an assumption both share is invisible to both. Recorded acts against the
+  real consumer do not retire.
+- **Nestfolio's reviewed bounds are unexercised on the real path.** Fifteen
+  minutes and a four-variable allowlist are recorded and untested; the next real
+  delegated run is their first test.
+- **`verify` grew by twelve seconds**, and by one more thing that can break.
+  That is the trade this increment chose deliberately, and the alternative is
+  the one that let three defects through.
+- **The review surface got louder on purpose.** Every `continuity init` now
+  prints two extra lines per binding plus a two-line note. On a project with
+  many bindings that is a longer preview; a review that fits on one screen by
+  omitting what it is reviewing is not a review.
+- **F3's lockless write is documented, not closed.** A read-only query can still
+  finish an interrupted acceptance without the writer lock. It writes bytes a
+  human already accepted and appends nothing, and the honest place to close it
+  is the supervisor.
+- **`argv` is not settable, and never will be by this surface.** A consumer
+  whose command needs a flag Continuity does not pass must declare a script that
+  passes it. That is the line between narrowing a project's declarations and
+  extending them, and it costs real convenience.
+
+## What this increment does not demonstrate
+
+**No model was invoked and nothing was spent.** The whole chain is
+deterministic.
+
+**Exercised:** invariant 8, in the form that actually matters — a human can see
+what they are accepting, and a rescan cannot quietly revert a reviewed value.
+Invariant 4's human floor is unchanged in count and reinforced in substance.
+
+**Newly demonstrated about this project rather than the product:** the opt-in
+real-consumer runner's four branches, including exit 2.
+
+**Not demonstrated:** the feedback loop and its guards (invariant 7), Run
+resume, semantic scan suggestions, Context Packs or Areas, escalation, retry,
+promotion or learning, HTTP/SSE/MCP/Studio-on-runtime, the SQLite read model,
+OTLP export, or multi-writer concurrency. The grounding Check still verifies
+quotation only.
+
+**Three things this increment specifically does not prove.** The arc proof is a
+**twin** (D-B's six limits). The reviewed bounds are proven **hermetically
+only** — Nestfolio's new timeout and environment are recorded and unexercised on
+the real path (D-I), and **no second real delegated run was performed** (D-H).
+And delegation itself gains nothing here: one agent, one Brief, one consumer,
+one run remains the whole of the real evidence.
+
+**No unattended consumer exists:** every Signal and every Run in every ledger
+was started by a human at a keyboard, and every commit in every tree was made by
+a human hand. Nothing in this increment changes that.
+
+## The increment-19 candidates
+
+Named from what this increment actually surfaced, not invented.
+
+1. **The opt-in runner's widening — filed here with its condition recorded as
+   already met** (D-G). It takes its declaration pair from the environment,
+   defaults unchanged, and learns to drive a delegation Procedure, so a real
+   delegated run stops needing a hand-written driver outside this repository.
+   The proof it needed first now exists.
+2. **A second real delegated run, against the reviewed bounds** (D-H, D-I).
+   Nestfolio's fifteen-minute timeout and its `USER`-naming allowlist are
+   recorded and unexercised. One run tests both, and the first thing it tests is
+   whether the consumer's agent authenticates without the shell workaround this
+   increment retired.
+3. **The declaration paths as product surface** (carried from ADR-0020 via
+   0021–0026). Still filed on its own terms, and deliberately not conflated with
+   candidate 1: one is a product commitment, the other a development tool's
+   convenience.
+4. **Retained evidence, when a consumer needs it** (carried from ADR-0022
+   onward): condition-gated; nothing this increment saw supplied the condition.
+5. **The ignore-file yield in the acceptance record** (carried from ADR-0019
+   onward): still open, still without weight.
+6. **F3's lockless write, closed rather than documented** — deferred with the
+   supervisor (entry 2), where a write path that does not hold the lock is a
+   design question rather than a footnote.
+
+**What this increment closed rather than carried.** ADR-0025's candidates 1 and
+2 are spent. The standing §16.2 corrections F1–F5 are spent, and §16.2's
+remaining undisposed rows are unchanged except `projection.ts`, which now has a
+measured number behind its trigger instead of an intuition. **C3 remains the
+last unlanded course correction**, with the trigger ADR-0025 narrowed and the
+lock-premise test still guarding it.
