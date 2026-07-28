@@ -24,7 +24,7 @@ import {
 } from '@continuity/contracts/runtime';
 
 import type { EngineContext } from './engine.js';
-import { AgentUnavailableError, PersistenceError, UsageError } from './errors.js';
+import { AgentUnavailableError, LockHeldError, PersistenceError, UsageError } from './errors.js';
 import type {
   AnswerSubmissionStorePort,
   ApplicationPorts,
@@ -46,6 +46,7 @@ import type {
   IdGenerator,
   IdKind,
   LedgerPort,
+  LockHolder,
   LockPort,
   ModelInvocationPort,
   ModelInvocationRequest,
@@ -206,48 +207,115 @@ export class NoopLock implements LockPort {
   async inspect() {
     return null;
   }
+  async reclaimIfStale() {
+    return null;
+  }
 }
 
 /**
- * A writer lock that remembers what it did. The interruption rule
- * (`recordInterruptedRuns`) treats a Run left `running` as proof that the
- * process which started it is gone, and that inference is sound only because
- * the lock is held for the whole Run. This double is what lets a test pin that
- * premise rather than leave it to a comment (ADR-0023 D-C).
+ * A lock that remembers what it did, and behaves like the file lock it stands in
+ * for: a live holder refuses, a dead one is reclaimed loudly, and a release
+ * leaves nothing behind. Both instances the product composes use it — the writer
+ * lock, taken per transition, and the run lock a Run holds for its duration.
+ *
+ * It is what lets a test pin C3's premise rather than leave it to a comment: no
+ * step executes while the writer lock is held, and the interruption rule reads a
+ * live run lock rather than inferring liveness from a lock nobody holds
+ * (ADR-0030 D-B, D-F).
  */
 export class RecordingLock implements LockPort {
   acquired = 0;
   released = 0;
   readonly operations: string[] = [];
+  /** Whether the recorded holder's process is alive. A test sets it to drive a crash. */
+  holderAlive = true;
+  /** Every holder this lock reclaimed because its process was gone. */
+  readonly reclaimed: LockHolder[] = [];
+  #holder: LockHolder | null = null;
+
+  constructor(
+    private readonly pid = 4242,
+    private readonly host = 'test-host',
+    private readonly startedAt = '2026-07-22T09:00:00.000Z',
+  ) {}
 
   get held(): boolean {
     return this.acquired > this.released;
   }
 
+  /** Plant a holder no process in this test ever took — a crashed Run's leftovers. */
+  plant(holder: Partial<LockHolder> = {}): void {
+    this.#holder = {
+      pid: this.pid,
+      startedAt: this.startedAt,
+      command: 'continuity.run.start',
+      host: this.host,
+      ...holder,
+    };
+  }
+
   async acquire(operation: string) {
+    const existing = await this.inspect();
+    if (existing?.alive) {
+      throw new LockHeldError(
+        `Held by pid ${existing.holder.pid} since ${existing.holder.startedAt}.`,
+        {
+          pid: String(existing.holder.pid),
+          command: existing.holder.command,
+          startedAt: existing.holder.startedAt,
+        },
+      );
+    }
+    if (existing) this.reclaimed.push(existing.holder);
     this.acquired += 1;
     this.operations.push(`acquire:${operation}`);
+    this.plant({ command: operation });
     return {
       release: async () => {
         this.released += 1;
         this.operations.push(`release:${operation}`);
+        this.#holder = null;
       },
     };
   }
+
   async inspect() {
-    return null;
+    return this.#holder ? { holder: this.#holder, alive: this.holderAlive } : null;
+  }
+
+  async reclaimIfStale() {
+    const existing = await this.inspect();
+    if (!existing || existing.alive) return null;
+    this.reclaimed.push(existing.holder);
+    this.operations.push(`reclaim:${existing.holder.command}`);
+    this.#holder = null;
+    return existing.holder;
   }
 }
 
+/**
+ * Spans, with real trace propagation. A root span mints a fresh trace id and a
+ * span started from a `traceparent` continues it, which is what makes "every
+ * event of a Run is on one trace" an assertion rather than a tautology
+ * (ADR-0030 D-E).
+ */
 export class FakeTelemetry implements TelemetryPort {
-  readonly spans: { name: string; attributes: Record<string, unknown> }[] = [];
-  constructor(private readonly traceId = '0af7651916cd43dd8448eb211c80319c') {}
+  readonly spans: { name: string; traceId: string; attributes: Record<string, unknown> }[] = [];
+  #minted = 0;
+  #roots = 0;
 
-  startSpan(name: string): SpanHandle {
-    const record = { name, attributes: {} as Record<string, unknown> };
+  constructor(private readonly rootTraceId = '0af7651916cd43dd8448eb211c80319c') {}
+
+  startSpan(name: string, options?: { parentTraceparent?: string }): SpanHandle {
+    const inherited = options?.parentTraceparent?.split('-')[1];
+    const traceId = inherited && /^[0-9a-f]{32}$/.test(inherited) ? inherited : this.#mintTraceId();
+    this.#minted += 1;
+    const spanId = this.#minted.toString(16).padStart(16, '0');
+    const record = { name, traceId, attributes: {} as Record<string, unknown> };
     this.spans.push(record);
     return {
-      traceId: this.traceId,
+      traceId,
+      traceparent: `00-${traceId}-${spanId}-01`,
       setAttributes: (attributes) => Object.assign(record.attributes, attributes),
       recordFailure: (reasonCode, message) => {
         record.attributes['failure'] = `${reasonCode}: ${message}`;
@@ -256,6 +324,14 @@ export class FakeTelemetry implements TelemetryPort {
         record.attributes['ended'] = true;
       },
     };
+  }
+
+  /** The first root span keeps the fixture's trace id; later roots get their own. */
+  #mintTraceId(): string {
+    this.#roots += 1;
+    return this.#roots === 1
+      ? this.rootTraceId
+      : `${this.#roots.toString(16).padStart(4, '0')}${this.rootTraceId.slice(4)}`;
   }
 }
 
@@ -870,6 +946,7 @@ export interface TestPortsOverrides {
   readonly ids?: IdGenerator;
   readonly ledger?: LedgerPort;
   readonly lock?: LockPort;
+  readonly runLock?: LockPort;
   readonly commands?: CommandRunnerPort;
   readonly checks?: CheckEvaluatorPort;
   readonly definitions?: DefinitionSourcePort;
@@ -896,6 +973,7 @@ export function createTestPorts(overrides: TestPortsOverrides = {}): Application
     profiles: new InMemoryProfileStore(),
     evidence: new InMemoryEvidenceStore(),
     lock: overrides.lock ?? new NoopLock(),
+    runLock: overrides.runLock ?? new RecordingLock(),
     telemetry: overrides.telemetry ?? new FakeTelemetry(),
     diagnostics: new NoDiagnostics(),
     scanner: overrides.scanner ?? new StubScanner(),

@@ -13,8 +13,8 @@ import { FileDiagnosticsStore } from './diagnostics.js';
 import { ContentAddressedEvidenceStore, Sha256Digest } from './evidence.js';
 import { createIdGenerator, FixedClock } from './identity.js';
 import { JsonlLedger } from './ledger.js';
-import { FileLock } from './lock.js';
-import { continuityPaths, type ContinuityPaths } from './paths.js';
+import { FileLock, runLockHeldMessage } from './lock.js';
+import { CONTINUITY_GITIGNORE, continuityPaths, type ContinuityPaths } from './paths.js';
 import { JsonProfileStore } from './profile.js';
 import { initializeWorkspace } from './workspace.js';
 
@@ -262,6 +262,86 @@ describe('single-writer lock', () => {
     const handle = await lock.acquire('continuity.init.accept');
     await handle.release();
     await expect(lock.acquire('continuity.case.open')).resolves.toBeDefined();
+  });
+});
+
+/**
+ * The second instance of the same mechanism (ADR-0030 D-B). It carries a Run's
+ * liveness once the writer lock stopped spanning the Run, so what it owes is a
+ * refusal that names a **Run**, and a way for a bystander to clear it without
+ * taking it.
+ */
+describe('the run lock', () => {
+  const runLockFor = (options: {
+    pid?: number;
+    alive?: (pid: number) => boolean;
+    warn?: (message: string) => void;
+  }) =>
+    new FileLock({
+      file: paths.runLockFile,
+      clock: CLOCK,
+      host: 'test-host',
+      describeHeld: runLockHeldMessage,
+      ...(options.pid === undefined ? {} : { pid: options.pid }),
+      ...(options.alive === undefined ? {} : { isAlive: options.alive }),
+      ...(options.warn === undefined ? {} : { warn: options.warn }),
+    });
+
+  it('lives beside the writer lock, under the one ignore pattern', async () => {
+    await runLockFor({ pid: 4242, alive: () => true }).acquire('continuity.run.start');
+    await expect(readdir(paths.lockDir)).resolves.toContain('run');
+  });
+
+  it('refuses a second Run by naming a Run, not a command', async () => {
+    await runLockFor({ pid: 4242, alive: () => true }).acquire('continuity.run.start');
+
+    const second = runLockFor({ pid: 4243, alive: () => true });
+    await expect(second.acquire('continuity.run.start')).rejects.toThrow(LockHeldError);
+    await expect(second.acquire('continuity.run.start')).rejects.toThrow(
+      /A Run has been executing in this project/,
+    );
+    // Short commands are not blocked by it, and the message must not suggest so.
+    await expect(second.acquire('continuity.run.start')).rejects.toThrow(
+      /Other commands are not blocked by it/,
+    );
+  });
+
+  it('leaves a live holder alone when a bystander asks it to reclaim', async () => {
+    await runLockFor({ pid: 4242, alive: () => true }).acquire('continuity.run.start');
+    const bystander = runLockFor({ pid: 4243, alive: () => true });
+    await expect(bystander.reclaimIfStale()).resolves.toBeNull();
+    await expect(bystander.inspect()).resolves.toMatchObject({ alive: true });
+  });
+
+  it('reclaims a holder whose process is gone, loudly, without taking the lock', async () => {
+    await runLockFor({ pid: 4242, alive: () => true }).acquire('continuity.run.start');
+
+    const warnings: string[] = [];
+    const bystander = runLockFor({
+      pid: 4243,
+      alive: () => false,
+      warn: (message) => warnings.push(message),
+    });
+    await expect(bystander.reclaimIfStale()).resolves.toMatchObject({ pid: 4242 });
+    expect(warnings.join(' ')).toMatch(/stale lock left by pid 4242/);
+    // Cleared, and not claimed: a bystander records the Run interrupted, it
+    // does not start one.
+    await expect(bystander.inspect()).resolves.toBeNull();
+    await expect(readdir(paths.lockDir)).resolves.not.toContain('run');
+  });
+
+  it('calls a holder on another machine neither alive nor this process’s business', async () => {
+    await runLockFor({ pid: 4242, alive: () => true }).acquire('continuity.run.start');
+    const elsewhere = new FileLock({
+      file: paths.runLockFile,
+      clock: CLOCK,
+      host: 'another-host',
+      isAlive: () => true,
+      describeHeld: runLockHeldMessage,
+    });
+    // `kill(pid, 0)` says nothing about a pid on a different machine, so the
+    // holder is not called alive — the same rule the writer lock has always had.
+    await expect(elsewhere.inspect()).resolves.toMatchObject({ alive: false });
   });
 });
 
@@ -515,6 +595,34 @@ describe('local diagnostic capture', () => {
 });
 
 describe('workspace initialization', () => {
+  /**
+   * The bytes are frozen (ADR-0030 D-B). `.continuity/.gitignore` is written if
+   * absent and never rewritten (increment 11), so every consumer that ever ran
+   * `init --accept` carries this exact text — including Nestfolio, where it is
+   * committed. C3 added a second lock and moved both into `.continuity/lock/`
+   * precisely so that not one byte here had to move: the `lock` pattern matches
+   * a file *or* a directory of that name.
+   *
+   * A change to this constant is a change to a file the product cannot rewrite,
+   * so it must be a deliberate decision rather than a side effect. This test is
+   * what makes it one.
+   */
+  it('keeps the ignore template byte-unchanged, because the product never rewrites it', () => {
+    expect(CONTINUITY_GITIGNORE).toBe(
+      '# Written by Continuity on `continuity init --accept`.\n' +
+        '# Portable truth — the reviewed Project Profile and the accepted-event ledger —\n' +
+        '# is committed. Everything below is local, rebuildable, or expiring.\n' +
+        'evidence/\n' +
+        'diagnostics/\n' +
+        'lock\n',
+    );
+    // Both lock files live under the one pattern that was already there.
+    const derived = continuityPaths('/anywhere');
+    expect(derived.lockDir).toBe('/anywhere/.continuity/lock');
+    expect(derived.lockFile.startsWith(`${derived.lockDir}/`)).toBe(true);
+    expect(derived.runLockFile.startsWith(`${derived.lockDir}/`)).toBe(true);
+  });
+
   it('writes an ignore file that keeps local material out of the consumer history', async () => {
     const content = await readFile(paths.gitignoreFile, 'utf8');
     const rules = content

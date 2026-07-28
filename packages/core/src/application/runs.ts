@@ -40,11 +40,12 @@ import type {
   CommandOutcome,
   ContextSlice,
   DelegatedWorkspace,
+  LockHandle,
   PublicationTarget,
   ResolvedBrief,
   ResolvedDefinition,
 } from '../ports.js';
-import type { CaseState } from '../projection.js';
+import type { ProjectionState } from '../projection.js';
 import { readPublishGrant, type PublishGrant } from '../publication.js';
 import {
   candidateBranch,
@@ -53,7 +54,13 @@ import {
   pullRequestBody,
   pullRequestTitle,
 } from '../publication-text.js';
-import { requireAcceptedProfile, withWriteSession, type CommandEnvelope } from './context.js';
+import {
+  readState,
+  requireAcceptedProfile,
+  withWriteSession,
+  type CommandEnvelope,
+  type MutatingSession,
+} from './context.js';
 import {
   assertCommandRefsBound,
   assertPublishStepRules,
@@ -141,14 +148,13 @@ interface Candidate {
 }
 
 /**
- * Resolve and judge everything a publish step depends on. It runs inside the
- * write session, before `run.started`, so a refusal leaves the ledger untouched.
+ * Resolve and judge everything a publish step depends on. It runs **before any
+ * lock is taken**, from a lockless read, so a refusal leaves the ledger
+ * untouched and nothing waits on it.
  *
- * Step 5 makes a network call inside the writer lock. That is said plainly
- * rather than left to be discovered: it is one bounded `ls-remote`, it is what
- * proves git can reach and authenticate to the remote before anything is spent,
- * and deferral entry 2's observed trigger — "a user blocked by the lock during a
- * real run" — is unchanged by it.
+ * ADR-0029 recorded a cost here: "one `ls-remote` happens inside the writer
+ * lock". C3 **repairs** that rather than moving it — the whole preflight, the
+ * network read included, now happens outside the lock entirely (ADR-0030 D-E).
  */
 async function preflightPublish(
   ports: ApplicationPorts,
@@ -218,9 +224,9 @@ async function preflightPublish(
  * definition digests at start so it stays explainable after the definitions
  * evolve.
  */
-function declaredChecks(caseState: CaseState): { checkId: string; version: string }[] {
+function declaredChecks(caseRecord: Case): { checkId: string; version: string }[] {
   const seen = new Map<string, { checkId: string; version: string }>();
-  for (const condition of caseState.record.completionConditions) {
+  for (const condition of caseRecord.completionConditions) {
     for (const check of condition.checks) {
       seen.set(`${check.checkId}@${check.version}`, {
         checkId: check.checkId,
@@ -242,12 +248,12 @@ function declaredChecks(caseState: CaseState): { checkId: string; version: strin
  * declared conditions, so the expansion into recorded steps is deterministic.
  */
 function conditionEvaluations(
-  caseState: CaseState,
+  caseRecord: Case,
   checkId: string,
   version: string,
 ): { conditionId: string; params: Readonly<Record<string, unknown>> }[] {
   const evaluations: { conditionId: string; params: Readonly<Record<string, unknown>> }[] = [];
-  for (const condition of caseState.record.completionConditions) {
+  for (const condition of caseRecord.completionConditions) {
     for (const check of condition.checks) {
       if (check.checkId !== checkId || check.version !== version) continue;
       evaluations.push({
@@ -359,10 +365,40 @@ function composeAgentContext(
   };
 }
 
+/** A retry of a Run that already landed: nothing is executed again. */
+function alreadyRunResult(
+  state: ProjectionState,
+  runId: string,
+  procedure: ResolvedDefinition<ProcedureDefinition>,
+): StartRunResult | null {
+  const existing = state.runs.get(runId);
+  if (!existing) return null;
+  return {
+    run: existing.record,
+    execution: existing.execution === 'failed' ? 'failed' : 'succeeded',
+    verification: existing.verification,
+    alreadyRun: true,
+    checkResults: existing.checkResults,
+    steps: existing.steps,
+    summary: `Run ${runId} was already recorded; nothing was executed again.`,
+    procedureProvenance: procedure.definition.provenance,
+  };
+}
+
 /**
  * `continuity run start` — one durable attempt, executed synchronously inside
- * this invocation and under the single-writer lock. A daemon, background
- * execution, and progress streaming are deferred.
+ * this invocation. A daemon, background execution, and progress streaming are
+ * deferred, and nothing detaches.
+ *
+ * **Two locks, and neither spans a step (ADR-0030 D-B).** Each transition —
+ * `run.started`, each `run.step.completed` with its `check.evaluated`,
+ * `run.completed`, `run.failed` — happens in its own short write session, so no
+ * child process, no network request and no model call runs while the writer lock
+ * is held. What carries the Run instead is a **run lock**: the same PID-file
+ * mechanism in a second instance, acquired before `run.started` and released
+ * after the transition that ends the Run, however it ends. That lock is what
+ * makes the interruption rule sound once the writer lock stopped spanning the
+ * Run, and it is what keeps one Run at a time.
  */
 export async function startRunCommand(
   ports: ApplicationPorts,
@@ -411,102 +447,135 @@ export async function startRunCommand(
     await ports.workspace.assertCaptureTarget(input.diffOut);
   }
 
-  return withWriteSession(ports, envelope, 'continuity.run.start', undefined, async (session) => {
-    const caseState = session.state.cases.get(input.caseId);
-    if (!caseState) throw new UsageError(`Unknown Case: ${input.caseId}`, 'other');
+  // Everything below is judged from a lockless read, **before any lock is
+  // taken** (ADR-0030 D-E). ADR-0029 recorded "one `ls-remote` happens inside
+  // the writer lock" as a cost; this is where it is repaired rather than moved.
+  const opening = await readState(ports);
+  const openingCase = opening.cases.get(input.caseId);
+  if (!openingCase) throw new UsageError(`Unknown Case: ${input.caseId}`, 'other');
 
-    const checkDefinitions = new Map<string, ResolvedDefinition<CheckDefinition>>();
-    for (const declared of declaredChecks(caseState)) {
-      checkDefinitions.set(
-        `${declared.checkId}@${declared.version}`,
-        await ports.definitions.loadCheck(declared.checkId, declared.version),
-      );
-    }
-    assertProcedureChecksAreDeclared(procedure.definition, checkDefinitions);
-
-    const runId = ports.ids.next('run');
-    if (session.state.runs.has(runId)) {
-      const existing = session.state.runs.get(runId);
-      if (existing) {
-        return {
-          run: existing.record,
-          execution: existing.execution === 'failed' ? 'failed' : 'succeeded',
-          verification: existing.verification,
-          alreadyRun: true,
-          checkResults: existing.checkResults,
-          steps: existing.steps,
-          summary: `Run ${runId} was already recorded; nothing was executed again.`,
-          procedureProvenance: procedure.definition.provenance,
-        };
-      }
-    }
-
-    const acceptanceDecisionId = caseState.decisionIds.at(-1);
-    const originSignalId = caseState.record.signalIds[0];
-    if (!acceptanceDecisionId || !originSignalId) {
-      throw new UsageError(
-        `Case ${input.caseId} has no acceptance Decision. Record one with ` +
-          '`continuity case accept` before starting a Run.',
-        'other',
-      );
-    }
-
-    const run: Run = {
-      runId,
-      caseId: input.caseId,
-      attempt: caseState.runIds.length + 1,
-      procedureId: procedure.definition.procedureId,
-      procedureVersion: procedure.definition.version,
-      procedureDigest: procedure.digest,
-      resolvedChecks: [...checkDefinitions.values()].map((resolved) => ({
-        checkId: resolved.definition.checkId,
-        version: resolved.definition.version,
-        digest: resolved.digest,
-      })),
-      execution: 'pending',
-      verification: 'pending',
-      // What this attempt ran against, recorded when it starts rather than
-      // reconstructed later (ADR-0024 D-D). It states what was true then; no
-      // surface compares it with a tree as it is now.
-      sourceRevision: await ports.sourceRevision.read(),
-      startedAt: session.context.at,
-      startedBy: envelope.actor,
-      decisionId: acceptanceDecisionId,
-      signalId: originSignalId,
-      traceId: session.context.traceId,
-      correlationId: session.context.correlationId,
-      causationId: session.context.causationId,
-    };
-
-    // Everything a granted publish step depends on, judged before the first step
-    // executes and before `run.started` — so a Run that could never publish
-    // fails having recorded nothing, rather than after an agent has spent
-    // minutes doing work (ADR-0029 D-H).
-    const publish = publishes
-      ? await preflightPublish(ports, session.state.decisions.get(acceptanceDecisionId), runId)
-      : null;
-
-    await session.apply(
-      startRun(session.state, session.context, {
-        run,
-        procedure: procedure.definition,
-        mode: profile.mode,
-        // Observe mode's one exception, and it is the grant that opens it: a
-        // `mutating` Procedure runs only when its mutation is the publish step
-        // and a human granted this Case's Decision the permission in words.
-        authority: { publishGranted: publish !== null },
-      }),
+  const checkDefinitions = new Map<string, ResolvedDefinition<CheckDefinition>>();
+  for (const declared of declaredChecks(openingCase.record)) {
+    checkDefinitions.set(
+      `${declared.checkId}@${declared.version}`,
+      await ports.definitions.loadCheck(declared.checkId, declared.version),
     );
-    session.span.setAttributes({
+  }
+  assertProcedureChecksAreDeclared(procedure.definition, checkDefinitions);
+
+  // What this attempt runs against, read where every other child process now
+  // runs: outside the lock.
+  const sourceRevision = await ports.sourceRevision.read();
+
+  const runId = ports.ids.next('run');
+  const retry = alreadyRunResult(opening, runId, procedure);
+  if (retry) return retry;
+
+  const acceptanceDecisionId = openingCase.decisionIds.at(-1);
+  const originSignalId = openingCase.record.signalIds[0];
+  if (!acceptanceDecisionId || !originSignalId) {
+    throw new UsageError(
+      `Case ${input.caseId} has no acceptance Decision. Record one with ` +
+        '`continuity case accept` before starting a Run.',
+      'other',
+    );
+  }
+
+  // Everything a granted publish step depends on, judged before the first step
+  // executes, before `run.started`, and before any lock — so a Run that could
+  // never publish fails having recorded nothing, and having waited for nothing.
+  const publish = publishes
+    ? await preflightPublish(ports, opening.decisions.get(acceptanceDecisionId), runId)
+    : null;
+
+  // One span, started once and outside every per-transition session, so the
+  // Run's `trace_id` and every event it appends stay on **one** trace
+  // (ADR-0030 D-E). Each transition opens its own span as this one's child.
+  const runSpan = ports.telemetry.startSpan('continuity.run.start', {
+    attributes: {
+      'continuity.correlation.id': envelope.correlationId,
       'continuity.run.id': runId,
       'continuity.case.id': input.caseId,
-      'continuity.procedure.id': run.procedureId,
-      'continuity.procedure.version': run.procedureVersion,
+      'continuity.procedure.id': procedure.definition.procedureId,
+      'continuity.procedure.version': procedure.definition.version,
+    },
+  });
+  const parent = { parentTraceparent: runSpan.traceparent };
+  /** One transition, one short write session. The lock is held for nothing else. */
+  const transition = <T>(body: (session: MutatingSession) => Promise<T>): Promise<T> =>
+    withWriteSession(ports, envelope, 'continuity.run.start', parent, body);
+
+  // The lock the Run itself holds, for its whole duration and nothing longer.
+  // Boxed because it is taken inside a write session's callback and released in
+  // this function's own `finally`.
+  const runLock: { handle: LockHandle | null } = { handle: null };
+  try {
+    const started = await transition(async (session) => {
+      // Re-read under the lock: another process may have recorded this exact
+      // Run between the lockless read above and this session.
+      const raced = alreadyRunResult(session.state, runId, procedure);
+      if (raced) return { kind: 'already' as const, result: raced };
+
+      const caseState = session.state.cases.get(input.caseId);
+      if (!caseState) throw new UsageError(`Unknown Case: ${input.caseId}`, 'other');
+
+      // One Run at a time, and it is no longer the writer lock that says so
+      // (ADR-0030 D-D). `withWriteSession` has already swept any Run an earlier
+      // process abandoned, which is why a crash followed by a restart heals
+      // immediately rather than waiting for a bystander command.
+      runLock.handle = await ports.runLock.acquire('continuity.run.start');
+
+      const run: Run = {
+        runId,
+        caseId: input.caseId,
+        attempt: caseState.runIds.length + 1,
+        procedureId: procedure.definition.procedureId,
+        procedureVersion: procedure.definition.version,
+        procedureDigest: procedure.digest,
+        resolvedChecks: [...checkDefinitions.values()].map((resolved) => ({
+          checkId: resolved.definition.checkId,
+          version: resolved.definition.version,
+          digest: resolved.digest,
+        })),
+        execution: 'pending',
+        verification: 'pending',
+        // What this attempt ran against, recorded when it starts rather than
+        // reconstructed later (ADR-0024 D-D). It states what was true then; no
+        // surface compares it with a tree as it is now.
+        sourceRevision,
+        startedAt: session.context.at,
+        startedBy: envelope.actor,
+        decisionId: acceptanceDecisionId,
+        signalId: originSignalId,
+        traceId: session.context.traceId,
+        correlationId: session.context.correlationId,
+        causationId: session.context.causationId,
+      };
+
+      await session.apply(
+        startRun(session.state, session.context, {
+          run,
+          procedure: procedure.definition,
+          mode: profile.mode,
+          // Observe mode's one exception, and it is the grant that opens it: a
+          // `mutating` Procedure runs only when its mutation is the publish step
+          // and a human granted this Case's Decision the permission in words.
+          authority: { publishGranted: publish !== null },
+        }),
+      );
+      return { kind: 'started' as const, run, caseRecord: caseState.record };
     });
+    if (started.kind === 'already') return started.result;
+
+    const run = started.run;
+    // The Case record this Run started against. A Run may read its own facts and
+    // this record from what it already holds; anything else — the publish grant
+    // above all — is read fresh at the moment it is acted on (ADR-0030 D-E).
+    const caseRecord = started.caseRecord;
 
     // Elapsed time comes from the injected clock, never from an ambient one, so
     // that a deterministic clock produces a byte-identical ledger.
-    const runStartedAt = Date.parse(session.context.at);
+    const runStartedAt = Date.parse(run.startedAt);
     let lastCommandOutcome: {
       ref: string;
       outcome: CommandOutcome;
@@ -543,23 +612,24 @@ export async function startRunCommand(
       reasonCode: ReasonCode,
       message: string,
       stepId: string,
-    ): Promise<StartRunResult> => {
-      await session.apply(
-        failRun(session.state, session.context, { runId, reasonCode, message, stepId }),
-      );
-      const finished = session.state.runs.get(runId);
-      return {
-        run,
-        execution: 'failed',
-        verification: finished?.verification ?? 'pending',
-        alreadyRun: false,
-        checkResults: finished?.checkResults ?? [],
-        steps: finished?.steps ?? [],
-        summary: message,
-        procedureProvenance: procedure.definition.provenance,
-        ...(diffCapturedTo === undefined ? {} : { diffCapturedTo }),
-      };
-    };
+    ): Promise<StartRunResult> =>
+      transition(async (session) => {
+        await session.apply(
+          failRun(session.state, session.context, { runId, reasonCode, message, stepId }),
+        );
+        const finished = session.state.runs.get(runId);
+        return {
+          run,
+          execution: 'failed',
+          verification: finished?.verification ?? 'pending',
+          alreadyRun: false,
+          checkResults: finished?.checkResults ?? [],
+          steps: finished?.steps ?? [],
+          summary: message,
+          procedureProvenance: procedure.definition.provenance,
+          ...(diffCapturedTo === undefined ? {} : { diffCapturedTo }),
+        };
+      });
 
     // The delegated workspace is Continuity's own directory in temporary
     // space, and it is destroyed however the Run ends — verified, failed,
@@ -568,6 +638,7 @@ export async function startRunCommand(
     try {
       for (const step of procedure.definition.steps) {
         const stepSpan = ports.telemetry.startSpan(`continuity.run.step.${step.executor}`, {
+          ...parent,
           attributes: { 'continuity.run.id': runId, 'continuity.step.id': step.stepId },
         });
         const stepStartedAt = ports.clock.now();
@@ -621,7 +692,9 @@ export async function startRunCommand(
                 },
               ],
             };
-            await session.apply(recordStep(session.state, session.context, { step: stepData }));
+            await transition(async (session) => {
+              await session.apply(recordStep(session.state, session.context, { step: stepData }));
+            });
 
             // A non-zero exit does not abort: the declared Check still reads the
             // report, which is what makes "the command passed but the Check failed"
@@ -632,27 +705,8 @@ export async function startRunCommand(
               const message = outcome.timedOut
                 ? `The declared command exceeded its ${spec.timeoutMs} ms timeout.`
                 : `The declared command did not produce an exit code (signal ${outcome.signal ?? 'unknown'}).`;
-              await session.apply(
-                failRun(session.state, session.context, {
-                  runId,
-                  reasonCode,
-                  message,
-                  stepId: step.stepId,
-                }),
-              );
               stepSpan.recordFailure(reasonCode, message);
-              const finished = session.state.runs.get(runId);
-              return {
-                run,
-                execution: 'failed',
-                verification: finished?.verification ?? 'pending',
-                alreadyRun: false,
-                checkResults: finished?.checkResults ?? [],
-                steps: finished?.steps ?? [],
-                summary: message,
-                procedureProvenance: procedure.definition.provenance,
-                ...(diffCapturedTo === undefined ? {} : { diffCapturedTo }),
-              };
+              return await failClosed(reasonCode, message, step.stepId);
             }
             continue;
           }
@@ -768,7 +822,7 @@ export async function startRunCommand(
                   candidateCommitMessage({
                     runId,
                     caseId: input.caseId,
-                    caseTitle: caseState.record.title,
+                    caseTitle: caseRecord.title,
                     delegation: delegationResult,
                   }),
                 ),
@@ -804,7 +858,9 @@ export async function startRunCommand(
                 },
               ],
             };
-            await session.apply(recordStep(session.state, session.context, { step: stepData }));
+            await transition(async (session) => {
+              await session.apply(recordStep(session.state, session.context, { step: stepData }));
+            });
             stepSpan.setAttributes({
               'continuity.reason_code': boundaryHeld
                 ? 'check-passed'
@@ -871,44 +927,57 @@ export async function startRunCommand(
             ): Promise<void> => {
               recordedStepIndex += 1;
               const published = result?.observed.remoteRefSha != null;
-              await session.apply(
-                recordStep(session.state, session.context, {
-                  step: {
-                    runId,
-                    caseId: input.caseId,
-                    stepId: step.stepId,
-                    stepIndex: recordedStepIndex,
-                    title: step.title,
-                    executor: 'publish',
-                    status,
-                    action,
-                    startedAt: stepStartedAt,
-                    durationMs: Math.max(
-                      0,
-                      Date.parse(ports.clock.now()) - Date.parse(stepStartedAt),
-                    ),
-                    ...(result === null ? {} : { publicationResult: result }),
-                    effects: [
-                      {
-                        effectId: ports.ids.next('effect'),
-                        type: published ? 'external-publication' : 'none',
-                        summary: published
-                          ? `Pushed ${publish.ref} to ${publish.target.host}/` +
-                            `${publish.target.container}` +
-                            (result?.observed.pullRequest
-                              ? ` and opened pull request #${result.observed.pullRequest.number}.`
-                              : '; no pull request was opened.')
-                          : NO_PUBLICATION_SUMMARY,
-                        // A published branch is a permanent fact on somebody
-                        // else's server. Continuity does not delete a branch it
-                        // published, and cleanup is the human's.
-                        reversible: !published,
-                      },
-                    ],
+              const stepData: RunStepCompletedData = {
+                runId,
+                caseId: input.caseId,
+                stepId: step.stepId,
+                stepIndex: recordedStepIndex,
+                title: step.title,
+                executor: 'publish',
+                status,
+                action,
+                startedAt: stepStartedAt,
+                durationMs: Math.max(0, Date.parse(ports.clock.now()) - Date.parse(stepStartedAt)),
+                ...(result === null ? {} : { publicationResult: result }),
+                effects: [
+                  {
+                    effectId: ports.ids.next('effect'),
+                    type: published ? 'external-publication' : 'none',
+                    summary: published
+                      ? `Pushed ${publish.ref} to ${publish.target.host}/` +
+                        `${publish.target.container}` +
+                        (result?.observed.pullRequest
+                          ? ` and opened pull request #${result.observed.pullRequest.number}.`
+                          : '; no pull request was opened.')
+                      : NO_PUBLICATION_SUMMARY,
+                    // A published branch is a permanent fact on somebody
+                    // else's server. Continuity does not delete a branch it
+                    // published, and cleanup is the human's.
+                    reversible: !published,
                   },
-                }),
-              );
+                ],
+              };
+              await transition(async (session) => {
+                await session.apply(recordStep(session.state, session.context, { step: stepData }));
+              });
             };
+
+            // **Read fresh, at the moment of acting** (ADR-0030 D-E). The world
+            // can move between a Run's transitions now, and two of the things
+            // this step depends on belong to somebody else: the Case's latest
+            // acceptance, which a human may have superseded while the worker
+            // ran, and this Run's own Check results.
+            //
+            // The read is lockless deliberately. Holding the writer lock across
+            // it would not make it fresher — an acceptance can land one
+            // microsecond after the lock is released — and holding it across the
+            // *act* is exactly what C3 forbids. What matters is that the grant
+            // is re-derived from a fresh replay rather than trusted from what
+            // `run.started` saw.
+            const atActing = await readState(ports);
+            const authorising = atActing.cases.get(input.caseId)?.decisionIds.at(-1);
+            const decision = authorising ? atActing.decisions.get(authorising) : undefined;
+            const grantNow = decision ? readPublishGrant(decision) : null;
 
             // The gate at the moment of acting: the publish step acts if and
             // only if every completion condition of the Case is satisfied by
@@ -916,14 +985,25 @@ export async function startRunCommand(
             // asked with the same function. Not "the commands exited 0", and
             // not "no step failed" (invariant 6).
             const assessment = assessCompletion(
-              caseState.record,
-              session.state.runs.get(runId)?.checkResults ?? [],
+              caseRecord,
+              atActing.runs.get(runId)?.checkResults ?? [],
             );
             if (!assessment.satisfied) {
               await record(
                 'failed',
                 'Publish nothing: the Case’s declared completion conditions are not satisfied by ' +
                   'this Run, so there is nothing verified to publish.',
+                null,
+              );
+              continue;
+            }
+            if (grantNow === null || grantNow.container !== publish.target.container) {
+              await record(
+                'failed',
+                'Publish nothing: the permission this Run started under was withdrawn while it ' +
+                  'ran. A later acceptance of this Case supersedes the one that authorised the ' +
+                  'effect, and what a Run may do is what the latest Decision says — read at the ' +
+                  'moment of acting, not at the moment of starting. The verified work stands.',
                 null,
               );
               continue;
@@ -971,13 +1051,13 @@ export async function startRunCommand(
                 target: publish.target,
                 head: publish.branch,
                 base: publish.baseBranch,
-                title: pullRequestTitle(caseState.record.title),
+                title: pullRequestTitle(caseRecord.title),
                 body: pullRequestBody({
                   run,
-                  caseTitle: caseState.record.title,
-                  intendedOutcome: caseState.record.intendedOutcome,
+                  caseTitle: caseRecord.title,
+                  intendedOutcome: caseRecord.intendedOutcome,
                   delegation: candidate.delegation,
-                  checkResults: session.state.runs.get(runId)?.checkResults ?? [],
+                  checkResults: atActing.runs.get(runId)?.checkResults ?? [],
                   baseBranch: publish.baseBranch,
                   decisionId: publish.decisionId,
                   grantEntry: publish.grant.entry,
@@ -1044,7 +1124,7 @@ export async function startRunCommand(
 
             const { slices, composed } = composeAgentContext(
               step,
-              caseState.record,
+              caseRecord,
               ports.reports.assertionDescriptions(lastCommandOutcome.outcome.stdout),
             );
 
@@ -1149,7 +1229,9 @@ export async function startRunCommand(
                 },
               ],
             };
-            await session.apply(recordStep(session.state, session.context, { step: stepData }));
+            await transition(async (session) => {
+              await session.apply(recordStep(session.state, session.context, { step: stepData }));
+            });
             continue;
           }
 
@@ -1183,7 +1265,7 @@ export async function startRunCommand(
           // alone. A Case that declares this Check names at least one condition, or
           // the Procedure step would have been refused above.
           const evaluations = conditionEvaluations(
-            caseState,
+            caseRecord,
             resolved.definition.checkId,
             resolved.definition.version,
           );
@@ -1258,15 +1340,17 @@ export async function startRunCommand(
             // One transition: the Check was evaluated and the step it belongs to
             // completed. Both events are appended together, so no reader can
             // observe a step that completed without its result.
-            await session.apply([
-              ...recordCheck(session.state, session.context, {
-                runId,
-                caseId: input.caseId,
-                stepId: step.stepId,
-                result,
-              }),
-              ...recordStep(session.state, session.context, { step: stepData }),
-            ]);
+            await transition(async (session) => {
+              await session.apply([
+                ...recordCheck(session.state, session.context, {
+                  runId,
+                  caseId: input.caseId,
+                  stepId: step.stepId,
+                  result,
+                }),
+                ...recordStep(session.state, session.context, { step: stepData }),
+              ]);
+            });
             stepSpan.setAttributes({
               'continuity.check.id': result.checkId,
               'continuity.check.version': result.version,
@@ -1280,44 +1364,50 @@ export async function startRunCommand(
         }
       }
 
-      const closingContext = { ...session.context, at: ports.clock.now() };
-      await session.apply(
-        completeRun(session.state, closingContext, {
-          runId,
-          durationMs: Math.max(0, Date.parse(closingContext.at) - runStartedAt),
-        }),
-      );
+      return await transition(async (session) => {
+        await session.apply(
+          completeRun(session.state, session.context, {
+            runId,
+            durationMs: Math.max(0, Date.parse(session.context.at) - runStartedAt),
+          }),
+        );
 
-      const finished = session.state.runs.get(runId);
-      const verification = finished?.verification ?? 'pending';
-      // The attention reason is derived, not read off a stage the engine wrote:
-      // an open Case whose latest Run did not verify says why, and a Case that
-      // completed has nothing to say (ADR-0024 D-C).
-      const attention = caseAttention(session.state, input.caseId);
-      session.span.setAttributes({
-        'continuity.run.execution': finished?.execution ?? 'succeeded',
-        'continuity.run.verification': verification,
-        'continuity.reason_code': verification === 'passed' ? 'checks-passed' : 'check-failed',
+        const finished = session.state.runs.get(runId);
+        const verification = finished?.verification ?? 'pending';
+        // The attention reason is derived, not read off a stage the engine wrote:
+        // an open Case whose latest Run did not verify says why, and a Case that
+        // completed has nothing to say (ADR-0024 D-C).
+        const attention = caseAttention(session.state, input.caseId);
+        runSpan.setAttributes({
+          'continuity.run.execution': finished?.execution ?? 'succeeded',
+          'continuity.run.verification': verification,
+          'continuity.reason_code': verification === 'passed' ? 'checks-passed' : 'check-failed',
+        });
+
+        return {
+          run,
+          execution: 'succeeded',
+          verification,
+          alreadyRun: false,
+          checkResults: finished?.checkResults ?? [],
+          steps: finished?.steps ?? [],
+          summary: attention
+            ? attention.summary
+            : `Case ${input.caseId} is complete: every declared Check passed with Proof.`,
+          procedureProvenance: procedure.definition.provenance,
+          ...(diffCapturedTo === undefined ? {} : { diffCapturedTo }),
+          ...(publication === null ? {} : { publication }),
+        };
       });
-
-      return {
-        run,
-        execution: 'succeeded',
-        verification,
-        alreadyRun: false,
-        checkResults: finished?.checkResults ?? [],
-        steps: finished?.steps ?? [],
-        summary: attention
-          ? attention.summary
-          : `Case ${input.caseId} is complete: every declared Check passed with Proof.`,
-        procedureProvenance: procedure.definition.provenance,
-        ...(diffCapturedTo === undefined ? {} : { diffCapturedTo }),
-        ...(publication === null ? {} : { publication }),
-      };
     } finally {
       if (workspace) await ports.workspace.dispose(workspace);
     }
-  });
+  } finally {
+    // Released last, after the writer lock's final release, however the Run
+    // ended — completed, failed, refused, or thrown.
+    if (runLock.handle) await runLock.handle.release();
+    runSpan.end();
+  }
 }
 
 function assertProcedureChecksAreDeclared(

@@ -204,8 +204,13 @@ describe('continuity init', () => {
   it('creates .continuity only on acceptance, with its ignore rules', async () => {
     expect(await cli(['init', '--accept', '--reason', 'reviewed-and-accepted'])).toBe(0);
 
+    // `lock/` is the directory both locks live in (ADR-0030 D-B). It outlives
+    // the command that created it — removing it on release would race a process
+    // about to create a lock inside it — and it is empty, ignored, and therefore
+    // invisible to git either way.
     const entries = await readdir(join(root, '.continuity'));
-    expect(entries.sort()).toEqual(['.gitignore', 'ledger', 'profile.json']);
+    expect(entries.sort()).toEqual(['.gitignore', 'ledger', 'lock', 'profile.json']);
+    expect(await readdir(join(root, '.continuity', 'lock'))).toEqual([]);
     expect(await readFile(join(root, '.continuity', '.gitignore'), 'utf8')).toContain('evidence/');
   });
 
@@ -1219,21 +1224,59 @@ describe('the three planes stay separate', () => {
 });
 
 describe('the single-writer lock', () => {
+  const holder = async (command: string, pid = process.pid) =>
+    JSON.stringify({
+      pid,
+      startedAt: '2026-07-22T09:00:00.000Z',
+      command,
+      host: (await import('node:os')).hostname(),
+    });
+
   it('refuses a second writer with exit code 3', async () => {
     await cli(['init', '--accept', '--reason', 'reviewed-and-accepted']);
     await writeFile(
-      join(root, '.continuity', 'lock'),
-      JSON.stringify({
-        pid: process.pid,
-        startedAt: '2026-07-22T09:00:00.000Z',
-        command: 'continuity.run.start',
-        host: (await import('node:os')).hostname(),
-      }),
+      join(root, '.continuity', 'lock', 'writer'),
+      await holder('continuity.run.start'),
       'utf8',
     );
 
     expect(await cli(['signal', 'submit', '-'])).toBe(3);
     expect(stderr()).toContain('has held this project since');
+  });
+
+  /**
+   * The one transitional edge C3 creates (ADR-0030 D-B). Before increment 22 the
+   * writer lock **was** the file `.continuity/lock`, so a pre-C3 process that
+   * crashed can have left one exactly where the directory now belongs. It is a
+   * lock, so it is judged by the lock's own rule rather than surfacing as a
+   * filesystem error.
+   */
+  it('refuses a live pre-C3 lock file left where the lock directory belongs', async () => {
+    await cli(['init', '--accept', '--reason', 'reviewed-and-accepted']);
+    await rm(join(root, '.continuity', 'lock'), { recursive: true, force: true });
+    await writeFile(
+      join(root, '.continuity', 'lock'),
+      await holder('continuity.run.start'),
+      'utf8',
+    );
+
+    expect(await cli(['signal', 'submit', '-'])).toBe(3);
+    expect(stderr()).toContain('has held this project since');
+  });
+
+  it('reclaims a stale pre-C3 lock file, loudly, and carries on', async () => {
+    await cli(['init', '--accept', '--reason', 'reviewed-and-accepted']);
+    await rm(join(root, '.continuity', 'lock'), { recursive: true, force: true });
+    // A pid this machine cannot be running: the holder is gone.
+    await writeFile(
+      join(root, '.continuity', 'lock'),
+      await holder('continuity.run.start', 2147483646),
+      'utf8',
+    );
+
+    expect(await cli(['signal', 'submit', '-'])).toBe(0);
+    expect(stderr()).toContain('Taking over a stale lock');
+    expect(await readdir(join(root, '.continuity', 'lock'))).toEqual([]);
   });
 });
 

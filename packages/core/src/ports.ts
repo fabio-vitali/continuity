@@ -93,11 +93,26 @@ export interface LockHandle {
   release(): Promise<void>;
 }
 
+/**
+ * A PID lock. Two instances of the same mechanism exist (ADR-0030 D-B): the
+ * single-writer lock, taken for one transition at a time, and the run lock, held
+ * by a Run for its whole duration. The domain names neither path — both arrive
+ * composed.
+ */
 export interface LockPort {
-  /** Take the single-writer lock, or throw {@link LockHeldError} when a live writer holds it. */
+  /** Take the lock, or throw {@link LockHeldError} when a live holder has it. */
   acquire(command: string): Promise<LockHandle>;
   /** The recorded holder, and whether that process is still alive. */
   inspect(): Promise<{ holder: LockHolder; alive: boolean } | null>;
+  /**
+   * Remove a lock whose holder is gone, warning as an acquisition would, and
+   * answer with the holder that was reclaimed. A live holder is left alone.
+   *
+   * The run lock needs this because it is *read* by commands that must not take
+   * it: a bystander that finds a Run pending and its run lock dead records the
+   * Run interrupted, and the dead file goes with it.
+   */
+  reclaimIfStale(): Promise<LockHolder | null>;
 }
 
 export interface CommandOutcome {
@@ -635,6 +650,13 @@ export type SpanAttributes = Partial<Record<ContinuityAttributeKey, string | und
 export interface SpanHandle {
   /** The W3C trace identifier this span belongs to. */
   readonly traceId: string;
+  /**
+   * This span's own W3C `traceparent`, so work that opens a further span keeps
+   * one trace. A Run needs it: since C3 each transition opens its own write
+   * session and therefore its own span, and a Run whose events landed on
+   * different traces would be a Run nobody can follow (ADR-0030 D-E).
+   */
+  readonly traceparent: string;
   setAttributes(attributes: SpanAttributes): void;
   recordFailure(reasonCode: string, message: string): void;
   end(): void;
@@ -679,7 +701,20 @@ export interface ApplicationPorts {
   readonly ledger: LedgerPort;
   readonly profiles: ProfileStorePort;
   readonly evidence: EvidenceStorePort;
+  /**
+   * The single-writer lock. Since C3 (ADR-0030 D-B) it is taken for **one
+   * transition at a time** and never across a step: no child process, no network
+   * request, and no model call happens while it is held.
+   */
   readonly lock: LockPort;
+  /**
+   * The lock a Run holds for its whole duration — the same mechanism, a second
+   * instance. It is what carries a Run's liveness once the writer lock stopped
+   * spanning the Run, so `recordInterruptedRuns` can ask "is any Run live"
+   * rather than inferring it from a lock nobody holds; and it is what keeps one
+   * Run at a time (ADR-0030 D-C, D-D).
+   */
+  readonly runLock: LockPort;
   readonly telemetry: TelemetryPort;
   readonly diagnostics: DiagnosticsStorePort;
   readonly scanner: ProjectScannerPort;

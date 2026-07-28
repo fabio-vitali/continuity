@@ -13,7 +13,24 @@ export interface ContinuityPaths {
   readonly ledgerFile: string;
   readonly evidenceDir: string;
   readonly diagnosticsDir: string;
+  /**
+   * Where both locks live. It is a **directory** rather than a file, and that is
+   * a constraint rather than a preference (ADR-0030 D-B): increment 11's
+   * `.gitignore` template is written once and never rewritten, so a second lock
+   * could not earn a second ignore entry. The template's existing `lock` pattern
+   * matches a file *or* a directory of that name, so putting both locks inside
+   * `.continuity/lock/` leaves the template byte-unchanged and leaves no
+   * untracked file in any consumer's `git status`.
+   */
+  readonly lockDir: string;
+  /** The single-writer lock, held for one transition at a time. */
   readonly lockFile: string;
+  /**
+   * The lock a Run holds for its whole duration (ADR-0030 D-B). Same mechanism,
+   * second instance: it is what carries a Run's liveness once the writer lock
+   * stopped spanning the Run, and it is what keeps one Run at a time.
+   */
+  readonly runLockFile: string;
   readonly gitignoreFile: string;
   /**
    * Consumer-owned and read-only to Continuity: the answers an `agent` step is
@@ -56,6 +73,7 @@ export function projectBriefFile(paths: ContinuityPaths, briefId: string, versio
 export function continuityPaths(projectRoot: string): ContinuityPaths {
   const continuityDir = join(projectRoot, '.continuity');
   const ledgerDir = join(continuityDir, 'ledger');
+  const lockDir = join(continuityDir, 'lock');
   return {
     projectRoot,
     continuityDir,
@@ -64,7 +82,9 @@ export function continuityPaths(projectRoot: string): ContinuityPaths {
     ledgerFile: join(ledgerDir, 'events.jsonl'),
     evidenceDir: join(continuityDir, 'evidence'),
     diagnosticsDir: join(continuityDir, 'diagnostics'),
-    lockFile: join(continuityDir, 'lock'),
+    lockDir,
+    lockFile: join(lockDir, 'writer'),
+    runLockFile: join(lockDir, 'run'),
     gitignoreFile: join(continuityDir, '.gitignore'),
     recordedAnswersFile: join(continuityDir, 'recorded-answers.json'),
     proceduresDir: join(continuityDir, 'procedures'),
@@ -77,6 +97,12 @@ export function continuityPaths(projectRoot: string): ContinuityPaths {
  * Evidence payloads, the lock, and diagnostic capture are local, so Continuity
  * ignores them on the consumer's behalf rather than leaving the consumer to
  * discover them in a diff.
+ *
+ * **These bytes are frozen.** The file is written if absent and never rewritten
+ * (increment 11), so every consumer that ever ran `init --accept` carries this
+ * exact text. `lock` matches a file *or* a directory of that name, which is why
+ * a second lock could be added in increment 22 without one byte moving here
+ * (ADR-0030 D-B). A test asserts the bytes are unchanged.
  */
 export const CONTINUITY_GITIGNORE = `# Written by Continuity on \`continuity init --accept\`.
 # Portable truth — the reviewed Project Profile and the accepted-event ledger —

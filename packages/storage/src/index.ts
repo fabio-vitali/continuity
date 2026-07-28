@@ -20,7 +20,12 @@ export {
   type JsonlLedgerOptions,
   type LedgerConversionProvenance,
 } from './ledger.js';
-export { FileLock, type FileLockOptions } from './lock.js';
+export {
+  FileLock,
+  runLockHeldMessage,
+  writerLockHeldMessage,
+  type FileLockOptions,
+} from './lock.js';
 export {
   CONTINUITY_GITIGNORE,
   continuityPaths,

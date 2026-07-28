@@ -158,9 +158,39 @@ export async function requireAcceptedProfile(ports: ApplicationPorts) {
 }
 
 /**
- * A Run whose execution is still `pending` while no process holds the lock
- * belonged to a process that is gone. Recording it is the honest alternative
- * to leaving a Case wedged; resuming it is deferred.
+ * A Run is recorded as interrupted when its execution is `pending` **and no live
+ * run lock exists** (ADR-0030 D-C). Recording it is the honest alternative to
+ * leaving a Case wedged; resuming it is deferred.
+ *
+ * That second clause is the whole of C3's correctness, and it is one clause
+ * moving from implicit to explicit. Until increment 22 the rule read "pending"
+ * alone, justified by "a Run left pending while no process holds the lock
+ * belonged to a process that is gone" — an inference that was sound only because
+ * the writer lock spanned the entire Run. Once the lock is released between
+ * transitions that inference becomes false, and a second invocation would record
+ * a Run that is genuinely executing as interrupted. The run lock is the evidence
+ * that replaces it: its holder is alive by construction, so a Run's own write
+ * sessions cannot sweep it and no other process can either.
+ *
+ * Three properties follow, and the third is a deliberate false negative stated
+ * rather than discovered:
+ *
+ * - a **live** Run is never recorded as interrupted, by any process, including
+ *   itself;
+ * - a **crashed** Run is recorded as interrupted by the next command that opens
+ *   a write session, and its stale run lock is reclaimed with the same warning a
+ *   stale writer lock earns;
+ * - while a Run executes, a *previously* crashed Run is **not** swept, because
+ *   the predicate asks "is any Run live", not "is this Run live". It is swept by
+ *   the next command that runs with no Run executing. That is a **late sweep,
+ *   never a corruption**, and it is the correct direction to be wrong in.
+ *   `run start` sweeps before it takes its own run lock, so a crash followed by
+ *   a restart heals immediately.
+ *
+ * **No third state.** `unknown` and `inconclusive` stay on §8's deletion list:
+ * "is a process holding this project's run lock alive" has two answers on one
+ * machine, and the residual — pid reuse after a crash — leaves a Run honestly
+ * `pending` until it is swept rather than in an unknown state.
  */
 async function recordInterruptedRuns(
   ports: ApplicationPorts,
@@ -169,6 +199,13 @@ async function recordInterruptedRuns(
 ): Promise<{ state: ProjectionState; interrupted: readonly string[] }> {
   const stale = [...state.runs.values()].filter((run) => run.execution === 'pending');
   if (stale.length === 0) return { state, interrupted: [] };
+
+  const holder = await ports.runLock.inspect();
+  if (holder?.alive) return { state, interrupted: [] };
+  // Nothing is executing, so whoever left the run lock behind is gone and the
+  // file goes with them. Every caller of this holds the writer lock, and so does
+  // every acquisition of the run lock, so the two never race.
+  if (holder) await ports.runLock.reclaimIfStale();
 
   let current = state;
   for (const run of stale) {
@@ -189,9 +226,20 @@ export interface MutatingSession {
 }
 
 /**
- * Run a mutating command under the single-writer lock: replay portable truth,
- * record any Run the previous process abandoned, then hand the caller a
- * session whose appends keep the projection in step.
+ * Run **one transition** under the single-writer lock: replay portable truth,
+ * record any Run an earlier process abandoned, then hand the caller a session
+ * whose appends keep the projection in step.
+ *
+ * Since C3 (ADR-0030 D-B) a session is short by construction. `run start` no
+ * longer wraps a whole Run in one of these: each transition opens its own, and
+ * no step executes while the lock is held. Two rules follow for every caller:
+ *
+ * - **compute the transition inside the session**, from the state this session
+ *   replayed. The world can move between a Run's transitions, and a transition
+ *   computed from a stale projection would be a transition nobody authorized;
+ * - **facts about anything but the caller's own Run must be read fresh here**.
+ *   The publish grant is the concrete one: a human may record a superseding
+ *   acceptance while a Run executes, and a withdrawn grant must not publish.
  */
 export async function withWriteSession<T>(
   ports: ApplicationPorts,

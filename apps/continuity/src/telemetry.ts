@@ -136,8 +136,12 @@ export class OpenTelemetryAdapter implements TelemetryPort {
       { attributes: continuityAttributes(options?.attributes ?? {}) },
       parentContextFor(options?.parentTraceparent),
     );
+    const context = span.spanContext();
     return {
-      traceId: span.spanContext().traceId,
+      traceId: context.traceId,
+      traceparent:
+        `00-${context.traceId}-${context.spanId}-` +
+        `${(context.traceFlags & TraceFlags.SAMPLED).toString(16).padStart(2, '0')}`,
       setAttributes: (attributes) => {
         span.setAttributes(continuityAttributes(attributes));
       },
@@ -164,6 +168,10 @@ export class OpenTelemetryAdapter implements TelemetryPort {
 export function resilientTelemetry(inner: TelemetryPort): TelemetryPort {
   const noopHandle = (traceId: string): SpanHandle => ({
     traceId,
+    // The all-zero span id continues W3C's "no trace": a child started from it
+    // gets no trace either, which is the honest answer when instrumentation
+    // failed, rather than a plausible-looking correlation.
+    traceparent: `00-${traceId}-${'0'.repeat(16)}-00`,
     setAttributes: () => undefined,
     recordFailure: () => undefined,
     end: () => undefined,
@@ -182,6 +190,7 @@ export function resilientTelemetry(inner: TelemetryPort): TelemetryPort {
       }
       return {
         traceId: handle.traceId,
+        traceparent: handle.traceparent,
         setAttributes: (attributes) => {
           try {
             handle.setAttributes(attributes);

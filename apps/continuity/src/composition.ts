@@ -34,6 +34,7 @@ import {
   projectBriefFile,
   projectProcedureFile,
   readConsumerFile,
+  runLockHeldMessage,
   Sha256Digest,
   SystemClock,
   writeConsumerFile,
@@ -150,7 +151,18 @@ export function compose(options: CompositionOptions): Composition {
     ledger,
     profiles: new JsonProfileStore({ file: paths.profileFile }),
     evidence: new ContentAddressedEvidenceStore({ dir: paths.evidenceDir, digest }),
+    // Two locks, one mechanism (ADR-0030 D-B). The writer lock is taken for one
+    // transition at a time; the run lock is held by a Run for its whole
+    // duration, and is what carries a Run's liveness and keeps one Run at a
+    // time. Both live inside `.continuity/lock/` so that increment 11's
+    // write-if-absent `.gitignore` stays byte-unchanged.
     lock: new FileLock({ file: paths.lockFile, clock, warn: options.warn }),
+    runLock: new FileLock({
+      file: paths.runLockFile,
+      clock,
+      warn: options.warn,
+      describeHeld: runLockHeldMessage,
+    }),
     telemetry: resilientTelemetry(telemetryAdapter),
     diagnostics,
     scanner: new DeterministicProjectScanner({ root: options.projectRoot }),

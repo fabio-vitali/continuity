@@ -1,4 +1,10 @@
-import type { Case, Decision, DomainEvent, PendingEvent } from '@continuity/contracts/runtime';
+import type {
+  Case,
+  Decision,
+  DomainEvent,
+  PendingEvent,
+  ProcedureDefinition,
+} from '@continuity/contracts/runtime';
 import { toRecord, validateRecord } from '@continuity/contracts/runtime';
 import { describe, expect, it } from 'vitest';
 
@@ -28,6 +34,7 @@ import type {
   CheckEvaluation,
   CheckEvaluationRequest,
   CheckEvaluatorPort,
+  CommandRunnerPort,
   LedgerPort,
   ModelInvocationPort,
 } from './ports.js';
@@ -736,13 +743,47 @@ describe('fail-closed persistence', () => {
   });
 });
 
-describe('the interruption rule rests on the writer lock being held for the whole Run', () => {
-  /** Stamps every append with whether the writer lock was held at that moment. */
+/**
+ * A process that dies inside a step. Nothing catches it, so the Run is left
+ * `pending` in the ledger exactly as a killed process would leave it — which is
+ * the state the interruption rule has to judge.
+ */
+class ThrowingCommandRunner implements CommandRunnerPort {
+  async run(): Promise<never> {
+    throw new Error('the process died while the declared command was running');
+  }
+}
+
+/**
+ * C3's premise, pinned — the replacement for increment 15's pin of its opposite
+ * (ADR-0030 D-F).
+ *
+ * Increment 15 asserted that the writer lock was held across the **entire** Run,
+ * because `recordInterruptedRuns` read a Run left pending as proof that the
+ * process which started it was gone, and that inference was sound only while the
+ * lock spanned the Run (ADR-0023 D-C). C3 landed in increment 22 with the
+ * evidence that makes the correction sound: a **run lock**, the same PID-file
+ * mechanism in a second instance, so liveness survives the writer lock's
+ * release.
+ *
+ * This block keeps that block's purpose and its witness machinery, and inverts
+ * its polarity. The tripwire now fires in **both** directions: a regression to
+ * one long session fails assertions 1 and 2, and a release of the run lock
+ * between transitions fails assertion 3.
+ */
+describe('no long work under the writer lock, and a run lock that carries the Run', () => {
+  /** Stamps every append with which locks were held at that moment. */
   class LockWitnessLedger implements LedgerPort {
-    readonly appends: { type: string; lockHeld: boolean; releasesSoFar: number }[] = [];
+    readonly appends: {
+      type: string;
+      lockHeld: boolean;
+      runLockHeld: boolean;
+      releasesSoFar: number;
+    }[] = [];
     constructor(
       private readonly delegate: LedgerPort,
       private readonly lock: RecordingLock,
+      private readonly runLock: RecordingLock,
     ) {}
     read(): Promise<DomainEvent[]> {
       return this.delegate.read();
@@ -752,6 +793,7 @@ describe('the interruption rule rests on the writer lock being held for the whol
         this.appends.push({
           type: event.type,
           lockHeld: this.lock.held,
+          runLockHeld: this.runLock.held,
           releasesSoFar: this.lock.released,
         });
       }
@@ -759,20 +801,162 @@ describe('the interruption rule rests on the writer lock being held for the whol
     }
   }
 
-  it('holds the lock from run.started to the transition that ends the Run', async () => {
-    // `recordInterruptedRuns` reads a Run left `running` as proof that the
-    // process which started it is gone. That is sound only while the lock is
-    // held for the whole Run: release it between transitions and a second
-    // invocation acquires it, sees a Run that is genuinely executing, and
-    // records it as interrupted — corrupting the record of a live Run. C3 was
-    // cut for that reason (ADR-0023 D-C) and filed with deferral entry 4; this
-    // test is what makes whoever lands it trip a red assertion instead.
-    const lock = new RecordingLock();
+  /**
+   * Stamps the moment each step's executor is actually invoked with whether the
+   * writer lock was held. This is the assertion increment 15's polarity forbade,
+   * and it is the whole of C3 said as a property.
+   */
+  function witnessExecutors(ports: ApplicationPorts, lock: RecordingLock) {
+    const seen: { executor: string; writerLockHeld: boolean }[] = [];
+    const note = (executor: string) => seen.push({ executor, writerLockHeld: lock.held });
+    const { commands, models, checks, publication, workspace } = ports;
+    return {
+      seen,
+      ports: {
+        ...ports,
+        commands: {
+          run: async (spec, options) => {
+            // A delegation step is the same port with a Brief on stdin; the
+            // worker is named apart because D-F names it apart.
+            note(options?.stdin === undefined ? 'command' : 'worker');
+            return commands.run(spec, options);
+          },
+        },
+        models: {
+          invoke: async (request) => {
+            note('model');
+            return models.invoke(request);
+          },
+        },
+        checks: {
+          evaluate: async (request) => {
+            note('check');
+            return checks.evaluate(request);
+          },
+        },
+        // Delegated explicitly rather than spread: these doubles are classes, so
+        // their methods live on the prototype and a spread would drop them.
+        workspace: {
+          create: () => workspace.create(),
+          observeSource: () => workspace.observeSource(),
+          diff: (space, bytes) => workspace.diff(space, bytes),
+          dispose: (space) => workspace.dispose(space),
+          assertCaptureTarget: (path) => workspace.assertCaptureTarget(path),
+          captureDiff: (path, patch) => workspace.captureDiff(path, patch),
+          commitObserved: async (space, message) => {
+            note('workspace-commit');
+            return workspace.commitObserved(space, message);
+          },
+        },
+        publication: {
+          resolveTarget: () => publication.resolveTarget(),
+          assertPublishCredential: () => publication.assertPublishCredential(),
+          pushCandidate: async (request) => {
+            note('publication-push');
+            return publication.pushCandidate(request);
+          },
+          openPullRequest: async (request) => {
+            note('publication-pull-request');
+            return publication.openPullRequest(request);
+          },
+          remoteRefSha: async (target, ref) => {
+            note('publication-read-back');
+            return publication.remoteRefSha(target, ref);
+          },
+        },
+      } satisfies ApplicationPorts,
+    };
+  }
+
+  /** Everything a publishing Run needs, so the publication port is exercised too. */
+  const PUBLISH_PROCEDURE: ProcedureDefinition = {
+    ...DELEGATION_PROCEDURE,
+    procedureId: 'project.delegate-verify-publish',
+    mutating: true,
+    steps: [
+      ...DELEGATION_PROCEDURE.steps,
+      { stepId: 'publish-candidate', title: 'Publish the candidate', executor: 'publish' },
+    ],
+  };
+
+  async function publishingRun(overrides: TestPortsOverrides = {}) {
+    const lock = new RecordingLock(4242);
+    const runLock = new RecordingLock(4242);
+    const base = createTestPorts({
+      lock,
+      runLock,
+      definitions: new StubDefinitions(PUBLISH_PROCEDURE),
+      scanner: new StubScanner({
+        ...PROPOSAL,
+        commands: { ...PROPOSAL.commands, worker: WORKER_COMMAND },
+      }),
+      workspace: new StubWorkspace({
+        diff: {
+          changedPaths: ['src/outbox.ts'],
+          filesChanged: 1,
+          insertions: 3,
+          deletions: 1,
+          patch: 'diff --git a/src/outbox.ts b/src/outbox.ts\n',
+        },
+      }),
+      publication: new StubPublication(),
+      ...overrides,
+    });
+    return { lock, runLock, base };
+  }
+
+  it('never holds the writer lock while a step executes', async () => {
+    const { lock, runLock, base } = await publishingRun();
+    const witness = witnessExecutors(base, lock);
+    const ports = witness.ports;
+
+    const proposal = await proposeProfile(ports);
+    await acceptProfileProposal(ports, TEST_ENVELOPE, {
+      proposal,
+      reasonCode: 'matches-observed-facts',
+    });
+    const submitted = await submitSignal(ports, TEST_ENVELOPE, { envelope: SIGNAL_ENVELOPE });
+    if (submitted.outcome !== 'accepted') throw new Error('expected an accepted Signal');
+    const opened = await openCaseCommand(ports, TEST_ENVELOPE, {
+      fromSignalId: submitted.signal.signalId,
+      title: 'Verify the declared outbox test',
+      intendedOutcome: 'The declared outbox test passes with Proof.',
+      conditionStatement: `The declared test "${TEST_NAME}" passes.`,
+      checkId: CHECK_ID,
+      checkVersion: '1.0.0',
+      params: { test_name: TEST_NAME },
+    });
+    await acceptCaseCommand(ports, TEST_ENVELOPE, {
+      caseId: opened.case.caseId,
+      reasonCode: 'outcome-agreed',
+      mayPublish: true,
+    });
+
+    const result = await startRunCommand(ports, TEST_ENVELOPE, {
+      caseId: opened.case.caseId,
+      procedureId: PUBLISH_PROCEDURE.procedureId,
+      procedureVersion: PUBLISH_PROCEDURE.version,
+    });
+    expect(result.verification).toBe('passed');
+
+    // Every executor D-F names ran, and not one of them ran under the lock.
+    const executors = new Set(witness.seen.map((entry) => entry.executor));
+    for (const expected of ['worker', 'command', 'check', 'publication-push']) {
+      expect(executors.has(expected), `${expected} never ran`).toBe(true);
+    }
+    expect(witness.seen.filter((entry) => entry.writerLockHeld)).toEqual([]);
+    expect(runLock.held).toBe(false);
+  });
+
+  it('acquires and releases the writer lock once per transition', async () => {
+    const lock = new RecordingLock(4242);
+    const runLock = new RecordingLock(4242);
     const witness = new LockWitnessLedger(
       new InMemoryLedger({ ids: countingIds(1000), clock: new FixedClock() }),
       lock,
+      runLock,
     );
-    const ports = await acceptedProject({ lock, ledger: witness });
+    const ports = await acceptedProject({ lock, runLock, ledger: witness });
     const { case: opened } = await walkToAcceptedCase(ports);
     const result = await startOfficialRun(ports, opened.caseId);
     expect(result.verification).toBe('passed');
@@ -784,16 +968,140 @@ describe('the interruption rule rests on the writer lock being held for the whol
     expect(started).toBeGreaterThanOrEqual(0);
     expect(ended).toBeGreaterThan(started);
 
+    // Held at the moment of every append — an append is a transition, and a
+    // transition is exactly what the writer lock still protects.
     const acrossTheRun = witness.appends.slice(started, ended + 1);
     expect(acrossTheRun.map((append) => append.lockHeld)).toEqual(acrossTheRun.map(() => true));
-    // Not merely held at both ends: never released and re-acquired between them.
-    expect(witness.appends[ended]?.releasesSoFar).toBe(witness.appends[started]?.releasesSoFar);
-    // And the Run's own session took the lock exactly once and gave it back.
+
+    // The inversion. Increment 15 asserted these were equal; C3 asserts the
+    // ending transition took place after strictly more releases, one per
+    // transition in between.
+    const releasesAtStart = witness.appends[started]?.releasesSoFar ?? 0;
+    const releasesAtEnd = witness.appends[ended]?.releasesSoFar ?? 0;
+    expect(releasesAtEnd).toBeGreaterThan(releasesAtStart);
+    const transitionsBetween = new Set(
+      witness.appends
+        .slice(started, ended)
+        .map((append) => append.releasesSoFar)
+        // `check.evaluated` and its `run.step.completed` are appended together,
+        // as one transition, so they share a release count.
+        .map(String),
+    ).size;
+    expect(releasesAtEnd - releasesAtStart).toBe(transitionsBetween);
+
+    // The Run took the writer lock once per transition, and gave every one back.
     expect(
-      lock.operations.filter((entry) => entry === 'acquire:continuity.run.start'),
-    ).toHaveLength(1);
+      lock.operations.filter((entry) => entry === 'acquire:continuity.run.start').length,
+    ).toBeGreaterThan(1);
     expect(lock.operations.at(-1)).toBe('release:continuity.run.start');
     expect(lock.released).toBe(lock.acquired);
+  });
+
+  it('holds one run lock across the whole Run, acquired once and released last', async () => {
+    const lock = new RecordingLock(4242);
+    const runLock = new RecordingLock(4242);
+    const witness = new LockWitnessLedger(
+      new InMemoryLedger({ ids: countingIds(1000), clock: new FixedClock() }),
+      lock,
+      runLock,
+    );
+    const ports = await acceptedProject({ lock, runLock, ledger: witness });
+    const { case: opened } = await walkToAcceptedCase(ports);
+    await startOfficialRun(ports, opened.caseId);
+
+    const started = witness.appends.findIndex((append) => append.type === 'run.started');
+    const ended = witness.appends.findIndex((append) => append.type === 'run.completed');
+    const acrossTheRun = witness.appends.slice(started, ended + 1);
+    expect(acrossTheRun.map((append) => append.runLockHeld)).toEqual(acrossTheRun.map(() => true));
+
+    // Exactly once, and given back after the writer lock's last release: the
+    // Run's liveness outlives every transition and nothing else.
+    expect(runLock.acquired).toBe(1);
+    expect(runLock.released).toBe(1);
+    expect(runLock.operations.at(-1)).toBe('release:continuity.run.start');
+    expect(runLock.held).toBe(false);
+  });
+
+  it('keeps every event of a Run on one trace', async () => {
+    const telemetry = new FakeTelemetry();
+    const ports = await acceptedProject({
+      telemetry,
+      lock: new RecordingLock(4242),
+      runLock: new RecordingLock(4242),
+    });
+    const { case: opened } = await walkToAcceptedCase(ports);
+    const result = await startOfficialRun(ports, opened.caseId);
+
+    const events = await ports.ledger.read();
+    const runEvents = events.filter((event) => event.seq >= 7);
+    expect(runEvents.length).toBeGreaterThan(3);
+    expect(new Set(runEvents.map((event) => event.traceId))).toEqual(new Set([result.run.traceId]));
+  });
+
+  /**
+   * The interruption rule under its new premise, driven directly (D-C). It is
+   * one clause moving from implicit to explicit: pending **and no live run
+   * lock**.
+   */
+  it('leaves a pending Run alone while its run lock is live', async () => {
+    const runLock = new RecordingLock(4242);
+    const ports = await acceptedProject({ runLock, commands: new ThrowingCommandRunner() });
+    const { case: opened } = await walkToAcceptedCase(ports);
+    await expect(startOfficialRun(ports, opened.caseId)).rejects.toThrow(/the process died/);
+
+    // The Run is pending, and the process that owns it is alive: exactly the
+    // interleaving increment 15 said would corrupt a live Run's record.
+    const before = await readState(ports);
+    const runId = [...before.runs.keys()][0];
+    expect(before.runs.get(runId ?? '')?.execution).toBe('pending');
+    runLock.plant();
+    runLock.holderAlive = true;
+
+    await submitSignal(
+      ports,
+      { ...TEST_ENVELOPE, idempotencyKey: 'idem-bystander' },
+      {
+        envelope: {
+          ...SIGNAL_ENVELOPE,
+          id: 'SIG-2000',
+          data: { ...SIGNAL_ENVELOPE.data, fingerprint: 'other' },
+        },
+      },
+    );
+
+    const events = await ports.ledger.read();
+    expect(events.some((event) => event.type === 'run.interrupted')).toBe(false);
+    expect(runLock.reclaimed).toEqual([]);
+  });
+
+  it('records a pending Run interrupted when no run lock is live, and reclaims the file', async () => {
+    const runLock = new RecordingLock(4242);
+    const ports = await acceptedProject({ runLock, commands: new ThrowingCommandRunner() });
+    const { case: opened } = await walkToAcceptedCase(ports);
+    await expect(startOfficialRun(ports, opened.caseId)).rejects.toThrow(/the process died/);
+
+    // The same state, with the process gone: the lock file is what says so.
+    runLock.plant();
+    runLock.holderAlive = false;
+
+    await submitSignal(
+      ports,
+      { ...TEST_ENVELOPE, idempotencyKey: 'idem-bystander' },
+      {
+        envelope: {
+          ...SIGNAL_ENVELOPE,
+          id: 'SIG-2000',
+          data: { ...SIGNAL_ENVELOPE.data, fingerprint: 'other' },
+        },
+      },
+    );
+
+    const events = await ports.ledger.read();
+    expect(events.some((event) => event.type === 'run.interrupted')).toBe(true);
+    expect(runLock.reclaimed).toHaveLength(1);
+    // The Case is left open, exactly as invariant 5 requires.
+    const state = project(events);
+    expect(state.cases.get(opened.caseId)?.lifecycle).toBe('open');
   });
 });
 
