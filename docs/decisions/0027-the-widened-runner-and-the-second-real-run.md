@@ -558,7 +558,33 @@ gets likelier with every reviewed minute. It has still not fired.
 
 ### D-L. Self-hosting: eleven facts, and this increment's own Case
 
-_(Recorded at checkpoint 7.)_
+**Eleven. No twelfth, and here is why.** This increment writes no new committed
+record in this repository: the widening is a development tool, the real run's
+record evaporated with its copy (D-G), and nothing here changes what this
+repository's own `.continuity/` holds. The twelfth already filed — "every
+committed Brief still hashes to the digest its acceptance recorded" — is earned
+the day _this_ repository delegates on itself, which is a rung-2 event and not
+this increment. **The count is not a score:** increments 13 and 15 declined one,
+14 earned one, 16 re-shaped one, 17 and 18 declined one, and this one declines
+one.
+
+**The run.** Signal **`sig-098e7fabc8d9`** captured (accepted, not deduplicated —
+its fingerprint `continuity:increment-completed:19` is new); Case
+**`case-20eef43b4ecc`** opened from the committed proposal
+`.continuity/cases/increment-19.case.json` with `case open --from` and accepted
+by Decision **`dec-93b1b1295c02`**; Run **`run-9d34c68bf65a`** verified **eleven
+of eleven** declared facts with Proof, on the already-accepted
+`project.increment-is-complete@1.0.0` — bytes and digest untouched. The ledger
+stands at **459 events**. The ADR number derives as increment + 8 → **27**, and
+no constant in `tools/self-host/` changed.
+
+`case open --from` was invoked **once** this time. The stray
+`case-d657fe1d361b` increment 18 opened by an operator's misread stays where it
+is — proposed, open, with no Decision and no Run, forever — because the record is
+append-only and there is no `cancel`.
+
+**Fact eleven is untouched.** No ledger was converted, no shape frozen, no second
+seam; the one seam increment 16 created is still the only one.
 
 ### D-M. Nestfolio: no act at all
 
