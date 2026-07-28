@@ -1,8 +1,4 @@
-import type {
-  CommandOutcome,
-  ProcedureDefinition,
-  StudioSnapshot,
-} from '@continuity/contracts/runtime';
+import type { ProcedureDefinition, StudioSnapshot } from '@continuity/contracts/runtime';
 import {
   acceptCaseCommand,
   acceptProfileProposal,
@@ -12,6 +8,7 @@ import {
   startRunCommand,
   submitSignal,
   type ApplicationPorts,
+  type CommandOutcome,
   type CommandRunnerPort,
 } from '@continuity/core';
 import {
