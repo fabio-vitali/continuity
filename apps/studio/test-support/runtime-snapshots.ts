@@ -2,6 +2,7 @@ import type { ProcedureDefinition, StudioSnapshot } from '@continuity/contracts/
 import {
   acceptCaseCommand,
   acceptProfileProposal,
+  acceptProjectBrief,
   buildStudioSnapshot,
   openCaseCommand,
   proposeProfile,
@@ -161,6 +162,31 @@ export async function delegatedRunSnapshot(): Promise<StudioSnapshot> {
     caseId: opened.caseId,
     procedureId: DELEGATION_PROCEDURE.procedureId,
     procedureVersion: DELEGATION_PROCEDURE.version,
+  });
+  return buildStudioSnapshot(ports, SNAPSHOT_OPTIONS);
+}
+
+/**
+ * A project that has **accepted a Brief** (ADR-0032 D-I).
+ *
+ * This repository's own ledger carries no accepted Brief — nothing here
+ * delegates — so the rows the Project view gained have to be produced somewhere,
+ * and this produces them the same way everything else in this module does: by
+ * running the real acceptance command over the real engine.
+ *
+ * The Brief accepted here is deliberately **not** the one the delegation stub
+ * loads. Its acceptance pins the digest of these exact bytes; the stub Brief
+ * source returns a fixed digest of its own, and binding the two together would
+ * be arranging a coincidence rather than exercising anything.
+ */
+export async function acceptedBriefSnapshot(): Promise<StudioSnapshot> {
+  const ports = await acceptedProject({});
+  await acceptProjectBrief(ports, TEST_ENVELOPE, {
+    briefId: 'project.fix-the-outbox',
+    version: '1.0.0',
+    text: '# Fix the outbox\n\nMake the declared outbox test pass. Change nothing else.\n',
+    location: '.continuity/briefs/project.fix-the-outbox.1.0.0.brief.md',
+    reasonCode: 'reviewed-and-accepted',
   });
   return buildStudioSnapshot(ports, SNAPSHOT_OPTIONS);
 }

@@ -19,7 +19,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import {
   ACCEPTANCE_FILES,
@@ -4329,6 +4329,72 @@ async function runSecondReaderScenario(tarball) {
         JSON.parse(cli(['inspect', 'case', caseId, '--format', 'json']).stdout).acceptance ===
           'accepted',
       `exit ${typed.status}: ${typed.stderr}`,
+    );
+
+    // ── 11. The Briefs this project accepted (ADR-0032 D-I). ADR-0031
+    //    deviation 5 left the Project view listing accepted Procedures but not
+    //    accepted Briefs and stated the gap on the page. It is closed by
+    //    extending the snapshot's declared list of query inputs, and here it is
+    //    at the packed CLI: a page written before any Brief was accepted says so
+    //    plainly, and a page written after names what the acceptance pinned.
+    check(
+      'before any Brief is accepted, the page says so rather than staying silent',
+      readFileSync(page, 'utf8').includes('No Brief has been accepted in this project yet.'),
+    );
+    check(
+      'and the page no longer claims a gap it does not have',
+      !readFileSync(page, 'utf8').includes('gap in the view'),
+    );
+
+    const briefPath = join(
+      consumer,
+      '.continuity',
+      'briefs',
+      'project.fix-the-outbox.1.0.0.brief.md',
+    );
+    mkdirSync(dirname(briefPath), { recursive: true });
+    writeFileSync(
+      briefPath,
+      '# Fix the outbox\n\nMake the declared outbox test pass. Change nothing else.\n',
+      'utf8',
+    );
+    const acceptedBrief = JSON.parse(
+      cli([
+        'brief',
+        'accept',
+        '.continuity/briefs/project.fix-the-outbox.1.0.0.brief.md',
+        '--reason',
+        'reviewed-and-accepted',
+        '--format',
+        'json',
+      ]).stdout,
+    );
+    cli(['studio']);
+    const withBrief = readFileSync(page, 'utf8');
+    const briefSnapshot = JSON.parse(withBrief.match(SNAPSHOT_PAYLOAD)[1]);
+    check(
+      'the page names the accepted Brief and the digest the acceptance pinned',
+      briefSnapshot.project.briefs.length === 1 &&
+        briefSnapshot.project.briefs[0].id === 'project.fix-the-outbox' &&
+        briefSnapshot.project.briefs[0].digest === acceptedBrief.digest &&
+        briefSnapshot.project.briefs[0].acceptance_decision_id ===
+          acceptedBrief.decision.decision_id &&
+        withBrief.includes('project.fix-the-outbox'),
+      JSON.stringify(briefSnapshot.project.briefs),
+    );
+    check(
+      'it says what the acceptance recorded — bytes pinned — and claims nothing about the work',
+      briefSnapshot.project.briefs[0].provenance_note.includes('pinned their digest') &&
+        briefSnapshot.project.briefs[0].provenance_note.includes(
+          'nothing about any work it describes',
+        ) &&
+        FORBIDDEN_CLAIMS.filter((claim) => withBrief.toLowerCase().includes(claim.phrase))
+          .length === 0,
+      briefSnapshot.project.briefs[0].provenance_note,
+    );
+    check(
+      'and the Brief’s own prose is not on the page: what is shown is what was pinned',
+      !withBrief.includes('Change nothing else'),
     );
 
     // ── 7. It succeeds while a Run executes. Since C3 a short read command is

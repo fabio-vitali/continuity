@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import App from '../src/App';
 import {
+  acceptedBriefSnapshot,
   confirmedPublishSnapshot,
   delegatedRunSnapshot,
   failedVerificationSnapshot,
@@ -187,5 +188,31 @@ describe('the four views', () => {
     const { text } = renderPage(await delegatedRunSnapshot());
     expect(text()).toContain('no mutation authority');
     expect(text()).toContain('Deduplication is by fingerprint');
+  });
+
+  /**
+   * ADR-0032 D-I: the gap ADR-0031 deviation 5 stated on this page is closed.
+   * Two things are asserted — the rows are there, and the sentence that said
+   * they were missing is gone, so the page never claims a gap it no longer has.
+   */
+  it('lists the Briefs the project accepted, with the digest the acceptance pinned', async () => {
+    const { text } = renderPage(await acceptedBriefSnapshot());
+    const project = screen.getByRole('region', { name: 'Project' });
+    const rendered = within(project).getByText(/Briefs this project has accepted/);
+    expect(rendered).toBeTruthy();
+    expect(text()).toContain('project.fix-the-outbox@1.0.0');
+    expect(text()).toContain('read these exact bytes and pinned their digest');
+    // Rule 11 again, on the rows themselves: an accepted Brief is recorded, and
+    // nothing about it reads as reviewed, approved, or done.
+    expect(findForbiddenClaims(text())).toEqual([]);
+    // The Brief's own prose is not rendered: what is shown is what was pinned.
+    expect(text()).not.toContain('Change nothing else');
+    // And the page no longer says the listing is missing.
+    expect(text()).not.toContain('gap in the view');
+  });
+
+  it('says so plainly when no Brief has been accepted', async () => {
+    const { text } = renderPage(await delegatedRunSnapshot());
+    expect(text()).toContain('No Brief has been accepted in this project yet.');
   });
 });

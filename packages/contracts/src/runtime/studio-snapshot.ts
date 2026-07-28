@@ -80,6 +80,25 @@ export interface StudioProcedure {
   readonly acceptance_decision_id: string | null;
 }
 
+/**
+ * A Brief a human accepted, with what the acceptance pinned (ADR-0032 D-I).
+ *
+ * Accepting a Brief records that a person read these exact bytes and pinned
+ * their digest; it says nothing about the work being reviewed, approved or done
+ * (rule 11). The Brief loads at Run time only while the file still hashes to
+ * `digest`, and an edit refuses by name exactly as a drifted Procedure does.
+ */
+export interface StudioBrief {
+  readonly id: string;
+  readonly version: string;
+  readonly provenance: 'project';
+  readonly provenance_note: string;
+  readonly digest: string;
+  readonly bytes: number;
+  readonly accepted_at: string;
+  readonly acceptance_decision_id: string;
+}
+
 export interface StudioProject {
   readonly project_name: string;
   readonly mode: string;
@@ -91,6 +110,7 @@ export interface StudioProject {
   readonly facts: readonly StudioFact[];
   readonly commands: readonly StudioCommand[];
   readonly procedures: readonly StudioProcedure[];
+  readonly briefs: readonly StudioBrief[];
 }
 
 /**

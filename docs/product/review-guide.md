@@ -83,9 +83,7 @@ Answer by number; a short **yes/no + correction** is enough.
    any of them missing an input it needs?
 5. Is it clear at every point that the page decides nothing — and that the CLI is
    still where every act happens?
-6. Is anything on the page a fact the product does not actually hold? (The
-   Project view, for one, does not list accepted Briefs: a Brief appears on the
-   delegated step that used it, because that is where the record carries it.)
+6. Is anything on the page a fact the product does not actually hold?
 7. Which view would you want first if you could only have one, and what would you
    cut from the other three?
 

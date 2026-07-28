@@ -17,13 +17,15 @@ import { shortDigest, when } from '../lib/format';
  *
  * The reviewed Profile with its digest, the bound commands with the bounds a
  * human approved — the environment list included, because that list is the only
- * door into a command's environment — and the Procedures every Run was bound
- * to, with where each one's authority came from.
+ * door into a command's environment — the Procedures every Run was bound to,
+ * with where each one's authority came from, and the Briefs this project has
+ * accepted.
  *
- * **What is not here, said rather than omitted:** the accepted Briefs. A Brief
- * appears on the delegated step that used it, because that is where the record
- * carries it; no query result this page is built from lists them (ADR-0031
- * D-E). It is a gap in the view, not a gap in the record.
+ * The Briefs arrived in increment 24 (ADR-0032 D-I), closing the gap ADR-0031
+ * deviation 5 stated on this page. They are closed the honest way: the
+ * snapshot's **declared list of application-query inputs** gained a query over
+ * accepted Briefs, on the same footing as the others, rather than this view
+ * reaching past that list for them.
  */
 export function ProjectView({ project, actorNote }: { project: StudioProject; actorNote: string }) {
   return (
@@ -145,6 +147,55 @@ export function ProjectView({ project, actorNote }: { project: StudioProject; ac
               {procedure.id}@{procedure.version}
             </span>
             : {procedure.provenance_note}
+          </Note>
+        ))}
+      </Panel>
+
+      <Panel>
+        <div className="panel__head">
+          <h3>Briefs this project has accepted</h3>
+          <Register of="recorded" />
+        </div>
+        {project.briefs.length === 0 ? (
+          <Empty>No Brief has been accepted in this project yet.</Empty>
+        ) : (
+          <table>
+            <caption>
+              Accepting a Brief records that a person read these exact bytes and pinned their
+              digest. It records nothing about the work the text describes.
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Brief</th>
+                <th scope="col">Provenance</th>
+                <th scope="col">Digest</th>
+                <th scope="col">Size</th>
+                <th scope="col">Accepted</th>
+              </tr>
+            </thead>
+            <tbody>
+              {project.briefs.map((brief) => (
+                <tr key={`${brief.id}@${brief.version}`}>
+                  <td className="mono">
+                    {brief.id}@{brief.version}
+                  </td>
+                  <td>{brief.provenance}</td>
+                  <td className="mono">{shortDigest(brief.digest)}</td>
+                  <td>{brief.bytes} bytes</td>
+                  <td>
+                    {when(brief.accepted_at)} · {brief.acceptance_decision_id}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        {project.briefs.map((brief) => (
+          <Note key={`${brief.id}@${brief.version}-note`} tight>
+            <span className="mono">
+              {brief.id}@{brief.version}
+            </span>
+            : {brief.provenance_note}
           </Note>
         ))}
       </Panel>

@@ -1,6 +1,7 @@
 import { FORBIDDEN_CLAIMS, findForbiddenClaims } from '@continuity/contracts/runtime';
 import { describe, expect, it } from 'vitest';
 
+import { acceptProjectBrief } from './application/briefs.js';
 import { acceptCaseCommand, openCaseCommand } from './application/cases.js';
 import { acceptProfileProposal, proposeProfile } from './application/onboarding.js';
 import { startRunCommand } from './application/runs.js';
@@ -14,6 +15,7 @@ import {
   explainRun,
   inspectCase,
   inspectSignal,
+  listAcceptedBriefs,
   listCases,
   listRuns,
   listSignals,
@@ -89,6 +91,7 @@ async function gather(ports: ApplicationPorts): Promise<StudioSnapshotInputs> {
   const signals = await listSignals(ports);
   const cases = await listCases(ports);
   const runs = await listRuns(ports);
+  const acceptedBriefs = await listAcceptedBriefs(ports);
   return {
     generatedAt: '2026-07-28T00:00:00.000Z',
     continuityVersion: OPTIONS.continuityVersion,
@@ -98,6 +101,7 @@ async function gather(ports: ApplicationPorts): Promise<StudioSnapshotInputs> {
     signals,
     cases,
     runs,
+    acceptedBriefs,
     inspectedSignals: await Promise.all(
       signals.map((signal) => inspectSignal(ports, signal.signalId)),
     ),
@@ -215,6 +219,50 @@ describe('the Studio snapshot is a reading of the record', () => {
     });
     const ran = await buildStudioSnapshot(ports, OPTIONS);
     expect(ran.cases[0]?.next_command).toBeNull();
+  });
+
+  /**
+   * ADR-0032 D-I. ADR-0031 deviation 5 left the Project view listing accepted
+   * Procedures but not accepted Briefs, and stated the gap on the page. The gap
+   * is closed by **extending the declared list of query inputs**, so the two
+   * things worth asserting are that the rows are there and that they read as an
+   * acceptance of bytes rather than as an approval of work.
+   */
+  it('lists the Briefs this project accepted, with what the acceptance pinned', async () => {
+    const ports = await acceptedProject();
+    const before = await buildStudioSnapshot(ports, OPTIONS);
+    expect(before.project.briefs).toEqual([]);
+
+    const text = '# Fix the outbox\n\nMake the declared test pass. Change nothing else.\n';
+    const accepted = await acceptProjectBrief(ports, TEST_ENVELOPE, {
+      briefId: 'project.fix-the-outbox',
+      version: '1.0.0',
+      text,
+      location: '.continuity/briefs/project.fix-the-outbox.1.0.0.brief.md',
+      reasonCode: 'reviewed-and-accepted',
+    });
+
+    const after = await buildStudioSnapshot(ports, OPTIONS);
+    expect(after.project.briefs).toHaveLength(1);
+    const [brief] = after.project.briefs;
+    if (!brief) throw new Error('expected the accepted Brief to be listed');
+    expect(brief.id).toBe('project.fix-the-outbox');
+    expect(brief.version).toBe('1.0.0');
+    expect(brief.provenance).toBe('project');
+    // The digest is the one the acceptance recorded, not one this page computed.
+    expect(brief.digest).toBe(accepted.digest);
+    expect(brief.bytes).toBe(accepted.bytes);
+    expect(brief.bytes).toBe(text.length);
+    expect(brief.acceptance_decision_id).toBe(accepted.decision.decisionId);
+    expect(brief.accepted_at).not.toBe('');
+    // Rule 11: nothing about an accepted Brief reads as reviewed work, an
+    // approval, or a thing that is done. What was accepted is a text.
+    expect(findForbiddenClaims(brief.provenance_note)).toEqual([]);
+    expect(brief.provenance_note).toContain('pinned their digest');
+    expect(brief.provenance_note).toContain('nothing about any work it describes');
+    // And the Brief's own text is not on the page: the acceptance pinned it,
+    // and the page shows what was pinned rather than what was written.
+    expect(JSON.stringify(after)).not.toContain('Change nothing else');
   });
 
   it('carries every qualification the wording rules require', async () => {

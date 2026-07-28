@@ -282,7 +282,49 @@ _Filled in at checkpoint 7._
 
 ### D-I. The accepted-Brief rider — ADR-0031 deviation 5, closed
 
-_Filled in at checkpoint 3._
+ADR-0031 deviation 5 left the Studio's Project view listing accepted Procedures
+but not accepted Briefs, with the gap **stated on the page** rather than closed,
+because no query result the snapshot was built from carried the accepted-Brief
+list and reaching past that list would have broken the rule that makes the
+snapshot's provenance checkable.
+
+**It is closed the honest way: the declared list itself grew.** A new application
+query, `listAcceptedBriefs`, sits in `packages/core/src/application/queries.ts`
+beside `listSignals`, `listCases` and `listRuns`, reads the same projection they
+read, and returns a `ListedBrief` per accepted Brief. `buildStudioSnapshot` calls
+it and hands the result to the composer as one more **declared input**; nothing
+reaches past the application layer, and **the port-surface test passes
+unchanged** — the set of ports `buildStudioSnapshot` touches is byte-identical,
+because the new query asks the same projection the other three ask. That is the
+check that makes this a widening of the declared list rather than a hole in it.
+
+The DTO gains `StudioBrief` and `StudioProject.briefs`. This is **not** a schema
+move: the snapshot is a typed DTO with exactly one consumer shipping in the same
+binary, and ADR-0031 D-E's trigger for giving it a schema — a second consumer
+outside this repository — is unchanged and unfired.
+
+**The rows obey the twelve wording rules, and rule 11 is the one that matters
+here.** An accepted Brief is **recorded**: it carries its id, version, digest,
+size, acceptance date and the Decision that accepted it, and its note says what
+the acceptance actually was — _"A human read these exact bytes and pinned their
+digest … What was accepted is the text a worker is given, and nothing about any
+work it describes."_ Nothing reads as reviewed, approved or done. The Brief's own
+prose is **not** on the page: what is shown is what was pinned, which is asserted
+directly. A project with no accepted Brief says so plainly rather than rendering
+an empty table.
+
+**The gap sentence is gone** — from the view's own documentation, from the page,
+and from `docs/product/review-guide.md`'s question 6, which quoted it and would
+otherwise have become false.
+
+Proof, in three places, none of it hand-authored: a unit test over the real
+application layer (the digest on the page is the digest the acceptance returned,
+the Decision id likewise, and the Brief's prose is absent); a component test over
+a snapshot the real engine produced, asserting the rendered rows and that the
+page no longer claims a gap; and **consumer scenario q at the packed CLI**, which
+generates the page before and after a real `continuity brief accept` and asserts
+both readings. Scenario **q** grew from 21 to **26** assertions and the suite from
+478 to **483**; scenarios **a–p** are byte-untouched.
 
 ### D-J. The record's own weight — cut again, with a number
 

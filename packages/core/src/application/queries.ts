@@ -43,6 +43,25 @@ export interface ListedRun {
   readonly startedAt: string;
 }
 
+/**
+ * A Brief a human accepted, with what the acceptance pinned (ADR-0032 D-I).
+ *
+ * It is the same shape the accepted-Procedure listing has and is read the same
+ * way — from the projection, which is to say from the ledger. A Brief is **not**
+ * reviewed, approved or done by being accepted: what is recorded is that a
+ * person read these exact bytes and pinned their digest, and that the Brief
+ * loads only while the file still hashes to it.
+ */
+export interface ListedBrief {
+  readonly briefId: string;
+  readonly version: string;
+  readonly provenance: 'project';
+  readonly digest: string;
+  readonly bytes: number;
+  readonly decisionId: string;
+  readonly acceptedAt: string;
+}
+
 export async function listSignals(ports: ApplicationPorts): Promise<ListedSignal[]> {
   await requireAcceptedProfile(ports);
   const state = await readState(ports);
@@ -79,6 +98,26 @@ export async function listRuns(ports: ApplicationPorts): Promise<ListedRun[]> {
     verification: entry.verification,
     procedure: `${entry.record.procedureId}@${entry.record.procedureVersion}`,
     startedAt: entry.record.startedAt,
+  }));
+}
+
+/**
+ * Every Brief this project has accepted, in the order the ledger recorded them
+ * (ADR-0032 D-I). It reads the projection and nothing else, exactly as the three
+ * listings above do, so a surface that shows accepted Briefs is asking the same
+ * question the CLI asks rather than reaching past the application layer.
+ */
+export async function listAcceptedBriefs(ports: ApplicationPorts): Promise<ListedBrief[]> {
+  await requireAcceptedProfile(ports);
+  const state = await readState(ports);
+  return [...state.acceptedBriefs.values()].map((brief) => ({
+    briefId: brief.briefId,
+    version: brief.version,
+    provenance: brief.provenance,
+    digest: brief.digest,
+    bytes: brief.bytes,
+    decisionId: brief.decisionId,
+    acceptedAt: brief.acceptedAt,
   }));
 }
 

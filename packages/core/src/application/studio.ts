@@ -30,9 +30,11 @@ import {
   explainRun,
   inspectCase,
   inspectSignal,
+  listAcceptedBriefs,
   listCases,
   listRuns,
   listSignals,
+  type ListedBrief,
   type ListedCase,
   type ListedRun,
   type ListedSignal,
@@ -48,11 +50,21 @@ import {
  *   list of existing query results, it has no ports in it at all, and it can
  *   therefore reach no file, no child process and no network by construction;
  * - {@link buildStudioSnapshot} calls the existing application queries —
- *   `listSignals`, `listCases`, `listRuns`, `inspectSignal`, `inspectCase`,
- *   `explainRun`, `readState` and the accepted Profile — and hands the results
- *   to the composer. It reads nothing else, and a test asserts that by
- *   observing which ports it touches: no command runner, no workspace, no
- *   tracker, no publication port, no model, no lock, and no append.
+ *   `listSignals`, `listCases`, `listRuns`, `listAcceptedBriefs`,
+ *   `inspectSignal`, `inspectCase`, `explainRun`, `readState` and the accepted
+ *   Profile — and hands the results to the composer. It reads nothing else, and
+ *   a test asserts that by observing which ports it touches: no command runner,
+ *   no workspace, no tracker, no publication port, no model, no lock, and no
+ *   append.
+ *
+ * `listAcceptedBriefs` is the one input this list gained after the first
+ * increment (ADR-0032 D-I). ADR-0031 deviation 5 left the Project view listing
+ * accepted Procedures but not accepted Briefs, and stated the gap on the page
+ * rather than reaching past the declared list to close it. The honest close is
+ * to **extend the declared list** with a query on the same footing as the
+ * others, which is what happened: the rule that makes the snapshot's provenance
+ * checkable is intact, and the port-surface test still passes unchanged, because
+ * the new query reads the same projection the other three read.
  *
  * That is what makes "Studio shows the same facts the CLI shows, because it
  * asks the same questions" a property rather than a promise, and it is the
@@ -172,6 +184,11 @@ const PROJECT_PROCEDURE_NOTE =
   'Consumer-owned: committed in this project and accepted by a human, who pinned its digest. It ' +
   'loads only while the file still matches.';
 
+const PROJECT_BRIEF_NOTE =
+  'Consumer-owned: committed in this project. A human read these exact bytes and pinned their ' +
+  'digest, and the Brief loads only while the file still matches. What was accepted is the text a ' +
+  'worker is given, and nothing about any work it describes.';
+
 // ------------------------------------------------------------- the composer --
 
 export interface StudioSnapshotInputs {
@@ -184,6 +201,7 @@ export interface StudioSnapshotInputs {
   readonly signals: readonly ListedSignal[];
   readonly cases: readonly ListedCase[];
   readonly runs: readonly ListedRun[];
+  readonly acceptedBriefs: readonly ListedBrief[];
   /** `inspectSignal` results, in the order of `signals`. */
   readonly inspectedSignals: readonly Json[];
   /** `inspectCase` results, in the order of `cases`. */
@@ -236,7 +254,12 @@ export function composeStudioSnapshot(inputs: StudioSnapshotInputs): StudioSnaps
       snapshot_note: SNAPSHOT_NOTE,
       actor_note: ACTOR_NOTE,
     },
-    project: composeProject(inputs.profile, inputs.profileDigest, inputs.inspectedCases),
+    project: composeProject(
+      inputs.profile,
+      inputs.profileDigest,
+      inputs.inspectedCases,
+      inputs.acceptedBriefs,
+    ),
     signals: inputs.signals.map((listed, index) =>
       composeSignal(listed, inputs.inspectedSignals[index] ?? {}),
     ),
@@ -249,6 +272,7 @@ function composeProject(
   profile: ProjectProfile,
   profileDigest: string,
   inspectedCases: readonly Json[],
+  acceptedBriefs: readonly ListedBrief[],
 ): StudioProject {
   const commands: StudioCommand[] = Object.entries(profile.commands).map(([name, spec]) => ({
     name,
@@ -302,6 +326,20 @@ function composeProject(
     procedures: [...procedures.values()].sort((left, right) =>
       `${left.id}@${left.version}` < `${right.id}@${right.version}` ? -1 : 1,
     ),
+    briefs: acceptedBriefs
+      .map((brief) => ({
+        id: brief.briefId,
+        version: brief.version,
+        provenance: brief.provenance,
+        provenance_note: PROJECT_BRIEF_NOTE,
+        digest: brief.digest,
+        bytes: brief.bytes,
+        accepted_at: brief.acceptedAt,
+        acceptance_decision_id: brief.decisionId,
+      }))
+      .sort((left, right) =>
+        `${left.id}@${left.version}` < `${right.id}@${right.version}` ? -1 : 1,
+      ),
   };
 }
 
@@ -675,6 +713,7 @@ export async function buildStudioSnapshot(
   const signals = await listSignals(ports);
   const cases = await listCases(ports);
   const runs = await listRuns(ports);
+  const acceptedBriefs = await listAcceptedBriefs(ports);
 
   const inspectedSignals: Json[] = [];
   for (const signal of signals) {
@@ -703,6 +742,7 @@ export async function buildStudioSnapshot(
     signals,
     cases,
     runs,
+    acceptedBriefs,
     inspectedSignals,
     inspectedCases,
     explainedRuns,
