@@ -148,7 +148,109 @@ closed; that is D-K, and it is increment 25.)
 
 ### D-C. Nestfolio's own declaration learns to publish
 
-_Filled in at checkpoint 6._
+**The product refuses to publish under anything but a consumer's own committed,
+accepted declaration** — increment 12's fourth refusal mode, and it is not
+weakened here. So a real publish required Nestfolio's tree to carry a Procedure
+that declares a publish step, accepted by hand.
+
+**What was committed there: one file, and the acceptance events it produced.**
+`.continuity/procedures/project.delegate-verify-publish-level1.1.0.0.procedure.json`
+— delegation, then the bound `test` command, then the declared-test Check, then
+**one publish step, last** — declaring `mutating: true`, which the validator
+enforces as a biconditional rather than accepting as a claim. One commit,
+`63822d25`, carrying that file and the two ledger events its acceptance appended
+(`decision.recorded`, `procedure.accepted`). Nestfolio went from **48 to 50**
+committed events and from nine to **ten** unpushed commits.
+
+**The existing delegation Procedure is untouched and its digest has not moved**,
+so every run Nestfolio has already recorded stays valid.
+
+**Less of the authorized scope was used than D-C allowed, and that is
+deliberate.** The handoff authorized a new Brief and a new Case proposal as well.
+Neither was written:
+
+- the **Brief is the one Nestfolio already accepted**,
+  `project.document-level1-core@1.0.0` — accepted by Fabio's own hand in
+  increment 19, its bytes still pinned by that acceptance, and describing work
+  that has never been applied (add a short JSDoc comment above each of the four
+  exported functions of `continuity/level-1/src/core.mjs`; change no behaviour;
+  leave the declared suite green). It satisfies the three constraints exactly:
+  consumer-plausible, plausibly mergeable, and it really changes a file;
+- the **definition of done is the one already committed** at
+  `.continuity/cases/level1.case.json`, fourteen conditions, one per named
+  assertion of the declared level-1 suite.
+
+Reusing both means the acceptances behind this publish are **Fabio's own**, from
+increment 19, rather than acceptances this session performed on his behalf — and
+it makes the footprint in his repository one file instead of three, which is what
+"minimal and consumer-plausible" asks for. The authorized scope is a maximum, not
+a quota.
+
+**Nothing was installed into Nestfolio.** No `package.json` change, no
+dependency, no `node_modules`, no script. The packed CLI was installed as a
+**sidecar** in temporary space and invoked against Nestfolio's tree from outside
+it — the same mechanism the sidecar install exists for. No path into either
+repository is encoded in any file in this repository; both are named in the
+environment at the moment of use.
+
+### D-F. The dress rehearsal, before anything real
+
+**Nestfolio's own committed publishing Procedure was run end to end against the
+loopback provider, from a disposable full `git clone` with all 4,193 commits of
+real history, before any command reached `api.github.com`.**
+
+Consumer scenario o and demo Q already prove a Procedure **of this shape**
+publishes. This proves that **this** Procedure, with this Brief, this Case
+proposal and these Checks, publishes — which is a different claim, and the one
+that mattered while the next run was still irreversible.
+
+**It found a real thing on the first attempt, which is the whole reason for
+doing it.** `case accept --may-publish` **resolves the publish target at
+acceptance time** — the container comes from the consumer's own `origin` through
+the publication port, so the approver reviews a permission that was resolved
+rather than typed — and it therefore reads the same provider configuration the
+Run will. Against a loopback fixture, accepting without
+`CONTINUITY_GITHUB_API_BASE` in the environment refuses by name:
+
+```text
+This repository's `origin` remote points at 127.0.0.1:56568, and this version
+publishes only to api.github.com or github.com. Pushing a branch to one provider
+and opening a pull request at another is not one effect, so it is refused rather
+than split. Nothing was published.
+```
+
+That is the product being right, and the rehearsal being useful: **an operator
+who configures the provider for the Run but not for the acceptance gets a refusal
+at the acceptance rather than a surprise later.** On the real path it does not
+arise — the default is `github.com` and Nestfolio's `origin` is `github.com` — so
+this is a rehearsal-only wrinkle, recorded because a session that hit it and said
+nothing would have hidden a real property of the grant.
+
+**With the acceptance configured, the whole arc held.** Both halves ran:
+
+- **the grantless Run refused before the worker ran**, naming the missing grant
+  and printing the `case accept … --may-publish` line, with the ledger not moving
+  by a single event;
+- **the granted Run exited 0 in 146.4 s**: execution succeeded, verification
+  passed, seventeen recorded steps (one delegation, one command, fourteen Check
+  records for the one declared check step, one publish), **14 of 14** declared
+  conditions passed by name.
+
+The real Claude Code worker Nestfolio declares — `claude -p --permission-mode
+acceptEdits --model sonnet`, billed to Fabio's Max subscription — did the work in
+a standalone clone and changed **one file, +16 −0**,
+`continuity/level-1/src/core.mjs`, exactly what the Brief asked. The candidate
+`refs/heads/continuity/candidate/run-fb0a44555369` was pushed at commit
+`8d0a41be`, the provider confirmed that sha at that ref, and the pull request came
+back `201` as number 1, state `open`. The published tree carried the worker's
+change while Nestfolio's own file did not.
+
+**And Nestfolio was untouched throughout**: HEAD unchanged, working tree exactly
+as it was, and **no `continuity/` ref anywhere in it** — the candidate went to the
+provider and never into the repository it was cloned from.
+
+The rehearsal is a **one-off act recorded here**, not a new chain script and not a
+new opt-in runner. Nothing of it is committed to this repository.
 
 ### D-D. The proving harness refuses to be the thing that publishes
 
