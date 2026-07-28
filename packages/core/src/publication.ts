@@ -1,5 +1,7 @@
 import type { Decision } from '@continuity/contracts/runtime';
 
+import type { ProjectionState } from './projection.js';
+
 /**
  * The publish grant: what a Case's acceptance Decision says it permits
  * (ADR-0029 D-B).
@@ -22,12 +24,21 @@ import type { Decision } from '@continuity/contracts/runtime';
  * <case-id> --reason <code> --may-publish`. There is no default, no inference,
  * no promotion, and no policy that can produce one.
  *
- * **The honest edge, stated rather than discovered: a grant is not consumed by
- * use.** The authorizing Decision belongs to the Case, so one grant permits
- * every subsequent Run of that Case to publish, each with its own candidate
- * branch, until a later acceptance withdraws it. That is increment 13's
- * authority model unchanged; a single-use grant would be a consumption record,
- * which is the effect lifecycle this increment deliberately does not build.
+ * **A grant authorizes at most one published candidate** (ADR-0030 D-H).
+ * ADR-0029 recorded the opposite as a cost — "a grant is not consumed by use" —
+ * and that was over-stated in one direction and under-stated in the other. On
+ * every normal path the bound already existed and was structural: the publish
+ * step acts if and only if every completion condition is satisfied, and that
+ * same condition completes the Case, and a Run cannot start on a Case whose
+ * lifecycle is not open. What was left was a narrow, real hole — a Run that
+ * published and was then **interrupted** leaves the Case open, and a later Run
+ * of the same Case would publish a second candidate under the same grant. A
+ * human notices that. A timer does not.
+ *
+ * So the bound is now the product's, and it is **derived rather than stored**:
+ * see {@link publishedCandidateUnder}. No new field, no new event, no new
+ * record, no noun — the same shape §4.3 already uses for every other binding
+ * this product reconstructs instead of storing.
  */
 
 /** The prefix that marks a scope entry as a publish grant. */
@@ -101,10 +112,39 @@ export const PUBLISH_GRANT_LIMIT_NOTE =
   'way to merge, close, comment on, or delete anything, and a boundary guard keeps it that way.';
 
 /**
- * The other half a reader is owed: the permission belongs to the Case, not to
- * one Run, and withdrawing it is a recorded fact rather than an edit.
+ * The other half a reader is owed: what the permission is bounded by
+ * (ADR-0030 D-H). One human act, one published candidate — however often a timer
+ * fires the line that starts the Run.
  */
 export const PUBLISH_GRANT_STANDING_NOTE =
-  'This permission belongs to the Case, not to one Run: every Run of this Case may publish,\n' +
-  'each with its own candidate branch, until you accept the Case again without --may-publish.\n' +
-  'Accepting again supersedes this Decision, and the withdrawal is recorded as a fact.';
+  'This permission authorises ONE published candidate. Once a Run of this Case has published\n' +
+  'one — a branch the provider confirms it holds — a further publish needs a new\n' +
+  '`case accept --may-publish`. You can also withdraw it before then by accepting the Case\n' +
+  'again without the flag: accepting again supersedes this Decision, and the withdrawal is\n' +
+  'recorded as a fact rather than as an edit.';
+
+/**
+ * The Run that already spent a grant, or `null`. **Derived from the ledger, and
+ * stored nowhere** (ADR-0030 D-H).
+ *
+ * A grant is spent when the record holds a publish step whose `intent`
+ * cites this Decision **and whose `observed.remote_ref_sha` is non-null**.
+ * Observed, not attempted: a push that changed nothing at the provider consumed
+ * nothing, which is invariant 3 applied consistently rather than only where it
+ * is convenient.
+ */
+export function publishedCandidateUnder(
+  state: ProjectionState,
+  decisionId: string,
+): { readonly runId: string; readonly ref: string } | null {
+  for (const run of state.runs.values()) {
+    for (const step of run.steps) {
+      const facts = step.publicationResult;
+      if (!facts) continue;
+      if (facts.intent.decisionId !== decisionId) continue;
+      if (facts.observed.remoteRefSha == null) continue;
+      return { runId: run.record.runId, ref: facts.intent.ref };
+    }
+  }
+  return null;
+}

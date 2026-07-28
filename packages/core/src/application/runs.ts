@@ -46,7 +46,7 @@ import type {
   ResolvedDefinition,
 } from '../ports.js';
 import type { ProjectionState } from '../projection.js';
-import { readPublishGrant, type PublishGrant } from '../publication.js';
+import { publishedCandidateUnder, readPublishGrant, type PublishGrant } from '../publication.js';
 import {
   candidateBranch,
   candidateCommitMessage,
@@ -158,6 +158,7 @@ interface Candidate {
  */
 async function preflightPublish(
   ports: ApplicationPorts,
+  state: ProjectionState,
   decision: Decision | undefined,
   runId: string,
 ): Promise<PublishPreflight> {
@@ -174,6 +175,24 @@ async function preflightPublish(
         `that authorises this Case (${decision.decisionId}) does not permit it. The permission is ` +
         'recorded before the Run and names the effect in words — it is never inferred from a ' +
         'Procedure, a flag, or a passing Check. Accept the Case again, granting it:\n' +
+        '  continuity case accept <case-id> --reason <code> --may-publish\n' +
+        'Nothing ran, and nothing was recorded.',
+    );
+  }
+
+  // One human act, one published candidate (ADR-0030 D-H). Derived from the
+  // ledger rather than stored: a publish step under this Decision that the
+  // provider confirmed it holds. The hole this closes is narrow and real — a Run
+  // that published and was then interrupted leaves the Case open, and a timer
+  // would simply run it again.
+  const spent = publishedCandidateUnder(state, decision.decisionId);
+  if (spent) {
+    throw new UsageError(
+      `The permission this Case's Decision (${decision.decisionId}) carries has already been ` +
+        `used: Run ${spent.runId} published ${spent.ref}, and the provider confirmed it. A grant ` +
+        'authorises **one** published candidate, so that a schedule can fire as often as it ' +
+        'likes and Continuity still publishes once per human act. Publishing again is a new ' +
+        'decision:\n' +
         '  continuity case accept <case-id> --reason <code> --may-publish\n' +
         'Nothing ran, and nothing was recorded.',
     );
@@ -485,7 +504,7 @@ export async function startRunCommand(
   // executes, before `run.started`, and before any lock — so a Run that could
   // never publish fails having recorded nothing, and having waited for nothing.
   const publish = publishes
-    ? await preflightPublish(ports, opening.decisions.get(acceptanceDecisionId), runId)
+    ? await preflightPublish(ports, opening, opening.decisions.get(acceptanceDecisionId), runId)
     : null;
 
   // One span, started once and outside every per-transition session, so the

@@ -107,8 +107,11 @@ const HELP = `continuity ${CONTINUITY_VERSION} — observe mode
                                                    there; it may not merge. The grant is a second entry
                                                    in the Decision's scope, resolved from your \`origin\`
                                                    remote — never typed, never inferred, never a default.
-                                                   It belongs to the Case: accept again without the flag
-                                                   to withdraw it, which is recorded, not edited
+                                                   It authorises ONE published candidate: however often
+                                                   a timer fires, Continuity publishes once per human
+                                                   act, and a further publish needs this flag again.
+                                                   Accept again without it to withdraw it before then,
+                                                   which is recorded, not edited
   continuity procedure accept <path> --reason <code>
                                                    review and accept one of your own Procedure
                                                    definitions, pinning the bytes you read

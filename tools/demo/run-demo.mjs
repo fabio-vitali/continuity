@@ -2787,9 +2787,9 @@ async function playScenarioQ(tarball) {
         'The honest halves belong with it. **Nothing was merged, and nobody reviewed this ' +
           'change.** The clone the agent worked in is workspace isolation and not a security ' +
           'boundary — it ran as you, under your own user, and nothing confined it. Continuity ' +
-          'did not decide what done means and never will. And the permission it acted on belongs ' +
-          'to the Case rather than to this one run: every later run of it may publish too, until ' +
-          'the person accepts the Case again without that flag.',
+          'did not decide what done means and never will. And the permission it acted on has ' +
+          'now been used: it authorised **one** published candidate, and this run published it. ' +
+          'Publishing again takes a new act by the same person.',
         '  ',
       ),
     );

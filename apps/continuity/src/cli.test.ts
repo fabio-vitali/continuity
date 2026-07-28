@@ -2132,19 +2132,29 @@ describe('case accept --may-publish: the authority, in the Decision that already
       'A Run of this Case may publish a candidate branch to github.com/octo/tiny-orders and open ' +
         'a pull request there; it may not merge.',
     );
-    expect(stdout()).toContain('This permission belongs to the Case, not to one Run');
+    // The bound, said where it is granted (ADR-0030 D-H): one human act, one
+    // published candidate, however often a timer fires the line.
+    expect(stdout()).toContain('This permission authorises ONE published candidate');
     expect(stdout()).toContain('Continuity cannot see what your credential can do');
 
     // The array is what binds; the sentence is for the human.
     await cli(['inspect', 'case', caseId]);
     const inspected = JSON.parse(stdout()) as {
-      publish_grant: { container: string; scope_entry: string; permits: string } | null;
+      publish_grant: {
+        container: string;
+        scope_entry: string;
+        permits: string;
+        standing: string;
+        spent_by_run_id: string | null;
+      } | null;
     };
     expect(inspected.publish_grant).toMatchObject({
       container: 'octo/tiny-orders',
       scope_entry: 'publish:github:octo/tiny-orders',
+      spent_by_run_id: null,
     });
     expect(inspected.publish_grant?.permits).toContain('it may not merge');
+    expect(inspected.publish_grant?.standing).toContain('ONE published candidate');
   });
 
   it('withdraws the grant by accepting again, which supersedes and does not rewrite', async () => {

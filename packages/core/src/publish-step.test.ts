@@ -1,4 +1,4 @@
-import type { ProcedureDefinition } from '@continuity/contracts/runtime';
+import type { DomainEvent, PendingEvent, ProcedureDefinition } from '@continuity/contracts/runtime';
 import { validateRecord } from '@continuity/contracts/runtime';
 import { describe, expect, it } from 'vitest';
 
@@ -6,14 +6,16 @@ import { acceptCaseCommand, openCaseCommand } from './application/cases.js';
 import { readState } from './application/context.js';
 import { acceptProfileProposal, proposeProfile } from './application/onboarding.js';
 import { assertPublishStepRules } from './application/procedures.js';
+import { inspectCase } from './application/queries.js';
 import { startRunCommand } from './application/runs.js';
 import { submitSignal } from './application/signals.js';
 import { DomainOutcomeError, UsageError } from './errors.js';
 import { assertProcedureAllowed } from './policy.js';
-import type { ApplicationPorts } from './ports.js';
-import { readPublishGrant } from './publication.js';
+import type { ApplicationPorts, LedgerPort } from './ports.js';
+import { publishedCandidateUnder, readPublishGrant } from './publication.js';
 import { candidateRef } from './publication-text.js';
 import {
+  countingIds,
   createTestPorts,
   DELEGATION_PROCEDURE,
   PROPOSAL,
@@ -537,6 +539,176 @@ describe('the effect: intent, act, and what the provider answered', () => {
     for (const forbidden of ['approved', 'shipped', 'ready to merge', 'safe to merge']) {
       expect(request?.body.toLowerCase().includes(forbidden), forbidden).toBe(false);
     }
+  });
+});
+
+/**
+ * The one bound automation makes necessary (ADR-0030 D-H): **a grant authorises
+ * at most one published candidate**.
+ *
+ * On every normal path that bound already existed and was structural —
+ * publishing completes the Case, and `startRun` refuses a Run on a Case whose
+ * lifecycle is not open. The hole was narrow and real: a Run that published and
+ * was then **interrupted** leaves the Case open, and a later Run of the same
+ * Case would publish a second candidate under the same permission. A human
+ * notices that. A timer does not.
+ *
+ * ADR-0029 recorded the opposite as a cost — "a grant is not consumed by use" —
+ * which over-stated the exposure and under-stated the hole. Both are corrected
+ * here, and the exact state is constructed and driven directly rather than
+ * approached through a scenario.
+ */
+describe('a grant authorises one published candidate, and the ledger is what says so', () => {
+  /**
+   * A ledger that loses the transition ending the Run — the process dying after
+   * the publish step recorded its three facts. It is the one interleaving that
+   * leaves a published candidate under a Case that is still open.
+   */
+  class DiesBeforeCompleting implements LedgerPort {
+    /** Once. A crash is a crash, not a property of the ledger. */
+    armed = true;
+    constructor(private readonly delegate: LedgerPort) {}
+    read(): Promise<DomainEvent[]> {
+      return this.delegate.read();
+    }
+    async append(events: readonly PendingEvent[]): Promise<DomainEvent[]> {
+      if (this.armed && events.some((event) => event.type === 'run.completed')) {
+        this.armed = false;
+        throw new Error('the process died before the Run could be completed');
+      }
+      return this.delegate.append(events);
+    }
+  }
+
+  async function publishedThenInterrupted() {
+    const publication = new StubPublication();
+    const commands = new StubCommandRunner();
+    const ledger = new DiesBeforeCompleting(
+      createTestPorts({ ids: countingIds(1000) }).ledger as LedgerPort,
+    );
+    const ports = await publishingProject({ publication, commands, ledger });
+    const opened = await acceptedCase(ports, true);
+
+    await expect(startPublishingRun(ports, opened.caseId)).rejects.toThrow(/the process died/);
+
+    const state = await readState(ports);
+    const run = [...state.runs.values()].at(-1);
+    if (!run) throw new Error('the interrupted Run must be in the ledger');
+    // Exactly the hole: the candidate is on the provider, the Run never
+    // completed, and the Case is therefore still open.
+    expect(publication.pushes).toHaveLength(1);
+    expect(run.execution).toBe('pending');
+    expect(state.cases.get(opened.caseId)?.lifecycle).toBe('open');
+    return { ports, publication, commands, opened, run, state };
+  }
+
+  it('is spent by what the provider confirmed, and the ledger alone says so', async () => {
+    const { publication, run, state } = await publishedThenInterrupted();
+    expect(publishedCandidateUnder(state, run.record.decisionId)).toEqual({
+      runId: run.record.runId,
+      ref: candidateRef(run.record.runId),
+    });
+    expect(publication.pullRequests).toHaveLength(1);
+  });
+
+  it('refuses the next Run by name, before the worker runs, having recorded nothing', async () => {
+    const { ports, publication, commands, opened } = await publishedThenInterrupted();
+    const before = (await ports.ledger.read()).length;
+    const workerCallsBefore = commands.calls;
+
+    const refusal = startRunCommand(
+      ports,
+      { ...TEST_ENVELOPE, idempotencyKey: 'idem-second' },
+      {
+        caseId: opened.caseId,
+        procedureId: PUBLISH_PROCEDURE.procedureId,
+        procedureVersion: PUBLISH_PROCEDURE.version,
+      },
+    );
+    await expect(refusal).rejects.toThrow(/has already been used/);
+    await expect(refusal).rejects.toMatchObject({ exitCode: 2 });
+
+    // Nothing ran, nothing was recorded, and the provider heard nothing more.
+    expect(commands.calls).toBe(workerCallsBefore);
+    expect((await ports.ledger.read()).length).toBe(before);
+    expect(publication.pushes).toHaveLength(1);
+  });
+
+  it('names the Run that spent it, and the one act that would grant another', async () => {
+    const { ports, opened, run } = await publishedThenInterrupted();
+    const refusal = startRunCommand(
+      ports,
+      { ...TEST_ENVELOPE, idempotencyKey: 'idem-second' },
+      {
+        caseId: opened.caseId,
+        procedureId: PUBLISH_PROCEDURE.procedureId,
+        procedureVersion: PUBLISH_PROCEDURE.version,
+      },
+    );
+    await expect(refusal).rejects.toThrow(new RegExp(run.record.runId));
+    await expect(refusal).rejects.toThrow(/case accept <case-id> --reason <code> --may-publish/);
+  });
+
+  /**
+   * The bound is per human act, not per Case forever. Accepting the Case again
+   * with the flag is a **new** Decision, which has spent nothing — which is
+   * exactly what "one published candidate per human act" means.
+   */
+  it('lets a new human act authorise the next one', async () => {
+    const { ports, publication, opened } = await publishedThenInterrupted();
+    await acceptCaseCommand(
+      ports,
+      { ...TEST_ENVELOPE, idempotencyKey: 'idem-again' },
+      { caseId: opened.caseId, reasonCode: 'outcome-agreed', mayPublish: true },
+    );
+
+    const second = await startRunCommand(
+      ports,
+      { ...TEST_ENVELOPE, idempotencyKey: 'idem-second-run' },
+      {
+        caseId: opened.caseId,
+        procedureId: PUBLISH_PROCEDURE.procedureId,
+        procedureVersion: PUBLISH_PROCEDURE.version,
+      },
+    );
+    expect(second.steps.find((step) => step.executor === 'publish')?.status).toBe('passed');
+    expect(publication.pushes).toHaveLength(2);
+    // Its own branch. Nothing replaced the first, which is still where it was.
+    expect(publication.pushes[1]?.ref).toBe(candidateRef(second.run.runId));
+    expect(publication.pushes[0]?.ref).not.toBe(publication.pushes[1]?.ref);
+  });
+
+  it('is not spent by a push the provider never confirmed', async () => {
+    // Invariant 3 applied where it is inconvenient rather than only where it is
+    // easy: an attempt that changed nothing at the provider consumed nothing.
+    const publication = new StubPublication({ pushFails: true });
+    const ports = await publishingProject({ publication });
+    const opened = await acceptedCase(ports, true);
+    const attempted = await startPublishingRun(ports, opened.caseId);
+
+    const step = attempted.steps.find((entry) => entry.executor === 'publish');
+    expect(step?.publicationResult?.act.push.attempted).toBe(true);
+    expect(step?.publicationResult?.observed.remoteRefSha).toBeNull();
+    expect(publishedCandidateUnder(await readState(ports), attempted.run.decisionId)).toBeNull();
+  });
+
+  it('says on the Case what the permission is bounded by, before and after', async () => {
+    const ports = await publishingProject({ publication: new StubPublication() });
+    const opened = await acceptedCase(ports, true);
+
+    const before = (await inspectCase(ports, opened.caseId)) as {
+      publish_grant: { standing: string; spent_by_run_id: string | null };
+    };
+    expect(before.publish_grant.spent_by_run_id).toBeNull();
+    expect(before.publish_grant.standing).toContain('ONE published candidate');
+    expect(before.publish_grant.standing).toContain('No Run has used it yet');
+
+    const result = await startPublishingRun(ports, opened.caseId);
+    const after = (await inspectCase(ports, opened.caseId)) as {
+      publish_grant: { standing: string; spent_by_run_id: string | null };
+    };
+    expect(after.publish_grant.spent_by_run_id).toBe(result.run.runId);
+    expect(after.publish_grant.standing).toContain('used it by publishing');
   });
 });
 

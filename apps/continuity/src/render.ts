@@ -371,9 +371,13 @@ export function renderRunOutcome(result: StartRunResult, verbosity: Presentation
     lines.push(
       `  Step ${step.stepId} acted on the permission this Case's Decision recorded before the Run:`,
       `    ${publishGrantSentence(facts.intent.host, facts.intent.container)}`,
-      `    Decision ${facts.intent.decisionId}, scope entry ${facts.intent.grant}. It still`,
-      '      stands: every later Run of this Case may publish too, until you accept the Case',
-      '      again without --may-publish.',
+      `    Decision ${facts.intent.decisionId}, scope entry ${facts.intent.grant}. It authorises`,
+      // Observed, not attempted: a push the provider never confirmed consumed
+      // nothing, so the permission is still there (ADR-0030 D-H).
+      facts.observed.remoteRefSha === null
+        ? '      ONE published candidate, and nothing was published, so it still stands.'
+        : '      ONE published candidate, and this Run used it. Publishing again needs a new' +
+            '\n      `continuity case accept <case-id> --reason <code> --may-publish`.',
     );
     if (facts.observed.remoteRefSha === null) {
       lines.push(

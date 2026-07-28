@@ -243,9 +243,69 @@ reconstruction of that behaviour, and no patch existed to revert.
 
 _Recorded at checkpoint 7._
 
-### D-H. The human floor when nobody is typing
+### D-H. The human floor when nobody is typing — and ADR-0029's consequence, corrected
 
-_Recorded at checkpoint 4._
+**The finding this increment made, in the open.** ADR-0029 recorded as a cost
+that "a grant is not consumed by use… every subsequent Run of that Case may
+publish". **That over-stated the exposure and under-stated the hole**, and both
+halves are corrected here rather than quietly.
+
+It over-stated it because the bound already existed and was structural: the
+publish step acts if and only if every completion condition of the Case is
+satisfied by this Run's Check results — and that same condition makes
+`completeRun` emit `case.completed`, and `startRun` refuses a Run on a Case whose
+lifecycle is not `open`. So on every normal path, **publishing completes the
+Case, and a completed Case starts no further Run**.
+
+It under-stated the hole because one interleaving escapes that: a Run that
+published and was then **interrupted** before `run.completed` leaves the Case
+open, and a later Run of the same Case publishes a second candidate under the
+same grant. A human notices that. **A timer does not** — it just runs again.
+
+**Decision: a grant authorizes at most one published candidate, and the product
+says so.**
+
+- **Derived, not stored.** `publishedCandidateUnder(state, decisionId)` scans the
+  ledger for a publish step whose `intent.decision_id` is this Decision and whose
+  **`observed.remote_ref_sha` is non-null**. **Observed, not attempted:** a push
+  the provider never confirmed consumed nothing, which is invariant 3 applied
+  where it is inconvenient rather than only where it is easy. **No new field, no
+  new event, no new record, no noun** — the same shape §4.3 already uses for
+  every binding this product reconstructs rather than stores.
+- **Refused at the preflight**, by name, recording nothing, **exit 2**, naming
+  the Run that spent it and the one act that would grant another.
+- **Two surfaces corrected**, because they printed something that became false:
+  `case accept --may-publish` now says the permission authorises ONE published
+  candidate, and `inspect case` carries `spent_by_run_id` beside a `standing`
+  sentence that changes once a Run has used it. The Run readout says the same,
+  and says it conditionally — a publish the provider never confirmed leaves the
+  permission standing. `packages/core/src/publication.ts` carries the corrected
+  sentence in its doc comment, and the CLI help text with it.
+
+**Proven adversarially, driven directly.** The exact state is constructed rather
+than approached: a ledger that loses the transition ending the Run — the process
+dying after the publish step recorded its three facts — leaves a published
+candidate under a Case that is still open. Against that state, five assertions:
+the grant reads as spent from the ledger alone; the next Run refuses by name,
+before the worker runs, having recorded nothing and with the provider hearing
+nothing more; the refusal names the Run that spent it and the flag that would
+grant another; **a new human act authorises the next one**, with its own branch
+and the first untouched; and a push the provider never confirmed spends nothing.
+
+**Why this and not the alternatives.** An **expiring** grant introduces time
+semantics and is a lease wearing a different hat. A **Profile-level refusal of
+unattended publishing** requires the product to see whether a human is present,
+which it cannot — every proxy is both spoofable and wrong, since a human piping
+output to a file is not absent. And **"a human chose to install the timer and
+that is the floor"** is a dodge while the product's own grant is unbounded. With
+this bound the floor is a product guarantee: **however often the timer fires,
+Continuity publishes once per human act.**
+
+**What is deliberately _not_ bounded.** A timer may start the same Run again and
+again while its Case stays open, paying a worker each time. That is the operator
+running their own binary on their own schedule with their own money; Continuity
+records every attempt and rate-limits none of them. §9 says so plainly rather
+than leaving it to be discovered.
 
 ### D-I. No resident process
 

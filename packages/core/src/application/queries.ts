@@ -5,7 +5,7 @@ import { caseAttention } from '../engine.js';
 import { UsageError } from '../errors.js';
 import type { ApplicationPorts } from '../ports.js';
 import type { CaseState, ProjectionState, RunState } from '../projection.js';
-import { readPublishGrant } from '../publication.js';
+import { publishedCandidateUnder, readPublishGrant } from '../publication.js';
 import { readState, requireAcceptedProfile } from './context.js';
 
 /**
@@ -199,6 +199,9 @@ export async function inspectCase(ports: ApplicationPorts, caseId: string) {
   const authorizing = entry.decisionIds.at(-1);
   const authorizingDecision = authorizing ? state.decisions.get(authorizing) : undefined;
   const grant = authorizingDecision ? readPublishGrant(authorizingDecision) : null;
+  // Whether it has been used. A grant authorises **one** published candidate,
+  // and that is derived from the ledger rather than stored (ADR-0030 D-H).
+  const spent = authorizing ? publishedCandidateUnder(state, authorizing) : null;
 
   // Two facts, rendered as two. `attention` is derived from the latest Run and
   // is deliberately not a third state: it is a reason, and it names the Run it
@@ -226,8 +229,14 @@ export async function inspectCase(ports: ApplicationPorts, caseId: string) {
               'A Run of this Case may publish a candidate branch and open a pull request; it may ' +
               'not merge.',
             standing:
-              'The permission belongs to the Case, not to one Run, and is withdrawn by accepting ' +
-              'the Case again without --may-publish.',
+              spent === null
+                ? 'It authorises ONE published candidate. No Run has used it yet. It is withdrawn ' +
+                  'by accepting the Case again without --may-publish, and a further publish after ' +
+                  'one lands needs a new acceptance with the flag.'
+                : `It authorised ONE published candidate, and Run ${spent.runId} used it by ` +
+                  `publishing ${spent.ref}. A further publish needs a new acceptance with ` +
+                  '--may-publish.',
+            spent_by_run_id: spent?.runId ?? null,
           },
     procedures,
     agent_answers: agentAnswers,
