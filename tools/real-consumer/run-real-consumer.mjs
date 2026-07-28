@@ -831,22 +831,55 @@ try {
   // assumes a shape: no "the interesting step", no count, no kind. A step whose
   // executor this runner has nothing to say about is named and left alone,
   // because inventing an observation is worse than admitting there is none.
-  for (const [index, step] of recordedSteps.entries()) {
-    say(`  ${index + 1}. ${step.executor} — ${step.title ?? step.step_id}`);
-    if (step.executor === 'command') {
-      say(
-        `       the bound command exited ${step.command_result?.exit_code ?? 'unknown'}` +
-          `${step.command_result?.timed_out ? ' (it timed out)' : ''}, in ${whereItRan(step)}.`,
-      );
-    } else if (step.executor === 'delegation') {
-      narrateDelegation(step);
-    } else if (step.executor === 'check') {
-      say('       the declared Check ran; its verdicts are below, one per declared condition.');
+  //
+  // One record-shaped subtlety the real path taught this runner (ADR-0027 D-H):
+  // the Run's log can hold SEVERAL step records for ONE declared step. A `check`
+  // step is recorded once per Check result, so a fourteen-condition Case records
+  // the single declared check step fourteen times. Printing each record made the
+  // narration read as a Procedure that declared fourteen identical steps, which
+  // is false about the consumer's own declaration. Consecutive records sharing a
+  // step_id are therefore narrated as the one declared step they belong to, with
+  // the count of records the record actually holds — grouped, never collapsed:
+  // nothing is hidden and nothing is repeated.
+  const declaredStepGroups = [];
+  for (const step of recordedSteps) {
+    const current = declaredStepGroups.at(-1);
+    if (current && current.stepId === step.step_id && current.executor === step.executor) {
+      current.records.push(step);
     } else {
-      say(
-        `       recorded as ${step.status ?? 'unrecorded'}. This runner has nothing specific to ` +
-          `say about a ${step.executor} step and invents nothing.`,
-      );
+      declaredStepGroups.push({
+        stepId: step.step_id,
+        executor: step.executor,
+        title: step.title ?? step.step_id,
+        records: [step],
+      });
+    }
+  }
+  for (const [index, group] of declaredStepGroups.entries()) {
+    say(
+      `  ${index + 1}. ${group.executor} — ${group.title}` +
+        (group.records.length > 1
+          ? ` (the record holds ${group.records.length} step records for it)`
+          : ''),
+    );
+    if (group.executor === 'check') {
+      say('       the declared Check ran; its verdicts are below, one per declared condition.');
+      continue;
+    }
+    for (const step of group.records) {
+      if (step.executor === 'command') {
+        say(
+          `       the bound command exited ${step.command_result?.exit_code ?? 'unknown'}` +
+            `${step.command_result?.timed_out ? ' (it timed out)' : ''}, in ${whereItRan(step)}.`,
+        );
+      } else if (step.executor === 'delegation') {
+        narrateDelegation(step);
+      } else {
+        say(
+          `       recorded as ${step.status ?? 'unrecorded'}. This runner has nothing specific ` +
+            `to say about a ${step.executor} step and invents nothing.`,
+        );
+      }
     }
   }
 

@@ -559,6 +559,16 @@ try {
     quote(fifth),
   );
   check(
+    'each DECLARED step is narrated once, with the count of step records the record holds',
+    // The record holds one step record per Check RESULT, so a three-condition
+    // Case records the one declared check step three times — and fourteen times
+    // on the real path, where the repetition read as a Procedure declaring
+    // fourteen identical steps (ADR-0027 D-H).
+    /3\. check — [^\n]*\(the record holds 3 step records for it\)/.test(fifth.stdout) &&
+      !/4\. check —/.test(fifth.stdout),
+    quote(fifth),
+  );
+  check(
     'the delegation readout names the worker binding the consumer declared',
     prose(fifth).includes(`the bound command "${DELEGATION_WORKER_SCRIPT}" the consumer itself`) &&
       prose(fifth).includes('Continuity named no agent, no vendor, and no model'),
