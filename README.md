@@ -337,6 +337,51 @@ Run without a credential must fail closed — and asserts on each. Set `CONTINUI
 keep the temporary consumer for inspection. `pnpm demo` drives the same machinery and narrates it
 instead of asserting on it.
 
+## Connect your tracker
+
+`continuity poll <owner>/<repo>` reads the open issues of one GitHub repository, records each one
+as a Signal, and proposes. It opens nothing, accepts nothing, and authorises nothing — polling an
+issue is Continuity noticing that somebody asked for something, and nothing more.
+
+```bash
+continuity poll octo/tiny-orders
+```
+
+**The token, in one line.** Set `GITHUB_TOKEN`, or set `CONTINUITY_GITHUB_TOKEN` if you want to be
+explicit — the product-namespaced name is checked first, so a deliberate handover always wins over
+whatever your shell happens to carry.
+
+**The minimum privilege.** A fine-grained token with **Issues: read** on the repository you are
+polling. That is all this command can use, and a broader token buys you nothing here. The GitHub
+CLI's own token works too (`GITHUB_TOKEN=$(gh auth token) continuity poll octo/tiny-orders`) and is
+considerably broader than needed.
+
+**Where to keep it is your choice.** The GitHub CLI, an OS keychain, a shell or `direnv`
+environment file, a secrets manager — whatever you already use. **Continuity stores none of it**:
+it reads the variable at the moment it makes the request, puts it in one header, and it appears in
+no record, no log, and no message. It will also refuse to hand that variable to any command it runs
+for you, so a token cannot reach a test or a worker through Continuity's own configuration.
+
+One caution, if you also use delegated runs: a token in a plaintext file **inside your repository**
+(a `.env` and its kind) is readable by a delegated worker, which runs as you and can walk back to
+your source tree through the clone's `origin`. Keeping the value in your environment rather than in
+a tracked-adjacent file closes that particular path.
+
+One token per GitHub account is normal. Per-repository tokens are available and start earning their
+keep when a credential can _write_ — which is a later step, and not this one.
+
+**The limit that matters most, said plainly: Continuity records the ask and never writes the
+definition of done.** An issue is somebody describing a problem. Turning that into "this is
+finished when this test passes" is a judgment, and inventing it from prose is the one thing this
+product exists to refuse. So a poll prints the exact `continuity case open --from-signal <id>
+--from <path>` line and stops there; you write the completion conditions, and you accept them.
+
+Polling the same repository again records nothing new: an ask is identified by the tracker's own
+immutable id, so an edited title — or even a renamed repository — is still the same ask. Continuity
+will say the wording changed; it will not pretend a second thing was asked for. It reads one bounded
+page and tells you when more exist, and it does not read closed issues, comments, labels, or pull
+requests: a pull request is somebody answering, not somebody asking.
+
 ## Continuity watching Continuity
 
 This repository is a consumer of itself, in Observe mode. `.continuity/profile.json` binds the

@@ -23,14 +23,16 @@
 > safety/privacy boundaries. Where the two overlap, **this document governs and
 > the architecture document stops restating it.**
 >
-> **§6's destination, "Flow 1", has started.** Its **step 1 (delegation) landed
-> in increment 17** (ADR-0025), as its own increment and its own ADR, on the
-> owner's explicit product decision of 2026-07-27 — which is exactly what §7
-> entry 4 says an owner-fireable trigger is. **Steps 2, 3 and 4 had their triggers
-> fired on 2026-07-28** (§6's header note), which adopts the build order and
-> nothing else: each still needs its own increment and its own ADR before one line
-> is built toward it, and as of increment 19 **no line has been** — step 3, which
-> has Continuity itself pushing a branch and opening a pull request, is untouched.
+> **§6's destination, "Flow 1", is half built.** Its **step 1 (delegation) landed
+> in increment 17** (ADR-0025) and its **step 2 (GitHub intake, polling only)
+> landed in increment 20** (ADR-0028), each as its own increment and its own ADR,
+> on the owner's explicit product decisions of 2026-07-27 and 2026-07-28 — which
+> is exactly what §7 says an owner-fireable trigger is. **Steps 3 and 4 had their
+> triggers fired on 2026-07-28** (§6's header note), which adopts the build order
+> and nothing else: each still needs its own increment and its own ADR before one
+> line is built toward it, and as of increment 20 **no line has been** — step 3,
+> which has Continuity itself pushing a branch and opening a pull request, is
+> untouched.
 
 - **Status:** Review Draft — proposed simplicity baseline; direction, not an authorization.
 - **Entered this repository:** increment 15, 2026-07-26 (ADR-0023 D-E). The reference
@@ -230,19 +232,34 @@ Effect Broker, no outbox, no reconciliation machinery, and no capability grant
 vocabulary, because the product performs no external writes. The day the user asks
 Continuity — rather than themselves — to perform one is the named trigger (§7 entry 6).
 
-A consequence worth stating because it is about to stop being true: Continuity holds no
-credential at all today, which is why nothing here needs a secret store. That changes at
-§6 step 3, and the rule that arrives with it is one line — the owner's credentials live
-where the OS keeps them, and never enter the ledger, the Profile, logs, prompts, or any
-agent's environment.
+The credential rule arrived earlier than this section expected — at **§6 step 2**, not
+step 3, because reading a tracker needs one too (increment 20, ADR-0028). What is true
+now: **Continuity _stores_ no credential**, and reads one from the environment at the
+moment of use, in a composition root only. The rule that came with it is the one line
+this section always promised — the owner's credentials live where the OS keeps them, and
+never enter the ledger, the Profile, logs, prompts, or any agent's environment — and it
+is now enforced rather than described: the product refuses a reviewed `env_allowlist`
+naming a credential it reads, because a command's environment is built from that list and
+the list is therefore the only door. Two boundary guards keep the other halves: only the
+named composition roots read a credential variable, and no tracked file or committed
+record hands one to a bound command.
 
-### 4.7 Signals without trackers
+### 4.7 Signals, with one tracker
 
-A Signal is recorded manually (a human observation, an external event worth keeping,
-including deduplication — shipped in increment 14). No connector, webhook, cursor, or
-polling loop exists in the core. Connector-shaped intake was proven feasible against
-the real Nestfolio declaration hermetically; it stays on the shelf until a user
-connects a tracker (§7 entry 7).
+A Signal is recorded by a human (an observation, an external event worth keeping,
+deduplicated since increment 14) **or read from a tracker by `continuity poll`**
+(increment 20, ADR-0028). A poll reads one repository's open issues by their immutable
+node ids through one bounded authenticated request, records each as a Signal through the
+same Signal Gateway `continuity signal submit` uses, and proposes — deterministically,
+and never more than that. A Signal is still an **ask**: polled or typed, it carries no
+mutation authority, and the module the poll is implemented in cannot reach anything that
+opens, accepts, or authorizes.
+
+What still does not exist: no webhook, no inbox, no delivery receipt, no cursor, no
+high-water mark, no second page, and no timer (§7 entry 8, and §6 step 4). A poll is a
+command a human types. Continuity does not author a definition of done from an issue's
+prose and never will — the ask comes from the tracker, the completion conditions come
+from a person.
 
 ### 4.8 The surface: the CLI
 
@@ -454,15 +471,16 @@ the fixture Studio's states prove nothing about a runtime (entry 12, already sta
 
 ## 6. The destination — Flow 1 in core form
 
-> **Status, 2026-07-28: every owner-fireable trigger on this path is fired.** Step 1
-> (delegation, §7 entry 4) was fired 2026-07-27 and landed in increment 17 (ADR-0025);
-> entries 7, 6 and 2 — steps 2, 3 and 4 — and entry 12 (the runtime-backed Studio) were
-> fired by the owner's product decision recorded in
-> `docs/engineering/development-loop.md` § "Standing decisions". Firing a trigger admits
-> the **minimal form described below and nothing else**: each step still needs its own
-> increment and its own ADR before a line is built toward it, the _machinery_ halves of
-> entries 2 and 6 keep their own observed triggers, and nothing was removed from the
-> deferral ledger. Step 2 is increment 20's subject.
+> **Status, 2026-07-28: every owner-fireable trigger on this path is fired, and the
+> first two steps have landed.** Step 1 (delegation, §7 entry 4) was fired 2026-07-27
+> and landed in increment 17 (ADR-0025); step 2 (GitHub intake, §7 entry 7) was fired
+> 2026-07-28 and landed in increment 20 (ADR-0028); entries 6 and 2 — steps 3 and 4 —
+> and entry 12 (the runtime-backed Studio) were fired by the owner's product decision
+> recorded in `docs/engineering/development-loop.md` § "Standing decisions". Firing a
+> trigger admits the **minimal form described below and nothing else**: **steps 3 and 4**
+> each still need their own increment and their own ADR before a line is built toward
+> them, the _machinery_ halves of entries 2 and 6 keep their own observed triggers, and
+> nothing was removed from the deferral ledger.
 
 The catalog's "Flow 1 — from GitHub issue to verified PR" is not a defense, and the
 calibration rule must not be allowed to cut it: it is the product's own definition of
@@ -483,7 +501,11 @@ they are Flow 1. In build order:
    propose-only, exactly as invariant 2 requires. This is the product's front door: the
    sentence "trackers coordinate what teams want to do" is empty until Continuity can
    see a tracker. No webhook, inbox, or cursor machinery (entry 8 stands); a poll is a
-   command like any other.
+   command like any other. **Landed in increment 20 (ADR-0028).** Propose-only is
+   structural rather than policed — the module the poll lives in reaches nothing that
+   opens, accepts, or authorizes, and a test asserts a poll's entire ledger footprint is
+   signal events. The fingerprint is the immutable node id alone, so a rename or an edit
+   is the same ask. The credential rule §4.6 promised for step 3 arrived here instead.
 
 3. **Minimal external effects** (§7 entry 6). After verification the **runner — never
    the agent — pushes the candidate branch and opens the PR** with the owner's
@@ -539,10 +561,11 @@ fire is the _minimal form_ described in §6 — the full catalog machinery in th
 row keeps its own observed trigger.
 
 **All four of those triggers are fired, together with entry 12 (the Studio)**, and the
-rows below carry that state. Entry 4 was fired 2026-07-27 and has landed; entries 7, 6, 2
-and 12 were fired 2026-07-28 (§6's header note). This is a **status**, not a re-reading:
-no trigger's wording moved, nothing left the ledger, and the machinery halves of entries 2
-and 6 still wait on their own observed triggers.
+rows below carry that state. Entry 4 was fired 2026-07-27 and landed in increment 17;
+entry 7 was fired 2026-07-28 and landed in increment 20; entries 6, 2 and 12 were fired
+2026-07-28 and have not landed (§6's header note). This is a **status**, not a
+re-reading: no trigger's wording moved, nothing left the ledger, and the machinery halves
+of entries 2 and 6 still wait on their own observed triggers.
 
 | #   | Deferred mechanism (catalog ref)                                                                                  | Simplest stand-in today                                                                                                                                                                             | Trigger that re-admits it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | --- | ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -552,7 +575,7 @@ and 6 still wait on their own observed triggers.
 | 4   | Typed inference/delegation split, worker profiles, structured handoff, checkpoints (R4 §9)                        | `agent` = one bounded structured answer (all that has ever run)                                                                                                                                     | **Fired 2026-07-27; landed in increment 17 (ADR-0025).** The first real delegated coding-agent run through Continuity. Arrives with: standalone-clone workspace, an independently computed workspace diff after handoff, producer identity on its observations, cancel basics — still no enforced sandbox. The diff is not optional garnish: it is the only thing that can ever make entry 5's trigger fire, and an unenforced boundary with no observation of what crossed it is a label protecting nothing. **Note: unlike every other entry, this trigger is owner-fireable — it is a product decision, not an external event.** Factory's contribution to Continuity is precisely the proof that this loop is buildable small: a detached run in a standalone clone, process-tree kill on cancel/timeout, bounded output streams, and a digest-pinned Markdown Brief (through the same artifact-acceptance path as Procedures). On Continuity's existing authority/verification substrate, that minimal loop is Factory's demo with guarantees Factory lacks. It is the natural candidate for a future increment and fits the loop without touching anything else in the core |
 | 5   | Enforced sandbox / microVM isolation profiles (R4 §9.5, §19.14)                                                   | Standalone clone, no injected credentials, honestly labeled "workspace isolation, not a security boundary"                                                                                          | An agent run mutates something outside its workspace — observable only because entry 4 arrives with the independent workspace diff, and unfalsifiable without it; **or** Continuity first executes code not authored or reviewed by its operator                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | 6   | Effect Broker, transactional outbox, reconciliation, capability grants (R5 §10)                                   | The human performs external effects; Continuity records them as facts                                                                                                                               | **Fired 2026-07-28.** **Product path (§6 step 3, owner-fireable):** the runner pushes the candidate branch and opens the PR after verification, recording intent/act/observation; the agent never holds a token, and the authority is the same per-run Decision, which says so in words before the run rather than being inferred from its success. The broker _apparatus_ (outbox, reconciliation, grants) keeps its observed trigger: the first effect whose outcome was lost or double-applied, or unattended dispatch                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| 7   | GitHub connector — polling intake, stable external refs, correlation policy (R6 §11)                              | Manual Signal recording                                                                                                                                                                             | **Fired 2026-07-28.** **Product path (§6 step 2, owner-fireable):** `continuity poll` — issues by immutable node id, Signals recorded, deterministic propose-only correlation. Webhooks and cursor machinery remain entry 8                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| 7   | GitHub connector — polling intake, stable external refs, correlation policy (R6 §11)                              | Manual Signal recording                                                                                                                                                                             | **Fired 2026-07-28; landed in increment 20 (ADR-0028).** **Product path (§6 step 2, owner-fireable):** `continuity poll` — issues by immutable node id, Signals recorded, deterministic propose-only correlation. Arrived with: one read-only tracker port and one named GitHub adapter, an optional immutable `external_ref` on the Signal (envelope 0.6.0), and the credential rule §4.6 had filed under step 3. The catalog's `connection_id`, `role`, `account_or_site_id` and `observed_revision` stayed cut, as did pagination beyond one bounded page. Webhooks and cursor machinery remain entry 8                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | 8   | Webhook inbox, delivery receipts, cursor machinery (R6 §11.4)                                                     | Polling only, once entry 7 has landed                                                                                                                                                               | Polling latency demonstrably hurts a connected user (a proposal arrived too late to matter, reported by that user)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | 9   | Jira connector (Stage 8)                                                                                          | —                                                                                                                                                                                                   | The first real Jira-using consumer asks                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | 10  | Cross-project federation, multi-project queries and views (§11.8)                                                 | One project at a time; typed Case references only                                                                                                                                                   | A user operates two or more projects and reports needing a cross-project view                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
@@ -628,7 +651,18 @@ isolation only — a buggy or malicious agent process _can_ read the owner's fil
 credentials, and the product's honesty about that is a label, not a boundary; §4.6's
 credential rule does not change it, because keeping tokens out of the ledger and out of
 an agent's environment is hygiene against accident and leak, not a wall against a
-process running as the owner. Verification independence is structural in the schema (only
+process running as the owner. One path is now short enough to name rather than leave
+general: a credential the operator keeps in a plaintext file inside their own repository
+root is reachable by a **delegated worker**, because the clone keeps its `origin` remote
+by design (ADR-0025 D-C) and a stand-in has been proven walking back through it into the
+source tree. Reading the variable from the environment at the moment of use closes that
+particular path at no cost, which is why it is the documented route — but it is a
+recommendation, never a product refusal, because Continuity cannot see where the
+operator's shell got the value. The tracker credential adds a trade of its own: it is
+read at the moment of use and stored nowhere, and a poll hands it to whatever host the
+operator configured, so the honest protections are a bounded scheme (`https://`, or
+`http://` only on loopback) and a printed host — not a boundary. Verification
+independence is structural in the schema (only
 the runner produces Check results), not enforced by isolation. External effects are as
 trustworthy as the human's discipline in recording them. Local-only state means a lost
 machine loses whatever was never pushed. Every one of these is a real weakness — and
