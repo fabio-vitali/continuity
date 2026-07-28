@@ -628,6 +628,30 @@ describe('additive versioning over immutable instances', () => {
     expect(SEMCONV_VERSION).toBe('continuity.semconv/0.3.0');
   });
 
+  /**
+   * Increment 22 moves **nothing** (ADR-0030 D-Q). C3 changes when a lock is
+   * held, not what any record contains: no new event, no new field, no new
+   * reason code, no new run state, no new span attribute. An increment that
+   * changes no contract should be able to prove it, so all four are asserted
+   * together rather than left to be inferred from four tests that each moved
+   * for a different reason.
+   */
+  it('changes no contract version at all', () => {
+    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.7.0');
+    expect(
+      (
+        canonicalSchemas['procedure-definition.schema.json'] as {
+          properties: { schema_version: { enum: string[] } };
+        }
+      ).properties.schema_version.enum.at(-1),
+    ).toBe('0.4.0');
+    expect(
+      (canonicalSchemas['run-explanation.schema.json'] as { properties: Record<string, unknown> })
+        .properties['schema_version'],
+    ).toMatchObject({ const: '0.3.0' });
+    expect(SEMCONV_VERSION).toBe('continuity.semconv/0.3.0');
+  });
+
   it('validates the acceptance of a consumer-owned Brief, and refuses a product one', () => {
     const accepted = {
       ...envelopeFor('0.5.0'),
