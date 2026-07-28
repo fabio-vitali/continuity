@@ -8,7 +8,15 @@
 // and I; and the synthetic twin of scenarios J through M, built on the spot as
 // a git repository). If any scenario ends differently from the story, the demo
 // exits non-zero, so it doubles as a smoke check.
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -78,7 +86,10 @@ import {
   prepareConsumer,
   prepareTrackedBytesCopy,
   projectProcedurePath,
+  rendezvousSuiteScript,
   run,
+  startAndDoNotWait,
+  waitForFile,
   walkTheCase,
   workspaceRoot,
   writeCaseProposal,
@@ -2840,6 +2851,274 @@ async function playScenarioQ(tarball) {
 }
 
 /**
+ * Scenario R — safe to run unattended, and nothing automated (ADR-0030 D-M).
+ *
+ * "Nothing happened, on purpose, at 3am" is not narratable, so this narrates the
+ * two things that are: a Run and another command in flight at once, and what
+ * still refuses. It ends with the timer's own line printed as text, and the
+ * sentence that Continuity did not install it, does not read it, and does not
+ * know it exists.
+ */
+async function playScenarioR(tarball) {
+  const consumer = prepareConsumer('demo-r', null);
+  const rendezvous = mkdtempSync(join(tmpdir(), 'continuity-demo-rendezvous-'));
+  const running = join(rendezvous, 'running');
+  const release = join(rendezvous, 'release');
+
+  mkdirSync(join(consumer, 'tools'), { recursive: true });
+  writeFileSync(
+    join(consumer, 'tools', 'slow-suite.mjs'),
+    rendezvousSuiteScript(rendezvous),
+    'utf8',
+  );
+  const manifest = JSON.parse(readFileSync(join(consumer, 'package.json'), 'utf8'));
+  manifest.scripts.test = 'node tools/slow-suite.mjs';
+  writeFileSync(join(consumer, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+
+  gitInit(consumer, 'tiny-orders fixture, with a suite that takes its time');
+  const cli = installPackedArtifact(consumer, tarball);
+  const cliBin = join(consumer, 'node_modules', '.bin', 'continuity');
+
+  const TOKEN = `${['github', 'pat', '11DEMOTIMER'].join('_')}${'0123456789'.repeat(4)}`;
+  const tracker = await startFixtureTracker({
+    container: TRACKER_CONTAINER,
+    page: TRACKER_ISSUES.map((issue) => fixtureIssue({ ...issue, container: TRACKER_CONTAINER })),
+  });
+  const pollEnv = {
+    CONTINUITY_GITHUB_TOKEN: TOKEN,
+    GITHUB_TOKEN: '',
+    CONTINUITY_GITHUB_API_BASE: tracker.apiBase,
+  };
+  const ledgerFile = join(consumer, '.continuity', 'ledger', 'events.jsonl');
+  const events = () => ledgerEvents(readFileSync(ledgerFile, 'utf8'));
+
+  try {
+    cli(['init', '--accept', '--reason', 'reviewed-and-accepted']);
+    const signalId = JSON.parse(
+      cli(['signal', 'submit', '-', '--format', 'json'], {
+        input: JSON.stringify(SIGNAL_ENVELOPE),
+      }).stdout,
+    ).signal.signal_id;
+    const caseId = JSON.parse(
+      cli([
+        'case',
+        'open',
+        '--from-signal',
+        signalId,
+        '--title',
+        CASE.title,
+        '--outcome',
+        CASE.outcome,
+        '--condition',
+        CASE.condition,
+        '--check',
+        CASE.check,
+        ...CASE.params.flatMap((param) => ['--param', param]),
+        '--format',
+        'json',
+      ]).stdout,
+    ).case.case_id;
+    cli(['case', 'accept', caseId, '--reason', 'outcome-agreed']);
+
+    // ── The machine's two hands.
+    const started = startAndDoNotWait(
+      cliBin,
+      ['run', 'start', '--case', caseId, '--procedure', CASE.procedure],
+      { cwd: consumer },
+    );
+    await waitForFile(running, { what: "the run's declared test command to start" });
+    const poll = cli(['poll', TRACKER_CONTAINER], { env: pollEnv });
+    const secondRun = cli(['run', 'start', '--case', caseId, '--procedure', CASE.procedure]);
+    writeFileSync(release, 'go', 'utf8');
+    const finished = await started.settled;
+    const sweptDuringRun = events().some((event) => event.type === 'run.interrupted');
+
+    say();
+    say('── Scenario R — safe to run unattended, and nothing automated');
+    say();
+    say(
+      wrap(
+        'Everything so far had a person at the keyboard, typing one command and waiting for it. ' +
+          'This one is about what happens when nobody is waiting — and the first honest thing to ' +
+          'say is that Continuity still automates nothing. It has no scheduler, no background ' +
+          'process, and nothing in it that picks work to do. What changed is narrower and it is ' +
+          'the thing that was actually in the way: a run used to hold the whole project while it ' +
+          'ran, so anything else you asked for was turned away until it finished.',
+        '  ',
+      ),
+    );
+    say();
+    say('  Here are two commands in flight at the same time. A run is under way —');
+    say('  its declared test suite is executing — and while it is, this happened:');
+    say();
+    for (const line of poll.stdout.split('\n').slice(0, 4)) {
+      if (line.trim()) say(`    ${line}`);
+    }
+    say();
+    say(
+      wrap(
+        `The ask was written down while the work was running. Until this version that same ` +
+          'command answered "Another Continuity command has held this project since…" and gave ' +
+          'up — which is fine when you are the one who started the run, and useless when the ' +
+          'thing asking is a line in your crontab at three in the morning.',
+        '    ',
+      ),
+    );
+    say();
+    say('  What still refuses. A second run, asked for while the first was going:');
+    say();
+    for (const line of secondRun.stderr.split('\n')) {
+      if (line.trim()) say(`    ${line}`);
+    }
+    say();
+    say(
+      wrap(
+        'One run at a time is not negotiable, and it is no longer the project-wide lock that ' +
+          'says so — a run now holds a marker of its own, and that marker is also how Continuity ' +
+          'knows the difference between a run that is working and a run whose process died.',
+        '    ',
+      ),
+    );
+    say();
+    say(
+      `  The run then finished on its own terms: exit ${finished.status}, and the check the ` +
+        'person',
+    );
+    say('  declared decided it. Nothing swept it while it was working.');
+
+    // ── The crash: the same marker, read the other way.
+    rmSync(running, { force: true });
+    rmSync(release, { force: true });
+    const crashSignal = JSON.parse(
+      cli(['signal', 'submit', '-', '--format', 'json'], {
+        input: JSON.stringify({
+          ...SIGNAL_ENVELOPE,
+          id: 'SIG-3100',
+          data: { ...SIGNAL_ENVELOPE.data, fingerprint: 'tiny-orders:test.regressed:crash' },
+        }),
+      }).stdout,
+    ).signal.signal_id;
+    const crashCaseId = JSON.parse(
+      cli([
+        'case',
+        'open',
+        '--from-signal',
+        crashSignal,
+        '--title',
+        'Verify the outbox dispatches once, after a crash',
+        '--outcome',
+        CASE.outcome,
+        '--condition',
+        CASE.condition,
+        '--check',
+        CASE.check,
+        ...CASE.params.flatMap((param) => ['--param', param]),
+        '--format',
+        'json',
+      ]).stdout,
+    ).case.case_id;
+    cli(['case', 'accept', crashCaseId, '--reason', 'outcome-agreed']);
+    const doomed = startAndDoNotWait(
+      cliBin,
+      ['run', 'start', '--case', crashCaseId, '--procedure', CASE.procedure],
+      { cwd: consumer },
+    );
+    await waitForFile(running, { what: 'the second run to reach its declared command' });
+    const suitePid = Number(readFileSync(running, 'utf8'));
+    doomed.kill('SIGKILL');
+    await doomed.settled;
+    try {
+      process.kill(suitePid, 'SIGKILL');
+    } catch {
+      // Already gone.
+    }
+    const bystander = cli(['signal', 'submit', '-'], {
+      input: JSON.stringify({
+        ...SIGNAL_ENVELOPE,
+        id: 'SIG-3101',
+        data: { ...SIGNAL_ENVELOPE.data, fingerprint: 'tiny-orders:test.regressed:bystander' },
+      }),
+    });
+    const crashCase = JSON.parse(cli(['inspect', 'case', crashCaseId, '--format', 'json']).stdout);
+
+    say();
+    say('  The crash. A second run was started and its process was killed outright.');
+    say('  The next command anyone typed said this:');
+    say();
+    for (const line of bystander.stderr.split('\n')) {
+      if (line.trim()) say(`    ${line}`);
+    }
+    say();
+    say(
+      wrap(
+        'The run is recorded as interrupted, and the Case it belonged to is left open for ' +
+          'somebody to start again. That is the sentence Continuity has always said about a ' +
+          'crash; what is new is that it now rests on evidence — a marker naming a process the ' +
+          'operating system says is gone — rather than on an inference about who was holding a ' +
+          'lock.',
+        '    ',
+      ),
+    );
+    say();
+    say(
+      wrap(
+        'And the bound, which is the part that matters when nobody is watching. A run that ' +
+          'publishes does it under a permission a person wrote down before it ran, and **that ' +
+          'permission is now good for exactly one published branch**. A timer can fire every ' +
+          'minute for a year; Continuity will publish once, and the next one needs a person to ' +
+          'say so again. The Case above completed, too — so asking for another run of it is ' +
+          'simply refused, which is the ordinary reason a scheduled line stops doing anything.',
+        '    ',
+      ),
+    );
+    say();
+    say('  The line itself. This is what "on a timer" means, in full:');
+    say();
+    say('    # crontab — the operator writes this, in their own crontab');
+    say(`    */30 * * * *  cd /path/to/your/project && continuity poll ${TRACKER_CONTAINER}`);
+    say();
+    say('    # or, on macOS, a launchd plist with the same two lines in it:');
+    say('    #   ProgramArguments: continuity poll owner/repo');
+    say('    #   StartInterval:    1800');
+    say();
+    say(
+      wrap(
+        '**Continuity did not install that. It does not read it, and it does not know it ' +
+          'exists.** The permission to act on a schedule is yours, in your own operating ' +
+          'system, exactly as it is when cron runs your test suite. The only thing the product ' +
+          'promises is what it will do when the line fires — and the exit codes tell a script ' +
+          'which of those happened: 0 verified, 1 did not verify, 2 refused before acting, and ' +
+          '3 something else holds the project, which means "not now" rather than "it failed".',
+        '    ',
+      ),
+    );
+
+    expect('scenario R records the ask while a run is executing', poll.status === 0);
+    expect('scenario R refuses a second run by name, at exit 3', secondRun.status === 3);
+    expect(
+      'scenario R’s refusal names a Run rather than a command',
+      secondRun.stderr.includes('A Run has been executing in this project'),
+    );
+    expect('scenario R lets the executing run finish on its own terms', finished.status === 0);
+    expect('scenario R sweeps nothing while a run is executing', !sweptDuringRun);
+    expect(
+      'scenario R records the killed run as interrupted, and reclaims its marker',
+      events().some((event) => event.type === 'run.interrupted') &&
+        bystander.stderr.includes('stale lock'),
+    );
+    expect('scenario R leaves the crashed run’s Case open', crashCase.lifecycle === 'open');
+    expect(
+      'scenario R installs no timer: the project tree holds nothing but .continuity/',
+      porcelain(consumer, { expand: true }).every((path) => path.startsWith('.continuity')),
+    );
+  } finally {
+    tracker.stop();
+    rmSync(rendezvous, { recursive: true, force: true });
+    disposeConsumer(consumer);
+  }
+}
+
+/**
  * Continuity watching Continuity: the packed binary, pointed at this
  * repository itself — its own consumer since increment 2 — renders the first
  * real rescan. It reads and writes nothing; the stability half of invariant 8
@@ -2915,10 +3194,11 @@ try {
   playScenarioO(tarball);
   await playScenarioP(tarball);
   await playScenarioQ(tarball);
+  await playScenarioR(tarball);
   playSelfRescan(tarball);
 
   say();
-  say('── All seventeen endings wrote nothing outside .continuity/.');
+  say('── All eighteen endings wrote nothing outside .continuity/.');
   say(
     wrap(
       'A command that exits successfully is not a finished job, and neither is a confident ' +

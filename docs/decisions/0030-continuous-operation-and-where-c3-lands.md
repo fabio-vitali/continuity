@@ -374,7 +374,35 @@ new bound leaves it exactly as it was.
 
 ### D-M. The demo: two things at once, and one of them was nobody
 
-_Recorded at checkpoint 6._
+Demo scenario **R** — _safe to run unattended, and nothing automated_ — brings
+the count to **eighteen** endings. "Nothing happened, on purpose, at 3am" is not
+narratable, so it narrates the five things that are:
+
+1. **The machine's two hands.** A Run is executing; the timer's own line —
+   `continuity poll owner/repo` — runs and succeeds beside it. It quotes what
+   increment 21 printed here: _"Another Continuity command has held this project
+   since…"_, and says why that was fine when a person started the Run and useless
+   when the thing asking is a line in a crontab at three in the morning.
+2. **What still refuses.** A second `run start`, refused by name, in the
+   product's own words. One Run at a time is not negotiable, and it is no longer
+   the writer lock that says so.
+3. **The crash.** A Run's process is killed; the next command records it
+   interrupted and says the process is gone — the same sentence the product has
+   always said, now resting on evidence rather than on an inference about a lock.
+4. **The bound.** The timer can fire forever; Continuity publishes once. The Case
+   completed, so a further Run refuses — and even if one could run, the grant is
+   spent.
+5. **The line itself**, printed as text — a crontab entry and a launchd plist's
+   two fields — with the sentence that **Continuity did not install this, does
+   not read it, and does not know it exists**, and the four exit codes a script
+   reads.
+
+**A–Q are byte-untouched with one exception, and it is the exception D-H
+created.** Demo Q's closing paragraph said the permission "belongs to the Case
+rather than to this one run: every later run of it may publish too". That became
+false at checkpoint 4, and the wording guard is binding everywhere: a paragraph
+the increment made untrue is corrected, not preserved. The only other lines that
+moved in the demo are the ending count and one import.
 
 ### D-N. The guard surface: fourteen, unchanged, with the reason
 
