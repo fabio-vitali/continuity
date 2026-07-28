@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { inferenceBrief, submitAgentAnswer } from './application/agent.js';
 import { acceptProjectBrief } from './application/briefs.js';
 import { acceptCaseCommand, openCaseCommand, openCaseFromProposal } from './application/cases.js';
+import { pollTracker } from './application/tracker.js';
 import { acceptProfileProposal, previewProfile, proposeProfile } from './application/onboarding.js';
 import { readState } from './application/context.js';
 import {
@@ -34,6 +35,7 @@ import type {
   CheckEvaluation,
   CheckEvaluationRequest,
   CheckEvaluatorPort,
+  CommandOutcome,
   CommandRunnerPort,
   LedgerPort,
   ModelInvocationPort,
@@ -1102,6 +1104,292 @@ describe('no long work under the writer lock, and a run lock that carries the Ru
     // The Case is left open, exactly as invariant 5 requires.
     const state = project(events);
     expect(state.cases.get(opened.caseId)?.lifecycle).toBe('open');
+  });
+});
+
+/**
+ * The interleaving ADR-0023 D-C named as the reason C3 was cut, written out as
+ * this design produces it (ADR-0030 D-C, D-D, D-E). Everything here was
+ * unreachable before increment 22: a second command could not even take the
+ * writer lock while a Run executed.
+ */
+describe('two things at once, and the record stays right', () => {
+  const bystanderSignal = (id: string, fingerprint: string) => ({
+    ...SIGNAL_ENVELOPE,
+    id,
+    data: { ...SIGNAL_ENVELOPE.data, fingerprint },
+  });
+
+  /**
+   * A stand-in for "somebody else's command, while this Run executes". It runs
+   * inside the declared command step, which is exactly where C3 leaves the
+   * writer lock free.
+   */
+  class DuringTheStep implements CommandRunnerPort {
+    constructor(private readonly act: () => Promise<void>) {}
+    async run(): Promise<CommandOutcome> {
+      await this.act();
+      return {
+        exitCode: 0,
+        signal: null,
+        timedOut: false,
+        stdout: 'TAP version 13\nok 1 - orders outbox dispatches once\n1..1\n',
+        stderr: '',
+        stdoutTruncated: false,
+        stderrTruncated: false,
+        durationMs: 0,
+      };
+    }
+  }
+
+  it('records a Signal while a Run executes, and interleaves it between the Run’s own transitions', async () => {
+    const runLock = new RecordingLock(4242);
+    let bystanderRan = false;
+    const ports: ApplicationPorts = createTestPorts({
+      runLock,
+      lock: new RecordingLock(4242),
+      commands: new DuringTheStep(async () => {
+        bystanderRan = true;
+        // Step 3 of the trace: the writer lock is free, the run lock is live,
+        // and the bystander interrupts nothing. In increment 21 this exited 3.
+        await submitSignal(
+          ports,
+          { ...TEST_ENVELOPE, idempotencyKey: 'idem-timer' },
+          { envelope: bystanderSignal('SIG-2000', 'polled-while-running') },
+        );
+      }),
+    });
+    const proposal = await proposeProfile(ports);
+    await acceptProfileProposal(ports, TEST_ENVELOPE, {
+      proposal,
+      reasonCode: 'matches-observed-facts',
+    });
+    const { case: opened } = await walkToAcceptedCase(ports);
+
+    const result = await startOfficialRun(ports, opened.caseId);
+    expect(bystanderRan).toBe(true);
+    expect(result.verification).toBe('passed');
+
+    const events = await ports.ledger.read();
+    const types = events.map((event) => event.type);
+    const started = types.indexOf('run.started');
+    const completed = types.indexOf('run.completed');
+    const captured = types.lastIndexOf('signal.captured');
+    // The Signal's transition landed *between* the Run's own, which is the
+    // whole observable difference C3 makes.
+    expect(started).toBeGreaterThanOrEqual(0);
+    expect(captured).toBeGreaterThan(started);
+    expect(captured).toBeLessThan(completed);
+    // And the executing Run was not swept by the command that recorded it.
+    expect(types).not.toContain('run.interrupted');
+    expect(project(events).cases.get(opened.caseId)?.lifecycle).toBe('completed');
+  });
+
+  it('refuses a second Run by name, at exit 3, and records nothing', async () => {
+    const runLock = new RecordingLock(4242);
+    const ports = await acceptedProject({ runLock, lock: new RecordingLock(4242) });
+    const { case: opened } = await walkToAcceptedCase(ports);
+
+    // Another Run is executing: its lock file says so, and its process is alive.
+    runLock.plant();
+    runLock.holderAlive = true;
+    const before = (await ports.ledger.read()).length;
+
+    await expect(startOfficialRun(ports, opened.caseId)).rejects.toMatchObject({
+      exitCode: 3,
+      category: 'lock',
+    });
+    expect((await ports.ledger.read()).length).toBe(before);
+  });
+
+  /**
+   * The deliberate false negative, stated rather than discovered: the predicate
+   * asks "is any Run live", not "is this Run live". A previously crashed Run is
+   * therefore swept **late** — by the next command that runs with nothing
+   * executing — and never wrongly.
+   */
+  it('sweeps a crashed Run late rather than sweeping a live one wrongly', async () => {
+    const runLock = new RecordingLock(4242);
+    const ports = await acceptedProject({ runLock, commands: new ThrowingCommandRunner() });
+    const { case: opened } = await walkToAcceptedCase(ports);
+    await expect(startOfficialRun(ports, opened.caseId)).rejects.toThrow(/the process died/);
+
+    // Another Run starts and is executing while the crashed one is still
+    // pending: the bystander leaves both alone.
+    runLock.plant();
+    runLock.holderAlive = true;
+    await submitSignal(
+      ports,
+      { ...TEST_ENVELOPE, idempotencyKey: 'idem-during' },
+      { envelope: bystanderSignal('SIG-2000', 'during') },
+    );
+    expect((await ports.ledger.read()).some((event) => event.type === 'run.interrupted')).toBe(
+      false,
+    );
+
+    // That Run ends. The next command with nothing executing sweeps the
+    // crashed one — late, and correct.
+    runLock.holderAlive = false;
+    await submitSignal(
+      ports,
+      { ...TEST_ENVELOPE, idempotencyKey: 'idem-after' },
+      { envelope: bystanderSignal('SIG-2001', 'after') },
+    );
+    expect((await ports.ledger.read()).some((event) => event.type === 'run.interrupted')).toBe(
+      true,
+    );
+    expect(project(await ports.ledger.read()).cases.get(opened.caseId)?.lifecycle).toBe('open');
+  });
+
+  it('heals immediately on restart: run start sweeps before it takes its own lock', async () => {
+    const runLock = new RecordingLock(4242);
+    const throwing = { fail: true };
+    const ports = await acceptedProject({
+      runLock,
+      commands: new DuringTheStep(async () => {
+        if (throwing.fail) throw new Error('the process died while the command was running');
+      }),
+    });
+    const { case: opened } = await walkToAcceptedCase(ports);
+    await expect(startOfficialRun(ports, opened.caseId)).rejects.toThrow(/the process died/);
+
+    // The restart: a fresh Run, no bystander in between.
+    throwing.fail = false;
+    const result = await startRunCommand(
+      ports,
+      { ...TEST_ENVELOPE, idempotencyKey: 'idem-restart' },
+      {
+        caseId: opened.caseId,
+        procedureId: 'official.verify-declared-test',
+        procedureVersion: '1.0.0',
+      },
+    );
+    expect(result.verification).toBe('passed');
+
+    const types = (await ports.ledger.read()).map((event) => event.type);
+    // The abandoned Run was recorded before this one claimed the run lock, so
+    // a crash followed by a restart heals in one command rather than waiting
+    // for a bystander.
+    expect(types.indexOf('run.interrupted')).toBeLessThan(types.lastIndexOf('run.started'));
+  });
+
+  /**
+   * The audit D-E asks for, turned into a fact rather than a claim: **no**
+   * command holds the writer lock across a child process or a network request.
+   * Every port here is one or the other — the command runner, the delegated
+   * workspace's git children, the source-revision reader, the model adapter, the
+   * tracker, and the publication port.
+   */
+  it('holds the writer lock across no child process and no network request, in any command', async () => {
+    const lock = new RecordingLock(4242);
+    const seen: { port: string; lockHeld: boolean }[] = [];
+    const note = (port: string) => seen.push({ port, lockHeld: lock.held });
+
+    const base = createTestPorts({
+      lock,
+      runLock: new RecordingLock(4242),
+      scanner: new StubScanner({
+        ...PROPOSAL,
+        commands: { ...PROPOSAL.commands, worker: WORKER_COMMAND },
+      }),
+      definitions: new StubDefinitions(DELEGATION_PROCEDURE),
+      publication: new StubPublication(),
+      workspace: new StubWorkspace(),
+    });
+    const ports: ApplicationPorts = {
+      ...base,
+      commands: {
+        run: (spec, options) => {
+          note('commands');
+          return base.commands.run(spec, options);
+        },
+      },
+      models: {
+        invoke: (request) => {
+          note('models');
+          return base.models.invoke(request);
+        },
+      },
+      tracker: {
+        observeOpenIssues: (container) => {
+          note('tracker');
+          return base.tracker.observeOpenIssues(container);
+        },
+      },
+      sourceRevision: {
+        read: () => {
+          note('sourceRevision');
+          return base.sourceRevision.read();
+        },
+      },
+      workspace: {
+        create: () => (note('workspace'), base.workspace.create()),
+        observeSource: () => (note('workspace'), base.workspace.observeSource()),
+        diff: (space, bytes) => (note('workspace'), base.workspace.diff(space, bytes)),
+        dispose: (space) => (note('workspace'), base.workspace.dispose(space)),
+        assertCaptureTarget: (path) => base.workspace.assertCaptureTarget(path),
+        captureDiff: (path, patch) => base.workspace.captureDiff(path, patch),
+        commitObserved: (space, message) => (
+          note('workspace'),
+          base.workspace.commitObserved(space, message)
+        ),
+      },
+      publication: {
+        resolveTarget: () => (note('publication'), base.publication.resolveTarget()),
+        assertPublishCredential: () => base.publication.assertPublishCredential(),
+        remoteRefSha: (target, ref) => (
+          note('publication'),
+          base.publication.remoteRefSha(target, ref)
+        ),
+        pushCandidate: (request) => (note('publication'), base.publication.pushCandidate(request)),
+        openPullRequest: (request) => (
+          note('publication'),
+          base.publication.openPullRequest(request)
+        ),
+      },
+    };
+
+    // Every mutating command this product has, driven once.
+    const proposal = await proposeProfile(ports);
+    await acceptProfileProposal(ports, TEST_ENVELOPE, {
+      proposal,
+      reasonCode: 'matches-observed-facts',
+    });
+    const submitted = await submitSignal(ports, TEST_ENVELOPE, { envelope: SIGNAL_ENVELOPE });
+    if (submitted.outcome !== 'accepted') throw new Error('expected an accepted Signal');
+    const opened = await openCaseCommand(ports, TEST_ENVELOPE, {
+      fromSignalId: submitted.signal.signalId,
+      title: 'Verify the declared outbox test',
+      intendedOutcome: 'The declared outbox test passes with Proof.',
+      conditionStatement: `The declared test "${TEST_NAME}" passes.`,
+      checkId: CHECK_ID,
+      checkVersion: '1.0.0',
+      params: { test_name: TEST_NAME },
+    });
+    await acceptCaseCommand(ports, TEST_ENVELOPE, {
+      caseId: opened.case.caseId,
+      reasonCode: 'outcome-agreed',
+      mayPublish: true,
+    });
+    await acceptProjectBrief(ports, TEST_ENVELOPE, {
+      briefId: 'project.fix-the-outbox',
+      version: '1.0.0',
+      text: '# Fix the outbox\n\nMake the declared test pass.\n',
+      location: '.continuity/briefs/project.fix-the-outbox.1.0.0.brief.md',
+      reasonCode: 'reviewed-and-accepted',
+    });
+    await pollTracker(ports, TEST_ENVELOPE, { container: 'octo/tiny-orders' });
+    await startRunCommand(ports, TEST_ENVELOPE, {
+      caseId: opened.case.caseId,
+      procedureId: DELEGATION_PROCEDURE.procedureId,
+      procedureVersion: DELEGATION_PROCEDURE.version,
+    });
+
+    // Every one of them ran, and not one of them ran under the lock.
+    expect(new Set(seen.map((entry) => entry.port))).toEqual(
+      new Set(['commands', 'tracker', 'sourceRevision', 'workspace', 'publication']),
+    );
+    expect(seen.filter((entry) => entry.lockHeld)).toEqual([]);
   });
 });
 

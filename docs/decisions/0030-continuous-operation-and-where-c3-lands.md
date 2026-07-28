@@ -59,23 +59,185 @@ _Recorded at checkpoint 8._
 
 ### D-B. C3, as it actually is: the writer lock per transition, and a lock the Run holds
 
-_Recorded at checkpoint 2._
+**The correction the core spec states — "keep the transitions exactly as they
+are and release the lock between them" — is wrong as stated, and ADR-0023 D-C is
+right about why.** What landed is that correction **plus the evidence that makes
+it sound**, and the evidence is not a persisted pid.
+
+1. **`startRunCommand` no longer runs inside one `withWriteSession`.** Each
+   transition — `run.started`, each `run.step.completed` with its
+   `check.evaluated` where they are appended together, `run.completed`,
+   `run.failed` — happens in its own short write session. **No step executes
+   while the writer lock is held**: no child process, no network request, and no
+   model call.
+2. **The Run holds a lock of its own for its whole duration**, acquired before
+   `run.started` is appended and released after the transition that ends the Run,
+   however it ends — completed, failed, refused, or thrown.
+3. **It is the same mechanism, not a new one.** `FileLock` was parameterized by
+   path rather than reimplemented; both instances carry pid, host and
+   `startedAt`, probe with `kill(pid, 0)`, apply the same host rule, and reclaim
+   a holder whose process is gone with the same warning. The core spec already
+   distinguishes this from a lease in as many words, and that distinction is what
+   keeps entry 2's machinery out.
+4. **It is a second `LockPort`** (`ports.runLock`), composed in the composition
+   root, so the domain names no path and the test doubles gained one entry.
+
+**Why a lock file and not a field on the Run record.** ADR-0023 D-C's objection
+is preserved exactly: a pid **on the Run record** outlives the process, is
+subject to pid reuse, and can never be removed because the ledger is append-only.
+A pid in a lock file has the opposite lifetime — created when execution starts,
+removed when it ends, reclaimed when the OS says the holder is gone. The
+objection was never to pid evidence; it was to **persisting** it.
+
+**Where the file lives, and why it is a directory.** `.continuity/.gitignore` is
+write-if-absent (increment 11) and is already committed here and in Nestfolio, so
+a new ignore entry would appear as a wart in exactly the place increment 11
+removed one. Its existing `lock` pattern matches a **file or a directory** of
+that name, so both locks live in `.continuity/lock/` — the writer lock at
+`writer`, the run lock at `run`. No consumer's `.gitignore` changed and no
+untracked file appears in any consumer's `git status`. A test now pins the
+template's bytes, because it is a file the product can never rewrite.
+
+Two consequences, both stated rather than discovered:
+
+- **the directory outlives the command that created it.** It is empty, ignored,
+  and invisible to git. Removing it on release would race a process about to
+  create a lock inside it, which is a worse trade than an empty ignored
+  directory;
+- **the one transitional edge is handled by the lock's own rule.** Before this
+  increment the writer lock **was** the file `.continuity/lock`, so a crashed
+  pre-C3 process can have left one exactly where the directory now belongs. A
+  live holder there refuses with exit 3; a dead one is reclaimed loudly and the
+  directory is created. Two CLI tests drive both halves.
 
 ### D-C. The interruption rule's new premise, and the sequence that used to corrupt
 
-_Recorded at checkpoint 3._
+**The new predicate, and it is one clause moving from implicit to explicit:**
+
+> A Run is recorded as interrupted when its execution is `pending` **and no live
+> run lock exists**.
+
+Three properties follow, each asserted:
+
+- **a live Run is never recorded as interrupted**, by any process, including
+  itself. The run lock's holder is alive by construction;
+- **a crashed Run is recorded as interrupted** by the next command that opens a
+  write session, and the stale run lock is reclaimed with the same warning a
+  stale writer lock earns;
+- **the deliberate false negative, stated rather than discovered:** while a Run
+  executes, a _previously_ crashed Run is not swept, because the predicate asks
+  "is any Run live", not "is this Run live". It is swept by the next command that
+  runs with no Run executing. That is a **late sweep, never a corruption**.
+  `run start` sweeps **before** it acquires its own run lock, so a crash followed
+  by a restart heals in one command — asserted directly: `run.interrupted`
+  precedes the restart's `run.started` in the ledger.
+
+**No third state.** `unknown` and `inconclusive` were not re-admitted and are not
+needed: "is a process holding this project's run lock alive" has two answers on
+one machine, and the residual — pid reuse after a crash — leaves a Run honestly
+`pending` until it is swept rather than in an unknown state. §8's deletion list
+stands, re-examined at exactly the moment it would have been convenient to
+re-admit it.
 
 ### D-D. One Run at a time survives, and it is not the writer lock that says so
 
-_Recorded at checkpoint 3._
+Releasing the writer lock would otherwise admit two Runs executing at once, which
+is entry 2's machinery trigger and is not admitted here. The run lock preserves
+the exclusion for free: **`run start` refuses while another Run's run lock is
+live**, reusing `LockHeldError` and **exit 3** — same category, same contract, no
+new code and no new exit code.
+
+The message names a **Run**, not a command, and says the thing an operator on a
+timer needs to know:
+
+> A Run has been executing in this project since &lt;time&gt; (pid &lt;pid&gt;). Continuity
+> runs one Run at a time, so this one will not start. Other commands are not
+> blocked by it — only another Run is.
+
+A test asserts the refusal, its exit code, that the ledger did not move, and that
+the message does not suggest short commands are excluded by it.
 
 ### D-E. What a Run may cache, what it must read fresh, and the one trace
 
-_Recorded at checkpoints 2 and 3._
+- **Every transition is computed inside the write session that appends it**, from
+  the state that session replayed. `withWriteSession` reads after acquiring, so
+  the call sites moved rather than the mechanism.
+- **Facts about this Run may be read from what it holds** — its own steps, its
+  own Check results, the Case record it started against. **Facts about anything
+  else are read fresh at the moment they are acted on.** The one that matters:
+  the publish grant is checked at preflight **and re-derived from a fresh replay
+  immediately before the step acts**, because a human may record a superseding
+  acceptance while the Run executes. A withdrawn grant publishes nothing, records
+  why in the step's own `action`, reaches the provider not at all, and leaves the
+  verified work standing — the Case still completes. Driven directly: the
+  withdrawal happens _inside_ the declared command step, which is a test that
+  could not have been written before this increment.
+- **One trace, one correlation, across the whole Run.** The Run's span is started
+  once, outside every per-transition session, and each session's span is its
+  child: `SpanHandle` gained its own `traceparent`, and `withWriteSession` already
+  accepted a parent. A test asserts every event of a Run carries the Run's trace
+  id — the assertion that catches the sloppy version of C3, and the reason the
+  test double now mints a fresh trace id per root span instead of returning a
+  constant.
+- **The preflight moved out of the write session** entirely. Everything
+  `preflightPublish` judges — the grant, the resolved container, HEAD being on a
+  branch, the credential, the candidate ref not existing — is judged from a
+  lockless read before any lock is taken. ADR-0029's recorded cost, "one
+  `ls-remote` happens inside the writer lock", is **repaired**, not moved. The
+  source revision moved out with it, because it is a git child process.
+
+**The audit, and its answer.** `run start` **was** the only command that held the
+writer lock across a child process or a network request, and after C3 **there is
+none**. That is a fact rather than a claim: a test drives every mutating command
+this product has — `init --accept`, `signal submit`, `case open`,
+`case accept --may-publish`, `brief accept`, `poll`, `run start` — through ports
+that stamp the command runner, the delegated workspace's git children, the
+source-revision reader, the model adapter, the tracker and the publication port
+with whether the writer lock was held, and asserts every one ran with it free.
+
+**One deviation from the brief, recorded rather than quietly taken.** D-E asks
+that the grant be re-checked "in the session that records the publish step". It
+is re-checked from a **fresh lockless replay taken immediately before the act**
+instead, and the refusal — when it refuses — is recorded in the publish step's
+own transition. Holding the writer lock across the check would not make it
+fresher, because an acceptance can land one microsecond after the lock is
+released; and holding it across the _act_ is precisely what this increment
+forbids. What the requirement is actually for — that the grant is re-derived at
+the moment of acting rather than trusted from what `run.started` saw — is
+satisfied exactly.
 
 ### D-F. The premise test, replaced and inverted
 
-_Recorded at checkpoint 2._
+Increment 15's test was **replaced in place**, in the same file, keeping its
+describe block's purpose and its witness machinery (`RecordingLock`,
+`LockWitnessLedger`). The block is now _"no long work under the writer lock, and
+a run lock that carries the Run"_, and it pins the new premise as sharply as it
+pinned the old:
+
+1. **the writer lock is never held while a step executes.** Each executor —
+   the command runner, the worker, the model, the check evaluator, the
+   publication port, the candidate commit — is stamped at the moment it is
+   invoked, and every stamp is `false`. This is the assertion the old test's
+   polarity forbade;
+2. **the writer lock is acquired and released once per transition.** The old test
+   asserted the release count at the ending append **equals** the count at
+   `run.started`; the new one asserts it is **strictly greater**, and equal to the
+   number of transitions between them. The tripwire now fires in both directions;
+3. **the run lock is held across the whole Run**: held at every append between
+   `run.started` and the ending transition, acquired exactly once, released last;
+4. **one trace across the Run**;
+5. **the interruption rule under the new premise, driven directly**: a live run
+   lock leaves a pending Run alone, a dead one records it interrupted and
+   reclaims the file, and the Case is left open.
+
+**One deviation from the brief, and it is stronger rather than weaker.** D-F asks
+that the new pin be proven falsifiable by temporarily patching `startRunCommand`
+back to one write session across the whole Run. That patch was unnecessary,
+because **the pre-C3 code already was it**: the replacement test was written
+first and run against increment 21's shipped `startRunCommand`, which is exactly
+the shape the patch would have restored. Running it against the real prior
+behaviour is strictly better evidence than running it against a synthetic
+reconstruction of that behaviour, and no patch existed to revert.
 
 ### D-G. What "on a timer" is: nothing new in the product
 
@@ -125,13 +287,159 @@ _Recorded at checkpoint 8._
 
 _Recorded at checkpoint 7._
 
-## The red-first record
-
-_Recorded at checkpoint 2._
-
 ## The interleaving, as this design produces it
 
-_Recorded at checkpoint 3._
+The exact sequence ADR-0023 D-C named as the reason C3 was cut, written out as
+this design produces it. Every step is asserted at the application level, and
+step 3 is the one the whole increment exists for.
+
+1. A: `continuity run start`. Sweeps abandoned Runs, acquires the **run lock**
+   (pid A), appends `run.started`, releases the writer lock.
+2. A executes a delegated worker for 112 seconds. **No writer lock is held.**
+3. B: `continuity poll owner/repo` fires from a timer. It reads the tracker
+   (already lockless), then acquires the **writer lock** — free — and calls
+   `recordInterruptedRuns`. It sees Run R `pending`, probes the run lock: same
+   host, `kill(A, 0)` succeeds. **It interrupts nothing.** It appends its Signal
+   and exits 0. _In increment 21 this exited 3._
+4. A appends `run.step.completed` in its own short session, and continues.
+5. A appends `run.completed`, releases the writer lock, releases the run lock,
+   exits 0.
+
+**And the crash variant:** at step 2 A is killed. At step 3 the probe fails, B
+records `run.interrupted` for R, reclaims the stale run lock with a warning, and
+the Case is left open exactly as invariant 5 requires.
+
+**One deviation from the trace as the brief writes it.** The run lock is acquired
+**inside** the write session that appends `run.started`, after that session's
+sweep, rather than between two sessions. The reason is a real race the brief's
+ordering leaves open: a bystander reclaiming a stale run lock holds the writer
+lock while it does so, and an acquisition outside the writer lock could
+interleave with that reclamation and have its fresh lock file deleted. Acquiring
+inside the session serializes every read and write of the run-lock file behind
+the writer lock, so the two can never race. The ordering the brief actually cares
+about is preserved exactly: the sweep runs first, then the acquisition, then the
+append.
+
+## The red-first record
+
+The replacement pin, run against the pre-C3 code before one line of it was made
+true. Five of the six assertions failed; the sixth — one trace across the Run —
+passed vacuously, because before C3 a Run had exactly one session and therefore
+exactly one span. That is the assertion aimed at the _sloppy_ version of C3
+rather than at its absence, and it is honest to say so.
+
+```text
+ RUN  v4.1.10 /Users/fabiovitali/WebstormProjects/continuity
+
+ ❯ packages/core/src/application.test.ts (79 tests | 5 failed | 73 skipped) 148ms
+     × never holds the writer lock while a step executes 95ms
+     × acquires and releases the writer lock once per transition 13ms
+     × holds one run lock across the whole Run, acquired once and released last 10ms
+     × leaves a pending Run alone while its run lock is live 10ms
+     × records a pending Run interrupted when no run lock is live, and reclaims the file 9ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  packages/core/src/application.test.ts > no long work under the writer lock, and a run lock that carries the Run > never holds the writer lock while a step executes
+AssertionError: expected [ { …(2) }, …(7) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   {
++     "executor": "publication-read-back",
++     "writerLockHeld": true,
++   },
++   {
++     "executor": "worker",
++     "writerLockHeld": true,
++   },
++   {
++     "executor": "workspace-commit",
++     "writerLockHeld": true,
++   },
++   {
++     "executor": "command",
++     "writerLockHeld": true,
++   },
++   {
++     "executor": "check",
++     "writerLockHeld": true,
++   },
++   {
++     "executor": "publication-push",
++     "writerLockHeld": true,
++   },
++   {
++     "executor": "publication-read-back",
++     "writerLockHeld": true,
++   },
++   {
++     "executor": "publication-pull-request",
++     "writerLockHeld": true,
++   },
++ ]
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+ FAIL  packages/core/src/application.test.ts > no long work under the writer lock, and a run lock that carries the Run > acquires and releases the writer lock once per transition
+AssertionError: expected 4 to be greater than 4
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+
+ FAIL  packages/core/src/application.test.ts > no long work under the writer lock, and a run lock that carries the Run > holds one run lock across the whole Run, acquired once and released last
+AssertionError: expected [ false, false, false, false, false ] to deeply equal [ true, true, true, true, true ]
+
+- Expected
++ Received
+
+  [
+-   true,
+-   true,
+-   true,
+-   true,
+-   true,
++   false,
++   false,
++   false,
++   false,
++   false,
+  ]
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+
+ FAIL  packages/core/src/application.test.ts > no long work under the writer lock, and a run lock that carries the Run > leaves a pending Run alone while its run lock is live
+AssertionError: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+
+ FAIL  packages/core/src/application.test.ts > no long work under the writer lock, and a run lock that carries the Run > records a pending Run interrupted when no run lock is live, and reclaims the file
+AssertionError: expected [] to have a length of 1 but got +0
+
+- Expected
++ Received
+
+- 1
++ 0
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  5 failed | 1 passed | 73 skipped (79)
+```
+
+The first failure is the whole of C3 said as data: the worker, the declared
+command, the Check evaluator, the candidate commit, the push, the read-back and
+the pull request all ran with `writerLockHeld: true`.
 
 ## Consequences
 

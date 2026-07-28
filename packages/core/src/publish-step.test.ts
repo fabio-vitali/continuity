@@ -540,6 +540,72 @@ describe('the effect: intent, act, and what the provider answered', () => {
   });
 });
 
+/**
+ * What a Run may cache, and what it must read fresh (ADR-0030 D-E). Under C3 the
+ * world can move between a Run's transitions, and the publish grant is the fact
+ * where that matters: a human can supersede this Case's acceptance while the
+ * worker runs, and a withdrawn grant must not publish.
+ *
+ * This whole test was unreachable before increment 22 — `case accept` could not
+ * take the writer lock while a Run held it.
+ */
+describe('the grant is read at the moment of acting, not at the moment of starting', () => {
+  it('publishes nothing when the permission was withdrawn while the Run executed', async () => {
+    const publication = new StubPublication();
+    let withdrew = false;
+    const ports: ApplicationPorts = await publishingProject({
+      publication,
+      commands: {
+        run: async (spec, options) => {
+          // The declared command step, not the worker: the writer lock is free
+          // here, which is the whole of C3.
+          if (options?.stdin === undefined && !withdrew) {
+            withdrew = true;
+            await acceptCaseCommand(
+              ports,
+              { ...TEST_ENVELOPE, idempotencyKey: 'idem-withdrawn' },
+              { caseId: opened.caseId, reasonCode: 'scope-confirmed' },
+            );
+          }
+          return new StubCommandRunner().run(spec, options);
+        },
+      },
+    });
+    const opened = await acceptedCase(ports, true);
+
+    const result = await startPublishingRun(ports, opened.caseId);
+    expect(withdrew).toBe(true);
+
+    // Nothing reached the provider.
+    expect(publication.pushes).toHaveLength(0);
+    expect(publication.pullRequests).toHaveLength(0);
+
+    const step = result.steps.find((entry) => entry.executor === 'publish');
+    expect(step?.status).toBe('failed');
+    expect(step?.action).toContain('withdrawn while it ran');
+    expect(step?.publicationResult).toBeUndefined();
+    expect(step?.effects[0]?.type).toBe('none');
+
+    // The verified work stands: a withdrawn effect never un-completes it.
+    expect(result.verification).toBe('passed');
+    const events = await ports.ledger.read();
+    expect(events.some((event) => event.type === 'case.completed')).toBe(true);
+    // Both acceptances are in the ledger, and the later one is what bound.
+    const state = await readState(ports);
+    expect(state.cases.get(opened.caseId)?.decisionIds).toHaveLength(2);
+  });
+
+  it('publishes when the grant still stands at the moment of acting', async () => {
+    const publication = new StubPublication();
+    const ports = await publishingProject({ publication });
+    const opened = await acceptedCase(ports, true);
+
+    const result = await startPublishingRun(ports, opened.caseId);
+    expect(result.steps.find((entry) => entry.executor === 'publish')?.status).toBe('passed');
+    expect(publication.pushes).toHaveLength(1);
+  });
+});
+
 /** A Procedure with no publish step is untouched by every one of these rules. */
 describe('a Procedure that does not publish is unchanged', () => {
   it('never asks for a candidate commit, and never reaches the provider', async () => {
