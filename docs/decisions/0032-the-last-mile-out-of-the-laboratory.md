@@ -376,11 +376,164 @@ _Filled in at checkpoint 6._
 
 ### D-G. The real path, in two acts
 
-_Filled in at checkpoints 7 and 8._
+**Act one — free, and it happened first.** In **Nestfolio's own tree**, with the
+packed CLI installed as a sidecar outside it: a Signal recorded by hand, the Case
+opened from the committed proposal (`case-a766da3fbe35`, fourteen conditions),
+accepted **without** `--may-publish`, and a Run started on the publishing
+Procedure.
+
+It refused, exit **2**, with the ledger at **54 events before the Run and 54
+after** — it refused **before the worker ran**:
+
+```text
+This Procedure publishes a candidate branch and opens a pull request, and the
+Decision that authorises this Case (dec-900dd3fd8e5a) does not permit it. The
+permission is recorded before the Run and names the effect in words — it is never
+inferred from a Procedure, a flag, or a passing Check. Accept the Case again,
+granting it:
+  continuity case accept <case-id> --reason <code> --may-publish
+Nothing ran, and nothing was recorded.
+```
+
+This is the first time the publish preflight has been exercised on the real path,
+and it cost nothing.
+
+**Is this the first Run ever started directly in Nestfolio's own tree? Yes, and
+it is checkable from Nestfolio's own history.** Every run event committed there
+before today came from a disposable copy, and the commits say so in their own
+words: `5f986a69` — _"The continuity product wrote these 36 run events in a
+disposable tracked-bytes copy during an operator-started run"_ — and `a4a860e0` —
+_"Captured from a disposable copy and committed here by hand: the product wrote
+none of this into the tree."_ **Before increment 24 the product had never written
+into Nestfolio's working tree at all.** Checkpoint 6's `procedure accept` was the
+first write; act one was the first `run start`; act two is the first Run
+**recorded** there.
+
+**No new machinery was needed for the real act**, which is the strongest evidence
+that increment 21 built the right thing: the Run happened in the tree that
+already has the `origin` the publication port reads.
+
+**Act two — the publish. Performed once, on 2026-07-28, under Fabio's explicit
+authorization**, quoted in the increment-24 implementation handoff and in the
+operating contract's phase section: _"voglio che l'incremento 24 faccia davvero
+il push del candidate branch e apra la pull request su fabio-vitali/nestfolio"_.
+
+**The one-act guard ran first.** `git ls-remote --heads
+https://github.com/fabio-vitali/nestfolio 'refs/heads/continuity/*'` returned
+nothing, so the act had not already happened.
+
+**The grant, accepted by hand, naming the container.** `case accept
+--may-publish` recorded `dec-d4bebbd725f7`, superseding the grantless
+`dec-900dd3fd8e5a`, with scope entry
+`publish:github:fabio-vitali/nestfolio` and the sentence _"A Run of this Case may
+publish a candidate branch to github.com/fabio-vitali/nestfolio and open a pull
+request there; it may not merge."_ The record showed it standing, `spent_by_run_id`
+null.
+
+**The Run: exit 0 in 176 s. Execution succeeded; verification passed.**
+`run-fe8ec336d26a`, seventeen recorded steps, **14 of 14** declared conditions
+passed by name.
+
+- **Route: the consumer's own declared coding agent**, `delegated-worker` →
+  `claude -p --permission-mode acceptEdits --model sonnet`, **billed to Fabio's
+  Max subscription** — the route the standing decision prefers. Continuity named
+  no agent, no vendor and no model, and **spent nothing of its own**; the direct
+  provider API was not used at any point in this increment.
+- **The worker:** standalone clone from `63822d25`, isolation
+  `workspace-isolation-not-a-security-boundary`, exit **0**, no signal, no
+  timeout, **168,928 ms**.
+- **The observed diff (producer `runner`, never the worker's account):** **1
+  file, +19 −0**, `continuity/level-1/src/core.mjs`, patch evidence
+  `sha256:4212c9df…` (1,733 bytes, not truncated).
+- **The boundary readout:** HEAD `63822d25` before and after, changed paths `[]`
+  both times, **unchanged: true**.
+- **The three publish rows.** _Intent_: decision `dec-d4bebbd725f7`, grant
+  `publish:github:fabio-vitali/nestfolio`, host `github.com`, ref
+  `refs/heads/continuity/candidate/run-fe8ec336d26a`, base `main`, diff digest
+  `sha256:4212c9df…`, commit `7cbf2f0a`. _Act_: push to `github.com`, refspec
+  `7cbf2f0a…:refs/heads/continuity/candidate/run-fe8ec336d26a`, reported success,
+  **1,847 ms**; `POST` to `api.github.com`, **201**, 1,247 ms. _Observed_:
+  `remote_ref_sha` **`7cbf2f0a20d5e88d4a492b91993c54b10edb6819`**, pull request
+  **#41**, `https://github.com/fabio-vitali/nestfolio/pull/41`, state `open`.
+- **The `ls-remote` read-back**, run afterwards and independently of the product:
+  `7cbf2f0a20d5e88d4a492b91993c54b10edb6819 refs/heads/continuity/candidate/run-fe8ec336d26a`.
+- **The effect:** `external-publication`, _"Pushed
+  refs/heads/continuity/candidate/run-fe8ec336d26a to
+  github.com/fabio-vitali/nestfolio and opened pull request #41"_, **`reversible:
+false` — the first irreversible effect in this product's history.**
+- **The candidate commit** is authored `Continuity delegated worker
+<delegated-worker@continuity.invalid>`, so no provider account is implied, and
+  its message names the Case, the Run, the Brief digest, the worker binding and
+  the base revision — and says _"No human has reviewed this change."_
+- **What the change actually is:** a JSDoc comment above each of the four
+  exported functions of the level-1 core module, saying what each returns or
+  throws. No behaviour change, no rename, no signature change. Exactly what the
+  Brief asked, and the declared suite passed afterwards.
+
+**Nestfolio afterwards:** HEAD `e3978495`, working tree **clean**, **eleven**
+unpushed commits, and **no `continuity/` ref in the repository itself** — the
+candidate exists on the provider and nowhere else. The ledger went from 50 to
+**90** events, committed in one local commit as D-C authorized.
+
+**The three consequences the authorization was given in knowledge of:**
+
+1. **The candidate was created from Nestfolio's local `HEAD`, so pushing it
+   published the objects of commits that had never left this machine.** Ten of
+   them, and the pull request shows **eleven** commits and **10 files, +476 −1**
+   — the candidate commit plus the ten local commits that were already there. The
+   handoff said nine; it is ten, because checkpoint 6 added one. This is the
+   honest reading of "a candidate branch is based on the branch the work was based
+   on", and it is why the base is not configurable.
+2. **Continuity cannot undo it.** It deletes no branch and closes no pull
+   request — the publication port declares exactly two write operations and there
+   is nowhere for a third. **Cleanup is Fabio's, on the provider.**
+3. **The two credentials stayed apart.** The push carried **no Continuity
+   credential at all** — git authenticated through the operator's own
+   `osxkeychain` helper, and every credential Continuity reads is stripped from
+   every git child's environment. Only the pull request read
+   `CONTINUITY_GITHUB_PUBLISH_TOKEN`, from a file outside both repositories at
+   mode 600, read at the moment of use, never echoed and never written into any
+   file in either repository. It is a fine-grained token scoped to
+   `fabio-vitali/nestfolio` alone with **Pull requests: read and write** and
+   nothing else — never Contents write, which is why the push could not have used
+   it even if the code allowed it.
+
+**One observation worth recording rather than smoothing.** `run start --format
+json` does not carry the `effects` array; `inspect run --format json` does, and it
+is where the `external-publication` effect with `reversible: false` was read
+back. Both payloads are correct — the effect is recorded on the publish step's own
+`run.step.completed` event either way — but a program branching on "did this Run
+have an external effect" must read the explanation, not the start result. Filed
+as an observation, not a defect: nothing was lost, and no contract changed.
 
 ### D-H. The front door, opportunistically
 
-_Filled in at checkpoint 7._
+`continuity poll fabio-vitali/nestfolio` was run once in Nestfolio's own tree,
+immediately before act one, with the tracker credential read from the
+environment at the moment of use.
+
+```text
+Read fabio-vitali/nestfolio at api.github.com.
+  The credential came from the environment at the moment of use. It is in no record,
+  and Continuity stores none of it.
+
+One page: nothing at all.
+  That is every open issue the provider reported.
+
+No open issues. That is a complete observation of nothing, not a failure —
+the read succeeded and there was nothing to record.
+```
+
+**Zero open issues, exactly as increment 20 found.** So this increment's arc
+started from a Signal a person recorded by hand, and **Continuity still has never
+read a real issue.** The real-issue branch stays filed with its trigger: **a
+container with an open issue** — a real node id, the pull-request filter on the
+real path, a real title through `sanitizeText`.
+
+**Creating an issue to force the stronger branch is publishing, and was not
+done.** It would also have been circular: an issue written by this session to be
+read by this session proves nothing about a tracker coordinating what a team
+wants to do.
 
 ### D-I. The accepted-Brief rider — ADR-0031 deviation 5, closed
 
