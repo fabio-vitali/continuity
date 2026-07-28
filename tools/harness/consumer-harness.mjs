@@ -1501,3 +1501,64 @@ export function buildDelegationSource(scenarioId, { worker = 'stand-in' } = {}) 
 export function delegatedWorkspaceCount() {
   return readdirSync(tmpdir()).filter((entry) => entry.startsWith('continuity-delegated-')).length;
 }
+
+// ---------------------------------------------- the front door (inc 20) --
+
+/**
+ * The tracker fixture both runners drive: two issues and one pull request, in
+ * the provider's own response shape. Consumer scenario n asserts this path and
+ * demo scenario P narrates it, so the material lives here like everything else
+ * they share.
+ *
+ * The issues are two genuinely different asks about the same project, and each
+ * is written the way a person writes an issue — a sentence, not a Check.
+ * Continuity records them; what done means is still a person's to write, which
+ * is the honest limit the scenario ends on.
+ */
+export const TRACKER_CONTAINER = 'octo/tiny-orders';
+
+export const TRACKER_ISSUES = [
+  {
+    nodeId: 'I_kwDOaaaaaa4Aaaaa',
+    number: 41,
+    title: 'The outbox dispatches twice when a retry lands',
+  },
+  {
+    nodeId: 'I_kwDObbbbbb4Bbbbb',
+    number: 42,
+    title: 'An unknown message should be rejected, not queued',
+  },
+];
+
+/** A pull request the provider returns from the same endpoint. Not an ask. */
+export const TRACKER_PULL_REQUEST = {
+  nodeId: 'PR_kwDOcccccc4Ccccc',
+  number: 43,
+  title: 'Bump the linter',
+  pullRequest: true,
+};
+
+/**
+ * The definition of done a person writes after reading issue 41. Continuity
+ * did not author it and never will: an issue supplies an ask, and completion
+ * conditions come from a human hand.
+ */
+export const TRACKER_CASE_PROPOSAL = {
+  title: 'Stop the outbox dispatching twice',
+  intended_outcome:
+    'The declared outbox assertion passes with Proof, so a retry can no longer produce a second ' +
+    'dispatch.',
+  completion_conditions: [
+    {
+      condition_id: 'declared-test',
+      statement: `The declared test "${TEST_NAME}" passes.`,
+      checks: [
+        {
+          check_id: 'official.declared-test-passes',
+          version: '1.0.0',
+          params: { test_name: TEST_NAME },
+        },
+      ],
+    },
+  ],
+};

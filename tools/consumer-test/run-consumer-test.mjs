@@ -57,6 +57,10 @@ import {
   TWIN_TAP_PROCEDURE_REF,
   TWIN_TAP_PROPOSAL,
   TWIN_TAP_VARIANT_SCRIPT,
+  TRACKER_CASE_PROPOSAL,
+  TRACKER_CONTAINER,
+  TRACKER_ISSUES,
+  TRACKER_PULL_REQUEST,
   TWIN_TEST_NAMES,
   TWIN_TEST_SCRIPT,
   appendOnlyContinuation,
@@ -94,6 +98,7 @@ import {
   writeGateStub,
   writeProjectProcedure,
 } from '../harness/consumer-harness.mjs';
+import { fixtureIssue, startFixtureTracker } from '../harness/fixture-tracker.mjs';
 
 const KEEP = process.env['CONTINUITY_KEEP_FIXTURE'] === '1';
 
@@ -2955,6 +2960,411 @@ function runEscapingWorkerScenario(tarball) {
   }
 }
 
+/**
+ * Scenario n: the front door. A tracker Continuity can see, through the packed
+ * binary, against a **real HTTP server on loopback** serving canned
+ * GitHub-shaped JSON (ADR-0028 D-K).
+ *
+ * Nothing here leaves this machine, and nothing here spends anything. What it
+ * proves is the whole of invariant 2 from an external source: asks are captured
+ * automatically, deduplicated across polls, correlated deterministically, and
+ * never gain authority — and the definition of done is still written by a
+ * person.
+ *
+ * Both surfaces are exercised: the readout a human reads, and the `--format
+ * json` a program reads. They must agree, and neither may claim more than the
+ * other.
+ */
+async function runFrontDoorScenario(tarball) {
+  console.log('\n── Scenario n: the front door — a tracker Continuity can see');
+  const consumer = prepareConsumer('n-front-door', null);
+  gitInit(consumer, 'tiny-orders fixture');
+  const cli = installPackedArtifact(consumer, tarball);
+
+  // The credential this scenario uses. Assembled here so no tracked file
+  // carries a token-shaped literal, and long enough to look exactly like one
+  // to the guards and to the redaction layer.
+  const TOKEN = `${['github', 'pat', '11FIXTURE'].join('_')}${'0123456789'.repeat(4)}`;
+
+  // The tracker runs in its own process, because `spawnSync` blocks this one
+  // for the whole of the packed binary's life.
+  const pageOf = (issues) => [
+    ...issues.map((issue) => fixtureIssue({ ...issue, container: TRACKER_CONTAINER })),
+    fixtureIssue({ ...TRACKER_PULL_REQUEST, container: TRACKER_CONTAINER }),
+  ];
+  const tracker = await startFixtureTracker({
+    container: TRACKER_CONTAINER,
+    page: pageOf(TRACKER_ISSUES),
+  });
+  const serve = (page) => tracker.setState({ container: TRACKER_CONTAINER, page });
+  const forceAnswer = (forcedAnswer) =>
+    tracker.setState({ container: TRACKER_CONTAINER, page: pageOf(TRACKER_ISSUES), forcedAnswer });
+
+  const pollEnv = {
+    CONTINUITY_GITHUB_TOKEN: TOKEN,
+    GITHUB_TOKEN: '',
+    CONTINUITY_GITHUB_API_BASE: tracker.apiBase,
+  };
+  const poll = (args = [], env = {}) =>
+    cli(['poll', TRACKER_CONTAINER, ...args], { env: { ...pollEnv, ...env } });
+  const pollJson = () => {
+    const result = poll(['--format', 'json']);
+    return { result, parsed: result.status === 0 ? JSON.parse(result.stdout) : { issues: [] } };
+  };
+
+  try {
+    cli(['init', '--accept', '--reason', 'reviewed-and-accepted']);
+    const ledgerFile = join(consumer, '.continuity', 'ledger', 'events.jsonl');
+    const typesSince = (before) =>
+      ledgerEvents(readFileSync(ledgerFile, 'utf8'))
+        .slice(before)
+        .map((event) => event.type);
+    const eventCount = () => ledgerEvents(readFileSync(ledgerFile, 'utf8')).length;
+
+    // 1. The first poll, as a human reads it.
+    const beforeFirst = eventCount();
+    const first = poll();
+    check('`continuity poll` succeeds against a tracker', first.status === 0, first.stderr);
+    check(
+      'the readout names the host the credential was sent to, and says where it came from',
+      first.stdout.includes(tracker.apiBase.replace('http://', '')) &&
+        first.stdout.includes('at the moment of use') &&
+        first.stdout.includes('Continuity stores none of it'),
+      first.stdout,
+    );
+    check(
+      'it says what the one page held: two issues, one pull request skipped, and no more',
+      first.stdout.includes('3 items') &&
+        first.stdout.includes('2 are issues') &&
+        first.stdout.includes('1 is a pull request') &&
+        first.stdout.includes('a pull request is not an ask') &&
+        first.stdout.includes('That is every open issue the provider reported'),
+      first.stdout,
+    );
+    check(
+      'each observed issue is labelled: the number mutable, the title observed',
+      TRACKER_ISSUES.every(
+        (issue) =>
+          first.stdout.includes(
+            `#${issue.number} (the issue number, which the tracker may change)`,
+          ) && first.stdout.includes(`observed title: ${issue.title}`),
+      ),
+      first.stdout,
+    );
+    check(
+      'both asks were recorded as Signals',
+      (first.stdout.match(/Recorded as Signal /g) ?? []).length === 2,
+      first.stdout,
+    );
+
+    // 2. The whole of invariant 2, as a fact about the ledger.
+    check(
+      'the poll’s entire ledger footprint is signal events and nothing else',
+      typesSince(beforeFirst).length === 2 &&
+        typesSince(beforeFirst).every((type) => type === 'signal.captured'),
+      typesSince(beforeFirst).join(', '),
+    );
+    check(
+      'the readout closes by saying nothing was opened, accepted, or authorized',
+      first.stdout.includes('Nothing was opened, accepted, or authorized') &&
+        first.stdout.includes('A Signal is an ask, and it carries no'),
+      first.stdout,
+    );
+
+    // 3. The proposal, and the honest limit that goes with it.
+    check(
+      'it proposes an open command and says it does not author a definition of done',
+      first.stdout.includes('continuity case open --from-signal') &&
+        first.stdout.includes('Continuity does not author a definition of done') &&
+        first.stdout.includes('inventing Checks from prose is the one thing'),
+      first.stdout,
+    );
+    check(
+      'the readout never presents an external field as accepted scope',
+      !/is tracked|now scope|is linked|verified/i.test(first.stdout),
+      first.stdout,
+    );
+
+    // 4. The same poll as a program reads it — and, being a second poll, the
+    //    proof that a re-poll of an unchanged tracker records nothing new.
+    const beforeSecond = eventCount();
+    const { result: second, parsed: secondResult } = pollJson();
+    check(
+      'the structured form agrees with the readout, item for item',
+      second.status === 0 &&
+        secondResult.items_read === 3 &&
+        secondResult.issues.length === 2 &&
+        secondResult.pull_requests_skipped === 1 &&
+        secondResult.more_pages_exist === false &&
+        secondResult.host === tracker.apiBase.replace('http://', ''),
+      JSON.stringify({
+        read: secondResult.items_read,
+        issues: secondResult.issues?.length,
+        prs: secondResult.pull_requests_skipped,
+      }),
+    );
+    check(
+      'a second poll of unchanged issues records nothing new',
+      secondResult.recorded === 0 && secondResult.remembered === 2,
+      JSON.stringify({ recorded: secondResult.recorded, remembered: secondResult.remembered }),
+    );
+    check(
+      'its footprint is deduplication and nothing else',
+      typesSince(beforeSecond).length === 2 &&
+        typesSince(beforeSecond).every((type) => type === 'signal.deduplicated'),
+      typesSince(beforeSecond).join(', '),
+    );
+    check(
+      'each Signal is fingerprinted by the immutable node id alone',
+      secondResult.issues.length === TRACKER_ISSUES.length &&
+        secondResult.issues.every(
+          (issue, index) => issue.fingerprint === `github:issue:${TRACKER_ISSUES[index].nodeId}`,
+        ),
+      JSON.stringify(secondResult.issues?.map((issue) => issue.fingerprint)),
+    );
+    check(
+      'nothing moved: two Signals, still',
+      ledgerEvents(readFileSync(ledgerFile, 'utf8')).filter(
+        (event) => event.type === 'signal.captured',
+      ).length === 2,
+    );
+
+    const signalIds = secondResult.issues.map((issue) => issue.signal_id);
+    check(
+      'the accepted record carries the immutable reference and no authority',
+      (() => {
+        const inspected = JSON.parse(cli(['inspect', 'signal', signalIds[0]]).stdout);
+        return (
+          inspected.external_ref?.item_id === TRACKER_ISSUES[0].nodeId &&
+          inspected.external_ref?.provider === 'github' &&
+          inspected.external_ref?.container === TRACKER_CONTAINER &&
+          inspected.mutation_authority === false &&
+          inspected.external_ref_note?.display_key.includes('Mutable') &&
+          inspected.external_ref_note?.authority.includes('None')
+        );
+      })(),
+    );
+    check(
+      'the issue body never reached the record: only a digest of it did',
+      !readFileSync(ledgerFile, 'utf8').includes('Reported by a person, in the tracker'),
+    );
+
+    // 5. An edited issue is the same ask — and the poll says the content moved.
+    serve(
+      pageOf(
+        TRACKER_ISSUES.map((issue, index) =>
+          index === 0 ? { ...issue, title: `${issue.title} (edited by a person)` } : issue,
+        ),
+      ),
+    );
+    const editedText = poll();
+    check(
+      'an edited issue reads as the same ask, with the content change named',
+      editedText.stdout.includes('The same ask, already recorded as') &&
+        editedText.stdout.includes('Its content has changed since it was recorded') &&
+        editedText.stdout.includes('What changed is not shown') &&
+        editedText.stdout.includes('Its content is unchanged since it was recorded'),
+      editedText.stdout,
+    );
+    const { parsed: editedResult } = pollJson();
+    check(
+      'the structured form says the same: the same Signal, and the content moved',
+      editedResult.issues?.[0]?.outcome === 'remembered' &&
+        editedResult.issues[0].signal_id === signalIds[0] &&
+        editedResult.issues[0].content_changed === true &&
+        editedResult.issues[1].content_changed === false,
+      JSON.stringify(editedResult.issues?.map((issue) => issue.content_changed)),
+    );
+    check(
+      'the record still remembers the ask as first observed',
+      JSON.parse(cli(['inspect', 'signal', signalIds[0]]).stdout).summary ===
+        TRACKER_ISSUES[0].title,
+    );
+
+    // 6. The credential is in no file and in no output.
+    const continuityFiles = listFiles(join(consumer, '.continuity')).map((file) =>
+      readFileSync(join(consumer, '.continuity', file), 'utf8'),
+    );
+    check(
+      'the credential appears in no file under .continuity/ and in no output',
+      continuityFiles.every((content) => !content.includes(TOKEN)) &&
+        !first.stdout.includes(TOKEN) &&
+        !first.stderr.includes(TOKEN),
+    );
+    check(
+      'the fixture received the credential in the header and nowhere else',
+      tracker.requests().length > 0 &&
+        tracker
+          .requests()
+          .every(
+            (request) =>
+              request.authorization === `Bearer ${TOKEN}` && !request.url.includes(TOKEN),
+          ),
+      JSON.stringify(tracker.requests()[0]?.url),
+    );
+    check(
+      'the request the product made is the bounded, deterministic one',
+      tracker
+        .requests()
+        .every(
+          (request) =>
+            request.method === 'GET' &&
+            request.url.includes('state=open') &&
+            request.url.includes('per_page=100') &&
+            request.url.includes('sort=created') &&
+            request.url.includes('direction=asc'),
+        ),
+      JSON.stringify(tracker.requests()[0]?.url),
+    );
+
+    // 7. No privileged ingress: the envelope the poll submitted, resubmitted by
+    //    hand through the public command, deduplicates.
+    const resubmitted = cli(['signal', 'submit', '-', '--format', 'json'], {
+      input: JSON.stringify(editedResult.issues[0].submitted_envelope),
+    });
+    check(
+      'an envelope the poll submitted, resubmitted by hand, deduplicates',
+      resubmitted.status === 0 &&
+        JSON.parse(resubmitted.stdout).outcome === 'deduplicated' &&
+        JSON.parse(resubmitted.stdout).duplicate_of_signal_id === signalIds[0],
+      resubmitted.stdout,
+    );
+
+    // 8. A person writes what done means, and the Case cites the polled Signal.
+    const proposalPath = writeCaseProposal(consumer, TRACKER_CASE_PROPOSAL, 'outbox.case.json');
+    const opened = cli([
+      'case',
+      'open',
+      '--from-signal',
+      signalIds[0],
+      '--from',
+      proposalPath,
+      '--format',
+      'json',
+    ]);
+    check('a Case opens from the polled Signal', opened.status === 0, opened.stderr);
+    const caseId = opened.status === 0 ? JSON.parse(opened.stdout).case.case_id : '';
+    const acceptedCase = cli(['case', 'accept', caseId, '--reason', 'outcome-agreed']);
+    check('the human floor is unchanged: a person accepts it', acceptedCase.status === 0);
+
+    const afterCase = poll();
+    check(
+      'a later poll names the one Case that cites the ask, and proposes nothing',
+      afterCase.stdout.includes(`Case ${caseId} cites it — accepted, open`) &&
+        afterCase.stdout.includes('Nothing is proposed for it.'),
+      afterCase.stdout,
+    );
+    const { parsed: afterCaseResult } = pollJson();
+    check(
+      'the structured correlation says the same',
+      afterCaseResult.issues?.[0]?.correlation?.kind === 'one-case' &&
+        afterCaseResult.issues[0].correlation.case_id === caseId &&
+        afterCaseResult.issues[1].correlation.kind === 'no-case',
+      JSON.stringify(afterCaseResult.issues?.[0]?.correlation),
+    );
+    check(
+      'the readout still never presents an external field as accepted scope',
+      !/is tracked|now scope|is linked|verified/i.test(afterCase.stdout) &&
+        afterCase.stdout.includes('observed title') &&
+        afterCase.stdout.includes('which the tracker may change') &&
+        afterCase.stdout.includes('Nothing was opened, accepted, or authorized'),
+      afterCase.stdout,
+    );
+
+    // 9. The refusals a fixture can produce, each by name and recording nothing.
+    const beforeRefusals = eventCount();
+    forceAnswer({ status: 401, body: { message: 'Bad credentials' } });
+    const unauthorized = poll();
+    check(
+      'a 401 refuses by name, quoting the provider and recording nothing',
+      unauthorized.status === 2 &&
+        unauthorized.stderr.includes('401') &&
+        unauthorized.stderr.includes('Bad credentials') &&
+        unauthorized.stderr.includes('Nothing was recorded'),
+      unauthorized.stderr.trim(),
+    );
+    forceAnswer({ status: 404, body: { message: 'Not Found' } });
+    const missing = poll();
+    check(
+      'a 404 refuses by name',
+      missing.status === 2 && missing.stderr.includes('404'),
+      missing.stderr.trim(),
+    );
+    forceAnswer({ status: 200, body: `[{"padding":"${'x'.repeat(1_200_000)}"}]` });
+    const oversized = poll();
+    check(
+      'a body over the cap is discarded unparsed',
+      oversized.status === 2 && /larger than/.test(oversized.stderr),
+      oversized.stderr.trim().slice(0, 200),
+    );
+    forceAnswer({ status: 200, body: { message: 'an object, not a page' } });
+    const wrongShape = poll();
+    check(
+      'a body that is not a page of issues refuses',
+      wrongShape.status === 2 && wrongShape.stderr.includes('not a page of issues'),
+      wrongShape.stderr.trim(),
+    );
+    serve(pageOf(TRACKER_ISSUES));
+
+    const badContainer = cli(['poll', 'octo'], { env: pollEnv });
+    check(
+      'a container that is not <owner>/<repo> refuses before anything is read',
+      badContainer.status === 2 && badContainer.stderr.includes('is not a repository'),
+      badContainer.stderr.trim(),
+    );
+    const badBase = cli(['poll', TRACKER_CONTAINER], {
+      env: { ...pollEnv, CONTINUITY_GITHUB_API_BASE: 'http://tracker.example.invalid' },
+    });
+    check(
+      'an API base that is neither https nor loopback refuses by name',
+      badBase.status === 2 && badBase.stderr.includes('CONTINUITY_GITHUB_API_BASE'),
+      badBase.stderr.trim(),
+    );
+    const noCredential = cli(['poll', TRACKER_CONTAINER], {
+      env: { ...pollEnv, CONTINUITY_GITHUB_TOKEN: '', GITHUB_TOKEN: '' },
+    });
+    check(
+      'no credential refuses, naming both variables and the least privilege',
+      noCredential.status === 2 &&
+        noCredential.stderr.includes('CONTINUITY_GITHUB_TOKEN') &&
+        noCredential.stderr.includes('GITHUB_TOKEN') &&
+        noCredential.stderr.includes('Issues: read') &&
+        noCredential.stderr.includes('Continuity stores no credential'),
+      noCredential.stderr.trim(),
+    );
+    check(
+      'every refusal recorded nothing',
+      typesSince(beforeRefusals).length === 0,
+      typesSince(beforeRefusals).join(', '),
+    );
+
+    // 10. The product refuses to hand its own credential to a bound command.
+    //     The variable name is assembled at runtime, on this repository's
+    //     standing convention for naming a credential in a tracked file:
+    //     written out whole on a `--command-env` line, this file would trip the
+    //     very guard the assertion below exists to complement.
+    const credentialName = ['GITHUB', 'TOKEN'].join('_');
+    const handover = cli(['init', '--command-env', `test=PATH,HOME,${credentialName}`]);
+    check(
+      'a reviewed environment naming a credential Continuity reads is refused',
+      handover.status === 2 &&
+        handover.stderr.includes(`"${credentialName}"`) &&
+        handover.stderr.includes('any agent’s environment'),
+      handover.stderr.trim(),
+    );
+
+    // 11. Observe: the whole footprint is .continuity/.
+    check(
+      'the poll’s entire footprint in the tree is .continuity/',
+      porcelain(consumer, { expand: true }).every((path) => path.startsWith('.continuity')),
+      porcelain(consumer, { expand: true }).join(', '),
+    );
+  } finally {
+    tracker.stop();
+    disposeConsumer(consumer);
+  }
+}
+
 async function main() {
   console.log('Continuity — isolated consumer test (ADR-0006)\n');
 
@@ -2979,6 +3389,7 @@ async function main() {
     runCommittedRunHistoryScenario(tarball);
     runDelegatedRunScenario(tarball);
     runEscapingWorkerScenario(tarball);
+    await runFrontDoorScenario(tarball);
   } finally {
     rmSync(packDir, { recursive: true, force: true });
   }

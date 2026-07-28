@@ -37,6 +37,10 @@ import {
   PROJECT_PROCEDURE_REF,
   SIGNAL_ENVELOPE,
   TEST_NAME,
+  TRACKER_CASE_PROPOSAL,
+  TRACKER_CONTAINER,
+  TRACKER_ISSUES,
+  TRACKER_PULL_REQUEST,
   TWIN_PROCEDURE,
   TWIN_PROCEDURE_REF,
   TWIN_PROPOSAL,
@@ -78,6 +82,11 @@ import {
   writeGateStub,
   writeProjectProcedure,
 } from '../harness/consumer-harness.mjs';
+import {
+  FIXTURE_TRACKER_LABEL,
+  fixtureIssue,
+  startFixtureTracker,
+} from '../harness/fixture-tracker.mjs';
 
 const say = (line = '') => console.log(line);
 
@@ -2311,6 +2320,267 @@ function playScenarioO(tarball) {
 }
 
 /**
+ * Scenario P: the front door (ADR-0028 D-K). The first time Continuity can see
+ * a tracker, and therefore the first time the product sentence is true end to
+ * end for an ask nobody typed here.
+ *
+ * The tracker is a **fixture on this machine**, labelled as one in the
+ * narration. Nothing left the computer, and nothing was spent.
+ */
+async function playScenarioP(tarball) {
+  const consumer = prepareConsumer('demo-p', null);
+  gitInit(consumer, 'tiny-orders fixture');
+  const cli = installPackedArtifact(consumer, tarball);
+
+  // Assembled here so no tracked file carries a token-shaped literal.
+  const TOKEN = `${['github', 'pat', '11DEMO'].join('_')}${'0123456789'.repeat(4)}`;
+  const page = [
+    ...TRACKER_ISSUES.map((issue) => fixtureIssue({ ...issue, container: TRACKER_CONTAINER })),
+    fixtureIssue({ ...TRACKER_PULL_REQUEST, container: TRACKER_CONTAINER }),
+  ];
+  const tracker = await startFixtureTracker({ container: TRACKER_CONTAINER, page });
+  const poll = (args = [], env = {}) =>
+    cli(['poll', TRACKER_CONTAINER, ...args], {
+      env: {
+        CONTINUITY_GITHUB_TOKEN: TOKEN,
+        GITHUB_TOKEN: '',
+        CONTINUITY_GITHUB_API_BASE: tracker.apiBase,
+        ...env,
+      },
+    });
+
+  try {
+    cli(['init', '--accept', '--reason', 'reviewed-and-accepted']);
+
+    const first = poll();
+    const again = poll();
+    const structured = poll(['--format', 'json']);
+    const parsed = structured.status === 0 ? JSON.parse(structured.stdout) : { issues: [] };
+    const signalId = parsed.issues?.[0]?.signal_id ?? '';
+
+    const proposalPath = writeCaseProposal(consumer, TRACKER_CASE_PROPOSAL, 'outbox.case.json');
+    const opened = cli([
+      'case',
+      'open',
+      '--from-signal',
+      signalId,
+      '--from',
+      proposalPath,
+      '--format',
+      'json',
+    ]);
+    const caseId = opened.status === 0 ? JSON.parse(opened.stdout).case.case_id : '';
+    cli(['case', 'accept', caseId, '--reason', 'outcome-agreed']);
+    const run = cli([
+      'run',
+      'start',
+      '--case',
+      caseId,
+      '--procedure',
+      CASE.procedure,
+      '--format',
+      'json',
+    ]);
+    const runResult = run.status === 0 ? JSON.parse(run.stdout) : { checks: [] };
+    const afterCase = poll();
+
+    say();
+    say('── Scenario P — the front door: an ask nobody typed here');
+    say();
+    say(
+      wrap(
+        'Everything up to now started with somebody typing. A person wrote a report, handed it ' +
+          'to Continuity, and the work followed. That is the last thing missing from the ' +
+          'sentence this product is built on: teams do not keep what they want to do in a ' +
+          'command line. They keep it in a tracker.',
+        '  ',
+      ),
+    );
+    say();
+    say(
+      wrap(
+        `So Continuity can now read one. Below, the tracker is ${FIXTURE_TRACKER_LABEL} — not ` +
+          'GitHub, not the internet, a small fixture server on this computer serving exactly ' +
+          'what a real one would. Nothing here left the machine, and nothing was spent.',
+        '  ',
+      ),
+    );
+    say();
+    say('    continuity poll octo/tiny-orders');
+    say();
+    for (const line of first.stdout.split('\n').slice(0, 6)) {
+      if (line.trim()) say(`    ${line}`);
+    }
+    say();
+    say(
+      wrap(
+        'Three things arrived and two of them were asks. The third was a pull request, which ' +
+          'the tracker returns from the same place and which Continuity skips and says it ' +
+          'skipped — a pull request is somebody answering, not somebody asking.',
+        '  ',
+      ),
+    );
+    say();
+    // One issue's block, whole and in order — quoting fragments of both would
+    // read as one confused record rather than two clear ones.
+    const lines = first.stdout.split('\n');
+    const firstIssueAt = lines.findIndex((line) => line.includes(TRACKER_ISSUES[0].nodeId));
+    for (const line of lines.slice(firstIssueAt, firstIssueAt + 4)) say(`    ${line.trim()}`);
+    say();
+    say(
+      wrap(
+        'Read that middle line again: **observed title**. Continuity wrote down what the ' +
+          'tracker said, and labelled it as something it saw rather than something anybody ' +
+          'agreed to. The number has a label too — the tracker may change it. What cannot ' +
+          'change is the identity underneath, which is why the next part works.',
+        '  ',
+      ),
+    );
+    say();
+    say(
+      wrap(
+        'The same command, run again a minute later. A tracker gets polled over and over, and ' +
+          'a front door that piled up a new copy of every issue each time would be a nuisance ' +
+          'rather than a feature:',
+        '  ',
+      ),
+    );
+    say();
+    for (const line of again.stdout.split('\n')) {
+      if (line.includes('The same ask') || line.includes('content is unchanged')) {
+        say(`    ${line.trim()}`);
+      }
+    }
+    say();
+    say(
+      wrap(
+        'Nothing was added. And if somebody edits the issue — fixes a typo, sharpens the ' +
+          'title — it is still the same ask, so it is still the same record; Continuity says ' +
+          'the words changed and does not pretend a second thing was asked for.',
+        '  ',
+      ),
+    );
+    say();
+    say(
+      wrap(
+        'Then the part that matters most, and the honest limit of the whole feature. Continuity ' +
+          'has an ask. It does not have a definition of done, and it will not invent one:',
+        '  ',
+      ),
+    );
+    say();
+    const proposalAt = lines.findIndex((line) => line.includes('No Case cites it yet'));
+    for (const line of lines.slice(proposalAt, proposalAt + 6)) say(`    ${line.trim()}`);
+    say();
+    say(
+      wrap(
+        'So a person wrote one — a title, an outcome, and the test that decides it — accepted ' +
+          'it, and authorised the run. Then the ordinary machinery took over, exactly as in ' +
+          'every scenario before this one: the declared test ran, and the check a person ' +
+          'declared said whether it passed.',
+        '  ',
+      ),
+    );
+    say();
+    say(`    Case ${caseId} — verification ${runResult.verification}`);
+    say(`    ${runResult.checks?.[0]?.detail ?? ''}`);
+    say();
+    say(
+      wrap(
+        'And the next poll knows: the ask now has a Case, so Continuity names it and proposes ' +
+          'nothing. If two Cases had cited the same ask it would say so and still propose ' +
+          'nothing — it will not pick one for you.',
+        '  ',
+      ),
+    );
+    say();
+    for (const line of afterCase.stdout.split('\n')) {
+      if (line.includes('cites it —') || line.includes('Nothing is proposed for it')) {
+        say(`    ${line.trim()}`);
+      }
+    }
+    say();
+    say(
+      wrap(
+        'That is the sentence, true end to end for the first time: a tracker coordinated an ' +
+          'ask, Continuity recorded it, a **person** decided what done means and authorised ' +
+          'the work, and the checks they declared verified it.',
+        '  ',
+      ),
+    );
+    say();
+    say(
+      wrap(
+        'Two honesty notes belong with it. The token: Continuity stores none of it. It reads ' +
+          'the variable from your shell at the moment it makes the request, puts it in one ' +
+          'header, and it appears in no record, no log and no message — and it refuses to hand ' +
+          'that token to any command it runs for you. All it needs is permission to read ' +
+          'issues on the one repository you name.',
+        '  ',
+      ),
+    );
+    say();
+    say(
+      wrap(
+        'And the limit, said plainly because it is the point rather than a shortcoming: ' +
+          '**Continuity did not write the definition of done, and it never will.** An issue is ' +
+          'somebody describing a problem. Turning that into "this is finished when this test ' +
+          'passes" is a judgment, and inventing it from prose is the one thing this product ' +
+          'exists to refuse.',
+        '  ',
+      ),
+    );
+
+    expect('scenario P reads a tracker and records two asks', first.status === 0);
+    expect(
+      'scenario P skips the pull request and says so',
+      first.stdout.includes('1 is a pull request') && first.stdout.includes('not an ask'),
+    );
+    expect(
+      'scenario P labels the title observed and the number mutable',
+      first.stdout.includes('observed title') &&
+        first.stdout.includes('which the tracker may change'),
+    );
+    expect(
+      'scenario P records nothing new on a second poll',
+      again.stdout.includes('The same ask, already recorded as') && parsed.recorded === 0,
+    );
+    expect(
+      'scenario P says it does not author a definition of done',
+      first.stdout.includes('Continuity does not author a definition of done'),
+    );
+    expect(
+      'scenario P completes the Case a person wrote, through the declared Check',
+      run.status === 0 && runResult.verification === 'passed',
+    );
+    expect(
+      'scenario P’s later poll names the Case and proposes nothing',
+      afterCase.stdout.includes(`Case ${caseId} cites it`) &&
+        afterCase.stdout.includes('Nothing is proposed for it.'),
+    );
+    expect(
+      'scenario P never presents an external field as accepted scope',
+      !/is tracked|now scope|is linked/i.test(first.stdout),
+    );
+    expect(
+      'scenario P keeps the credential out of every file and every line of output',
+      !first.stdout.includes(TOKEN) &&
+        !afterCase.stdout.includes(TOKEN) &&
+        !readFileSync(join(consumer, '.continuity', 'ledger', 'events.jsonl'), 'utf8').includes(
+          TOKEN,
+        ),
+    );
+    expect(
+      'scenario P writes nothing outside .continuity/',
+      porcelain(consumer, { expand: true }).every((path) => path.startsWith('.continuity')),
+    );
+  } finally {
+    tracker.stop();
+    disposeConsumer(consumer);
+  }
+}
+
+/**
  * Continuity watching Continuity: the packed binary, pointed at this
  * repository itself — its own consumer since increment 2 — renders the first
  * real rescan. It reads and writes nothing; the stability half of invariant 8
@@ -2384,10 +2654,11 @@ try {
   playScenarioM(tarball);
   playScenarioN(tarball);
   playScenarioO(tarball);
+  await playScenarioP(tarball);
   playSelfRescan(tarball);
 
   say();
-  say('── All fifteen endings wrote nothing outside .continuity/.');
+  say('── All sixteen endings wrote nothing outside .continuity/.');
   say(
     wrap(
       'A command that exits successfully is not a finished job, and neither is a confident ' +
@@ -2530,6 +2801,30 @@ try {
         'project’s own tree still fails, the clone is gone, and the change left only as a patch ' +
         'file a person asked for. Applying it is your hand; Continuity has no way to apply it, ' +
         'push it, or open anything.',
+      '   ',
+    ),
+  );
+  say(
+    wrap(
+      'Scenario P is the front door, and the first ask above that nobody typed here. A tracker ' +
+        'held two problems somebody had reported; Continuity read them, wrote each one down as ' +
+        'an ask, skipped the pull request mixed in with them and said so, and recognised the ' +
+        'same asks unchanged the next time it looked. Then a person wrote what done meant, ' +
+        'accepted it, authorised the run, and the check they declared decided it. That is the ' +
+        'whole product sentence, true from end to end for the first time.',
+      '   ',
+    ),
+  );
+  say(
+    wrap(
+      'Three honesty notes belong with that one. The tracker was a fixture on this computer, ' +
+        'labelled as one where it appears — nothing left the machine anywhere in this demo. ' +
+        'The token stays out of everything: Continuity stores none of it, reads it from your ' +
+        'shell at the moment of the request, keeps it out of every record and message, and ' +
+        'refuses to hand it to any command it runs for you. And the one that matters most: ' +
+        '**Continuity did not write the definition of done, and it never will.** Reading an ' +
+        'ask is not deciding what finished means, and it can only ever read — a poll opens ' +
+        'nothing, accepts nothing, and authorises nothing.',
       '   ',
     ),
   );
