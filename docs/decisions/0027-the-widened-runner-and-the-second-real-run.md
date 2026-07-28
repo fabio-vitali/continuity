@@ -1,6 +1,6 @@
 # ADR-0027: The Widened Runner and the Second Real Run
 
-- Status: **Proposed** (2026-07-28, awaiting the increment-19 completion report)
+- Status: **Accepted** (2026-07-28; Fabio's go on the increment-19 closing report)
 - Date: 2026-07-28
 - Scope: increment 19 — the **short increment** that spends what increment 18
   deliberately left over. The opt-in real-consumer runner takes its two
