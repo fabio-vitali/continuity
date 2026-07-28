@@ -28,6 +28,12 @@
 // itself invoke a model and spend, is refused by name before anything is built
 // (the seventh refusal mode, ADR-0027 D-D).
 //
+// **And this runner never publishes.** A Procedure carrying a `publish` step is
+// refused by name, unconditionally and with no opt-in, before anything is built
+// (the eighth refusal mode, ADR-0032 D-D). The copy below has its own fresh git
+// history, so a candidate branch pushed from it would be a branch the consumer's
+// repository never had. A publish belongs in the repository whose history it is.
+//
 // Both halves of the consumer's standing state are read from its own tracked
 // bytes at HEAD, committed by its owner-authorized hand: the DECLARATION
 // (a Procedure and the definition of done, since ADR-0020)
@@ -563,6 +569,45 @@ if (declaredExecutors.includes('inference')) {
       'will drive. Name a Procedure whose steps are command, delegation and check with ' +
       'CONTINUITY_REAL_CONSUMER_PROCEDURE_PATH, or drive the inference path deliberately ' +
       'elsewhere. This runner refuses loudly rather than skipping.',
+  );
+  process.exit(EXIT_MACHINERY);
+}
+
+// The eighth refusal mode (ADR-0032 D-D), pre-copy and read-only: a Procedure
+// whose steps include a `publish` executor is refused by name, UNCONDITIONALLY.
+// It is not an opt-in gate, and deliberately so: no environment variable turns
+// it off, because the reason is structural rather than cautious.
+//
+// This runner's defining property is that the consumer is never touched: it
+// builds a disposable copy from the TRACKED BYTES AT HEAD — `git archive`, never
+// `cp` — WITH ITS OWN FRESH GIT HISTORY. A candidate branch pushed from that copy
+// would carry a history the consumer never had: one synthetic commit, and a
+// candidate on top of it. Pushed to the consumer's real remote, that is a branch
+// of unrelated history and a pull request in which every file reads as added. A
+// harness whose whole premise is "safe to point at a real repository" must not
+// be able to produce that, and no operator input should be able to talk it into
+// it.
+//
+// Increment 24 is what makes this reachable: the moment a real consumer's tree
+// carries a publishing Procedure, CONTINUITY_REAL_CONSUMER_PROCEDURE_PATH — an
+// operator's own input — can name it. Without this refusal the runner drives the
+// whole machinery anyway and stops only at the product's own preflight, which
+// reads here as a MACHINERY DEVIATION: exit 1 and a deviation list, this
+// runner's words for "the boundary broke", for a run in which nothing broke at
+// all. A publish belongs in the repository whose history it is, performed there
+// deliberately, and never from a copy that is about to be destroyed.
+if (declaredExecutors.includes('publish')) {
+  console.error(
+    `The declared Procedure at ${procedurePath} carries a \`publish\` step. This runner will ` +
+      'not drive one, under any setting: it builds a disposable copy of the consumer’s tracked ' +
+      'bytes with its own fresh git history, so a candidate branch pushed from here would carry ' +
+      'a history the consumer never had — one synthetic commit and a candidate on top of it, ' +
+      'which on the consumer’s real remote is a branch of unrelated history and a pull request ' +
+      'in which every file reads as added. A publish belongs in the repository whose history it ' +
+      'is: run the publishing Procedure in the consumer’s own tree, with the packed CLI, under a ' +
+      'Case accepted with `--may-publish`. Name a Procedure whose steps are command, delegation ' +
+      'and check with CONTINUITY_REAL_CONSUMER_PROCEDURE_PATH to drive one here. This runner ' +
+      'refuses loudly rather than skipping, and this refusal has no opt-in.',
   );
   process.exit(EXIT_MACHINERY);
 }

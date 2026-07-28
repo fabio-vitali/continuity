@@ -38,6 +38,16 @@
 // scenario m declares: a real detached process that really edits code, and no
 // model anywhere.
 //
+// **A sixth invocation, against a THIRD twin whose committed declaration
+// PUBLISHES** (increment 24, ADR-0032 D-D/D-E). It rehearses the **eighth
+// refusal mode**: this runner refuses a declared `publish` step unconditionally,
+// pre-copy and read-only, and it is not an opt-in gate. The reason is
+// structural, not cautious — the copy this runner builds has its own fresh git
+// history, so a candidate branch pushed from it would carry a history the
+// consumer never had, and a pull request in which every file reads as added. The
+// twin is the delegation shape plus a SECOND accepted Procedure, which is what a
+// consumer adopting §6 step 3 actually becomes.
+//
 // WHAT A TWIN CANNOT PROVE, stated here because this is where a reader meets
 // the claim (the six limits, ADR-0026 D-B; limit 4 narrowed by ADR-0027 D-F):
 //
@@ -97,6 +107,7 @@ import {
   porcelain,
   prepareTrackedBytesCopy,
   projectProcedurePath,
+  PUBLISH_PROCEDURE,
   TWIN_TAP_PROCEDURE,
   TWIN_TAP_PROPOSAL,
   TWIN_TEST_NAMES,
@@ -195,12 +206,13 @@ function prose(result) {
 
 console.log("Continuity — the opt-in runner's full arc, against hermetic twins\n");
 console.log(
-  '  The runner is spawned unmodified, four times against one twin and once against\n' +
-    "  a delegation-shaped second one. A twin cannot prove the real consumer's bytes,\n" +
-    '  the real repository left untouched, the real machine, a months-long history —\n' +
-    '  nor that the twin and the runner, built by one repository, share no blind spot.\n' +
-    '  Two shapes now, at paths the operator names; what stays uncovered is a consumer\n' +
-    '  whose declaration nobody can name. Recorded acts do not retire.\n',
+  '  The runner is spawned unmodified, four times against one twin, once against a\n' +
+    '  delegation-shaped second one, and once against a third whose declaration\n' +
+    "  publishes. A twin cannot prove the real consumer's bytes, the real repository\n" +
+    '  left untouched, the real machine, a months-long history — nor that the twin and\n' +
+    '  the runner, built by one repository, share no blind spot. Three shapes now, at\n' +
+    '  paths the operator names; what stays uncovered is a consumer whose declaration\n' +
+    '  nobody can name. Recorded acts do not retire.\n',
 );
 
 const wallClockStarted = Date.now();
@@ -211,6 +223,8 @@ const sidecarInstall = installSidecar(tarball);
 const source = buildTwinSource('arc-source', { plantForeignIgnoreFile: false });
 /** The second twin, built inside the try so its disposal is the same `finally`. */
 let delegationSource = null;
+/** The third twin, the same way: a consumer whose declaration publishes. */
+let publishSource = null;
 
 try {
   // ── The twin's standing state, both halves, by the project's own hand.
@@ -665,9 +679,132 @@ try {
       ) === 3,
     porcelain(delegationSource, { expand: true }).join(', '),
   );
+
+  // ── 6. A THIRD twin, whose committed declaration PUBLISHES: refused,
+  //    unconditionally, before the copy is built (increment 24, ADR-0032 D-D).
+  //
+  //    This branch rehearses a REFUSAL rather than an act, which is not how
+  //    ADR-0031 D-P item 1 filed it. That entry assumed the first real publish
+  //    would go THROUGH this runner. It cannot: the runner's defining property
+  //    is a disposable copy built from tracked bytes with its OWN FRESH GIT
+  //    HISTORY, and a candidate branch pushed from there would carry a history
+  //    the consumer never had — one synthetic commit and a candidate on top of
+  //    it. Pushed to the consumer's real remote that is a branch of unrelated
+  //    history and a pull request in which every file reads as added. A harness
+  //    whose premise is "safe to point at a real repository" must not be able to
+  //    produce that, and no environment variable may be able to talk it into it.
+  console.log('\n── 6. A declaration that publishes: refused before anything is built');
+  publishSource = buildDelegationSource('arc-publish');
+
+  // The twin-owner's own hand adds a SECOND Procedure; the delegation one it
+  // already carried is untouched. That is exactly the shape a consumer takes on
+  // when it adopts §6 step 3 — and exactly the hazard increment 24 creates,
+  // because from that moment CONTINUITY_REAL_CONSUMER_PROCEDURE_PATH, an
+  // operator's own input, can name a Procedure that publishes.
+  writeProjectProcedure(publishSource, PUBLISH_PROCEDURE);
+  commit(publishSource, 'declare a second Procedure: delegate, verify, and publish');
+  const publishProcedurePath = projectProcedurePath(PUBLISH_PROCEDURE);
+
+  // Its acceptance, committed by its own hand, from bytes the product wrote in
+  // a disposable capture copy — the increment-13 shape again. The twin must
+  // carry a genuinely ACCEPTED publishing Procedure, or it would stop at the
+  // fifth refusal mode and this branch would prove nothing about the eighth.
+  const publishCaptureCopy = prepareTrackedBytesCopy(publishSource, 'arc-publish-capture');
+  const publishCli = sidecarInstall.cliFor(publishCaptureCopy);
+  publishCli([
+    'init',
+    '--accept',
+    '--reason',
+    'reviewed-and-accepted',
+    '--test-script',
+    DELEGATION_TAP_SCRIPT,
+    '--bind-command',
+    DELEGATION_WORKER_SCRIPT,
+    '--command-timeout',
+    `${DELEGATION_WORKER_SCRIPT}=900000`,
+    '--command-output-bytes',
+    `${DELEGATION_WORKER_SCRIPT}=4194304`,
+    '--command-env',
+    `${DELEGATION_WORKER_SCRIPT}=PATH,HOME,LANG,USER`,
+  ]);
+  publishCli(['brief', 'accept', DELEGATION_BRIEF_PATH, '--reason', 'reviewed-and-accepted']);
+  const publishProcedureAccepted = publishCli([
+    'procedure',
+    'accept',
+    publishProcedurePath,
+    '--reason',
+    'reviewed-and-accepted',
+  ]);
+  const publishAcceptanceBytes = Object.fromEntries(
+    ACCEPTANCE_FILES.map((file) => [
+      file,
+      readFileSync(join(publishCaptureCopy, '.continuity', file), 'utf8'),
+    ]),
+  );
+  disposeConsumer(publishCaptureCopy);
+  for (const [file, bytes] of Object.entries(publishAcceptanceBytes)) {
+    const target = join(publishSource, '.continuity', file);
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, bytes, 'utf8');
+  }
+  commit(publishSource, 'adopt the acceptance: the worker binding, the Brief, the Procedure');
+  check(
+    'the publishing twin carries an ACCEPTED publishing Procedure, committed by its own hand',
+    publishProcedureAccepted.status === 0,
+    publishProcedureAccepted.stderr,
+  );
+
+  const publishHeadBefore = headRevision(publishSource);
+  const publishDigestBefore = digestTree(publishSource);
+
+  const sixth = invokeRunner({
+    sourceRepo: publishSource,
+    procedurePath: publishProcedurePath,
+    proposalPath: join('.continuity', 'cases', 'level1.case.json'),
+  });
+  console.log(`  the runner exited ${sixth.status} in ${(sixth.durationMs / 1000).toFixed(1)} s`);
+  check(
+    'the runner refuses on the machinery exit code, exactly as the other seven modes do',
+    sixth.status === 1,
+    quote(sixth),
+  );
+  check(
+    'it refuses BY NAME, echoing the Procedure path the operator named',
+    sixth.stderr.includes(publishProcedurePath) && sixth.stderr.includes('`publish` step'),
+    quote(sixth),
+  );
+  check(
+    'it says why: the copy has its own fresh history, unrelated to the consumer’s',
+    sixth.stderr.includes('fresh git history') &&
+      sixth.stderr.includes('a history the consumer never had'),
+    quote(sixth),
+  );
+  check(
+    'it says where a publish belongs: the repository whose history it is',
+    sixth.stderr.includes('repository whose history it is'),
+    quote(sixth),
+  );
+  check(
+    'it is not an opt-in gate: no variable in the refusal would turn it off',
+    !/CONTINUITY_[A-Z_]*PUBLISH[A-Z_]*=/.test(sixth.stderr),
+    quote(sixth),
+  );
+  check(
+    'nothing was built: no pack, no copy, no sidecar — the narration never started',
+    sixth.stdout === '',
+    quote(sixth),
+  );
+  check(
+    'nothing was written anywhere: the publishing twin is byte-identical and its tree clean',
+    digestTree(publishSource) === publishDigestBefore &&
+      headRevision(publishSource) === publishHeadBefore &&
+      porcelain(publishSource, { expand: true }).length === 0,
+    porcelain(publishSource, { expand: true }).join(', '),
+  );
 } finally {
   disposeConsumer(source);
   if (delegationSource) disposeConsumer(delegationSource);
+  if (publishSource) disposeConsumer(publishSource);
   sidecarInstall.dispose();
   disposeConsumer(packDir);
   rmSync(scratch, { recursive: true, force: true });
@@ -683,8 +820,10 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(
-  '\nThe arc held in all five branches: the honest non-verified verdict at exit 2, which no\n' +
-    'recorded act has ever taken, and a delegation-shaped consumer reached at declaration\n' +
-    'paths the runner was told. Against twins — never against the real consumer’s bytes, the\n' +
-    'real machine, or a repository this one did not build.',
+  '\nThe arc held in all six branches: the honest non-verified verdict at exit 2, which no\n' +
+    'recorded act has ever taken; a delegation-shaped consumer reached at declaration paths\n' +
+    'the runner was told; and a consumer whose declaration publishes, refused before the\n' +
+    'copy was built, because a candidate pushed from a copy with fresh history is a branch\n' +
+    'the consumer’s repository never had. Against twins — never against the real consumer’s\n' +
+    'bytes, the real machine, or a repository this one did not build.',
 );

@@ -152,11 +152,121 @@ _Filled in at checkpoint 6._
 
 ### D-D. The proving harness refuses to be the thing that publishes
 
-_Filled in at checkpoint 2._
+**`tools/real-consumer/run-real-consumer.mjs` refuses a declared `publish` step,
+unconditionally, pre-copy and read-only. This is the eighth refusal mode**, in
+the family of the fourth through seventh, and it is **not** an opt-in gate: no
+environment variable turns it off, and the refusal names none.
+
+The reason is structural, not cautious. That runner's defining property is that
+the consumer is never touched: it builds a **disposable copy from the tracked
+bytes at HEAD — `git archive`, never `cp` — with its own fresh git history**. A
+candidate branch pushed from that copy would carry a history the consumer never
+had: one synthetic commit, and a candidate on top of it. Pushed to the consumer's
+real remote, that is a branch of unrelated history and a pull request in which
+every file reads as added. **A harness whose premise is "safe to point at a real
+repository" must not be able to produce that.**
+
+**This increment creates the hazard it refuses**, which is why the refusal ships
+here and not later: after D-C, Nestfolio's tree carries a publishing Procedure,
+and `CONTINUITY_REAL_CONSUMER_PROCEDURE_PATH` is an operator's own input.
+
+**What the red run actually showed, stated precisely rather than dramatised.**
+The runner could not have published even before this change, because it accepts
+its per-run Case with `case accept --reason` and never `--may-publish`, so the
+product's own preflight refuses. What it did instead is worse than it sounds and
+is the defect this closes: it **packed the artefact, built the copy, installed
+the sidecar, submitted the Signal, opened the Case, recorded the Decision and
+appended four events to a ledger**, and then reported the product's correct
+refusal as a **machinery deviation** — exit 1 with a deviation list, this
+runner's words for "the boundary broke", for a run in which nothing broke. So the
+harness both did a great deal of work to reach a wall, and lied about what the
+wall was. And the structural reason stands independently of today's grant
+behaviour: a harness that reaches the preflight is one flag away from reaching
+past it, and the branch it would produce is one no consumer's history contains.
+
+**This resolves ADR-0031 D-P item 1 differently from how it was filed.** It was
+filed as "the arc proof's sixth branch lands in the increment in which Fabio
+authorizes the first real publish, as that increment's preflight" — which assumed
+the real publish would go **through** the runner. It cannot. The sixth branch
+lands here regardless of authorization, and what it rehearses is the refusal.
+Nothing is left filed and unresolved.
+
+The refusal names the Procedure path the operator typed (a declaration path is
+their own input about their own repository, and a refusal that hides it is
+unusable), says the copy has fresh history, says a publish belongs in the
+repository whose history it is, tells the operator where to perform one instead,
+and exits on `EXIT_MACHINERY` — the code the other seven use.
 
 ### D-E. The arc proof's sixth branch
 
-_Filled in at checkpoint 2._
+`pnpm test:runner-arc` goes from five branches to **six**, and from 50 assertions
+to **58**. The sixth spawns the runner **unmodified** against a **third twin**
+whose committed declaration carries a publish step, and asserts the eighth
+refusal: refused by name, before the copy is built, with nothing written
+anywhere, on the machinery exit code, and with no variable in the refusal that
+would turn it off.
+
+The third twin is the delegation shape plus a **second** accepted Procedure — the
+delegation one untouched — because that is exactly what a consumer adopting §6
+step 3 becomes, and exactly the shape D-C gives Nestfolio. Its acceptance is
+committed by its own hand from bytes the product wrote in a disposable capture
+copy (the increment-13 shape), so the twin reaches the eighth refusal rather than
+stopping at the fifth. The six limits of what a twin cannot prove (ADR-0026 D-B,
+narrowed by ADR-0027 D-F) are unchanged and are not re-argued.
+
+**Red first, and the failure is recorded verbatim**, as increments 15 and 22 did.
+Against the unmodified runner: **54/58, four assertions failed**, and the branch
+took **2.6 s** because the runner did all the work described in D-D before
+stopping. The first failure quotes the product's own refusal arriving in the
+harness's deviation list:
+
+```text
+── 6. A declaration that publishes: refused before anything is built
+  ✓ the publishing twin carries an ACCEPTED publishing Procedure, committed by its own hand
+  the runner exited 1 in 2.6 s
+  ✓ the runner refuses on the machinery exit code, exactly as the other seven modes do
+  ✗ it refuses BY NAME, echoing the Procedure path the operator named — exit 1
+stderr:
+The machinery deviated (this is about the boundary, never the verdict):
+  - the Run produced a verdict (either way) rather than failing to run —
+    execution=undefined, verification=undefined, stderr={
+  "error": {
+    "category": "usage",
+    "reason_code": "other",
+    "message": "This Procedure publishes a candidate branch and opens a pull
+      request, and the Decision that authorises this Case (dec-ac8930ec7957)
+      does not permit it. …"
+  }
+}
+  - one verdict arrived per declared completion condition — 0 verdicts for 3
+    declared completion conditions
+```
+
+and its narration reached the whole declaration, publish step included:
+
+```text
+  the declared steps, in the Procedure's own order:
+    1. delegation — Delegate the fix to the declared worker
+    2. command — Run the bound level-1 suite
+    3. check — Evaluate the declared-test Check
+    4. publish — Publish the candidate branch and open the pull request
+  …
+  the committed ledger: still the byte-exact prefix, 4 events appended, seq
+  continuing without a gap from event 6.
+```
+
+The other three failures were the branch's own: nothing was built (stdout was the
+full narration), the "fresh git history" reason was absent, and "the repository
+whose history it is" was absent — because none of those sentences existed.
+
+**Green after the refusal: 58/58, and the sixth branch takes 0.1 s** — it never
+packs, never copies, never installs, and the twin's ledger does not move.
+
+The same mode is pinned hermetically beside the other seven in
+`tools/real-consumer/refusal.test.ts`, which grows from sixteen tests to
+eighteen: one for the refusal's words, and one asserting it is unconditional —
+setting `CONTINUITY_GITHUB_PUBLISH_TOKEN` and `CONTINUITY_GITHUB_API_BASE`
+changes nothing.
 
 ### D-F. The dress rehearsal, before anything real
 
