@@ -189,6 +189,11 @@ increment 8 moved one noun over:
   acceptance stays exactly as it was, and, when the new acceptance carries no
   grant, that a Run of this Case now publishes nothing.
 
+The Run path is asserted directly too, not only the read: a Case granted and then
+accepted again without the flag **refuses its next Run by name**, the worker
+never runs, and both Decisions stand in the ledger — the first still carrying its
+grant, and authorising nothing.
+
 The engine test that pinned the old rule was replaced by three: the supersession,
 the idempotent no-op when the same Decision id arrives twice, and the completed-Case
 refusal. The property test's `case.accepted` ≤ 1 assertion is unchanged and its

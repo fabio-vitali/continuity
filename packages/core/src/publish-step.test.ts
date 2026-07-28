@@ -3,6 +3,7 @@ import { validateRecord } from '@continuity/contracts/runtime';
 import { describe, expect, it } from 'vitest';
 
 import { acceptCaseCommand, openCaseCommand } from './application/cases.js';
+import { readState } from './application/context.js';
 import { acceptProfileProposal, proposeProfile } from './application/onboarding.js';
 import { assertPublishStepRules } from './application/procedures.js';
 import { startRunCommand } from './application/runs.js';
@@ -10,6 +11,7 @@ import { submitSignal } from './application/signals.js';
 import { DomainOutcomeError, UsageError } from './errors.js';
 import { assertProcedureAllowed } from './policy.js';
 import type { ApplicationPorts } from './ports.js';
+import { readPublishGrant } from './publication.js';
 import { candidateRef } from './publication-text.js';
 import {
   createTestPorts,
@@ -241,6 +243,36 @@ describe('the preflight, before the worker runs', () => {
     await expect(startPublishingRun(ports, opened.caseId)).rejects.toThrow(/does not permit it/);
     expect(commands.calls).toBe(0);
     expect(await ledgerSize(ports)).toBe(before);
+  });
+
+  /**
+   * The sharpest of the three authority attacks: a grant that was real, and is
+   * not any more. `run start` reads `decisionIds.at(-1)`, so a later acceptance
+   * without the flag is what binds — the earlier Decision stays in the ledger
+   * with its grant, and it authorises nothing (ADR-0029 D-B).
+   */
+  it('refuses a Run under a grant a later acceptance superseded, and the worker never ran', async () => {
+    const commands = new StubCommandRunner();
+    const ports = await publishingProject({ commands, publication: new StubPublication() });
+    const opened = await acceptedCase(ports, true);
+    // The same Case, accepted again without the flag: the withdrawal.
+    await acceptCaseCommand(
+      ports,
+      { ...TEST_ENVELOPE, idempotencyKey: 'idem-withdrawn' },
+      { caseId: opened.caseId, reasonCode: 'scope-confirmed' },
+    );
+
+    await expect(startPublishingRun(ports, opened.caseId)).rejects.toThrow(/does not permit it/);
+    expect(commands.calls).toBe(0);
+    // The earlier grant is still in the ledger, unrewritten — and unusable.
+    const state = await readState(ports);
+    const decisionIds = state.cases.get(opened.caseId)?.decisionIds ?? [];
+    expect(decisionIds).toHaveLength(2);
+    const granting = state.decisions.get(decisionIds[0] ?? '');
+    const withdrawing = state.decisions.get(decisionIds[1] ?? '');
+    if (!granting || !withdrawing) throw new Error('both acceptances are in the ledger');
+    expect(readPublishGrant(granting)).not.toBeNull();
+    expect(readPublishGrant(withdrawing)).toBeNull();
   });
 
   it('refuses a grant for a different container', async () => {
