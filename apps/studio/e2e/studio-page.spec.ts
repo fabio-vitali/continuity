@@ -3,7 +3,7 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 /**
  * The Studio page, end to end, over **this repository's own `.continuity/`**
@@ -27,15 +27,29 @@ const artifact = resolve(workspaceRoot, '.continuity/diagnostics/studio.html');
  * decoupled from the assertions exactly as it was before this increment: a
  * capture that misbehaves records an annotation and lets the test carry on.
  */
-async function capture(page: Page, file: string, options: { fullPage?: boolean } = {}) {
+async function capture(
+  page: Page,
+  file: string,
+  options: { fullPage?: boolean; of?: Locator } = {},
+) {
   try {
     await page.evaluate(() => {
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    });
+    // A screenshot named for a view must show that view. When one is named, the
+    // element is captured directly rather than the viewport after a scroll —
+    // the scroll reset that made the old captures deterministic also made three
+    // of them pictures of the top of the page under three different names.
+    if (options.of) {
+      await options.of.screenshot({ path: resolve(reviewScreenshots, file) });
+      return;
+    }
+    await page.evaluate(() => {
       document.documentElement.scrollTop = 0;
       document.body.scrollTop = 0;
       window.scrollTo(0, 0);
     });
-    await page.screenshot({ path: resolve(reviewScreenshots, file), ...options });
+    await page.screenshot({ path: resolve(reviewScreenshots, file), fullPage: options.fullPage });
   } catch (error) {
     test.info().annotations.push({
       type: 'screenshot-not-captured',
@@ -125,7 +139,9 @@ test('every view is keyboard reachable, and every status carries a word', async 
     await link.press('Enter');
     await expect(page.getByRole('region', { name })).toBeInViewport();
   }
-  await capture(page, '02-studio-runs.png');
+  await capture(page, '02-studio-runs.png', {
+    of: page.getByRole('region', { name: 'Runs' }).locator('article').first(),
+  });
 
   // Rule 10: no state is distinguished by colour alone. Every chip on the page
   // carries a word — including the ones inside a closed disclosure, which is
@@ -139,7 +155,9 @@ test('every view is keyboard reachable, and every status carries a word', async 
   await disclosure.focus();
   await disclosure.press('Enter');
   await expect(page.locator('details[open]').first()).toBeVisible();
-  await capture(page, '03-studio-run-detail.png', { fullPage: false });
+  await capture(page, '03-studio-run-detail.png', {
+    of: page.locator('details[open]').first(),
+  });
 });
 
 test('the page decides nothing, and prints what a person would type', async ({ page }) => {
@@ -161,8 +179,9 @@ test('the page decides nothing, and prints what a person would type', async ({ p
   // Rule 12: every actor is qualified.
   expect(body).toContain('a display claim Continuity does not authenticate');
 
-  await page.getByRole('region', { name: 'Project' }).scrollIntoViewIfNeeded();
-  await capture(page, '04-studio-project.png');
+  await capture(page, '04-studio-project.png', {
+    of: page.getByRole('region', { name: 'Project' }),
+  });
 });
 
 test('the artifact is self-contained, and carries no machine path', async ({ page }) => {
@@ -193,5 +212,7 @@ test('the artifact is self-contained, and carries no machine path', async ({ pag
   await expect(page.getByRole('region', { name: 'Cases' })).toBeVisible();
   expect(requests).toEqual([]);
 
-  await capture(page, '05-studio-whole-page.png', { fullPage: true });
+  await capture(page, '05-studio-signals.png', {
+    of: page.getByRole('region', { name: 'Signals' }).locator('article').first(),
+  });
 });
