@@ -9,7 +9,7 @@
 //
 // Nothing here asserts and nothing here narrates: keeping the machinery in one
 // place is what lets the demo tell exactly the story the test proves.
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   cpSync,
@@ -448,6 +448,105 @@ export function mustRun(command, args, options = {}) {
     );
   }
   return result;
+}
+
+/**
+ * Start a command and **do not wait for it** — the smallest thing that lets one
+ * scenario hold a Continuity process open while another command runs beside it
+ * (ADR-0030 D-L). Every other call site in this harness stays `spawnSync`.
+ *
+ * It is spawned **detached**, in its own process group, so `kill` can take the
+ * whole tree: a scenario that kills a Run has to leave nothing behind, and the
+ * declared command the Run started is a grandchild.
+ */
+export function startAndDoNotWait(command, args, options = {}) {
+  const child = spawn(command, args, {
+    ...options,
+    detached: true,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, ...(options.env ?? {}) },
+  });
+  let stdout = '';
+  let stderr = '';
+  child.stdout.setEncoding('utf8');
+  child.stderr.setEncoding('utf8');
+  child.stdout.on('data', (chunk) => {
+    stdout += chunk;
+  });
+  child.stderr.on('data', (chunk) => {
+    stderr += chunk;
+  });
+  const settled = new Promise((resolve) => {
+    child.on('close', (status, signal) => resolve({ status, signal, stdout, stderr }));
+  });
+  return {
+    pid: child.pid,
+    settled,
+    /** Kill the whole group, so nothing is orphaned by a scenario's own hand. */
+    kill(signal = 'SIGKILL') {
+      try {
+        process.kill(-child.pid, signal);
+      } catch {
+        try {
+          child.kill(signal);
+        } catch {
+          // Already gone: that is the outcome the caller wanted.
+        }
+      }
+    },
+  };
+}
+
+/**
+ * Wait for a file to appear, **bounded, and failing loudly rather than
+ * hanging**. Every rendezvous in a scenario goes through this: no sleeps, and no
+ * timing assumptions (ADR-0030 D-L).
+ */
+export async function waitForFile(path, { timeoutMs = 30_000, what = path } = {}) {
+  const deadline = Date.now() + timeoutMs;
+  while (!existsSync(path)) {
+    if (Date.now() > deadline) {
+      throw new Error(`timed out after ${timeoutMs} ms waiting for ${what}`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
+/**
+ * The declared test command a rendezvous scenario binds: a suite that announces
+ * it has started and waits to be released before it reports. A slow suite is an
+ * ordinary thing for a consumer to have; this one is just deterministic about
+ * when it is slow.
+ *
+ * It runs the fixture's real suite afterwards, so what the declared Check reads
+ * is the project's own report and not a canned one.
+ */
+export function rendezvousSuiteScript(rendezvousDir) {
+  return `// A declared test command that waits, so a scenario can hold a Run open.
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const dir = ${JSON.stringify(rendezvousDir)};
+mkdirSync(dir, { recursive: true });
+writeFileSync(join(dir, 'running'), String(process.pid), 'utf8');
+
+const deadline = Date.now() + 60000;
+while (!existsSync(join(dir, 'release'))) {
+  if (Date.now() > deadline) {
+    console.error('the rendezvous was never released');
+    process.exit(1);
+  }
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+}
+
+const suite = spawnSync(process.execPath, ['--test', '--test-reporter=tap', 'src/**/*.test.ts'], {
+  encoding: 'utf8',
+});
+process.stdout.write(suite.stdout ?? '');
+process.stderr.write(suite.stderr ?? '');
+process.exit(suite.status ?? 1);
+`;
 }
 
 // ------------------------------------------------------------------- files --

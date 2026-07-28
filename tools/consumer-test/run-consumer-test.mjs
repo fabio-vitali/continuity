@@ -98,7 +98,10 @@ import {
   prepareConsumer,
   prepareTrackedBytesCopy,
   projectProcedurePath,
+  rendezvousSuiteScript,
   run,
+  startAndDoNotWait,
+  waitForFile,
   walkTheCase,
   workspaceRoot,
   writeCaseProposal,
@@ -3820,6 +3823,302 @@ async function runCandidateScenario(tarball) {
   }
 }
 
+/**
+ * Scenario p: two things at once (ADR-0030 D-L).
+ *
+ * **The observable that replaces the wall clock is concurrency, not time.** "It
+ * ran while nobody was typing" is unprovable in a hermetic chain; "two Continuity
+ * commands were in flight at once and both were right" is provable,
+ * deterministic, and is the *only* behaviour C3 changes that a user can see.
+ *
+ * Every wait is a **rendezvous** — a sentinel file written by the blocked step
+ * and a second one written by this harness — bounded, and failing loudly rather
+ * than hanging. There are no sleeps and no timing assumptions anywhere in it.
+ *
+ * Nothing here is a timer. No cron entry and no launchd plist was installed by
+ * this scenario or by the product, and neither knows the other exists.
+ */
+async function runConcurrentOperationScenario(tarball) {
+  console.log('\n── Scenario p: two things at once — a Run, and the timer’s own line');
+  const consumer = prepareConsumer('p-two-at-once', null);
+
+  // The rendezvous lives outside the consumer, so the project's own tree carries
+  // nothing but what a consumer would commit.
+  const rendezvous = mkdtempSync(join(tmpdir(), 'continuity-rendezvous-'));
+  const running = join(rendezvous, 'running');
+  const release = join(rendezvous, 'release');
+  const releaseNow = () => writeFileSync(release, 'go', 'utf8');
+  const rearm = () => {
+    rmSync(running, { force: true });
+    rmSync(release, { force: true });
+  };
+
+  // A declared suite that announces it has started and waits to be released.
+  // The consumer declares it in its own `package.json`, exactly as it declares
+  // any other test command — Continuity binds what the project says.
+  mkdirSync(join(consumer, 'tools'), { recursive: true });
+  writeFileSync(
+    join(consumer, 'tools', 'slow-suite.mjs'),
+    rendezvousSuiteScript(rendezvous),
+    'utf8',
+  );
+  const manifest = JSON.parse(readFileSync(join(consumer, 'package.json'), 'utf8'));
+  manifest.scripts.test = 'node tools/slow-suite.mjs';
+  writeFileSync(join(consumer, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+
+  gitInit(consumer, 'tiny-orders fixture, with a suite that takes its time');
+  const cli = installPackedArtifact(consumer, tarball);
+  const cliBin = join(consumer, 'node_modules', '.bin', 'continuity');
+
+  const TOKEN = `${['github', 'pat', '11FIXTURE'].join('_')}${'0123456789'.repeat(4)}`;
+  const tracker = await startFixtureTracker({
+    container: TRACKER_CONTAINER,
+    page: [
+      ...TRACKER_ISSUES.map((issue) => fixtureIssue({ ...issue, container: TRACKER_CONTAINER })),
+    ],
+  });
+  const pollEnv = {
+    CONTINUITY_GITHUB_TOKEN: TOKEN,
+    GITHUB_TOKEN: '',
+    CONTINUITY_GITHUB_API_BASE: tracker.apiBase,
+  };
+
+  const ledgerFile = join(consumer, '.continuity', 'ledger', 'events.jsonl');
+  const events = () => ledgerEvents(readFileSync(ledgerFile, 'utf8'));
+  const lockDir = join(consumer, '.continuity', 'lock');
+
+  try {
+    cli(['init', '--accept', '--reason', 'reviewed-and-accepted']);
+    const signalId = JSON.parse(
+      cli(['signal', 'submit', '-', '--format', 'json'], {
+        input: JSON.stringify(SIGNAL_ENVELOPE),
+      }).stdout,
+    ).signal.signal_id;
+    const caseId = JSON.parse(
+      cli([
+        'case',
+        'open',
+        '--from-signal',
+        signalId,
+        '--title',
+        CASE.title,
+        '--outcome',
+        CASE.outcome,
+        '--condition',
+        CASE.condition,
+        '--check',
+        CASE.check,
+        ...CASE.params.flatMap((param) => ['--param', param]),
+        '--format',
+        'json',
+      ]).stdout,
+    ).case.case_id;
+    cli(['case', 'accept', caseId, '--reason', 'outcome-agreed']);
+
+    // ── 1. A Run is executing, and it is blocked inside its declared command.
+    const started = startAndDoNotWait(
+      cliBin,
+      ['run', 'start', '--case', caseId, '--procedure', CASE.procedure, '--format', 'json'],
+      { cwd: consumer },
+    );
+    await waitForFile(running, { what: 'the declared suite to announce it had started' });
+    check(
+      'a Run is executing: its declared command is running, and the Run holds a lock of its own',
+      existsSync(join(lockDir, 'run')),
+      readdirSync(lockDir).join(', '),
+    );
+    check(
+      'the writer lock is free while it executes — the whole of C3, as a file that is not there',
+      !existsSync(join(lockDir, 'writer')),
+      readdirSync(lockDir).join(', '),
+    );
+
+    // ── 2. The timer's own line, run while the Run executes. In increment 21
+    //    this exited 3, because the writer lock spanned the whole Run.
+    const eventsBeforePoll = events().length;
+    const poll = cli(['poll', TRACKER_CONTAINER], { env: pollEnv });
+    check(
+      '`continuity poll` succeeds while a Run executes — where increment 21 exited 3',
+      poll.status === 0,
+      `exit ${poll.status}: ${poll.stderr}`,
+    );
+    const polled = events().slice(eventsBeforePoll);
+    check(
+      'the poll recorded its asks, and its whole footprint is Signal events',
+      polled.length > 0 && polled.every((event) => event.type.startsWith('signal.')),
+      polled.map((event) => event.type).join(', '),
+    );
+
+    // ── 3. It interrupted nothing. The run lock's holder is alive, so the
+    //    executing Run is not a Run whose process is gone.
+    check(
+      'the executing Run was not recorded as interrupted by the command beside it',
+      !events().some((event) => event.type === 'run.interrupted'),
+      events()
+        .map((event) => event.type)
+        .join(', '),
+    );
+
+    // ── 4. One Run at a time survives, and it is not the writer lock that says
+    //    so. A second `run start` refuses by name, at exit 3.
+    const second = cli(['run', 'start', '--case', caseId, '--procedure', CASE.procedure]);
+    check(
+      'a second Run refuses at exit 3 while the first executes',
+      second.status === 3,
+      `exit ${second.status}: ${second.stderr}`,
+    );
+    check(
+      'the refusal names a Run, and says other commands are not blocked by it',
+      second.stderr.includes('A Run has been executing in this project') &&
+        second.stderr.includes('one Run at a time') &&
+        second.stderr.includes('Other commands are not blocked by it'),
+      second.stderr,
+    );
+
+    // ── 5. The Run finishes normally, and the concurrent Signal's transition is
+    //    interleaved between the Run's own.
+    releaseNow();
+    const finished = await started.settled;
+    check(
+      'the Run finished normally and its declared Check passed',
+      finished.status === 0 && JSON.parse(finished.stdout).verification === 'passed',
+      `exit ${finished.status}: ${finished.stderr}`,
+    );
+    const types = events().map((event) => event.type);
+    const runStarted = types.indexOf('run.started');
+    const runCompleted = types.indexOf('run.completed');
+    const captured = types.lastIndexOf('signal.captured');
+    check(
+      'the concurrent Signal landed between the Run’s own transitions',
+      runStarted >= 0 && captured > runStarted && captured < runCompleted,
+      types.join(', '),
+    );
+    check(
+      'the ledger is still valid after two processes appended to it',
+      cli(['list', 'cases', '--format', 'json']).status === 0 &&
+        JSON.parse(cli(['inspect', 'case', caseId, '--format', 'json']).stdout).lifecycle ===
+          'completed',
+      types.join(', '),
+    );
+    check(
+      'both locks are gone when nothing is running',
+      !existsSync(join(lockDir, 'run')) && !existsSync(join(lockDir, 'writer')),
+      readdirSync(lockDir).join(', '),
+    );
+
+    // ── 6. The bound: the timer can fire forever, and the Case is complete, so
+    //    a further Run of it refuses. That is the ordinary reason a timer stops.
+    const afterComplete = cli(['run', 'start', '--case', caseId, '--procedure', CASE.procedure]);
+    check(
+      'a further Run of a completed Case refuses — the ordinary reason a timer stops',
+      afterComplete.status !== 0 && /complete/i.test(afterComplete.stderr),
+      `exit ${afterComplete.status}: ${afterComplete.stderr}`,
+    );
+
+    // ── 7. The crash. A Run whose process is killed is recorded as interrupted
+    //    by the next command, and its stale run lock is reclaimed.
+    rearm();
+    const secondSignalId = JSON.parse(
+      cli(['signal', 'submit', '-', '--format', 'json'], {
+        input: JSON.stringify({
+          ...SIGNAL_ENVELOPE,
+          id: 'SIG-2200',
+          data: { ...SIGNAL_ENVELOPE.data, fingerprint: 'tiny-orders:test.regressed:again' },
+        }),
+      }).stdout,
+    ).signal.signal_id;
+    const crashCaseId = JSON.parse(
+      cli([
+        'case',
+        'open',
+        '--from-signal',
+        secondSignalId,
+        '--title',
+        'Verify the outbox dispatches once, again',
+        '--outcome',
+        CASE.outcome,
+        '--condition',
+        CASE.condition,
+        '--check',
+        CASE.check,
+        ...CASE.params.flatMap((param) => ['--param', param]),
+        '--format',
+        'json',
+      ]).stdout,
+    ).case.case_id;
+    cli(['case', 'accept', crashCaseId, '--reason', 'outcome-agreed']);
+
+    const doomed = startAndDoNotWait(
+      cliBin,
+      ['run', 'start', '--case', crashCaseId, '--procedure', CASE.procedure],
+      { cwd: consumer },
+    );
+    await waitForFile(running, { what: 'the second Run to reach its declared command' });
+    const runLockBytes = readFileSync(join(lockDir, 'run'), 'utf8');
+    const suitePid = Number(readFileSync(running, 'utf8'));
+    doomed.kill('SIGKILL');
+    await doomed.settled;
+    // The declared command is spawned in its own process group (C7), so killing
+    // the Run's process leaves it running exactly as a real crash would. This
+    // scenario cleans up after itself rather than leaving an orphan waiting out
+    // its own bound.
+    try {
+      process.kill(suitePid, 'SIGKILL');
+    } catch {
+      // Already gone: the outcome this wanted.
+    }
+    check(
+      'a killed Run leaves its run lock behind, naming the process that is gone',
+      JSON.parse(runLockBytes).pid > 0 && existsSync(join(lockDir, 'run')),
+      runLockBytes,
+    );
+    check(
+      'and it is left pending: nothing has judged it yet',
+      events().some(
+        (event) => event.type === 'run.started' && event.data.run.case_id === crashCaseId,
+      ) && !events().some((event) => event.type === 'run.interrupted'),
+      events()
+        .map((event) => event.type)
+        .join(', '),
+    );
+
+    const bystander = cli(['signal', 'submit', '-'], {
+      input: JSON.stringify({
+        ...SIGNAL_ENVELOPE,
+        id: 'SIG-2201',
+        data: { ...SIGNAL_ENVELOPE.data, fingerprint: 'tiny-orders:test.regressed:bystander' },
+      }),
+    });
+    check(
+      'the next command records the killed Run as interrupted, and says the process is gone',
+      bystander.status === 0 && events().some((event) => event.type === 'run.interrupted'),
+      `exit ${bystander.status}: ${bystander.stderr}`,
+    );
+    check(
+      'the stale run lock was reclaimed, loudly',
+      !existsSync(join(lockDir, 'run')) && bystander.stderr.includes('stale lock'),
+      `${readdirSync(lockDir).join(', ')} | ${bystander.stderr}`,
+    );
+    check(
+      'the Case the killed Run belonged to is left open, exactly as invariant 5 requires',
+      JSON.parse(cli(['inspect', 'case', crashCaseId, '--format', 'json']).stdout).lifecycle ===
+        'open',
+    );
+
+    // ── 8. Nothing was installed anywhere, by this scenario or by the product.
+    check(
+      'the consumer’s working tree holds nothing but .continuity/ — no timer, no unit, no plist',
+      porcelain(consumer, { expand: true }).every((path) => path.startsWith('.continuity')),
+      porcelain(consumer, { expand: true }).join(', '),
+    );
+  } finally {
+    releaseNow();
+    tracker.stop();
+    rmSync(rendezvous, { recursive: true, force: true });
+    disposeConsumer(consumer);
+  }
+}
+
 async function main() {
   console.log('Continuity — isolated consumer test (ADR-0006)\n');
 
@@ -3846,6 +4145,7 @@ async function main() {
     runEscapingWorkerScenario(tarball);
     await runFrontDoorScenario(tarball);
     await runCandidateScenario(tarball);
+    await runConcurrentOperationScenario(tarball);
   } finally {
     rmSync(packDir, { recursive: true, force: true });
   }

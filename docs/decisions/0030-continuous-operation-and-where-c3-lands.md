@@ -321,7 +321,56 @@ _Recorded at checkpoint 8._
 
 ### D-L. The proof in the chain: consumer scenario p
 
-_Recorded at checkpoint 5._
+**The observable that replaces the wall clock is concurrency, not time.** "It ran
+while nobody was typing" is unprovable in a hermetic chain; "two Continuity
+commands were in flight at once and both were right" is provable, deterministic,
+and is the _only_ behaviour C3 changes that a user can see.
+
+Consumer scenario **p** — _two things at once_ — at the packed CLI, in its own
+temporary project, against the existing loopback fixture tracker. Assertions go
+from **439 to 457**; scenarios **a–o** are byte-untouched. It proves, in order:
+
+1. a Run is executing, and **the writer lock is free while it does** — C3 as a
+   file that is not there, beside a run lock that is;
+2. **`continuity poll <container>` succeeds while it executes**, exit 0, its
+   whole ledger footprint Signal events — where increment 21 exited 3;
+3. the executing Run was **not** recorded as interrupted by the command beside
+   it;
+4. a second `continuity run start` **refuses at exit 3**, naming a Run and saying
+   that other commands are not blocked by it;
+5. the Run finishes normally, its declared Check passes, and the concurrent
+   Signal's transition is **interleaved between the Run's own** — the ledger
+   still valid after two processes appended to it, and both lock files gone;
+6. **the bound**: the Case is complete, so a further Run of it refuses — the
+   ordinary reason a timer stops;
+7. **the crash**: a Run whose process is killed leaves its run lock behind
+   naming a process that is gone, stays pending until something judges it, is
+   recorded as interrupted by the next command, has its stale run lock reclaimed
+   loudly, and leaves its Case open exactly as invariant 5 requires;
+8. the consumer's working tree holds nothing but `.continuity/` — **no timer, no
+   unit, no plist**, installed by this scenario or by the product.
+
+**The rendezvous, and it is not optional.** No sleeps and no timing assumptions.
+The consumer declares a test command that announces it has started and waits to
+be released — a slow suite is an ordinary thing for a project to have, and this
+one is merely deterministic about when it is slow. It runs the fixture's own real
+suite afterwards, so the declared Check reads the project's report rather than a
+canned one. Every wait is bounded and **fails loudly** rather than hanging, and
+the reviewed `timeoutMs` (120 s) comfortably exceeds the bound (30 s).
+
+**The one piece of harness machinery:** `startAndDoNotWait` beside the harness's
+`spawnSync` calls — spawned detached, so a scenario that kills a Run can take the
+whole group — and `waitForFile`, the bounded rendezvous. **Every existing call
+site is unchanged.**
+
+`continuity poll` was used rather than the permitted `signal submit` fallback,
+because the story is the timer's own line.
+
+**Scenario o is byte-untouched.** Nothing in it narrated the grant as _not_
+consumed by use — the sentence that did lived in the Run readout and in demo Q's
+closing paragraph, and both are corrected under D-H. Scenario o's second
+publishing Run uses its own Case with its own `--may-publish` acceptance, so the
+new bound leaves it exactly as it was.
 
 ### D-M. The demo: two things at once, and one of them was nobody
 
