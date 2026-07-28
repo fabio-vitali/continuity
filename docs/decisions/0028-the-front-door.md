@@ -540,11 +540,111 @@ removed anywhere in either runner is the demo's shared ending count.
 
 ### D-L. The one authorized real act: a real poll of a real tracker
 
-_Recorded at checkpoint 7._
+**Decided, not asked** — spending and real acts are authorized standing.
+Performed **once**, after the whole hermetic chain was green, through
+`pnpm poll:real-tracker` (`tools/real-consumer/poll-real-tracker.mjs`), beside
+the existing opt-in act and deliberately **not** wired into `pnpm verify`.
 
-### D-M. A defect the real act surfaces is in scope
+It ran in a **fresh temporary project the script created and destroyed** —
+`git init`, `continuity init --accept`, poll, print, dispose. **No consumer
+repository was involved at all**: not Nestfolio, not this one. What was under
+test is the adapter against the real provider, not a consumer.
 
-_Recorded at checkpoint 7._
+Three gates, each refusing loudly rather than skipping, and each exercised
+before the act: `CONTINUITY_REAL_TRACKER=1`, `CONTINUITY_REAL_TRACKER_CONTAINER`
+naming an `<owner>/<repo>`, and a credential in the environment. **No container
+and no path is encoded in any file here.** The credential reached the session
+from a file outside both repositories, mode 600, read at the moment of use; it
+was never pasted into the conversation, never echoed, and never written into any
+file in this repository.
+
+**The record, verbatim:**
+
+```text
+── The poll: continuity poll fabio-vitali/continuity
+
+Read fabio-vitali/continuity at api.github.com.
+  The credential came from the environment at the moment of use. It is in no record,
+  and Continuity stores none of it.
+
+One page: 0 items, of which 0 are issues and 0 are pull requests, skipped — a pull request is not an ask.
+  That is every open issue the provider reported.
+
+No open issues. That is a complete observation of nothing, not a failure —
+the read succeeded and there was nothing to record.
+
+Nothing was opened, accepted, or authorized. A Signal is an ask, and it carries no
+authority: what a Case means by done, and whether any work is authorized, stay a
+person's to say.
+
+── exit 0, 0.6 s
+```
+
+**What it proves, and nothing more.** Authentication against the real provider:
+the read of `fabio-vitali/continuity` at `api.github.com` succeeded, so the
+credential in the environment was accepted and the operator can see that
+container. The provider reported **zero open issues**, so what was exercised is
+the **empty-result path on the real path** — a complete, successful observation
+of nothing, distinguished in words from a failure, exiting 0. The page bound
+reported no further pages. The ledger of the temporary project recorded **no
+signal events**, and evaporated with the project.
+
+**What it does not prove.** Nothing about reading an actual issue: not a real
+node id, not the pull-request filter on the real path, not a real title through
+`sanitizeText`. That is a real branch and it is a thin one, and it is thin
+because the two containers the owner has are both empty. Reading a real issue
+needs a container with one, and **creating an issue to make the act stronger is
+publishing**, which is Fabio's to request and was not performed.
+
+**Nothing was written to GitHub.** One bounded authenticated `GET`. No issue,
+comment, label, or any other artifact was created.
+
+**The honest limit on the tool itself:** this opt-in script is **not** covered by
+the arc proof, unlike the delegated-run runner. It is also far thinner — one
+command, no Procedure, no Run, no consumer — and the same command against a
+fixture is proven in the chain by consumer scenario n.
+
+### D-M. A defect the real act surfaced, repaired red-first
+
+The real path surfaced **one narration defect**, and it is exactly the kind a
+fixture could not: every hermetic page has a pull request on it, so no test had
+ever rendered a page with none.
+
+The empty tracker produced:
+
+```text
+One page: 0 items, of which 0 are issues and 0 are pull requests, skipped — a pull request is not an ask.
+```
+
+Every word of that is true and the whole sentence is about nothing. The wording
+guard is not only about over-claiming; a readout earns its place by saying what
+happened.
+
+Repaired **red-first**. A new `apps/continuity/src/render.test.ts` pinned the
+failure first:
+
+```text
+× says a page held nothing without mentioning what was not on it
+  AssertionError: expected 'Read octo/tiny-orders at api.github.i…' to contain 'One page: nothing at all.'
+× names pull requests only when the page held one
+  AssertionError: expected 'Read octo/tiny-orders at api.github.i…' to contain 'One page: 1 item, and it is an issue.'
+```
+
+An empty page now reads _"One page: nothing at all."_, and the pull-request
+clause appears only when the provider actually returned one. It is a **repair**:
+one pure function, no new field, no new surface, no change to what is recorded.
+The full hermetic chain was re-run afterwards and is green.
+
+**No second real poll.** D-M permits one only when the first failed for a
+machinery reason and the fix is what makes it possible. The first exited **0**;
+re-running for a prettier transcript is precisely what that rule forbids. The
+transcript above is therefore the pre-repair one, and it stays.
+
+One more thing the real act settled without a test: **guard 11 caught the new
+runner** reading the credential for its presence gate, and the runner now sits
+in the allowlist beside the two live tests — the same category, an opt-in
+fixture's own composition root. No file under `packages/` or `apps/` gained an
+exception, and none ever has.
 
 ### D-N. Nestfolio: no act at all, for the second increment running
 
