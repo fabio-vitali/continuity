@@ -182,6 +182,16 @@ produce implementation handoffs under `~/continuity-handoffs/`, and
 implementation sessions own every repository mutation. (Adopted 2026-07-22 by
 product decision.)
 
+That document's **"Standing decisions"** section is binding and is read with
+this contract, not after it. In short: ask Fabio only about a feature or an
+architectural choice that changes what the product does; spending is
+authorized in advance and is never asked for again; the owner-fireable
+deferral triggers (§7 entries 2, 4, 6, 7 and 12) are **fired**, with the
+destination and build order recorded there. Publishing — push, tag, pull
+request — still requires his explicit request every time, and the product's own
+human floor is untouched by any of it. (Adopted 2026-07-28 by product
+decision.)
+
 Before editing:
 
 1. Read this contract and the directly relevant product/architecture drafts in

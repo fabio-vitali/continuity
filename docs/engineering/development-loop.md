@@ -17,6 +17,102 @@
    point. The loop is designed so the same starting prompt can simply be
    pasted again.
 
+## Standing decisions
+
+> Adopted 2026-07-28 by product decision, in Fabio's own words: _"smetti di
+> farmi domande, a meno che non riguardino feature o scelte architetturali di
+> alto livello che incidono sulle feature. lavora autonomamente considerando
+> che voglio arrivare velocemente ad un prodotto stabile e corrispondente alla
+> visione che abbiamo concordato (compreso lo Studio, gli automatismi,
+> eccetera). se c'è da spendere token procedi pure!"_
+>
+> **These hold until a human replaces them here.** No session asks for them
+> again, and no handoff re-litigates them. A session that finds itself about to
+> ask for one of them has found a defect in this section, not a decision point.
+
+### 1. The question altitude
+
+Questions to Fabio are for **features and for high-level architectural choices
+that change what the product does**. Nothing else. Sequencing, mechanics,
+naming, test shape, scope cuts inside an increment, how much to spend, which
+deferred mechanism to admit when its trigger has fired — all of these are
+**decided by the session and recorded**, in the increment's ADR or in the
+design outcomes that become one.
+
+A session with nothing at that altitude to ask closes with **no questions**,
+and says so. That is the normal case, not an omission.
+
+### 2. Spending is authorized, standing
+
+Model calls, a coding agent's budget, real runs against real repositories:
+**authorized in advance**. A session does not ask permission to spend, does not
+stop to report a cost before incurring it, and does not defer work to avoid
+one. What survives is the **discipline**, never the question: a real act is
+performed deliberately, once, after the hermetic chain that covers it is green,
+and recorded verbatim — the observations, the exit, the boundary readout, and
+whatever it cost.
+
+**Route preference, when both routes would do the same work:** prefer the path
+billed to Fabio's Max subscription — the consumer's own declared coding agent,
+which is how delegated runs already work — over the direct provider API. Use
+the direct API when the subscription route cannot do the job, and record which
+one was used.
+
+Two things this does **not** relax, because they are different in kind:
+
+- **the product's own human floor.** Invariant 4's per-run Decision, the
+  acceptance of every Procedure, Brief and Profile, and the reviewed bounds a
+  Decision approves are **product** guarantees. This section is about the
+  development process and touches none of them;
+- **publishing.** Pushing, tagging, and opening pull requests — here or in any
+  consumer repository — still require an explicit request from Fabio, every
+  time. Everything else in a working tree is reversible; publication is not.
+
+### 3. The destination, and the triggers that are already fired
+
+The agreed vision is the core spec's §6 — **Flow 1, end to end** — **plus the
+runtime-backed Studio**, plus the automation that makes both run without a
+person typing each command. Getting there quickly is the standing objective,
+and "quickly" means fewer increments, not thinner ones.
+
+The four §7 entries whose triggers are **owner-fireable** are therefore
+**fired as of 2026-07-28**, and no increment asks again:
+
+| Entry | What it admits                                            | State                                   |
+| ----- | --------------------------------------------------------- | --------------------------------------- |
+| 4     | Delegation — §6 step 1                                    | **fired** 2026-07-27, landed (ADR-0025) |
+| 7     | GitHub intake, polling only — §6 step 2                   | **fired** 2026-07-28                    |
+| 6     | Minimal external effects: branch and PR — §6 step 3       | **fired** 2026-07-28                    |
+| 2     | Continuous operation: a timer, then packaging — §6 step 4 | **fired** 2026-07-28                    |
+| 12    | The runtime-backed Studio                                 | **fired** 2026-07-28                    |
+
+**What stays deferred is unchanged**, and firing these four does not touch it.
+The _machinery_ halves of entries 2 and 6 — leases, fences, queues, heartbeats;
+outbox, reconciliation, capability grants — keep their own observed triggers,
+exactly as §7 states. Entry 5 (the enforced sandbox) keeps its observational
+trigger. Entry 11 (the authenticated local API) fires by consequence when the
+first non-CLI surface ships, which is a fact about Studio's increment rather
+than a decision to take now. Everything else in §7 is untouched, and nothing is
+removed from the ledger.
+
+**The standing build order**, which a design session may reorder with a
+recorded reason but may not silently drop:
+
+1. §6 step 2 — `continuity poll`: issues by immutable node id, Signals
+   recorded, deterministic propose-only correlation. The product's front door;
+2. §6 step 3 — the runner (never the agent) pushes the candidate branch and
+   opens the pull request under the **same per-run Decision** that authorized
+   the run, which says so in words before the run. The merge stays human;
+3. §6 step 4 — the same commands on a timer first, a resident process after.
+   **Course correction C3 lands here**, because this is where a run first
+   outlives the invocation that started it, which is C3's trigger;
+4. the runtime-backed Studio over the application commands the CLI already
+   uses, with entry 11's local API arriving as its consequence.
+
+An increment that lands one of these lands it in the **minimal form §6
+describes**, not the catalog's full apparatus. That constraint is what makes
+the sequence fast rather than merely ambitious.
+
 ## The cadence
 
 Each increment is two session types, chained by files in
@@ -50,8 +146,10 @@ code on a branch  +  inc<N+1>-design.md
   mechanics are this loop's known failure mode (increment 1 hit one); the
   implementation session owns mechanical detail and records deviations in the
   increment's ADR.
-- At most one or two questions to Fabio, in plain words, in the closing
-  message. Anything below product level is decided, not asked.
+- Questions to Fabio only at the altitude "Standing decisions" §1 defines — a
+  feature, or an architectural choice that changes what the product does — and
+  at most two. Everything else is decided and recorded. **No questions is the
+  normal outcome.**
 - Recommended model: the strongest available, at high or extra-high effort.
 
 ## Implementation sessions
@@ -92,7 +190,11 @@ is optional, and none may be folded into another.**
 1. **A plain-language summary.** Short sentences, everyday words. What was
    asked, what is done, what is not, whether it works. Implementation
    sessions paste the demo output into the chat.
-2. **At most one or two questions**, only if a genuine product fork exists.
+2. **Questions, only at the altitude "Standing decisions" §1 defines** — a
+   feature, or an architectural choice that changes what the product does — and
+   at most two. If there is none, item 2 is the sentence "No questions", and
+   the session is complete. Never ask for permission to spend, for a trigger
+   already fired, or for a sequencing choice the session should have made.
 3. **One line to paste:** exactly `Run ~/continuity-handoffs/<next-file>.md`,
    with a reminder that the same line is safe to paste again if the session
    dies.
@@ -121,9 +223,14 @@ summary, look at the demo, answer "go" or "change X".
 
 - **"go" is approval** of what the closing summary reports, including the
   increment's ADR: the next repository-touching session marks it Accepted.
+- **Silence is not approval, but neither is it a question.** A session never
+  waits on him for anything "Standing decisions" already settles.
 - An objection is one sentence in reply. The live session amends its output;
   if the session is gone, a fresh one is started with the same `Run …` line
   plus that sentence.
+- He is asked something only when the answer changes **what the product is**.
+  Everything else arrives as a decision already taken, with its reason on the
+  record.
 
 ## Endgame
 
