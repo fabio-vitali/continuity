@@ -1,0 +1,230 @@
+import type {
+  CommandOutcome,
+  ProcedureDefinition,
+  StudioSnapshot,
+} from '@continuity/contracts/runtime';
+import {
+  acceptCaseCommand,
+  acceptProfileProposal,
+  buildStudioSnapshot,
+  openCaseCommand,
+  proposeProfile,
+  startRunCommand,
+  submitSignal,
+  type ApplicationPorts,
+  type CommandRunnerPort,
+} from '@continuity/core';
+import {
+  createTestPorts,
+  DELEGATION_PROCEDURE,
+  PROPOSAL,
+  RecordingLock,
+  SIGNAL_ENVELOPE,
+  StubCheckEvaluator,
+  StubCommandRunner,
+  StubDefinitions,
+  StubPublication,
+  StubScanner,
+  StubWorkspace,
+  TEST_ENVELOPE,
+  WORKER_COMMAND,
+  type TestPortsOverrides,
+} from '@continuity/core/test-doubles';
+
+/**
+ * Snapshots for the component tests, **produced by the runtime** (ADR-0031
+ * D-M).
+ *
+ * The binding rule of this increment's proof is that **no input to any Studio
+ * test is hand-authored**. A component test over a hand-written object would
+ * prove exactly what the Stage-0 fixture Studio proved, which is nothing about
+ * a runtime — and §16.2's row about that fixture is why this increment retired
+ * it.
+ *
+ * So everything here walks the real path: the real application commands, over
+ * the real engine, appending to a real ledger, read back through the real
+ * queries and composed by the real snapshot query. What this module does is
+ * arrange the four situations **this repository's own ledger cannot produce** —
+ * a publish step the provider never confirmed, a delegated step, a Case open
+ * with a failed verification, and a Run recorded interrupted.
+ *
+ * It lives outside `apps/studio/src/` on purpose: guard 15 says no file in the
+ * browser bundle imports the domain, and this file imports the domain. The
+ * guard is about the bundle, and this is not in it.
+ */
+
+const CHECK_ID = 'official.declared-test-passes';
+const TEST_NAME = 'orders outbox dispatches once';
+
+const SNAPSHOT_OPTIONS = {
+  capturePolicy: 'standard',
+  projectRoot: '/tmp/a-machine/tiny-orders',
+  continuityVersion: '0.1.0',
+} as const;
+
+/** Delegate, verify, publish — the shape §6 step 3 describes. */
+const PUBLISH_PROCEDURE: ProcedureDefinition = {
+  ...DELEGATION_PROCEDURE,
+  procedureId: 'project.delegate-verify-publish',
+  mutating: true,
+  steps: [
+    ...DELEGATION_PROCEDURE.steps,
+    { stepId: 'publish-candidate', title: 'Publish the candidate', executor: 'publish' },
+  ],
+};
+
+const WORKER_PROFILE = { ...PROPOSAL, commands: { ...PROPOSAL.commands, worker: WORKER_COMMAND } };
+
+const CHANGED_WORKSPACE = {
+  diff: {
+    changedPaths: ['src/outbox.ts'],
+    filesChanged: 1,
+    insertions: 3,
+    deletions: 1,
+    patch: 'diff --git a/src/outbox.ts b/src/outbox.ts\n',
+  },
+};
+
+/** A command runner whose child never reports back, as a killed process does not. */
+class ProcessDiedCommandRunner implements CommandRunnerPort {
+  async run(): Promise<CommandOutcome> {
+    throw new Error('the process that owned this Run exited');
+  }
+}
+
+async function acceptedProject(overrides: TestPortsOverrides): Promise<ApplicationPorts> {
+  const ports = createTestPorts(overrides);
+  const proposal = await proposeProfile(ports);
+  await acceptProfileProposal(ports, TEST_ENVELOPE, {
+    proposal,
+    reasonCode: 'matches-observed-facts',
+  });
+  return ports;
+}
+
+async function acceptedCase(ports: ApplicationPorts, mayPublish = false) {
+  const submitted = await submitSignal(ports, TEST_ENVELOPE, { envelope: SIGNAL_ENVELOPE });
+  if (submitted.outcome !== 'accepted') throw new Error('expected an accepted Signal');
+  const opened = await openCaseCommand(ports, TEST_ENVELOPE, {
+    fromSignalId: submitted.signal.signalId,
+    title: 'Verify the declared outbox test',
+    intendedOutcome: 'The declared outbox test passes with Proof.',
+    conditionStatement: `The declared test "${TEST_NAME}" passes.`,
+    checkId: CHECK_ID,
+    checkVersion: '1.0.0',
+    params: { test_name: TEST_NAME },
+  });
+  await acceptCaseCommand(ports, TEST_ENVELOPE, {
+    caseId: opened.case.caseId,
+    reasonCode: 'outcome-agreed',
+    mayPublish,
+  });
+  return opened.case;
+}
+
+async function publishedRun(publication: StubPublication): Promise<StudioSnapshot> {
+  const ports = await acceptedProject({
+    definitions: new StubDefinitions(PUBLISH_PROCEDURE),
+    scanner: new StubScanner(WORKER_PROFILE),
+    workspace: new StubWorkspace(CHANGED_WORKSPACE),
+    publication,
+  });
+  const opened = await acceptedCase(ports, true);
+  await startRunCommand(ports, TEST_ENVELOPE, {
+    caseId: opened.caseId,
+    procedureId: PUBLISH_PROCEDURE.procedureId,
+    procedureVersion: PUBLISH_PROCEDURE.version,
+  });
+  return buildStudioSnapshot(ports, SNAPSHOT_OPTIONS);
+}
+
+/**
+ * A publish step the provider **never confirmed**: the push reported failure
+ * and the read-back found no ref. The act's success must never read as the
+ * observation's (rule 6), and the grant must still read standing.
+ */
+export function unconfirmedPublishSnapshot(): Promise<StudioSnapshot> {
+  return publishedRun(new StubPublication({ pushFails: true }));
+}
+
+/** A publish step the provider confirmed, so the grant is spent by that Run. */
+export function confirmedPublishSnapshot(): Promise<StudioSnapshot> {
+  return publishedRun(new StubPublication());
+}
+
+/** A delegated step: a standalone clone, and a diff Continuity computed itself. */
+export async function delegatedRunSnapshot(): Promise<StudioSnapshot> {
+  const ports = await acceptedProject({
+    definitions: new StubDefinitions(DELEGATION_PROCEDURE),
+    scanner: new StubScanner(WORKER_PROFILE),
+    workspace: new StubWorkspace(CHANGED_WORKSPACE),
+  });
+  const opened = await acceptedCase(ports);
+  await startRunCommand(ports, TEST_ENVELOPE, {
+    caseId: opened.caseId,
+    procedureId: DELEGATION_PROCEDURE.procedureId,
+    procedureVersion: DELEGATION_PROCEDURE.version,
+  });
+  return buildStudioSnapshot(ports, SNAPSHOT_OPTIONS);
+}
+
+/**
+ * A Case that is **open** with a Run whose verification **failed**. Rule 4 says
+ * the word "failed" belongs to the Run and to a named Check, never to the Case.
+ */
+export async function failedVerificationSnapshot(): Promise<StudioSnapshot> {
+  const ports = await acceptedProject({
+    commands: new StubCommandRunner({
+      exitCode: 1,
+      stdout: `TAP version 13\n1..1\nnot ok 1 - ${TEST_NAME}\n`,
+    }),
+    checks: new StubCheckEvaluator({
+      status: 'failed',
+      reasonCode: 'check-failed',
+      detail: `The declared assertion "${TEST_NAME}" did not pass.`,
+    }),
+  });
+  const opened = await acceptedCase(ports);
+  await startRunCommand(ports, TEST_ENVELOPE, {
+    caseId: opened.caseId,
+    procedureId: 'official.verify-declared-test',
+    procedureVersion: '1.0.0',
+  });
+  return buildStudioSnapshot(ports, SNAPSHOT_OPTIONS);
+}
+
+/**
+ * A Run recorded **interrupted**: the process that owned it exited while its
+ * execution was still `pending`, and the next command that opened a write
+ * session swept it once no run lock was live (ADR-0030 D-C). Resume is
+ * deferred, so the honest next act is a fresh attempt — the one Run state that
+ * names a command (D-H).
+ */
+export async function interruptedRunSnapshot(): Promise<StudioSnapshot> {
+  const runLock = new RecordingLock();
+  const ports = await acceptedProject({ runLock, commands: new ProcessDiedCommandRunner() });
+  const opened = await acceptedCase(ports);
+  await startRunCommand(ports, TEST_ENVELOPE, {
+    caseId: opened.caseId,
+    procedureId: 'official.verify-declared-test',
+    procedureVersion: '1.0.0',
+  }).catch(() => undefined);
+
+  // The same state, with the process gone: the lock file is what says so.
+  runLock.plant();
+  runLock.holderAlive = false;
+
+  await submitSignal(
+    ports,
+    { ...TEST_ENVELOPE, idempotencyKey: 'idem-bystander' },
+    {
+      envelope: {
+        ...SIGNAL_ENVELOPE,
+        id: 'SIG-2100',
+        data: { ...SIGNAL_ENVELOPE.data, fingerprint: 'tiny-orders:test.regressed:again' },
+      },
+    },
+  );
+
+  return buildStudioSnapshot(ports, SNAPSHOT_OPTIONS);
+}

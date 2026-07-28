@@ -46,6 +46,7 @@ import {
 
 import { parseArguments, type Command, type GlobalOptions } from './args.js';
 import { compose, type Composition } from './composition.js';
+import { assembleStudioPage, readStudioTemplate, writeStudioPage } from './studio-page.js';
 import {
   atLeast,
   renderInferenceBrief,
@@ -130,6 +131,20 @@ const HELP = `continuity ${CONTINUITY_VERSION} — observe mode
                                                    submit a Case-bound answer with provenance
   continuity list <signals|cases|runs>
   continuity inspect <signal|case|run> <id>
+  continuity studio [--out <path>]                 write one self-contained page showing this
+                                                   project's Signals, Cases, Runs, Decisions and
+                                                   Check results, and print where it went. It is a
+                                                   FILE, not a server: nothing listens, nothing is
+                                                   served, and no socket is opened. Open it in a
+                                                   browser; re-run this to refresh it, which is the
+                                                   only refresh there is. It records nothing — no
+                                                   button, no form, no control — and where the
+                                                   record shows something awaiting you, it prints
+                                                   the line you would type. Default output:
+                                                   .continuity/diagnostics/studio.html, which the
+                                                   ignore file already covers; --out names any
+                                                   other path. With --format json it prints the
+                                                   same snapshot and writes no file
   continuity --version | --help
 
 Procedures — product-shipped (provenance: product)
@@ -184,7 +199,11 @@ Global options
   --format text|json          output format (default: text)
   --verbosity quiet|normal|detailed|diagnostic
   --capture minimal|standard|diagnostic
-  --actor <name>              who is recorded as acting
+  --actor <name>              who is recorded as acting. It is a display claim, not an identity:
+                              Continuity does not authenticate it, and anything that can run this
+                              command can type any name. At one operating-system user that is the
+                              honest arrangement — possession of a shell is the authentication —
+                              and every surface that shows an actor says so
   --idempotency-key <key>     makes a retried command safe to repeat
 
 Decision reason codes
@@ -774,6 +793,8 @@ async function dispatch(
     }
 
     case 'studio': {
+      // A read command: no writer lock, no run lock, nothing swept and nothing
+      // appended, so it succeeds while a Run executes (ADR-0031 D-F).
       const snapshot = await buildStudioSnapshot(ports, {
         capturePolicy: options.capture,
         projectRoot,
@@ -783,10 +804,20 @@ async function dispatch(
         deps.stdout(`${JSON.stringify(snapshot, null, 2)}\n`);
         return 0;
       }
-      throw new UsageError(
-        'This build renders the Studio snapshot as JSON only: run `continuity studio --format ' +
-          'json`. The page the product writes arrives with the rendering.',
+      const file =
+        command.out === null
+          ? join(composition.paths.diagnosticsDir, 'studio.html')
+          : resolve(deps.cwd, command.out);
+      const page = assembleStudioPage(await readStudioTemplate(), snapshot);
+      await writeStudioPage(file, page);
+      deps.stdout(
+        `${file}\n` +
+          `A snapshot of this project's record as of ${snapshot.snapshot.generated_at}, from ` +
+          `${snapshot.snapshot.event_count} recorded transitions. Open it in a browser; run this ` +
+          'command again to refresh it. It is a file, not a server: nothing is listening, and the ' +
+          'page decides nothing.\n',
       );
+      return 0;
     }
 
     case 'list': {

@@ -1,73 +1,67 @@
-import type { CheckStatus, CaseStage, RunStatus, Severity } from '@continuity/contracts';
+import type { Tone } from '../components/ui';
 
-const dateTimeFormatter = new Intl.DateTimeFormat('en', {
-  month: 'short',
-  day: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
-  hour12: false,
-});
+/**
+ * Presentation helpers. None of them changes meaning: a tone is a second
+ * channel over a word that is always printed, and a shortened digest is always
+ * shown as shortened.
+ */
 
-const timeFormatter = new Intl.DateTimeFormat('en', {
-  hour: '2-digit',
-  minute: '2-digit',
-  second: '2-digit',
-  hour12: false,
-});
-
-export function formatDateTime(value: string): string {
-  return dateTimeFormatter.format(new Date(value));
+/**
+ * An unambiguous timestamp. The recorded value is ISO-8601 UTC and is shown as
+ * such — no locale, no "3 days ago", and no timezone this page cannot know.
+ */
+export function when(value: string): string {
+  return value.replace('T', ' ').replace(/\.\d+Z$/, 'Z');
 }
 
-export function formatTime(value: string): string {
-  return timeFormatter.format(new Date(value));
+/** A digest, shortened for reading, and marked as shortened. */
+export function shortDigest(value: string): string {
+  const bare = value.startsWith('sha256:') ? value.slice('sha256:'.length) : value;
+  return bare.length <= 16 ? value : `sha256:${bare.slice(0, 12)}…`;
 }
 
-export function formatDuration(milliseconds: number | undefined): string {
-  if (milliseconds === undefined || milliseconds === 0) return 'Not started';
-  if (milliseconds < 1_000) return `${milliseconds} ms`;
-  if (milliseconds < 60_000) return `${(milliseconds / 1_000).toFixed(1)} s`;
-  const minutes = Math.floor(milliseconds / 60_000);
-  const seconds = Math.round((milliseconds % 60_000) / 1_000);
-  return `${minutes}m ${seconds}s`;
+export function shortRevision(value: string): string {
+  return value.length <= 12 ? value : `${value.slice(0, 12)}…`;
 }
 
-export function formatConfidence(value: number): string {
-  return `${Math.round(value * 100)}%`;
+export function duration(ms: number): string {
+  if (ms < 1000) return `${ms} ms`;
+  if (ms < 60_000) return `${(ms / 1000).toFixed(1)} s`;
+  return `${Math.floor(ms / 60_000)} min ${Math.round((ms % 60_000) / 1000)} s`;
 }
 
-export function sentenceCase(value: string): string {
-  return value.replaceAll('-', ' ').replace(/^./, (character) => character.toUpperCase());
+export function plural(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`;
 }
 
-export function severityTone(severity: Severity): 'neutral' | 'warning' | 'critical' {
-  if (severity === 'critical') return 'critical';
-  if (severity === 'warning') return 'warning';
+/**
+ * The colour that goes **with** a word, never instead of it.
+ *
+ * `pending` is deliberately not a warning: a Run whose verification never
+ * reached a verdict has not failed, and colouring it as though it had would be
+ * rule 1 undone in pixels.
+ */
+export function verificationTone(value: string): Tone {
+  if (value === 'passed') return 'positive';
+  if (value === 'failed') return 'critical';
   return 'neutral';
 }
 
-export function runTone(
-  status: RunStatus,
-): 'neutral' | 'accent' | 'positive' | 'warning' | 'critical' {
-  if (status === 'complete') return 'positive';
-  if (status === 'failed' || status === 'interrupted') return 'critical';
-  if (status === 'paused' || status === 'awaiting-decision') return 'warning';
-  if (status === 'running' || status === 'verifying') return 'accent';
+/**
+ * An execution outcome is **observed**, and it never gets the success colour:
+ * a command that exited zero verified nothing (rule 5).
+ */
+export function executionTone(value: string): Tone {
+  if (value === 'failed' || value === 'interrupted') return 'warning';
   return 'neutral';
 }
 
-export function checkTone(status: CheckStatus): 'neutral' | 'positive' | 'critical' {
-  if (status === 'passed') return 'positive';
-  if (status === 'failed') return 'critical';
-  return 'neutral';
+export function lifecycleTone(value: string): Tone {
+  return value === 'completed' ? 'positive' : 'neutral';
 }
 
-export function caseTone(
-  stage: CaseStage,
-): 'neutral' | 'accent' | 'positive' | 'warning' | 'critical' {
-  if (stage === 'complete') return 'positive';
-  if (stage === 'blocked') return 'critical';
-  if (stage === 'running' || stage === 'verifying') return 'accent';
-  if (stage === 'proposed') return 'warning';
+export function checkTone(value: string): Tone {
+  if (value === 'passed') return 'positive';
+  if (value === 'failed') return 'critical';
   return 'neutral';
 }

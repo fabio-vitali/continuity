@@ -1,0 +1,341 @@
+import type { StudioRun, StudioStep } from '@continuity/contracts/runtime';
+
+import { CommandLine } from '../components/CommandLine';
+import {
+  Chip,
+  Disclosure,
+  Empty,
+  KeyValue,
+  KeyValues,
+  Note,
+  Panel,
+  Register,
+  StateChip,
+  ThreeRows,
+} from '../components/ui';
+import {
+  checkTone,
+  duration,
+  executionTone,
+  plural,
+  shortDigest,
+  shortRevision,
+  verificationTone,
+  when,
+} from '../lib/format';
+
+/**
+ * **Runs** — _what happened, and why is it (or is it not) verified?_
+ *
+ * This is where most of the wording rules earn their keep: two fields stay two
+ * (rule 1), "verified" names a Check result and cites its Proof (rule 2), the
+ * source revision is shown as recorded and never compared (rule 3), an exit
+ * code is an observation and never a verdict (rule 5), a publish step renders
+ * three rows (rule 6), a pull request is an observed external fact with no
+ * human review recorded (rule 7), and a delegated step carries its isolation
+ * sentence whole (rule 8).
+ */
+export function RunsView({ runs, actorNote }: { runs: readonly StudioRun[]; actorNote: string }) {
+  return (
+    <section className="view" id="runs" aria-labelledby="runs-heading">
+      <header className="view__head">
+        <h2 id="runs-heading">Runs</h2>
+        <p className="view__question">
+          What happened, and why is it — or is it not — verified?{' '}
+          {plural(runs.length, 'Run', 'Runs')} in the record.
+        </p>
+      </header>
+
+      {runs.length === 0 ? (
+        <Empty>No Run has been started in this project yet.</Empty>
+      ) : (
+        runs.map((run) => (
+          <Panel key={run.run_id} as="article">
+            <div className="panel__head">
+              <h3>
+                {run.case_title} <span className="mono">· attempt {run.attempt}</span>
+              </h3>
+              <span className="chips">
+                <StateChip
+                  label="execution"
+                  value={run.execution}
+                  tone={executionTone(run.execution)}
+                />
+                <StateChip
+                  label="verification"
+                  value={run.verification}
+                  tone={verificationTone(run.verification)}
+                />
+                <Register of="recorded" />
+              </span>
+            </div>
+            <Note tight>
+              Two facts, and they stay two: whether the attempt ran, and whether the Checks a person
+              declared passed. Neither implies the other.
+            </Note>
+
+            <KeyValues>
+              <KeyValue label="Run" mono>
+                {run.run_id}
+              </KeyValue>
+              <KeyValue label="Case" mono>
+                {run.case_id}
+              </KeyValue>
+              <KeyValue label="Procedure" mono>
+                {run.procedure.id}@{run.procedure.version}
+              </KeyValue>
+              <KeyValue label="Started">{when(run.started_at)}</KeyValue>
+              <KeyValue label="Capture policy">{run.capture_policy}</KeyValue>
+              <KeyValue label="Trace" mono>
+                {run.trace_id}
+              </KeyValue>
+            </KeyValues>
+
+            {run.source_revision ? (
+              <Panel nested as="div">
+                <span className="chips">
+                  <Chip>source revision</Chip>
+                  <Register of="recorded" />
+                </span>
+                <KeyValues>
+                  <KeyValue label="Ran against" mono>
+                    {run.source_revision.untracked
+                      ? 'not a git repository'
+                      : shortRevision(run.source_revision.head ?? '')}
+                  </KeyValue>
+                  <KeyValue label="Working tree">
+                    {run.source_revision.dirty === null
+                      ? '—'
+                      : run.source_revision.dirty
+                        ? 'differed from the revision when the Run started'
+                        : 'matched the revision when the Run started'}
+                  </KeyValue>
+                </KeyValues>
+                <Note>{run.source_revision.note}</Note>
+              </Panel>
+            ) : null}
+
+            <Panel nested as="div">
+              <span className="chips">
+                <Chip>the Decision this Run acted under</Chip>
+                <Register of="recorded" />
+              </span>
+              <KeyValues>
+                <KeyValue label="Decision" mono>
+                  {run.decision.decision_id}
+                </KeyValue>
+                <KeyValue label="Reason">{run.decision.reason_code}</KeyValue>
+                <KeyValue label="Scope">{run.decision.scope.join(', ') || '—'}</KeyValue>
+                <KeyValue label="Summary">{run.decision.summary}</KeyValue>
+                <KeyValue label="Actor">{run.decision.actor}</KeyValue>
+                <KeyValue label="Decided">{when(run.decision.decided_at)}</KeyValue>
+              </KeyValues>
+              <Note>{actorNote}</Note>
+            </Panel>
+
+            <Disclosure summary={`Steps (${run.steps.length})`}>
+              {run.steps.map((step) => (
+                <StepPanel key={step.step_id} step={step} />
+              ))}
+            </Disclosure>
+
+            <Disclosure summary={`Checks (${run.checks.length}) and the Proof each one read`}>
+              {run.checks.length === 0 ? (
+                <Empty>This Run recorded no Check result, so nothing was verified by it.</Empty>
+              ) : (
+                <table>
+                  <caption>
+                    A Check result is the only thing on this page that says “verified”, and it says
+                    it about the assertion it evaluated — never about a Case, a Run, or a change.
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Check</th>
+                      <th scope="col">Result</th>
+                      <th scope="col">Conditions</th>
+                      <th scope="col">Proof</th>
+                      <th scope="col">Reason</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {run.checks.map((check) => (
+                      <tr key={check.result_id}>
+                        <td>
+                          <span className="mono">
+                            {check.check_id}@{check.version}
+                          </span>
+                          <br />
+                          {check.name}
+                        </td>
+                        <td>
+                          <StateChip
+                            label="check"
+                            value={check.status}
+                            tone={checkTone(check.status)}
+                          />
+                        </td>
+                        <td className="mono">{check.completion_condition_ids.join(', ')}</td>
+                        <td>
+                          {check.proof.length === 0
+                            ? '—'
+                            : check.proof.map((proof) => (
+                                <div key={proof.id} className="mono">
+                                  {shortDigest(proof.digest)} · {proof.availability}
+                                  {proof.truncated ? ' · truncated' : ''}
+                                </div>
+                              ))}
+                        </td>
+                        <td className="mono">{check.reason_code}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </Disclosure>
+
+            {run.failures.length > 0 ? (
+              <Panel nested as="div">
+                <span className="chips">
+                  <Chip tone="critical">typed failures</Chip>
+                  <Register of="recorded" />
+                </span>
+                <ul>
+                  {run.failures.map((failure, index) => (
+                    <li key={`${failure.code}-${index}`}>
+                      <span className="mono">{failure.code}</span> — {failure.message}
+                    </li>
+                  ))}
+                </ul>
+              </Panel>
+            ) : null}
+
+            <Disclosure summary={`Timeline (${run.timeline.length} recorded transitions)`}>
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">At</th>
+                    <th scope="col">Transition</th>
+                    <th scope="col">Detail</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {run.timeline.map((entry) => (
+                    <tr key={entry.event_id}>
+                      <td className="mono">{when(entry.at)}</td>
+                      <td>
+                        {entry.title}
+                        <br />
+                        <span className="mono">{entry.kind}</span>
+                      </td>
+                      <td>{entry.detail}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Disclosure>
+
+            <Note>
+              Required truth: {run.diagnostics.required_truth_record_count} records. Redactions
+              applied while rendering: {run.diagnostics.redaction_count}. Presentation never changes
+              what was recorded.
+            </Note>
+
+            {run.next_command ? <CommandLine next={run.next_command} /> : null}
+          </Panel>
+        ))
+      )}
+    </section>
+  );
+}
+
+function StepPanel({ step }: { step: StudioStep }) {
+  return (
+    <Panel nested as="div">
+      <div className="panel__head">
+        <h4>
+          {step.title} <span className="mono">· {step.executor}</span>
+        </h4>
+        <span className="chips">
+          <StateChip
+            label="step"
+            value={step.status}
+            tone={step.status === 'failed' ? 'critical' : 'neutral'}
+          />
+          <Register of={step.executor === 'check' ? 'recorded' : 'observed'} />
+        </span>
+      </div>
+      <KeyValues>
+        <KeyValue label="Action">{step.action}</KeyValue>
+        <KeyValue label="Took">{duration(step.duration_ms)}</KeyValue>
+        {step.check_id ? (
+          <KeyValue label="Evaluated" mono>
+            {step.check_id}
+          </KeyValue>
+        ) : null}
+      </KeyValues>
+
+      {step.executor === 'command' ? (
+        <Note tight>
+          A step that ran a declared command. Whether it exited zero is an observation; whether
+          anything is verified is the Checks’ answer, above.
+        </Note>
+      ) : null}
+
+      {step.isolation_note ? (
+        <>
+          <Note tight>{step.isolation_note}</Note>
+          <Note tight>
+            The diff below is Continuity’s own observation of the clone, never the worker’s account
+            of its own work.
+          </Note>
+        </>
+      ) : null}
+
+      {step.execution ? (
+        <Panel nested as="div">
+          <span className="chips">
+            <Chip>answered by</Chip>
+            <Register of="recorded" />
+          </span>
+          <KeyValues>
+            <KeyValue label="Catalog entry" mono>
+              {step.execution.model_id}
+            </KeyValue>
+            <KeyValue label="Label">{step.execution.model_label}</KeyValue>
+            <KeyValue label="Effort">{step.execution.effort}</KeyValue>
+            <KeyValue label="Selected by">{step.execution.selected_by}</KeyValue>
+            <KeyValue label="Objective">{step.execution.objective}</KeyValue>
+          </KeyValues>
+          <Note>
+            No reasoning channel is recorded or shown: the port has no concept of one, so there is
+            nothing to strip. Trust in the answer comes from the grounding Check, not from the model
+            that gave it.
+          </Note>
+        </Panel>
+      ) : null}
+
+      {step.publish ? (
+        <Panel nested as="div">
+          <span className="chips">
+            <Chip tone="violet">a published candidate: three facts, kept as three</Chip>
+            <Register of="recorded" />
+          </span>
+          <ThreeRows
+            rows={[
+              { label: 'intent', value: step.publish.intent },
+              { label: 'act', value: step.publish.act || '—' },
+              { label: 'observed', value: step.publish.observed || '—' },
+            ]}
+          />
+          <Note>{step.publish.confirmation_note}</Note>
+          <Note tight>{step.publish.merge_note}</Note>
+          <Note tight>{step.publish.review_note}</Note>
+        </Panel>
+      ) : null}
+
+      {step.bounded_output && !step.publish ? (
+        <pre className="output">{step.bounded_output}</pre>
+      ) : null}
+    </Panel>
+  );
+}

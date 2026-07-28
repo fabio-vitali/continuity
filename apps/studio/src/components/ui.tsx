@@ -1,5 +1,20 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
-import type { LucideIcon } from 'lucide-react';
+import type { ReactNode } from 'react';
+
+/**
+ * The small set of primitives every view uses. Two of the wording rules live
+ * here rather than in prose (ADR-0031 D-G):
+ *
+ * - **rule 10**: {@link StateChip} always renders the state's **word**. Colour
+ *   is a second channel over the top of it and never the only one, which is
+ *   what makes the page readable without colour at all;
+ * - **the three registers**: {@link Register} marks whether a fact is
+ *   `recorded`, `observed` or `derived`, so a reader can tell a Check result
+ *   from an exit code from a count.
+ *
+ * There is deliberately no `Button`, no `IconButton`, no `CheckMark`, and no
+ * form control here. The page has no controls, because it records nothing; and
+ * a checkmark is a verdict, which an observation never is.
+ */
 
 export type Tone = 'neutral' | 'accent' | 'positive' | 'warning' | 'critical' | 'violet';
 
@@ -7,146 +22,56 @@ export function cx(...values: Array<string | false | null | undefined>): string 
   return values.filter(Boolean).join(' ');
 }
 
-export function Badge({
-  children,
-  tone = 'neutral',
-  dot = false,
-}: {
-  children: ReactNode;
-  tone?: Tone;
-  dot?: boolean;
-}) {
+export type RegisterName = 'recorded' | 'observed' | 'derived';
+
+/** Which register a fact belongs to, marked so a reader can see it. */
+export function Register({ of }: { of: RegisterName }) {
   return (
-    <span className={cx('badge', `badge--${tone}`)}>
-      {dot ? <span className="badge__dot" aria-hidden="true" /> : null}
-      {children}
+    <span className={cx('register', `register--${of}`)} data-register={of}>
+      {of}
     </span>
   );
 }
 
-type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
-  icon?: LucideIcon;
-  variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
-  size?: 'small' | 'medium';
-};
-
-export function Button({
-  children,
-  className,
-  icon: Icon,
-  variant = 'secondary',
-  size = 'medium',
-  type = 'button',
-  ...props
-}: ButtonProps) {
-  return (
-    <button
-      type={type}
-      className={cx('button', `button--${variant}`, `button--${size}`, className)}
-      {...props}
-    >
-      {Icon ? (
-        <Icon size={size === 'small' ? 14 : 16} strokeWidth={1.9} aria-hidden="true" />
-      ) : null}
-      <span>{children}</span>
-    </button>
-  );
-}
-
-export function IconButton({
-  label,
-  icon: Icon,
-  className,
-  ...props
-}: Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> & {
-  label: string;
-  icon: LucideIcon;
-}) {
-  return (
-    <button className={cx('icon-button', className)} aria-label={label} title={label} {...props}>
-      <Icon size={18} strokeWidth={1.8} aria-hidden="true" />
-    </button>
-  );
-}
-
-export function Panel({
-  children,
-  className,
-  accent,
-  as: Element = 'section',
-}: {
-  children: ReactNode;
-  className?: string;
-  accent?: Tone;
-  as?: 'section' | 'article' | 'div';
-}) {
-  return (
-    <Element className={cx('panel', accent && `panel--${accent}`, className)}>{children}</Element>
-  );
-}
-
-export function SectionHeading({
-  eyebrow,
-  title,
-  description,
-  action,
-}: {
-  eyebrow?: string;
-  title: string;
-  description?: string;
-  action?: ReactNode;
-}) {
-  return (
-    <div className="section-heading">
-      <div>
-        {eyebrow ? <p className="eyebrow">{eyebrow}</p> : null}
-        <h2>{title}</h2>
-        {description ? <p className="section-heading__description">{description}</p> : null}
-      </div>
-      {action ? <div className="section-heading__action">{action}</div> : null}
-    </div>
-  );
-}
-
-export function Metric({
+/**
+ * A state, always with its word. `tone` colours it; nothing here is ever
+ * distinguished by colour alone, and no state carries a checkmark — an exit
+ * code is an observation, not a verdict (rule 5).
+ */
+export function StateChip({
   label,
   value,
-  detail,
-  icon: Icon,
   tone = 'neutral',
 }: {
   label: string;
   value: string;
-  detail: string;
-  icon: LucideIcon;
   tone?: Tone;
 }) {
   return (
-    <Panel className="metric">
-      <span className={cx('metric__icon', `metric__icon--${tone}`)}>
-        <Icon size={18} strokeWidth={1.8} aria-hidden="true" />
-      </span>
-      <div className="metric__body">
-        <span className="metric__label">{label}</span>
-        <strong>{value}</strong>
-        <span className="metric__detail">{detail}</span>
-      </div>
-    </Panel>
+    <span className={cx('chip', tone !== 'neutral' && `chip--${tone}`)}>
+      {label}: <b>{value}</b>
+    </span>
   );
 }
 
-export function ProgressBar({ value, label }: { value: number; label: string }) {
-  return (
-    <div className="progress" aria-label={`${label}: ${value}%`}>
-      <div className="progress__track">
-        <span
-          className="progress__fill"
-          style={{ width: `${Math.min(100, Math.max(0, value))}%` }}
-        />
-      </div>
-      <span>{label}</span>
-    </div>
-  );
+export function Chip({ children, tone = 'neutral' }: { children: ReactNode; tone?: Tone }) {
+  return <span className={cx('chip', tone !== 'neutral' && `chip--${tone}`)}>{children}</span>;
+}
+
+export function Panel({
+  children,
+  nested = false,
+  as: Element = 'section',
+}: {
+  children: ReactNode;
+  nested?: boolean;
+  as?: 'section' | 'article' | 'div';
+}) {
+  return <Element className={cx('panel', nested && 'panel--nested')}>{children}</Element>;
+}
+
+export function KeyValues({ children }: { children: ReactNode }) {
+  return <dl className="kv">{children}</dl>;
 }
 
 export function KeyValue({
@@ -159,17 +84,41 @@ export function KeyValue({
   mono?: boolean;
 }) {
   return (
-    <div className="key-value">
+    <>
       <dt>{label}</dt>
       <dd className={mono ? 'mono' : undefined}>{children}</dd>
-    </div>
+    </>
   );
 }
 
-export function CheckMark({ state }: { state: 'passed' | 'failed' | 'pending' }) {
+export function Note({ children, tight = false }: { children: ReactNode; tight?: boolean }) {
+  return <p className={cx('note', tight && 'note--tight')}>{children}</p>;
+}
+
+export function Empty({ children }: { children: ReactNode }) {
+  return <p className="empty">{children}</p>;
+}
+
+/** A `<details>` disclosure. Keyboard reachable, and it needs no JavaScript. */
+export function Disclosure({ summary, children }: { summary: ReactNode; children: ReactNode }) {
   return (
-    <span className={cx('check-mark', `check-mark--${state}`)} aria-label={state}>
-      {state === 'passed' ? '✓' : state === 'failed' ? '×' : '·'}
-    </span>
+    <details>
+      <summary>{summary}</summary>
+      <div className="details__body">{children}</div>
+    </details>
+  );
+}
+
+/** Three labelled rows, used where a fact has three parts that must stay three. */
+export function ThreeRows({ rows }: { rows: readonly { label: string; value: ReactNode }[] }) {
+  return (
+    <div className="three-rows">
+      {rows.map((row) => (
+        <div key={row.label}>
+          <span>{row.label}</span>
+          <span>{row.value}</span>
+        </div>
+      ))}
+    </div>
   );
 }

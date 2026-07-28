@@ -1,0 +1,193 @@
+import { execFileSync } from 'node:child_process';
+import { mkdir, readFile } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+import { expect, test, type Page } from '@playwright/test';
+
+/**
+ * The Studio page, end to end, over **this repository's own `.continuity/`**
+ * (ADR-0031 D-M).
+ *
+ * The binding rule: **no input to any Studio test is hand-authored.** The page
+ * under test is produced here by running the product against the repository
+ * that has been its own consumer since increment 2, and it is loaded over
+ * `file://` because it is a file. The config carries no `webServer`, so a page
+ * that needed one could not be tested at all — which is a structural check on
+ * "self-contained" rather than an assertion about it.
+ */
+
+const here = dirname(fileURLToPath(import.meta.url));
+const workspaceRoot = resolve(here, '../../..');
+const reviewScreenshots = resolve(workspaceRoot, 'docs/review/screenshots');
+const artifact = resolve(workspaceRoot, '.continuity/diagnostics/studio.html');
+
+/**
+ * Screenshot capture is review output, not a behavioural assertion, and it stays
+ * decoupled from the assertions exactly as it was before this increment: a
+ * capture that misbehaves records an annotation and lets the test carry on.
+ */
+async function capture(page: Page, file: string, options: { fullPage?: boolean } = {}) {
+  try {
+    await page.evaluate(() => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+      window.scrollTo(0, 0);
+    });
+    await page.screenshot({ path: resolve(reviewScreenshots, file), ...options });
+  } catch (error) {
+    test.info().annotations.push({
+      type: 'screenshot-not-captured',
+      description: `${file}: ${(error as Error).message}`,
+    });
+  }
+}
+
+/** Ask the product for a page of its own records, then open the file it wrote. */
+async function generateAndOpen(page: Page): Promise<string> {
+  execFileSync('node', [resolve(workspaceRoot, 'apps/continuity/dist/continuity.js'), 'studio'], {
+    cwd: workspaceRoot,
+    stdio: 'ignore',
+  });
+  await page.goto(pathToFileURL(artifact).href);
+  await page.addStyleTag({
+    content: '*, *::before, *::after { scroll-behavior: auto !important; }',
+  });
+  return artifact;
+}
+
+test.beforeAll(async () => {
+  await mkdir(reviewScreenshots, { recursive: true });
+  // The page under test is the one this build produces, so the suite is
+  // runnable on its own as well as after `pnpm build`.
+  execFileSync('node', [resolve(workspaceRoot, 'apps/continuity/build.mjs')], {
+    cwd: workspaceRoot,
+    stdio: 'ignore',
+  });
+});
+
+test('the record has a second reader: four views over this repository’s own ledger', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(String(error)));
+  await generateAndOpen(page);
+
+  // The page renders, from real records, with nothing thrown.
+  await expect(page.getByRole('heading', { name: /Continuity Studio/ })).toBeVisible();
+  expect(errors).toEqual([]);
+
+  // Rule 10: it says what it is, and never reads as live.
+  await expect(page.getByText('not a live view')).toBeVisible();
+  await expect(page.getByText('records no Decision, starts no Run')).toBeVisible();
+
+  // The four views, each a labelled region.
+  for (const name of ['Cases', 'Runs', 'Signals', 'Project']) {
+    await expect(page.getByRole('region', { name })).toBeVisible();
+  }
+  await capture(page, '01-studio-cases.png');
+
+  // It names this repository's real ids — the same ones the CLI reports.
+  const runs = JSON.parse(
+    execFileSync(
+      'node',
+      [
+        resolve(workspaceRoot, 'apps/continuity/dist/continuity.js'),
+        'list',
+        'runs',
+        '--format',
+        'json',
+      ],
+      { cwd: workspaceRoot, encoding: 'utf8' },
+    ),
+  ) as { run_id: string }[];
+  expect(runs.length).toBeGreaterThan(0);
+  const body = await page.evaluate(() => document.body.textContent ?? '');
+  for (const run of runs) expect(body).toContain(run.run_id);
+});
+
+test('every view is keyboard reachable, and every status carries a word', async ({ page }) => {
+  await generateAndOpen(page);
+
+  // The skip link is the first focusable thing, and it is visible when focused.
+  await page.keyboard.press('Tab');
+  const skip = page.getByRole('link', { name: 'Skip to the Cases view' });
+  await expect(skip).toBeFocused();
+  const outline = await skip.evaluate((element) => getComputedStyle(element).outlineStyle);
+  expect(outline).not.toBe('none');
+
+  // Every view is reachable by keyboard from the navigation.
+  for (const name of ['Cases', 'Runs', 'Signals', 'Project']) {
+    const link = page.getByRole('navigation', { name: 'Views' }).getByRole('link', { name });
+    await link.focus();
+    await expect(link).toBeFocused();
+    await link.press('Enter');
+    await expect(page.getByRole('region', { name })).toBeInViewport();
+  }
+  await capture(page, '02-studio-runs.png');
+
+  // Rule 10: no state is distinguished by colour alone. Every chip on the page
+  // carries a word — including the ones inside a closed disclosure, which is
+  // why this reads text content rather than what happens to be on screen.
+  const chips = await page.locator('.chip').allTextContents();
+  expect(chips.length).toBeGreaterThan(0);
+  for (const chip of chips) expect(chip.trim().length).toBeGreaterThan(0);
+
+  // A disclosure opens with the keyboard and needs no JavaScript of its own.
+  const disclosure = page.locator('details > summary').first();
+  await disclosure.focus();
+  await disclosure.press('Enter');
+  await expect(page.locator('details[open]').first()).toBeVisible();
+  await capture(page, '03-studio-run-detail.png', { fullPage: false });
+});
+
+test('the page decides nothing, and prints what a person would type', async ({ page }) => {
+  await generateAndOpen(page);
+
+  // No control that could record anything, because there are no controls.
+  expect(await page.locator('form').count()).toBe(0);
+  expect(await page.locator('button').count()).toBe(0);
+  expect(await page.locator('input, select, textarea').count()).toBe(0);
+
+  // Rule 2: "verified" appears as a Check result and never as a bare claim.
+  const body = await page.evaluate(() => document.body.textContent ?? '');
+  expect(body).toContain('A Check result is the only thing on this page that says');
+
+  // Rule 3: the recorded revision, never compared.
+  expect(body).toContain('is not compared with the tree as it is now');
+  expect(body).not.toContain('current tree differs');
+
+  // Rule 12: every actor is qualified.
+  expect(body).toContain('a display claim Continuity does not authenticate');
+
+  await page.getByRole('region', { name: 'Project' }).scrollIntoViewIfNeeded();
+  await capture(page, '04-studio-project.png');
+});
+
+test('the artifact is self-contained, and carries no machine path', async ({ page }) => {
+  const file = await generateAndOpen(page);
+  const html = await readFile(file, 'utf8');
+
+  expect(html).not.toContain('<script src=');
+  expect(html).not.toContain('src="/assets/');
+  expect(html).not.toContain('href="/assets/');
+  expect(html).not.toContain('<link rel=');
+  expect(html).not.toMatch(/<img[^>]+src="(?!data:)/);
+  expect(html).not.toContain('fetch(');
+  expect(html).not.toContain('XMLHttpRequest');
+  expect(html).not.toContain('WebSocket');
+  expect(html).not.toContain('<form');
+  expect(html).not.toContain(workspaceRoot);
+
+  // Nothing was requested while it rendered: it is a file, and it stays one.
+  const requests: string[] = [];
+  page.on('request', (request) => {
+    if (!request.url().startsWith('file://')) requests.push(request.url());
+  });
+  await page.reload();
+  await expect(page.getByRole('region', { name: 'Cases' })).toBeVisible();
+  expect(requests).toEqual([]);
+
+  await capture(page, '05-studio-whole-page.png', { fullPage: true });
+});

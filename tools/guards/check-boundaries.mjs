@@ -183,6 +183,26 @@ const FORBIDDEN_EFFECTS = [
   { needle: ['+', 'refs/'].join(''), label: 'names a force-prefixed refspec' },
 ];
 
+/**
+ * The Studio bundle carries no domain logic (ADR-0031 D-L). It is the
+ * structural half of "one application layer, many surfaces", and it is the risk
+ * ADR-0003 names by its own name: _equivalent surfaces must not evolve into
+ * independent implementations of the Case lifecycle_. A convention cannot hold
+ * that; a guard can.
+ *
+ * The scope is `apps/studio/src/` — the browser bundle, and nothing else. The
+ * component tests build their inputs with the real engine and therefore import
+ * the domain; they live outside `src/` so that this guard's claim stays a claim
+ * about what ships in the page.
+ */
+const STUDIO_BUNDLE_ROOT = join('apps', 'studio', 'src');
+const STUDIO_FORBIDDEN_IMPORTS = [
+  '@continuity/core',
+  '@continuity/storage',
+  '@continuity/runtime',
+  '@continuity/project',
+];
+
 let failures = 0;
 
 function guard(description, problems) {
@@ -571,6 +591,28 @@ guard(
         (effect) => `${path} ${effect.label}`,
       );
     }),
+);
+
+// 15. The Studio bundle carries no domain logic. Studio consumes one typed
+//     snapshot and renders it; it does not know what a Case is, cannot compute
+//     a lifecycle, and cannot become a second implementation of one. Together
+//     with guard 9 — which already refuses `fetch` and the node network
+//     builtins under `apps/` — this is what makes "a second reader, and no
+//     second writer" a fact about the code.
+const studioBundleFiles = files.filter((file) =>
+  relative(workspaceRoot, file).startsWith(`${STUDIO_BUNDLE_ROOT}/`),
+);
+guard(
+  'the Studio bundle carries no domain logic',
+  studioBundleFiles.length === 0
+    ? [`${STUDIO_BUNDLE_ROOT}/ is missing, so this guard is guarding nothing`]
+    : studioBundleFiles.flatMap((file) => {
+        const path = relative(workspaceRoot, file);
+        const content = readFileSync(file, 'utf8');
+        return STUDIO_FORBIDDEN_IMPORTS.filter((module) =>
+          new RegExp(`from '${module}(/[a-z-]+)?'`).test(content),
+        ).map((module) => `${path} imports ${module}`);
+      }),
 );
 
 console.log(failures === 0 ? '\nAll guards passed.' : `\n${failures} guard(s) failed.`);

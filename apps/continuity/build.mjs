@@ -5,7 +5,14 @@
 // published manifest declares no dependency at all — no `workspace:` specifier
 // can survive into a consumer, and there is no intermediate `dist` for the
 // packages that tests could go stale against.
-import { cp, mkdir, rm } from 'node:fs/promises';
+//
+// From increment 23 it also produces the **page template** `continuity studio`
+// writes (ADR-0031 D-C): Studio is built with Vite, and its single script and
+// single stylesheet are inlined into one self-contained HTML file with a
+// placeholder where the snapshot goes. The template ships beside the bundle in
+// `dist/`, which is what the published `files` list already carries.
+import { spawnSync } from 'node:child_process';
+import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -19,7 +26,20 @@ const source = (path) => join(workspaceRoot, path);
 const outDir = join(appRoot, 'dist');
 const schemasDir = join(appRoot, 'schemas');
 
-await rm(outDir, { recursive: true, force: true });
+// `--skip-studio` exists for one caller: Studio's own development server, which
+// needs the CLI in order to ask the product for real records, and must not
+// rebuild the thing it is serving.
+const skipStudio = process.argv.includes('--skip-studio');
+
+// `--skip-studio` must leave the page template where it is: it exists so that
+// Studio's own development server can build the CLI in order to ask the product
+// for real records, and a build that deleted the page would leave the working
+// tree with a CLI that refuses to write one.
+if (skipStudio) {
+  await rm(join(outDir, 'continuity.js'), { force: true });
+} else {
+  await rm(outDir, { recursive: true, force: true });
+}
 await rm(schemasDir, { recursive: true, force: true });
 await mkdir(outDir, { recursive: true });
 
@@ -60,4 +80,100 @@ await cp(source('packages/contracts/schemas'), schemasDir, { recursive: true });
 
 const bundled = Object.keys(result.metafile.outputs)[0];
 const bytes = result.metafile.outputs[bundled].bytes;
-console.log(`continuity build — ${(bytes / 1024).toFixed(0)} KiB bundled, schemas copied`);
+
+let templateNote = 'studio template skipped';
+if (!skipStudio) {
+  const templateBytes = await buildStudioTemplate();
+  templateNote = `studio page template ${(templateBytes / 1024).toFixed(0)} KiB`;
+}
+
+console.log(
+  `continuity build — ${(bytes / 1024).toFixed(0)} KiB bundled, schemas copied, ${templateNote}`,
+);
+
+/**
+ * Build Studio and inline its output into one self-contained template.
+ *
+ * Every reference a browser could follow is refused here rather than asserted
+ * later: exactly one script and at most one stylesheet must be emitted, and
+ * anything else fails the build. That is what makes "no `<script src=`, no
+ * stylesheet `href=`, no external anything" a property of how the page is
+ * produced.
+ */
+async function buildStudioTemplate() {
+  const studioOut = join(workspaceRoot, 'dist', 'apps', 'studio');
+  const vite = spawnSync(
+    'node',
+    [
+      join(workspaceRoot, 'node_modules', 'vite', 'bin', 'vite.js'),
+      'build',
+      '--config',
+      join(workspaceRoot, 'apps', 'studio', 'vite.config.ts'),
+      '--logLevel',
+      'warn',
+    ],
+    { cwd: workspaceRoot, stdio: 'inherit' },
+  );
+  if (vite.status !== 0) throw new Error('Studio did not build, so no page template was produced.');
+
+  const assets = await readdir(join(studioOut, 'assets'));
+  const scripts = assets.filter((name) => name.endsWith('.js'));
+  const styles = assets.filter((name) => name.endsWith('.css'));
+  if (scripts.length !== 1) {
+    throw new Error(
+      `The page must inline exactly one script; Studio emitted ${scripts.length}. A second chunk ` +
+        'would mean a reference the artifact cannot carry.',
+    );
+  }
+  if (styles.length > 1) {
+    throw new Error(
+      `The page must inline at most one stylesheet; Studio emitted ${styles.length}.`,
+    );
+  }
+
+  let html = await readFile(join(studioOut, 'index.html'), 'utf8');
+  const script = await readFile(join(studioOut, 'assets', scripts[0]), 'utf8');
+  // Both replacements go through a **function**, never a replacement string:
+  // `$&` and its siblings are substitution patterns in a string replacement,
+  // and minified JavaScript is full of them. The first version of this build
+  // used a string and spliced the matched `<script src=…>` tag back into the
+  // middle of React — which is exactly the class of defect the CLI's own
+  // escaping guard was written for, found on the other side of the same seam.
+  html = html.replace(
+    new RegExp(`<script[^>]*src="[^"]*${escapeForRegExp(scripts[0])}"[^>]*></script>`),
+    () => `<script type="module">${escapeForScriptElement(script)}</script>`,
+  );
+  if (styles.length === 1) {
+    const style = await readFile(join(studioOut, 'assets', styles[0]), 'utf8');
+    html = html.replace(
+      new RegExp(`<link[^>]*href="[^"]*${escapeForRegExp(styles[0])}"[^>]*>`),
+      () => `<style>${style}</style>`,
+    );
+  }
+
+  for (const forbidden of ['src="/assets/', 'href="/assets/', '<script src=', '<link rel=']) {
+    if (html.includes(forbidden)) {
+      throw new Error(`The page template still carries an external reference: ${forbidden}`);
+    }
+  }
+  if (!html.includes('__CONTINUITY_SNAPSHOT__')) {
+    throw new Error('The page template lost its snapshot placeholder.');
+  }
+
+  await writeFile(join(outDir, 'studio.template.html'), html, 'utf8');
+  return Buffer.byteLength(html, 'utf8');
+}
+
+function escapeForRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * `</script` inside inlined JavaScript would end the element that carries it.
+ * The replacement is valid everywhere the sequence can legitimately appear in
+ * JavaScript — inside a string, a template literal, a regular expression, or a
+ * comment — and the CLI applies the same discipline to the JSON payload.
+ */
+function escapeForScriptElement(js) {
+  return js.replaceAll('</script', '<\\/script');
+}

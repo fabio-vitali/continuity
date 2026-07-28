@@ -5,6 +5,7 @@
       "@continuity/contracts": ["./packages/contracts/src/index.ts"],
       "@continuity/contracts/runtime": ["./packages/contracts/src/runtime/index.ts"],
       "@continuity/core": ["./packages/core/src/index.ts"],
+      "@continuity/core/test-doubles": ["./packages/core/src/test-doubles.ts"],
       "@continuity/project": ["./packages/project/src/index.ts"],
       "@continuity/runtime": ["./packages/runtime/src/index.ts"],
       "@continuity/storage": ["./packages/storage/src/index.ts"]

@@ -1,15 +1,28 @@
 import { defineConfig, devices } from '@playwright/test';
 
+/**
+ * The end-to-end suite loads the artifact over `file://` (ADR-0031 D-M).
+ *
+ * **There is no `webServer`, and its absence is a structural check rather than
+ * a claim**: if the page needed a server to be tested, it would not be
+ * self-contained, and the suite would fail to load it at all. That is the
+ * cheapest possible proof of the increment's central sentence — Studio serves
+ * nothing and opens no socket.
+ *
+ * `baseURL` is gone with it: every test resolves the artifact's own path.
+ */
 export default defineConfig({
   testDir: './e2e',
   outputDir: '../../test-results/studio',
-  fullyParallel: true,
+  // Every test reads the same artifact — one file the product wrote — so they
+  // run one at a time. Parallel workers would each regenerate it underneath the
+  // others, which is a race about a file rather than about the product.
+  fullyParallel: false,
+  workers: 1,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 2 : 0,
-  ...(process.env.CI ? { workers: 1 } : {}),
   reporter: [['list'], ['html', { outputFolder: '../../playwright-report/studio', open: 'never' }]],
   use: {
-    baseURL: 'http://127.0.0.1:4173',
     colorScheme: 'dark',
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure',
@@ -24,10 +37,4 @@ export default defineConfig({
       },
     },
   ],
-  webServer: {
-    command: 'pnpm vite --config vite.config.ts --host 127.0.0.1 --port 4173',
-    url: 'http://127.0.0.1:4173',
-    reuseExistingServer: !process.env.CI,
-    timeout: 60_000,
-  },
 });
