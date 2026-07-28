@@ -1,6 +1,6 @@
 # ADR-0029: The Candidate Branch and the Pull Request — Minimal External Effects
 
-- Status: **Proposed** (2026-07-28, awaiting the increment-21 completion report)
+- Status: **Accepted** (2026-07-28; the increment-21 completion report was approved)
 - Date: 2026-07-28
 - Scope: increment 21 — **§6 step 3**, in the minimal form the core spec
   describes. After verification the **runner — never the agent — pushes the

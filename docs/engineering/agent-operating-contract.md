@@ -235,232 +235,252 @@ recommended next operation.
 
 ---
 
-## Current phase: Runtime increment 21 — the candidate branch and the pull request
+## Current phase: Runtime increment 22 — continuous operation, and where C3 lands
 
 **Replaced wholesale when a human opens the next phase.**
 
-Increment 20 is complete on its branch and ADR-0028 is Accepted. Increment 21 is
-**§6 step 3 — minimal external effects — in the minimal form the core spec
-describes**, decided by the increment-21 design session (design outcomes in
-`~/continuity-handoffs/inc21-implement.md`, recorded in ADR-0029).
+Increment 21 is complete on its branch and ADR-0029 is Accepted. Increment 22 is
+**§6 step 4 — continuous operation — in the minimal form the core spec
+describes**, and it is where **course correction C3 lands**. The design outcomes
+are in `~/continuity-handoffs/inc22-implement.md` and are recorded in ADR-0030.
 
-After verification the **runner — never the agent — pushes the candidate branch
-and opens the pull request**, under the **same per-run Decision that authorized
-the Run**, which said so in words before anything ran: _may publish a candidate
-branch and open a pull request; may not merge_. **The merge stays human, on the
-provider, always.** This is the product's first external write in twenty-one
-increments.
+**The honest sentence for the whole increment**, said up front and repeated in
+the closing report:
 
-**The invariant statement:** this increment exercises **invariant 4** — a
-mutating Run requires human confirmation by default — **for the first time in
-this product's history**. For twenty increments no Run has been mutating;
-`mutating: true` was refused outright because there was no gate to confirm it at.
-Now one Run in one shape is mutating, its confirmation is the per-run Decision
-**recorded before the Run and naming the effect in words**, and **no
-mutation-approval gate is added** — the standing prohibition on one is untouched,
-because a gate after the fact is exactly what §6 refuses. **Invariant 6** is
-exercised as the effect's precondition: the publish acts on the declared Checks'
-verdict and on nothing else. Invariants 1, 2, 3, 5, 7 and 8 are untouched.
+> **This increment makes the product safe to run unattended. It does not
+> automate anything.** No scheduler, no daemon, no policy, no chooser. What
+> ships is C3 — long work no longer holds the writer lock — the one bound that
+> automation makes necessary, and the proof that both hold.
 
-**The capability is built; it is not used.** Teaching the product to push a
-branch and open a pull request is authorized. That is not authorization for a
-session to push, tag, or open anything anywhere. This increment performs **no
-real act at all**.
+**The invariant statement:** this increment exercises **invariant 1** in a way it
+never has been — for the first time two processes append to the same ledger
+during one Run, so append-only atomicity is exercised under genuine interleaving
+rather than in principle. **Invariant 4** is tightened where automation weakened
+it: a mutating Run's human confirmation now authorizes **at most one** published
+candidate. **Invariant 2** is exercised in the answer to "on a timer": a schedule
+confers no authority, and the only thing safe to automate is the observation
+half. **Invariant 5** — one durable attempt — keeps its record unchanged, but its
+durability now rests on the run lock rather than on the writer lock's span.
+Invariants 3, 6, 7 and 8 are untouched.
+
+**Nothing is automated here.** The timer is `cron` or `launchd`, the line is one
+the operator writes, and Continuity does not install it, read it, or know it
+exists. This increment performs **no real act at all**.
 
 ### Authorized in this phase
 
-The design outcomes D-A through D-Q, resolved in
-`~/continuity-handoffs/inc21-implement.md` and recorded in ADR-0029:
+The design outcomes D-A through D-R, resolved in
+`~/continuity-handoffs/inc22-implement.md` and recorded in ADR-0030:
 
-- **D-A, what is taken and what is cut**: taken are the publish grant on the
-  per-run Decision and the surfaces that show it (D-B), one `publish` step
-  declared in a reviewed Procedure (D-C), the push from Continuity's own clone
-  to the consumer's own remote (D-D), the guarantee that what is published is
-  what was verified (D-E), the effect's three facts on the record (D-F), the
-  second credential and the two powers named apart (D-G), the whole preflight
-  before the worker runs (D-H), the refusals and the half-failure answer (D-I),
-  `mutating` as a derived fact (D-J), the system-authored pull-request text
-  (D-K), the guard surface (D-L), and the loopback provider with consumer
-  scenario **o** and demo scenario **Q** (D-M). Cut, each with its reason
-  recorded: the whole Effect Broker apparatus (outbox, dispatch claim, fencing
-  token, delivery-attempt table, reconciliation, capability grants, an effect
-  lifecycle enum, revocation, expiry — entry 6's machinery half keeps its own
-  observed trigger); merge of any kind; `needs_reconciliation`/`unknown`/
-  `inconclusive`; any retry of an effect; a `continuity publish` command, a
-  publication id, query or lifecycle; any configurability of the effect; a
-  tracker write-back; a second provider; the enforced sandbox; C3; any widening
-  of the poll; a real act; and any act in Nestfolio. Nothing is removed from the
-  deferral ledger and nothing is added to it;
-- **D-B, the authority**: the grant rides the Decision's existing `scope` array
-  as a second entry, `publish:github:<owner>/<repo>`. No new field, no new
-  schema, no envelope move. It enters only by a human typing `continuity case
-accept <case-id> --reason <code> --may-publish`; it names **where**, resolved
-  from the consumer repository's own remote through a port; the runner reads the
-  array, so a publish step with no grant **refuses before anything runs**; the
-  words are printed at acceptance and again before every Run that may publish;
-  and a later acceptance supersedes an earlier one, so a grant can be withdrawn
-  by recording a fact rather than editing one. **Deferral entry 3 is not fired**:
-  its trigger is about re-deriving _what the approver saw_, and that is unchanged;
-- **D-C, the publish step**: a fifth executor value, `publish`, and a closed
-  `publish_step` carrying **`step_id`, `title`, `executor` and nothing else** —
-  every input is computed. It requires a delegation step earlier in the same
-  Procedure, it must be the last step, and there may be at most one, enforced at
-  `procedure accept` **and again at Run time**. Two independent human acts are
-  required and neither is sufficient: a human accepted a Procedure that
-  publishes, and a human granted this Case's Decision the permission;
-- **D-D, where the push comes from and goes**: from the delegated clone before
-  disposal, to the **consumer repository's own remote** — never to the clone's
-  `origin`, which is the operator's own repository. The remote is resolved by
-  one bounded read-only git command through a port, at acceptance and again at
-  preflight. The ref is computed and reserved:
-  `refs/heads/continuity/candidate/<run_id>`, unique per Run by construction.
-  **Never force, never `--all`, never `--tags`.** The base is the branch the
-  consumer repository's HEAD is on, read read-only and not configurable.
-  Continuity never authors a commit under the operator's name — the candidate
-  commit uses the clone's own `.invalid` identity. **The working-tree rule is
-  untouched**: what changes is §4.6's "the product performs no external writes",
-  which is precisely what §6 step 3 is;
-- **D-E, what is published is what was verified**: the published tree is bound
-  by digest to the diff the declared Checks ran against, proven rather than
-  asserted. An empty diff publishes nothing and the Run completes normally;
-- **D-F, the effect's three facts**: **one closed object on the publish step's
-  `run.step.completed` event**, beside `delegation_result` — `intent` (what was
-  authorized and resolved), `act` (what was attempted and how each half ended),
-  `observed` (what the provider **answered**, read back with `ls-remote` and
-  from the provider's own response body, structurally discarded). `git push`
-  exiting 0 is a claim; `ls-remote` is the observation — invariant 3 applied to
-  this product's first external write. The vestigial `effects` array gains one
-  enum value. All additive, so by ADR-0025's rule nothing freezes and the ranges
-  widen: **`CURRENT_EVENT_SCHEMA_VERSION` becomes 0.7.0**. Procedure-definition
-  stays **0.4.0**, run-explanation stays **0.3.0**, the semantic convention
-  stays **0.3.0**, each stated in a test. **No new noun, no new Decision kind,
-  no new Check, no new run state, no new reason code, no ledger conversion**;
-- **D-G, the credential**: the push carries **no Continuity credential at all**
-  — git authenticates the way the operator already pushes, with
-  `GIT_TERMINAL_PROMPT=0` so a missing credential fails closed instead of
-  hanging. The pull request reads **`CONTINUITY_GITHUB_PUBLISH_TOKEN` and
-  nothing else**: no `GITHUB_TOKEN` fallback (inside GitHub Actions that is an
-  ambient write token), and no `CONTINUITY_GITHUB_TOKEN` either, so the
-  read-only poll and the write path can hold different credentials. Read in the
-  composition root only, at the moment of use, and placed only in the request's
-  Authorization header. The publication port declares **exactly two operations
-  that change anything at the provider**;
-- **D-H, the preflight**: before the first step executes, a Run whose Procedure
-  publishes checks the grant, the resolved container against the granted one,
-  that HEAD is on a branch, that the publish credential is present, and that the
-  candidate ref does not already exist on the remote. Every one refuses by name,
-  records nothing, and exits **2**. And the gate at the moment of acting: the
-  step publishes **if and only if** every completion condition of the Case is
-  satisfied by this Run's Check results — the same question `completeRun` asks;
-- **D-I, refusals and the half-failure**: a failed publish **never fails the Run
-  and never blocks completion** — an effect that could not be applied must not
-  un-complete verified work. The step records `status: failed` with its three
-  facts, the readout says loudly that nothing was published and why, and **the
-  exit contract 0/1/2 is not reopened**: a Run that verified but could not
-  publish exits **0**, a recorded cost. Push succeeded but pull request failed
-  is recorded as exactly that, with the compare URL handed over; nothing is
-  retried, nothing is rolled back, and **Continuity never deletes a branch it
-  published**. A second attempt is a **new Run**;
-- **D-J, `mutating` becomes a derived fact**: a Procedure declares
-  `mutating: true` **if and only if** it has a publish step, enforced at
-  acceptance and at load. Observe mode learns **one** exception — a `mutating`
-  Procedure may run when its only declared mutation is the publish step and the
-  authorizing Decision carries the grant — and `mode-forbids-mutation` is
-  otherwise unchanged. **No mode is added, renamed, or implemented**, and **no
-  mutation-approval gate is added**. ADR-0025 D-L is superseded in exactly one
-  clause;
-- **D-K, the pull request's text**: system-authored from the record, naming the
-  Case, the Run, the Procedure and Brief digests, the worker binding, the source
-  revision, the diff's shape, and each declared Check that passed. It says
-  plainly that **no human has reviewed this change**, that the isolation is a
-  label, and that Continuity did not decide what done means. **Nothing a worker
-  or a model wrote appears in it.** Not opened as a draft: the honesty belongs
-  in the body, which is always there;
-- **D-L, the guard surface**: guards go from **thirteen to fourteen**. Guard 9
-  prints **3** allowed live files; guard 11 gains a third needle; guard 12 and
-  the product's own `#reviewedEnvAllowlist` refusal learn the new variable name;
-  and **guard 14 is new — the product cannot merge, close, delete, or comment**,
-  and carries no force-push flag or `+`-prefixed refspec. Each new or changed
-  guard behaviour is shown failing. **Guard 1 stays at zero exceptions**;
-- **D-M, the proof in the chain**: one fake provider on loopback serving both
-  halves — git smart HTTP via `git http-backend`, and
-  `POST /repos/{owner}/{repo}/pulls` — consumer scenario **o** and demo scenario
-  **Q**, seventeen endings. Scenarios **a–n** and demos **A–P** stay
-  **byte-untouched**. `pnpm verify` still makes **zero external network
-  requests**, loopback only — now including a `git push` to loopback;
-- **D-N, no real act**: the hermetic proof is the whole of it, and the closing
-  report says so plainly. Publishing for real needs Fabio's word, every time;
-- **D-O, Nestfolio: no act at all**, for the third increment running. Read-only
-  evidence, **nine unpushed commits with a clean tree**;
-- **D-P, self-hosting**: **eleven** facts, no twelfth, with the reason said —
-  this repository publishes nothing. This repository's increment-21 Case:
-  committed proposal `.continuity/cases/increment-21.case.json`, the same eleven
-  conditions, opened with `case open --from`, accepted with the human-floor
-  Decision **and without any grant**, and run on the already-accepted
-  `project.increment-is-complete@1.0.0` — bytes and digest untouched. The ADR
-  number derives as increment + 8 → **29**. **Fact eleven is untouched**;
-- **D-Q, the documents this increment corrects**: core spec §4.1, §4.3, §4.6,
-  §6, §7 entry 6's row and §9; the architecture document and the rest of
-  `docs/product/`; the CLI help text; and the README's new "Publish a candidate"
-  section;
-- **ADR-0029**, marking **ADR-0028 Accepted**, and
-  `~/continuity-handoffs/inc22-design.md`;
+- **D-A, what is taken and what is cut**: taken are C3 in its correct form — the
+  writer lock held per transition, and a Run's liveness carried by a lock of its
+  own (D-B); the interruption rule's new premise, explicit where it used to be
+  implicit (D-C); one Run at a time, preserved and moved off the writer lock
+  (D-D); the freshness rule for what a Run reads between transitions, and one
+  trace across it (D-E); the premise test, replaced and inverted, proven
+  falsifiable (D-F); the honest answer to "on a timer" — no new product surface
+  (D-G); the one bound automation makes necessary — a grant authorizes at most
+  one published candidate (D-H); consumer scenario **p** and demo scenario **R**
+  (D-L, D-M); and the documents (D-R). Cut, each with its reason recorded: a
+  resident process or daemon (D-I); detached execution and `--detach`;
+  `run cancel`, cancellation states and a cancellation channel; **leases,
+  fences, queues and heartbeats** — entry 2's machinery half, which keeps its own
+  observed trigger; any scheduler surface, installed crontab or launchd plist;
+  any chooser; a fifteenth guard (D-N); Run resume; multi-writer concurrency; a
+  second seam, any ledger conversion, any schema or envelope move, any new noun,
+  event, reason code, run state, Check, executor or CLI verb; `unknown`,
+  `inconclusive` and `needs_reconciliation`; the arc proof's publish branch and
+  the opt-in runner's publish grant (D-O); a real act of any kind; and any act in
+  Nestfolio. Nothing is removed from the deferral ledger and nothing is added to
+  it;
+- **D-B, C3 as it actually is**: `startRunCommand` no longer runs inside one
+  `withWriteSession`. Each transition — `run.started`, each
+  `run.step.completed` with its `check.evaluated`, `run.completed`, `run.failed`
+  — happens in its own short write session, and **no step executes while the
+  writer lock is held**: no child process, no network request, no model call. The
+  Run holds a **lock of its own** for its whole duration, and it is the **same
+  mechanism** as the writer lock — a PID file carrying pid, host and `startedAt`,
+  probed with `kill(pid, 0)`, with the same host rule and the same stale-reclaim
+  behaviour. `FileLock` is parameterized by path rather than reimplemented, and
+  the run lock is exposed as a second `LockPort` (`ports.runLock`) composed in
+  the composition root. **The file lives in `.continuity/lock/`, a directory**,
+  because increment 11's `.gitignore` template must stay byte-unchanged and its
+  existing `lock` pattern matches a file or a directory of that name. A legacy
+  `.continuity/lock` **file** left by a crashed pre-C3 process is handled by the
+  existing stale-lock rule rather than failing with a filesystem error;
+- **D-C, the interruption rule's new premise**: a Run is recorded as interrupted
+  when its execution is `pending` **and no live run lock exists**. A live Run is
+  never recorded as interrupted, by any process, including itself; a crashed Run
+  is recorded as interrupted by the next command that opens a write session, and
+  the stale run lock is reclaimed with a warning; and the deliberate false
+  negative is stated rather than discovered — while a Run executes, a
+  _previously_ crashed Run is not swept, because the predicate asks "is any Run
+  live". That is a **late sweep, never a corruption**, and `run start` records
+  any Run abandoned by an earlier process **before** it acquires its own run
+  lock, so a crash followed by a restart heals immediately. **No third state**:
+  `unknown` and `inconclusive` are not re-admitted and are not needed;
+- **D-D, one Run at a time survives, and it is not the writer lock that says
+  so**: `run start` refuses while another Run's run lock is live, reusing
+  `LockHeldError` and **exit 3** — same category, same contract, no new code and
+  no new exit code. The message names a **Run**, not a command. Short commands
+  are no longer excluded by it, and the message must not suggest they are;
+- **D-E, what a Run may cache and what it must read fresh**: every transition is
+  computed inside the write session that appends it, from the state that session
+  replayed. Facts about this Run may be read from the projection the Run
+  maintains; facts about anything else must be read fresh in the session that
+  acts on them — concretely, **the publish grant is checked at preflight and
+  checked again in the session that records the publish step**, because a human
+  may record a superseding acceptance while the Run executes. **One trace, one
+  correlation, across the whole Run**: the Run's span is started once, outside
+  the per-transition sessions, and every event it appends carries the same trace
+  id. **The preflight moves out of the write session** entirely, so ADR-0029's
+  recorded cost — "one `ls-remote` happens inside the writer lock" — is
+  **repaired**, not merely moved. One audit item is required and its answer
+  stated: whether `run start` was the only command holding the writer lock across
+  a child process or a network request;
+- **D-F, the premise test, replaced and inverted**: increment 15's lock-premise
+  test is **replaced in place**, in the same file, keeping its describe block's
+  purpose and its witness machinery. It pins the new premise as sharply as it
+  pinned the old — the writer lock is never held while a step executes; it is
+  acquired and released once per transition, strictly more often than at
+  `run.started`; the run lock is held across the whole Run, acquired exactly
+  once and released last; one trace across the Run; and the interruption rule
+  under the new premise, driven directly. **The new pin is proven falsifiable**,
+  exactly as increment 15 proved the old one, with the failure recorded verbatim
+  and the patch reverted immediately;
+- **D-G, what "on a timer" is: nothing new in the product**. No
+  `continuity schedule`, no `--once`, no `--interval`, no installed crontab or
+  launchd plist, and no file the product writes outside `.continuity/`. What
+  ships instead is C3, D-H's bound, a README section "Run it on a timer" carrying
+  an example crontab line and an example launchd plist **inline as text** plus
+  the sentence that Continuity installs neither, and the exit codes an unattended
+  caller reads — **0** verified, **1** did not verify, **2** refused before
+  acting, **3** another Continuity command or Run holds the project. **The exit
+  contract is not reopened**; it is written down for a reader who is a script;
+- **D-H, the human floor when nobody is typing**: a grant authorizes **at most
+  one published candidate**, and the product says so. It is **derived, not
+  stored** — a grant is spent when the ledger records a publish step whose
+  `intent.decision_id` is this Decision and whose `observed.remote_ref_sha` is
+  non-null. Observed, not attempted. **No new field, no new event, no new record,
+  no noun.** It is refused at the preflight, by name, recording nothing, exit
+  **2**, naming the Run that spent it. Two surfaces that print something which
+  becomes false are corrected — the acceptance readout and the Case inspection —
+  and so is the doc comment in `packages/core/src/publication.ts`. **ADR-0029's
+  consequence is corrected in ADR-0030**, in the open, as a cost that was
+  over-stated and a hole that was under-stated. What is deliberately _not_
+  bounded: a timer may start the same Run again and again while its Case stays
+  open, paying a worker each time. That is the operator's own binary on their own
+  schedule with their own money, and §9 says so plainly;
+- **D-I, no resident process**, and **D-J, ambient authority answered rather than
+  dodged**: where a standing permission lives matters, but not enough on its own;
+  what makes it not a dodge is that **the bound is inside the product**. A timer
+  confers no Continuity authority, and the one irreversible thing — publication —
+  is now spent by one use;
+- **D-K, the noun budget: none added.** §3 stays at eight nouns plus the Brief.
+  The run lock is a **mechanism**, in the same class as the writer lock, the
+  ledger and the projection, named in §4.2 rather than §3. Grant consumption is a
+  **derived fact** over events the ledger already carries. The timer is not in
+  the product at all;
+- **D-L, the proof in the chain**: **the observable that replaces the wall clock
+  is concurrency, not time.** Consumer scenario **p**, at the packed CLI, in its
+  own temporary project, with a **rendezvous** rather than sleeps or timing
+  assumptions: a poll succeeds while a Run executes where increment 21 exited 3;
+  the executing Run is not recorded as interrupted; a second `run start` refuses
+  by name at exit 3; the Run finishes normally with the concurrent Signal's
+  transition interleaved between its own; a killed Run is recorded as interrupted
+  by the next command with the stale run lock reclaimed; and the bound — a
+  further Run on the completed Case refuses. The harness gains one "start and do
+  not wait" helper beside its `spawnSync` calls, and every existing call site is
+  unchanged. Scenarios **a–o** stay byte-untouched, with one permitted exception:
+  any assertion in scenario **o** narrating the grant as _not_ consumed by use
+  has become false and is corrected. **The grant's one publication is proven
+  adversarially, driven directly**, rather than through a scenario;
+- **D-M, the demo**: demo scenario **R**, bringing the count to **eighteen**
+  endings, with A–Q **byte-untouched**. It narrates the machine's two hands, what
+  still refuses, the crash, the bound, and the timer line itself printed as text
+  with the sentence that Continuity did not install it, does not read it, and
+  does not know it exists;
+- **D-N, the guard surface: fourteen, unchanged, with the reason.** No fifteenth
+  guard: the property C3 asserts is a **runtime** fact about when a lock is held,
+  and the witness test observes it at the actual moment of execution. Guard 1
+  stays at **zero exceptions**; guard 14 stays and nothing goes near it;
+- **D-O, the unrepaired limit stays filed**: the opt-in real-consumer runner does
+  not know about the publish grant and the arc proof has no publish branch.
+  Because C3 changes the runner's core path, **`pnpm test:runner-arc` must be
+  re-run and stay green at five branches** — that green run is this increment's
+  coverage of the runner, and it is enough. The item is carried into
+  `inc23-design.md` as a named candidate;
+- **D-P, no real act, and Nestfolio untouched**, for the second increment
+  running. `test:live`, `test:real-consumer` and `poll:real-tracker` are **not
+  run**. Nestfolio stands at **nine unpushed commits with a clean tree**, HEAD
+  `f952ac39`;
+- **D-Q, self-hosting**: **eleven** facts, no twelfth, with the reason said — C3
+  changes when a lock is held, not what any record contains. This repository's
+  increment-22 Case: committed proposal
+  `.continuity/cases/increment-22.case.json` with **eleven** conditions, opened
+  with `case open --from`, accepted with the human-floor Decision **and without
+  any grant**, and run on the already-accepted
+  `project.increment-is-complete@1.0.0` with its bytes and digest untouched. The
+  ADR number derives as increment + 8 → **30**. **Fact eleven is untouched.** **No
+  version moves anywhere**: envelope stays **0.7.0**, procedure-definition
+  **0.4.0**, run-explanation **0.3.0**, the semantic convention **0.3.0**, each
+  asserted in a test;
+- **D-R, the documents this increment corrects**: core spec §4.2, §4.3, §4.6,
+  §5's C3 entry, §6 step 4, §7 entry 2, §8 and §9; the catalog's §16.2 re-read
+  and what it says recorded; the architecture document and the rest of
+  `docs/product/`; the README's new "Run it on a timer" section and its publish
+  section's correction; and the CLI help text;
+- **ADR-0030**, marking **ADR-0029 Accepted**, and
+  `~/continuity-handoffs/inc23-design.md`;
 - local commits on the increment branch, one per green checkpoint.
 
 ### Not authorized in this phase
 
 - **no push, tag, pull request, issue, or comment against any real service** —
-  here, in Nestfolio, or anywhere — without Fabio's explicit request. The
-  capability is built; **it is not used**;
+  here, in Nestfolio, or anywhere — without Fabio's explicit request;
 - **no act of any kind in Nestfolio**: no commit, no file written, no
   acceptance, no ledger capture;
 - **no merge, close, delete, comment, review, label, assignee, status, or
-  check-run write**, ever, by any surface. Structural, and guarded;
-- **no force push, no push outside `refs/heads/continuity/candidate/`, no
-  `--all`, no `--tags`, no push to the clone's `origin`**;
-- **no Effect Broker apparatus**: no outbox, dispatch claim, fencing token,
-  delivery-attempt record, reconciliation, capability grant, effect lifecycle
-  enum, revocation, or expiry;
+  check-run write**, ever, by any surface. Guard 14 stands;
+- **no daemon, resident process, scheduler surface, installed timer unit, or
+  chooser** of any kind; **no policy-based auto-run**;
+- **no leases, fences, queues, heartbeats, cancellation states, or
+  `run cancel`** — entry 2's machinery half keeps its own observed trigger;
+- **no detached execution, no `--detach`, no persisted pid on any record**;
+- **no Run resume, no multi-writer concurrency**, and no widening of "one Run at
+  a time";
+- **no Effect Broker apparatus**, no outbox, no reconciliation, no capability
+  grants, no effect lifecycle, no retry of an effect, no rollback, no cleanup of
+  anything published;
 - **no `needs_reconciliation`, `unknown`, or `inconclusive`** — §8's deletion
   list is not re-admitted;
-- **no automatic retry of an effect**, no rollback, and no cleanup of anything
-  published;
-- **no new noun**, no `continuity publish` command, no publication id, query or
-  lifecycle;
-- **no configurable effect**: no Profile field, no Procedure field, no flag that
-  moves the remote, the ref, the base, the title, or the body;
-- **no tracker write-back and no outbound projection** (entry 8 stands with its
-  own observed trigger);
-- **no second provider**, no CI request, no deployment;
-- **no new mode**, no `guide`, no `execute`, no policy-based auto-run, and **no
-  mutation-approval gate**;
-- **no C3**: no lock release between transitions, no liveness marker, lease,
-  fence, queue, heartbeat, or cancellation channel; no `run cancel`. Increment
-  15's lock-premise test stays **green and untouched, byte for byte**;
-- **no enforced sandbox** (entry 5), and no change to the boundary observation,
-  its `.continuity/` exclusion, or its failure behaviour;
+- **no new noun, no new event, no new record, no new Decision kind, no new
+  Check, no new run state, no new reason code, no new executor, no new CLI verb,
+  no new exit code**, and **no schema, envelope, or contract version move**;
+- **no second seam, no ledger conversion, no v1 read path**, no rewriting of
+  accepted history in any form;
+- **no reopening of the exit contract (0/1/2/3)** or the declared boundary (TAP
+  only); no widening or removal of the frozen `agent` alias;
+- **no change to `continuity poll`**, its adapter, its fingerprint, its
+  correlation, or its credential resolution — beyond it now succeeding while a
+  Run executes;
+- **no enforced sandbox** (entry 5), and no change to the boundary observation;
+- **no webhook, inbox, delivery receipt, or cursor machinery** (entry 8);
+- **no non-CLI surface** — no HTTP, SSE, MCP, or runtime-backed Studio, and
+  therefore no firing of entry 11 by consequence;
 - **no worker catalog, worker profile, model selection, or per-run agent
   choice.** Continuity never names a coding agent, vendor, or model;
-- **no ceiling moves**, and no reviewed bound widened in reaction to anything;
-- **no applying a diff to any working tree, ever.** `--diff-out` is unchanged;
-- **no second seam, no ledger conversion, no v1 read path, no cryptographic
-  chaining or signing, no rewriting of accepted history in any form**;
-- **no reopening of the exit contract (0/1/2)** or the declared boundary (TAP
-  only); **no widening or removal of the frozen `agent` alias**;
-- **no new Check** — the count stays three. **No new executor beyond `publish`**;
-- **no change to `continuity poll`**, its adapter, its fingerprint, its
-  correlation, or its credential resolution;
-- **no new allowlist entry in guard 1, ever** — it stays at **zero exceptions**;
-- **no Run resume**, no SQLite read model, no OTLP export, no
-  MCP/HTTP/SSE/Studio-on-runtime, no Context Packs, Recipes, or Areas, no
-  feedback Signal emission, no promotion or learning, no multi-writer
-  concurrency, no monetary figure on any product surface;
+- **no new allowlist entry in guard 1, ever** — it stays at **zero exceptions**,
+  and **no fifteenth guard**;
+- **no change to the `.gitignore` Continuity writes**, in the template or in any
+  committed tree;
 - **no model invoked by Continuity and nothing spent by Continuity**;
 - **nothing else from the deferral ledger**, and nothing removed from it;
-- **the wording guard is binding everywhere**, the pull-request body most of
-  all: no surface may read as "merged", "reviewed", "approved", "shipped",
-  "ready", "safe", or "Continuity verified this change" beyond exactly what the
-  Checks said.
+- **the wording guard is binding everywhere**: no surface may read as "merged",
+  "reviewed", "approved", "shipped", "ready", "safe", "automatic", "autonomous",
+  or "Continuity verified this change" beyond exactly what the Checks said. In
+  particular, **nothing in this increment may describe the product as running
+  itself**.
 
 ### Expected verification set for a complete checkpoint
 
@@ -469,55 +489,56 @@ accept <case-id> --reason <code> --may-publish`; it names **where**, resolved
 3. `pnpm lint`
 4. `pnpm typecheck`
 5. `pnpm contracts:check`
-6. `pnpm test` — increments 15–17's tests stay green **untouched**, **including
-   the lock-premise test that guards C3's cut**
+6. `pnpm test` — increments 16–21's tests stay green **untouched**, except
+   increment 15's lock-premise test, which is **replaced** by D-F's and whose
+   replacement was shown failing
 7. `pnpm test:tap` — **eleven** facts throughout
 8. `pnpm build`
 9. `pnpm test:e2e`
-10. `pnpm test:consumer` — scenarios a–**o**; a–n **byte-untouched**
-11. `pnpm test:runner-arc` — five branches, or six if the optional arc-proof
-    publish branch landed
-12. `pnpm guards` — guard 1 at **zero** exceptions; guard 9 now prints **3**;
-    guard 14 passes and was shown to fail
-13. `pnpm demo` — scenarios A–**Q**, A–P **byte-untouched**, each ending as
+10. `pnpm test:consumer` — scenarios a–**p**; a–o byte-untouched except any
+    sentence in **o** that became false
+11. `pnpm test:runner-arc` — **five** branches, green
+12. `pnpm guards` — **fourteen** guards, guard 1 at **zero** exceptions
+13. `pnpm demo` — scenarios A–**R**, A–Q **byte-untouched**, each ending as
     narrated
 14. report the exact commands and results, plus `git status --short`, the branch,
     that nothing was pushed, tagged, or opened as a pull request or an issue
     anywhere, and Nestfolio's exact state and commit count
 
 Steps 2–13 are `pnpm verify`. It stays hermetic in the sense that matters:
-**zero external network requests**, loopback only — now including a `git push`
-to loopback, which is a new sentence and is said out loud. `test:live` is **not
-run**. `test:real-consumer` is **not run**. `poll:real-tracker` is **not run**.
+**zero external network requests**, loopback only. `test:live`,
+`test:real-consumer` and `poll:real-tracker` are **not run**.
 
 ### Invariants this increment exercises, and what it does not
 
 State this plainly in every report.
 
-**Exercised:** invariant 4 — a mutating Run requires human confirmation by
-default — **for the first time**, with the confirmation recorded **before** the
-Run and naming the effect in words, and **no gate added**. Invariant 6 as the
-effect's precondition: the publish acts on the declared Checks' verdict and on
-nothing else. Invariants 1, 2, 3, 5, 7 and 8 are untouched.
+**Exercised:** **invariant 1** in a way it never has been — two processes
+appending to the same ledger during one Run. **Invariant 4**, tightened where
+automation weakened it. **Invariant 2**, in the answer to "on a timer".
+**Invariant 5**, whose durability now rests on the run lock rather than on the
+writer lock's span, with its record unchanged.
 
-**Not demonstrated:** the feedback loop and its guards (invariant 7), Run resume,
-semantic scan suggestions, Context Packs or Areas, escalation, retry, promotion
-or learning, HTTP/SSE/MCP/Studio-on-runtime, the SQLite read model, OTLP export,
-or multi-writer concurrency. The grounding Check still verifies quotation only.
+**Not demonstrated:** Run resume (still not built), the feedback loop and its
+guards (invariant 7), semantic scan suggestions, Context Packs or Areas,
+escalation, retry, promotion or learning, HTTP/SSE/MCP/Studio-on-runtime, the
+SQLite read model, OTLP export, or multi-writer concurrency — which this
+increment deliberately still refuses. The grounding Check still verifies
+quotation only.
 
-**What this increment specifically does not prove.** It has never published to a
-real provider: one fixture, on loopback, built by the same repository that builds
-the adapter. It does not prove a real provider accepts what it sends, nor that a
-real credential has the power the refusal describes. It does not merge and never
-will. It does not clean up after itself. And a Run that verified but could not
-publish exits 0.
+**What this increment specifically does not prove.** No timer has ever run: the
+proof is concurrency, not wall-clock scheduling, and no cron or launchd entry was
+installed anywhere. It has never published to a real provider. It does not prove
+the pid probe under pid reuse, which is a stated trade rather than a solved
+problem. And a Run whose process is killed while it holds the run lock is still
+recorded as interrupted by a **bystander** command, not by anything watching it.
 
-**No unattended consumer exists:** every Signal and every Run in every ledger was
+**No unattended consumer exists.** Every Signal and every Run in every ledger was
 started by a human at a keyboard, every commit in every tree was made by a human
-hand, and **nothing has been pushed anywhere**.
+hand, and nothing has been pushed anywhere.
 
 ### Recommended next operation
 
 When this increment is complete and Fabio has approved its closing report, the
-next operation is the increment-22 design session, started with
-`Run ~/continuity-handoffs/inc22-design.md`.
+next operation is the increment-23 design session, started with
+`Run ~/continuity-handoffs/inc23-design.md`.
