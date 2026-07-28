@@ -1,0 +1,710 @@
+import type {
+  CapturePolicy,
+  ProjectProfile,
+  StudioCase,
+  StudioCheck,
+  StudioCommand,
+  StudioCompletionCondition,
+  StudioDecision,
+  StudioEffect,
+  StudioExternalRef,
+  StudioFact,
+  StudioFailure,
+  StudioNextCommand,
+  StudioProcedure,
+  StudioProject,
+  StudioPublishFacts,
+  StudioPublishGrant,
+  StudioRun,
+  StudioSignal,
+  StudioSnapshot,
+  StudioSourceRevision,
+  StudioStep,
+  StudioStepExecution,
+  StudioTimelineEntry,
+} from '@continuity/contracts/runtime';
+
+import type { ApplicationPorts } from '../ports.js';
+import { readState, requireAcceptedProfile } from './context.js';
+import {
+  explainRun,
+  inspectCase,
+  inspectSignal,
+  listCases,
+  listRuns,
+  listSignals,
+  type ListedCase,
+  type ListedRun,
+  type ListedSignal,
+} from './queries.js';
+
+/**
+ * The Studio snapshot query (ADR-0031 D-E): **one payload, two renderings**.
+ *
+ * It is deliberately built in two halves, because the honest claim about it is
+ * a claim about its inputs:
+ *
+ * - {@link composeStudioSnapshot} is a **pure function**. Its signature is the
+ *   list of existing query results, it has no ports in it at all, and it can
+ *   therefore reach no file, no child process and no network by construction;
+ * - {@link buildStudioSnapshot} calls the existing application queries —
+ *   `listSignals`, `listCases`, `listRuns`, `inspectSignal`, `inspectCase`,
+ *   `explainRun`, `readState` and the accepted Profile — and hands the results
+ *   to the composer. It reads nothing else, and a test asserts that by
+ *   observing which ports it touches: no command runner, no workspace, no
+ *   tracker, no publication port, no model, no lock, and no append.
+ *
+ * That is what makes "Studio shows the same facts the CLI shows, because it
+ * asks the same questions" a property rather than a promise, and it is the
+ * structural answer to ADR-0003's own stated risk: equivalent surfaces must not
+ * evolve into independent implementations of the Case lifecycle.
+ *
+ * **Sanitization is inherited, not re-implemented.** The run explanation
+ * already replaces the project root with `<project>`, bounds output, excludes
+ * raw prompts and model reasoning, and counts its redactions. Because this is a
+ * pure function of those results, every one of those properties holds here by
+ * construction.
+ */
+
+// ------------------------------------------------------- reading JSON views --
+
+type Json = Record<string, unknown>;
+
+function isJson(value: unknown): value is Json {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function obj(source: Json, key: string): Json | null {
+  const value = source[key];
+  return isJson(value) ? value : null;
+}
+
+function str(source: Json, key: string, fallback = ''): string {
+  const value = source[key];
+  return typeof value === 'string' ? value : fallback;
+}
+
+function maybeStr(source: Json, key: string): string | null {
+  const value = source[key];
+  return typeof value === 'string' ? value : null;
+}
+
+function num(source: Json, key: string, fallback = 0): number {
+  const value = source[key];
+  return typeof value === 'number' ? value : fallback;
+}
+
+function bool(source: Json, key: string, fallback = false): boolean {
+  const value = source[key];
+  return typeof value === 'boolean' ? value : fallback;
+}
+
+function list(source: Json, key: string): Json[] {
+  const value = source[key];
+  return Array.isArray(value) ? value.filter(isJson) : [];
+}
+
+function strings(source: Json, key: string): string[] {
+  const value = source[key];
+  return Array.isArray(value)
+    ? value.filter((entry): entry is string => typeof entry === 'string')
+    : [];
+}
+
+// ------------------------------------------------------------- the sentences --
+
+/**
+ * Every sentence the payload carries is written here rather than in a
+ * component, so that the qualifications travel with the data and a renderer
+ * cannot drop one by forgetting it (ADR-0031 D-G).
+ */
+const SNAPSHOT_NOTE =
+  'A snapshot of the record at the moment it was generated, not a live view. Anything recorded ' +
+  'afterwards is not on this page; running the command again produces a newer one.';
+
+const ACTOR_NOTE =
+  'An actor is a display claim Continuity does not authenticate. Anything that can run the ' +
+  'command can type any name, and the OS user boundary is the security model.';
+
+const SIGNAL_AUTHORITY_NOTE =
+  'A Signal is an ask. It carries no mutation authority, names no Case, and authorises nothing.';
+
+const SIGNAL_DEDUPLICATION_NOTE =
+  'Deduplication is by fingerprint: the same ask observed again records no new Signal, and an ' +
+  'edited tracker item is the same ask.';
+
+const EXTERNAL_IDENTITY_NOTE =
+  'The provider’s immutable id. This is the identity, and the whole fingerprint.';
+
+const EXTERNAL_MUTABILITY_NOTE =
+  'The container and the display key are mutable display values. A rename or a renumber changes ' +
+  'them and changes nothing else.';
+
+const EXTERNAL_AUTHORITY_NOTE =
+  'No external field is ever accepted scope. What a person typed is the Case’s outcome and its ' +
+  'completion conditions, shown apart from this.';
+
+const SOURCE_REVISION_NOTE =
+  'The revision this Run recorded. It is shown as recorded and is not compared with the tree as ' +
+  'it is now — no surface computes that sentence yet.';
+
+const ISOLATION_NOTE =
+  'A standalone clone: workspace isolation, and not a security boundary. The worker ran under the ' +
+  'operator’s own OS user.';
+
+const PUBLISH_MERGE_NOTE =
+  'Continuity may not merge and did not. There is no code in it that could, and a boundary guard ' +
+  'refuses one being written.';
+
+const PUBLISH_REVIEW_NOTE = 'No human review is recorded.';
+
+const PUBLISH_CONFIRMED_NOTE =
+  'The remote reported the ref back. A push exiting 0 is a claim; the read-back is the ' +
+  'observation.';
+
+const PUBLISH_UNCONFIRMED_NOTE =
+  'The provider did not confirm it. A push exiting 0 is a claim, and this Run has no observation ' +
+  'behind it.';
+
+const PRODUCT_PROCEDURE_NOTE = 'Product-shipped: it came with this version of Continuity.';
+
+const PROJECT_PROCEDURE_NOTE =
+  'Consumer-owned: committed in this project and accepted by a human, who pinned its digest. It ' +
+  'loads only while the file still matches.';
+
+// ------------------------------------------------------------- the composer --
+
+export interface StudioSnapshotInputs {
+  readonly generatedAt: string;
+  readonly continuityVersion: string;
+  readonly eventCount: number;
+  readonly profile: ProjectProfile;
+  /** The digest the acceptance Decision pinned, as the ledger recorded it. */
+  readonly profileDigest: string;
+  readonly signals: readonly ListedSignal[];
+  readonly cases: readonly ListedCase[];
+  readonly runs: readonly ListedRun[];
+  /** `inspectSignal` results, in the order of `signals`. */
+  readonly inspectedSignals: readonly Json[];
+  /** `inspectCase` results, in the order of `cases`. */
+  readonly inspectedCases: readonly Json[];
+  /** `explainRun` results, in the order of `runs`. */
+  readonly explainedRuns: readonly Json[];
+}
+
+/**
+ * The pure half. No ports, no clock, no filesystem: everything it knows, it was
+ * handed. The same inputs produce the same document, which is what makes the
+ * page reproducible from the record.
+ */
+export function composeStudioSnapshot(inputs: StudioSnapshotInputs): StudioSnapshot {
+  const caseTitles = new Map(inputs.cases.map((entry) => [entry.caseId, entry.title]));
+  const inspectedCaseById = new Map(
+    inputs.inspectedCases.map((record) => [str(record, 'case_id'), record]),
+  );
+
+  // A grant is spent by an observation, so the Run that spent it is the Run
+  // whose push the provider confirmed. That is structure, never a parse of the
+  // rendered publish text (rule 6).
+  const publishConfirmedRunIds = new Set<string>();
+  for (const record of inputs.inspectedCases) {
+    const grant = obj(record, 'publish_grant');
+    const spent = grant ? maybeStr(grant, 'spent_by_run_id') : null;
+    if (spent) publishConfirmedRunIds.add(spent);
+  }
+
+  const runs = inputs.runs.map((listed, index) =>
+    composeRun(listed, inputs.explainedRuns[index] ?? {}, caseTitles, publishConfirmedRunIds),
+  );
+  const runsByCase = new Map<string, StudioRun[]>();
+  for (const run of runs) {
+    const bucket = runsByCase.get(run.case_id);
+    if (bucket) bucket.push(run);
+    else runsByCase.set(run.case_id, [run]);
+  }
+
+  const cases = inputs.cases.map((listed) =>
+    composeCase(listed, inspectedCaseById.get(listed.caseId) ?? {}, runsByCase.get(listed.caseId)),
+  );
+
+  return {
+    snapshot: {
+      generated_at: inputs.generatedAt,
+      continuity_version: inputs.continuityVersion,
+      event_count: inputs.eventCount,
+      refresh_command: 'continuity studio',
+      snapshot_note: SNAPSHOT_NOTE,
+      actor_note: ACTOR_NOTE,
+    },
+    project: composeProject(inputs.profile, inputs.profileDigest, inputs.inspectedCases),
+    signals: inputs.signals.map((listed, index) =>
+      composeSignal(listed, inputs.inspectedSignals[index] ?? {}),
+    ),
+    cases,
+    runs,
+  };
+}
+
+function composeProject(
+  profile: ProjectProfile,
+  profileDigest: string,
+  inspectedCases: readonly Json[],
+): StudioProject {
+  const commands: StudioCommand[] = Object.entries(profile.commands).map(([name, spec]) => ({
+    name,
+    argv: [...spec.argv],
+    timeout_ms: spec.timeoutMs,
+    max_output_bytes: spec.maxOutputBytes,
+    env_allowlist: [...spec.envAllowlist],
+    role: name === 'test' ? 'test' : 'bound',
+  }));
+
+  const facts: StudioFact[] = profile.facts.map((fact) => ({
+    fact_id: fact.factId,
+    kind: fact.kind,
+    value: fact.value,
+    source: fact.source,
+    confidence: fact.confidence,
+    method: fact.method,
+  }));
+
+  // Every Procedure a Run of some Case was bound to, with where its authority
+  // came from. `inspectCase` already resolves provenance and the acceptance
+  // Decision; this only unions them.
+  const procedures = new Map<string, StudioProcedure>();
+  for (const record of inspectedCases) {
+    for (const entry of list(record, 'procedures')) {
+      const id = str(entry, 'id');
+      const version = str(entry, 'version');
+      const provenance = str(entry, 'provenance') === 'project' ? 'project' : 'product';
+      procedures.set(`${id}@${version}`, {
+        id,
+        version,
+        digest: str(entry, 'digest'),
+        provenance,
+        provenance_note: provenance === 'project' ? PROJECT_PROCEDURE_NOTE : PRODUCT_PROCEDURE_NOTE,
+        accepted_at: maybeStr(entry, 'accepted_at'),
+        acceptance_decision_id: maybeStr(entry, 'acceptance_decision_id'),
+      });
+    }
+  }
+
+  return {
+    project_name: profile.projectName,
+    mode: profile.mode,
+    profile_id: profile.profileId,
+    profile_digest: profileDigest,
+    accepted_at: profile.acceptedAt,
+    accepted_by: profile.acceptedBy,
+    decision_id: profile.decisionId,
+    facts,
+    commands,
+    procedures: [...procedures.values()].sort((left, right) =>
+      `${left.id}@${left.version}` < `${right.id}@${right.version}` ? -1 : 1,
+    ),
+  };
+}
+
+function composeSignal(listed: ListedSignal, inspected: Json): StudioSignal {
+  const reference = obj(inspected, 'external_ref');
+  const external: StudioExternalRef | null = reference
+    ? {
+        provider: str(reference, 'provider'),
+        item_id: str(reference, 'item_id'),
+        container: str(reference, 'container'),
+        display_key: str(reference, 'display_key'),
+        url: str(reference, 'url'),
+        identity_note: EXTERNAL_IDENTITY_NOTE,
+        mutability_note: EXTERNAL_MUTABILITY_NOTE,
+        authority_note: EXTERNAL_AUTHORITY_NOTE,
+      }
+    : null;
+
+  return {
+    signal_id: listed.signalId,
+    type: listed.type,
+    source: str(inspected, 'source'),
+    subject: str(inspected, 'subject'),
+    summary: listed.summary,
+    received_at: listed.receivedAt,
+    fingerprint: listed.fingerprint,
+    external_ref: external,
+    authority_note: SIGNAL_AUTHORITY_NOTE,
+    deduplication_note: SIGNAL_DEDUPLICATION_NOTE,
+  };
+}
+
+function composeCase(
+  listed: ListedCase,
+  inspected: Json,
+  runs: readonly StudioRun[] | undefined,
+): StudioCase {
+  const conditions: StudioCompletionCondition[] = list(inspected, 'completion_conditions').map(
+    (condition) => ({
+      id: str(condition, 'condition_id'),
+      statement: str(condition, 'statement'),
+      check_ids: list(condition, 'checks').map((check) => str(check, 'check_id')),
+    }),
+  );
+
+  const completionRecord = obj(inspected, 'completion');
+  const attentionRecord = obj(inspected, 'attention');
+  const grantRecord = obj(inspected, 'publish_grant');
+
+  const grant: StudioPublishGrant | null = grantRecord
+    ? {
+        decision_id: str(grantRecord, 'decision_id'),
+        provider: str(grantRecord, 'provider'),
+        container: str(grantRecord, 'container'),
+        scope_entry: str(grantRecord, 'scope_entry'),
+        permits: str(grantRecord, 'permits'),
+        standing: maybeStr(grantRecord, 'spent_by_run_id') === null ? 'standing' : 'spent',
+        standing_detail: str(grantRecord, 'standing'),
+        spent_by_run_id: maybeStr(grantRecord, 'spent_by_run_id'),
+      }
+    : null;
+
+  // The Decisions this snapshot can show in full are those a Run cited: the
+  // run explanation carries the whole Decision, and nothing else here does.
+  const decisions = new Map<string, StudioDecision>();
+  for (const run of runs ?? []) decisions.set(run.decision.decision_id, run.decision);
+
+  return {
+    case_id: listed.caseId,
+    title: listed.title,
+    intended_outcome: str(inspected, 'intended_outcome'),
+    acceptance: listed.acceptance,
+    lifecycle: listed.lifecycle,
+    created_at: listed.createdAt,
+    created_by: str(inspected, 'created_by'),
+    signal_ids: strings(inspected, 'signal_ids'),
+    run_ids: [...listed.runIds],
+    decision_ids: strings(inspected, 'decision_ids'),
+    completion_conditions: conditions,
+    completion: completionRecord
+      ? { at: str(completionRecord, 'at'), verified_by: strings(completionRecord, 'verified_by') }
+      : null,
+    attention: attentionRecord
+      ? {
+          run_id: str(attentionRecord, 'run_id'),
+          at: str(attentionRecord, 'at'),
+          reason_code: str(attentionRecord, 'reason_code'),
+          summary: str(attentionRecord, 'summary'),
+        }
+      : null,
+    publish_grant: grant,
+    decisions: [...decisions.values()],
+    next_command: caseNextCommand(listed, runs ?? []),
+  };
+}
+
+/**
+ * What a person would type next, if the record shows something awaiting them
+ * (ADR-0031 D-H). The page proposes; the person authorizes, at a terminal.
+ *
+ * `complete` is increment 18's finding F5 made checkable: a line is marked
+ * complete only when it reproduces **every** input that shaped what it acts on.
+ * A Case accepted but never run does not name a Procedure anywhere in the
+ * record, so the line that would start one is marked incomplete and says which
+ * choice is missing — printing it as if it were runnable is exactly the defect
+ * F5 named.
+ */
+function caseNextCommand(listed: ListedCase, runs: readonly StudioRun[]): StudioNextCommand | null {
+  if (listed.acceptance === 'proposed') {
+    return {
+      what: 'This Case is open and has not been accepted. Nothing may run under it yet.',
+      command: `continuity case accept ${listed.caseId} --reason outcome-agreed`,
+      complete: true,
+      note:
+        'Accepting records the human-floor Decision that authorises work on this Case. The reason ' +
+        'code is yours to choose from the four the CLI lists, and a publish grant is a separate, ' +
+        'deliberate `--may-publish` you add yourself.',
+    };
+  }
+  if (listed.lifecycle === 'completed') return null;
+
+  const latest = runs.at(-1);
+  if (!latest) {
+    return {
+      what: 'This Case is accepted and no Run has been started under it.',
+      command: `continuity run start --case ${listed.caseId} --procedure <id@version>`,
+      complete: false,
+      note:
+        'Starting a Run names a Procedure, and the record does not name which — no Run of this ' +
+        'Case has chosen one yet. Choose it yourself; this line is a template, not a command to ' +
+        'copy.',
+    };
+  }
+  return {
+    what:
+      latest.verification === 'passed'
+        ? 'This Case is accepted, its latest Run verified, and it is still open.'
+        : 'This Case is accepted and its latest Run did not verify it.',
+    command: `continuity run start --case ${listed.caseId} --procedure ${latest.procedure.id}@${latest.procedure.version}`,
+    complete: true,
+    note:
+      'A fresh attempt, bound to the Procedure the latest Run used. It runs under the Decision ' +
+      'already recorded for this Case; nothing here grants anything new.',
+  };
+}
+
+function composeRun(
+  listed: ListedRun,
+  explanation: Json,
+  caseTitles: ReadonlyMap<string, string>,
+  publishConfirmedRunIds: ReadonlySet<string>,
+): StudioRun {
+  const decisionRecord = obj(explanation, 'decision') ?? {};
+  const procedureRecord = obj(explanation, 'procedure') ?? {};
+  const revisionRecord = obj(explanation, 'source_revision');
+  const diagnosticsRecord = obj(explanation, 'diagnostics') ?? {};
+
+  const decision: StudioDecision = {
+    decision_id: str(decisionRecord, 'id'),
+    kind: str(decisionRecord, 'kind'),
+    status: str(decisionRecord, 'status'),
+    scope: strings(decisionRecord, 'scope'),
+    requested_by: str(decisionRecord, 'requested_by'),
+    requested_at: str(decisionRecord, 'requested_at'),
+    actor: str(decisionRecord, 'actor'),
+    decided_at: str(decisionRecord, 'decided_at'),
+    summary: str(decisionRecord, 'summary'),
+    reason_code: str(decisionRecord, 'reason_code'),
+  };
+
+  const sourceRevision: StudioSourceRevision | null = revisionRecord
+    ? {
+        head: maybeStr(revisionRecord, 'head'),
+        dirty: typeof revisionRecord['dirty'] === 'boolean' ? revisionRecord['dirty'] : null,
+        untracked: bool(revisionRecord, 'untracked'),
+        note: SOURCE_REVISION_NOTE,
+      }
+    : null;
+
+  const confirmed = publishConfirmedRunIds.has(listed.runId);
+  const steps = list(explanation, 'steps').map((step) => composeStep(step, confirmed));
+
+  return {
+    run_id: listed.runId,
+    case_id: listed.caseId,
+    signal_id: str(explanation, 'signal_id'),
+    case_title: caseTitles.get(listed.caseId) ?? listed.caseId,
+    attempt: listed.attempt,
+    execution: listed.execution,
+    verification: listed.verification,
+    started_at: listed.startedAt,
+    procedure: { id: str(procedureRecord, 'id'), version: str(procedureRecord, 'version') },
+    source_revision: sourceRevision,
+    decision,
+    capture_policy: str(explanation, 'capture_policy'),
+    trace_id: str(explanation, 'trace_id'),
+    completion_conditions: list(explanation, 'completion_conditions').map((condition) => ({
+      id: str(condition, 'id'),
+      statement: str(condition, 'statement'),
+      check_ids: strings(condition, 'check_ids'),
+    })),
+    steps,
+    checks: list(explanation, 'checks').map(composeCheck),
+    effects: list(explanation, 'effects').map(composeEffect),
+    failures: list(explanation, 'failures').map(composeFailure),
+    timeline: list(explanation, 'timeline').map(composeTimelineEntry),
+    diagnostics: {
+      required_truth_record_count: num(diagnosticsRecord, 'required_truth_record_count'),
+      optional_telemetry_record_count: num(diagnosticsRecord, 'optional_telemetry_record_count'),
+      redaction_count: num(diagnosticsRecord, 'redaction_count'),
+      truncated_record_count: num(diagnosticsRecord, 'truncated_record_count'),
+      verbosity_changes_truth: false,
+    },
+    next_command: runNextCommand(listed, procedureRecord),
+  };
+}
+
+/** A Run recorded interrupted is the one Run state that names a next act. */
+function runNextCommand(listed: ListedRun, procedure: Json): StudioNextCommand | null {
+  if (listed.execution !== 'interrupted') return null;
+  return {
+    what: 'The process that owned this Run exited. Resume is deferred, so a fresh attempt is the act.',
+    command: `continuity run start --case ${listed.caseId} --procedure ${str(procedure, 'id')}@${str(procedure, 'version')}`,
+    complete: true,
+    note:
+      'A new attempt of the same Case, bound to the same Procedure version this Run recorded. The ' +
+      'interrupted Run stays in the ledger exactly as it is.',
+  };
+}
+
+function composeStep(step: Json, publishConfirmed: boolean): StudioStep {
+  const executionRecord = obj(step, 'execution');
+  const executor = str(step, 'executor');
+  const boundedOutput = maybeStr(step, 'bounded_output');
+
+  const execution: StudioStepExecution | null = executionRecord
+    ? {
+        model_id: str(obj(executionRecord, 'model') ?? {}, 'id'),
+        model_label: str(obj(executionRecord, 'model') ?? {}, 'label'),
+        effort: str(executionRecord, 'effort'),
+        selected_by: str(executionRecord, 'selected_by'),
+        catalog_version: maybeStr(executionRecord, 'catalog_version'),
+        justification: str(executionRecord, 'justification'),
+        objective: str(obj(executionRecord, 'composed_context') ?? {}, 'objective'),
+        rationale: str(obj(executionRecord, 'composed_context') ?? {}, 'rationale'),
+        est_tokens: num(obj(executionRecord, 'composed_context') ?? {}, 'est_tokens'),
+        contains_model_reasoning: false,
+      }
+    : null;
+
+  return {
+    step_id: str(step, 'step_id'),
+    title: str(step, 'title'),
+    executor,
+    status: str(step, 'status'),
+    action: str(step, 'action'),
+    duration_ms: num(step, 'duration_ms'),
+    check_id: maybeStr(step, 'check_id'),
+    bounded_output: boundedOutput,
+    execution,
+    publish: executor === 'publish' ? publishFacts(boundedOutput ?? '', publishConfirmed) : null,
+    isolation_note: executor === 'delegation' ? ISOLATION_NOTE : null,
+  };
+}
+
+/**
+ * A publish step's three facts, kept as three (rule 6).
+ *
+ * The three lines are the runtime's own rendering, taken apart by their own
+ * labels; `confirmed` is **not** read from them — it is derived from whether
+ * this Run spent the Case's grant, which is itself derived from an observation
+ * the ledger recorded. So the act's success can never read as the
+ * observation's, even if the act line says "reported success".
+ */
+function publishFacts(boundedOutput: string, confirmed: boolean): StudioPublishFacts {
+  const lines = boundedOutput.split('\n');
+  const pick = (prefix: string) =>
+    lines
+      .find((line) => line.startsWith(prefix))
+      ?.slice(prefix.length)
+      .trim() ?? '';
+  const intent = pick('intent: ');
+  const act = pick('act: ');
+  const observed = pick('observed: ');
+  return {
+    // A publish step whose recorded rendering does not carry the three labels
+    // is shown whole rather than silently emptied: an unreadable record is a
+    // fact about the record, not a licence to invent one.
+    intent: intent === '' ? boundedOutput : intent,
+    act,
+    observed,
+    confirmed,
+    confirmation_note: confirmed ? PUBLISH_CONFIRMED_NOTE : PUBLISH_UNCONFIRMED_NOTE,
+    merge_note: PUBLISH_MERGE_NOTE,
+    review_note: PUBLISH_REVIEW_NOTE,
+  };
+}
+
+function composeCheck(check: Json): StudioCheck {
+  return {
+    result_id: str(check, 'result_id'),
+    check_id: str(check, 'check_id'),
+    version: str(check, 'version'),
+    name: str(check, 'name'),
+    status: str(check, 'status'),
+    completion_condition_ids: strings(check, 'completion_condition_ids'),
+    proof: list(check, 'proof').map((proof) => ({
+      id: str(proof, 'id'),
+      digest: str(proof, 'digest'),
+      availability: str(proof, 'availability'),
+      sanitized: bool(proof, 'sanitized'),
+      truncated: bool(proof, 'truncated'),
+    })),
+    duration_ms: num(check, 'duration_ms'),
+    reason_code: str(check, 'reason_code'),
+  };
+}
+
+function composeEffect(effect: Json): StudioEffect {
+  return {
+    effect_id: str(effect, 'effect_id'),
+    type: str(effect, 'type'),
+    summary: str(effect, 'summary'),
+    reversible: bool(effect, 'reversible'),
+  };
+}
+
+function composeFailure(failure: Json): StudioFailure {
+  return {
+    code: str(failure, 'code'),
+    category: str(failure, 'category'),
+    message: str(failure, 'message'),
+    retryable: bool(failure, 'retryable'),
+    step_id: str(failure, 'step_id'),
+  };
+}
+
+function composeTimelineEntry(entry: Json): StudioTimelineEntry {
+  return {
+    event_id: str(entry, 'event_id'),
+    at: str(entry, 'at'),
+    kind: str(entry, 'kind'),
+    title: str(entry, 'title'),
+    detail: str(entry, 'detail'),
+    step_id: maybeStr(entry, 'step_id'),
+    reason_code: maybeStr(entry, 'reason_code'),
+  };
+}
+
+// --------------------------------------------------------------- the query --
+
+export interface StudioSnapshotOptions {
+  readonly capturePolicy: CapturePolicy;
+  /** Replaced with `<project>` by the run explanation, so no absolute path reaches the page. */
+  readonly projectRoot: string;
+  readonly continuityVersion: string;
+}
+
+/**
+ * Build the snapshot from the existing queries. It reads and does nothing else:
+ * no lock is taken, nothing is swept, and nothing is appended, which is why it
+ * succeeds while a Run executes (ADR-0030's C3 is what makes that true).
+ */
+export async function buildStudioSnapshot(
+  ports: ApplicationPorts,
+  options: StudioSnapshotOptions,
+): Promise<StudioSnapshot> {
+  const profile = await requireAcceptedProfile(ports);
+  const state = await readState(ports);
+
+  const signals = await listSignals(ports);
+  const cases = await listCases(ports);
+  const runs = await listRuns(ports);
+
+  const inspectedSignals: Json[] = [];
+  for (const signal of signals) {
+    inspectedSignals.push(await inspectSignal(ports, signal.signalId));
+  }
+  const inspectedCases: Json[] = [];
+  for (const entry of cases) {
+    inspectedCases.push(await inspectCase(ports, entry.caseId));
+  }
+  const explainedRuns: Json[] = [];
+  for (const run of runs) {
+    explainedRuns.push(
+      await explainRun(ports, run.runId, {
+        capturePolicy: options.capturePolicy,
+        projectRoot: options.projectRoot,
+      }),
+    );
+  }
+
+  return composeStudioSnapshot({
+    generatedAt: ports.clock.now(),
+    continuityVersion: options.continuityVersion,
+    eventCount: state.events.length,
+    profile,
+    profileDigest: state.profile?.digest ?? '',
+    signals,
+    cases,
+    runs,
+    inspectedSignals,
+    inspectedCases,
+    explainedRuns,
+  });
+}

@@ -69,6 +69,12 @@ export {
   type RunExplanationOptions,
 } from './application/queries.js';
 export { startRunCommand, type StartRunInput, type StartRunResult } from './application/runs.js';
+export {
+  buildStudioSnapshot,
+  composeStudioSnapshot,
+  type StudioSnapshotInputs,
+  type StudioSnapshotOptions,
+} from './application/studio.js';
 export { submitSignal, type SubmitSignalResult } from './application/signals.js';
 export {
   pollTracker,

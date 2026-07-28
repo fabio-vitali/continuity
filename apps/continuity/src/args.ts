@@ -87,6 +87,12 @@ export type Command =
       readonly reportedModel: string;
       readonly overwrite: boolean;
     }
+  /**
+   * The second surface, and the only CLI verb increment 23 adds. It reads,
+   * renders, and writes one disposable file; it takes no lock and records
+   * nothing (ADR-0031 D-F).
+   */
+  | { readonly kind: 'studio'; readonly out: string | null }
   | { readonly kind: 'list'; readonly what: 'signals' | 'cases' | 'runs' }
   | {
       readonly kind: 'inspect';
@@ -439,6 +445,21 @@ export function parseArguments(
         };
       }
       throw new UsageError('Usage: continuity agent submit …');
+    }
+
+    case 'studio': {
+      bag.rejectUnknown([...GLOBAL_FLAGS, 'out']);
+      if (second !== undefined) {
+        throw new UsageError(
+          'Usage: continuity studio [--out <path>] [--format json]. It takes no subcommand: ' +
+            'there is one page, and it is a reading of the whole record.',
+        );
+      }
+      const out = bag.optional('out');
+      if (out !== null && out.length === 0) {
+        throw new UsageError('--out expects a path to write the page to.');
+      }
+      return { options: globals(), command: { kind: 'studio', out } };
     }
 
     case 'list': {

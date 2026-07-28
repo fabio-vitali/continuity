@@ -10,6 +10,7 @@ import {
   acceptProjectProcedure,
   inferenceBrief,
   assertDecisionReasonCode,
+  buildStudioSnapshot,
   ContinuityError,
   explainRun,
   inspectCase,
@@ -770,6 +771,22 @@ async function dispatch(
         (result.execution === 'succeeded' && result.verification === 'passed')
         ? 0
         : 1;
+    }
+
+    case 'studio': {
+      const snapshot = await buildStudioSnapshot(ports, {
+        capturePolicy: options.capture,
+        projectRoot,
+        continuityVersion: CONTINUITY_VERSION,
+      });
+      if (options.format === 'json') {
+        deps.stdout(`${JSON.stringify(snapshot, null, 2)}\n`);
+        return 0;
+      }
+      throw new UsageError(
+        'This build renders the Studio snapshot as JSON only: run `continuity studio --format ' +
+          'json`. The page the product writes arrives with the rendering.',
+      );
     }
 
     case 'list': {

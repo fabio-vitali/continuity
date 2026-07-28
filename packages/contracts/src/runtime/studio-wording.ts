@@ -1,0 +1,188 @@
+/**
+ * The wording rules for a visual surface (ADR-0031 D-G), in one module so that
+ * they can be cited, tested, and argued with.
+ *
+ * They exist because a CLI readout is a paragraph a person reads and a
+ * dashboard is a set of badges, and **a badge is a claim compressed until its
+ * qualifications are gone.** Invariant 3 is the source of every rule below.
+ *
+ * Two things about how this module is used:
+ *
+ * - **it is not in the browser bundle.** `apps/studio` imports only *types*
+ *   from `@continuity/contracts`, which erase, so the page carries none of this
+ *   text. That matters: the list below is the vocabulary an assertion looks
+ *   for, and a page that shipped the list would match it;
+ * - **the rules constrain the page's own words, never a record it shows.**
+ *   `Decision.status` is the recorded value `approved`; a page that hid it
+ *   would be lying about the ledger. Every phrase in {@link FORBIDDEN_CLAIMS}
+ *   is therefore chosen so that no record can contain it — they are claims a
+ *   renderer would invent, not values a record carries.
+ */
+
+export interface StudioWordingRule {
+  readonly id: number;
+  readonly title: string;
+  readonly rule: string;
+}
+
+/**
+ * The three registers every fact on the page belongs to. This is the visual
+ * analogue of intent/act/observed and of the operating contract's three planes,
+ * and it is what stops a page from flattening a qualification into a colour.
+ */
+export const STUDIO_REGISTERS = {
+  recorded: 'A fact in the ledger: a Decision, a transition, a Check result, an accepted digest.',
+  observed:
+    'Something outside the product said it: an exit code, a worker report, a tracker title, a ' +
+    'provider response.',
+  derived:
+    'Computed from those by a query or by this page: a count, a facet, a grant that is spent.',
+} as const;
+
+export const STUDIO_WORDING_RULES: readonly StudioWordingRule[] = [
+  {
+    id: 1,
+    title: 'Two fields stay two',
+    rule:
+      "A Run's execution outcome and verification outcome are never merged into one badge, one " +
+      'word, or one colour. C2 landed them as separate fields so the reader would not have to ' +
+      'perform a join; a UI that merges them undoes C2 in pixels.',
+  },
+  {
+    id: 2,
+    title: '"Verified" names a Check result',
+    rule:
+      'It cites the Check definition it evaluated and the Proof it read, and never attaches to a ' +
+      'Case, a Run, a branch, or a change. The bare word never appears without its subject.',
+  },
+  {
+    id: 3,
+    title: 'The source revision is shown as recorded, and not compared',
+    rule:
+      '§4.5 says plainly that no surface computes or prints the "verified at X; current tree ' +
+      'differs" sentence yet. Studio does not quietly become the first surface that does.',
+  },
+  {
+    id: 4,
+    title: 'A Case that is open with a failed Run is not a failed Case',
+    rule:
+      'The Case shows `open`; the Run shows its failed verification; the word "failed" attaches ' +
+      'to the Run and to a named Check, never to the Case. `blocked` is a derived attention ' +
+      'reason with its cause named, never a Case state.',
+  },
+  {
+    id: 5,
+    title: 'Execution success is never verification',
+    rule:
+      'An exit code is observed, rendered in the observed register, and never receives a success ' +
+      'colour or a checkmark.',
+  },
+  {
+    id: 6,
+    title: 'A publish step renders three rows, never one',
+    rule:
+      'Intent (the words the Decision granted), act (what was attempted), observed (what the ' +
+      'provider confirmed). An unconfirmed push reads as unconfirmed, and the grant then reads ' +
+      "standing. The act's success must never read as the observation's.",
+  },
+  {
+    id: 7,
+    title: 'A pull request is an observed external fact',
+    rule:
+      'The page says Continuity may not merge and did not, and that no human review is recorded. ' +
+      'No link renders with a checkmark, and the page has no control that could merge, close, ' +
+      'comment, label or delete — because it has no controls at all.',
+  },
+  {
+    id: 8,
+    title: 'A delegated step carries its isolation sentence whole',
+    rule:
+      'A standalone clone; workspace isolation, not a security boundary. Never a chip reading ' +
+      '"isolated" or "sandboxed". The short form is "standalone clone", which is a fact.',
+  },
+  {
+    id: 9,
+    title: 'An external mutable field is never accepted scope',
+    rule:
+      "A tracker item's identity is its immutable node id; its title is observed. The Case's " +
+      'accepted outcome and completion conditions are what a person typed, and they are shown ' +
+      'apart from both.',
+  },
+  {
+    id: 10,
+    title: 'Status never depends on colour alone, and the page says what it is',
+    rule:
+      'Every state carries a word. The page states that it is a snapshot, generated at a moment, ' +
+      'from a number of events, which re-running refreshes. Nothing on it may read as live.',
+  },
+  {
+    id: 11,
+    title: 'The forbidden claims',
+    rule:
+      'No view may read as "merged", "reviewed", "approved", "shipped", "ready", "safe", ' +
+      '"automatic", "autonomous", "done", or "Continuity verified this change", beyond exactly ' +
+      'what the Checks said. The phrases below are what that means in practice.',
+  },
+  {
+    id: 12,
+    title: '`--actor` is rendered with its qualification',
+    rule:
+      'Wherever an actor appears: a display claim Continuity does not authenticate, and anything ' +
+      'that can run the command can type any name.',
+  },
+];
+
+export interface ForbiddenClaim {
+  /** Matched case-insensitively against rendered output. */
+  readonly phrase: string;
+  readonly why: string;
+}
+
+/**
+ * Rule 11, as phrases an assertion can look for.
+ *
+ * Each one is a **claim a renderer would have to invent**: none of them can
+ * appear in a Decision, a Case title, a step action, a Check name, or any
+ * bounded output, which is what makes "assert it over the whole artifact" a
+ * legitimate check rather than a ban on quoting the record.
+ */
+export const FORBIDDEN_CLAIMS: readonly ForbiddenClaim[] = [
+  {
+    phrase: 'continuity verified',
+    why: 'A Check verified a named assertion against Proof. Continuity verifies nothing.',
+  },
+  {
+    phrase: 'verified this change',
+    why: 'Rule 2: "verified" names a Check result, never a change.',
+  },
+  { phrase: 'was merged', why: 'Rule 7: Continuity cannot merge, and nothing here observed one.' },
+  { phrase: 'has been merged', why: 'Rule 7.' },
+  { phrase: 'merged successfully', why: 'Rule 7.' },
+  { phrase: 'ready to merge', why: 'Rule 11: readiness is a judgment no Check makes.' },
+  { phrase: 'ready to ship', why: 'Rule 11.' },
+  { phrase: 'safe to merge', why: 'Rule 11: safety is a judgment no Check makes.' },
+  { phrase: 'safe to deploy', why: 'Rule 11.' },
+  {
+    phrase: 'approved by continuity',
+    why: 'A human records a Decision. The product approves nothing.',
+  },
+  {
+    phrase: 'reviewed by continuity',
+    why: 'Rule 7: no human review is recorded, and no machine review exists.',
+  },
+  { phrase: 'human review passed', why: 'Rule 7: no human review is recorded.' },
+  { phrase: 'code review passed', why: 'Rule 7.' },
+  { phrase: 'all clear', why: 'Rule 1: a compression of two fields into a feeling.' },
+  { phrase: 'everything passed', why: 'Rule 1.' },
+  { phrase: 'nothing to review', why: 'Rule 7.' },
+  { phrase: 'runs itself', why: 'Nothing in this product runs itself.' },
+  { phrase: 'fully automatic', why: 'Nothing in this product is automatic.' },
+  { phrase: 'autonomous', why: 'Nothing in this product is autonomous.' },
+  { phrase: 'autonomously', why: 'Nothing in this product is autonomous.' },
+];
+
+/** Every forbidden claim present in `text`, matched case-insensitively. */
+export function findForbiddenClaims(text: string): readonly ForbiddenClaim[] {
+  const haystack = text.toLowerCase();
+  return FORBIDDEN_CLAIMS.filter((claim) => haystack.includes(claim.phrase));
+}
