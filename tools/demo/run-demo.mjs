@@ -15,6 +15,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -3118,6 +3119,340 @@ async function playScenarioR(tarball) {
   }
 }
 
+/** The one `application/json` element the page carries its snapshot in. */
+const SNAPSHOT_PAYLOAD =
+  /<script type="application\/json" id="continuity-snapshot">([\s\S]*?)<\/script>/;
+
+/**
+ * Scenario S — a second reader, and no second writer.
+ *
+ * Everything before this was read at a terminal. This is the same record, read
+ * as a page — written by the product, opened as a file, and deciding nothing.
+ * It plays in two projects because the record has two shapes worth showing: a
+ * Case whose Run did not verify, and a Run that published a candidate.
+ */
+async function playScenarioS(tarball) {
+  // ── The first project: the plain fixture, with the declared test skipped, so
+  //    the record holds a Case that is open with a Run that did not verify.
+  const consumer = prepareConsumer('demo-s', 'skipped-declared-test');
+  gitInit(consumer, 'tiny-orders fixture, with the declared test skipped');
+  const cli = installPackedArtifact(consumer, tarball);
+
+  // ── The second project: scenario Q's own shape, so the page has a publish
+  //    step to show. Every fact below is read back from the page, never from
+  //    what the Run printed.
+  const source = buildDelegationSource('demo-s-publish');
+  const sidecarInstall = installSidecar(tarball);
+  const TOKEN = `${['github', 'pat', '11DEMOPAGE'].join('_')}${'0123456789'.repeat(4)}`;
+  const provider = await startFixtureTracker({ container: PUBLISH_CONTAINER, page: [] });
+  const publishEnv = {
+    CONTINUITY_GITHUB_PUBLISH_TOKEN: TOKEN,
+    CONTINUITY_GITHUB_TOKEN: '',
+    GITHUB_TOKEN: '',
+    CONTINUITY_GITHUB_API_BASE: provider.apiBase,
+  };
+
+  try {
+    cli(['init', '--accept', '--reason', 'reviewed-and-accepted']);
+    const signalId = JSON.parse(
+      cli(['signal', 'submit', '-', '--format', 'json'], {
+        input: JSON.stringify(SIGNAL_ENVELOPE),
+      }).stdout,
+    ).signal.signal_id;
+    const caseId = JSON.parse(
+      cli([
+        'case',
+        'open',
+        '--from-signal',
+        signalId,
+        '--title',
+        CASE.title,
+        '--outcome',
+        CASE.outcome,
+        '--condition',
+        CASE.condition,
+        '--check',
+        CASE.check,
+        ...CASE.params.flatMap((param) => ['--param', param]),
+        '--format',
+        'json',
+      ]).stdout,
+    ).case.case_id;
+    cli(['case', 'accept', caseId, '--reason', 'outcome-agreed']);
+    cli(['run', 'start', '--case', caseId, '--procedure', CASE.procedure]);
+
+    // A second Case, opened and deliberately not accepted, so the record holds
+    // something awaiting a person and the page has a line to print.
+    const pendingSignalId = JSON.parse(
+      cli(['signal', 'submit', '-', '--format', 'json'], {
+        input: JSON.stringify({
+          ...SIGNAL_ENVELOPE,
+          id: 'SIG-3100',
+          data: { ...SIGNAL_ENVELOPE.data, fingerprint: 'tiny-orders:test.regressed:pending' },
+        }),
+      }).stdout,
+    ).signal.signal_id;
+    const pendingCaseId = JSON.parse(
+      cli([
+        'case',
+        'open',
+        '--from-signal',
+        pendingSignalId,
+        '--title',
+        'Verify the outbox rejects an unknown message',
+        '--outcome',
+        CASE.outcome,
+        '--condition',
+        CASE.condition,
+        '--check',
+        CASE.check,
+        ...CASE.params.flatMap((param) => ['--param', param]),
+        '--format',
+        'json',
+      ]).stdout,
+    ).case.case_id;
+
+    const wrote = cli(['studio']);
+    const pageFile = join(consumer, '.continuity', 'diagnostics', 'studio.html');
+    const html = readFileSync(pageFile, 'utf8');
+    const snapshot = JSON.parse(html.match(SNAPSHOT_PAYLOAD)[1]);
+    const shownCase = snapshot.cases.find((entry) => entry.case_id === caseId);
+    const shownRun = snapshot.runs.find((run) => run.case_id === caseId);
+    const shownPending = snapshot.cases.find((entry) => entry.case_id === pendingCaseId);
+    const pageBytes = statSync(pageFile).size;
+
+    say();
+    say('── Scenario S — a second reader, and no second writer');
+    say();
+    say(
+      wrap(
+        'Everything above was read at a terminal, one command at a time. This is the same ' +
+          'record read a different way: as a page. One command wrote it, and here is what it ' +
+          'said:',
+        '  ',
+      ),
+    );
+    say();
+    for (const line of wrote.stdout.split('\n')) {
+      if (line.trim()) say(`    ${line}`);
+    }
+    say();
+    say(`    ${(pageBytes / 1024).toFixed(0)} KiB, on disk, inside the project's own .continuity/`);
+    say();
+    say(
+      wrap(
+        '**It is a file, not a server.** Nothing is listening on this computer because of it. ' +
+          'The product has written down what that buys, in these words:',
+        '  ',
+      ),
+    );
+    say();
+    say('    There is no HTTP server, so there is no local-web-auth problem to solve —');
+    say('    the OS user boundary is the security model, stated plainly.');
+    say();
+    say(
+      wrap(
+        'That sentence was true before this page existed and it is still true now, which is the ' +
+          'whole reason the page is a file. A page served on this machine would be reachable by ' +
+          'every other page your browser has open; a file is readable by exactly what can ' +
+          'already read the record it was built from. It also means the page is a **snapshot**: ' +
+          'nothing on it moves, and running the command again is the only refresh there is.',
+        '  ',
+      ),
+    );
+    say();
+    say('  What the page says about the Case whose test was skipped:');
+    say();
+    say(`    Case      ${shownCase.title}`);
+    say(`              acceptance: ${shownCase.acceptance}   lifecycle: ${shownCase.lifecycle}`);
+    say(`    Run       execution: ${shownRun.execution}   verification: ${shownRun.verification}`);
+    for (const check of shownRun.checks) {
+      say(
+        `    Check     ${check.check_id}@${check.version} — ${check.status} (${check.reason_code})`,
+      );
+    }
+    say(`    Needs you ${shownCase.attention.summary}`);
+    say();
+    say(
+      wrap(
+        'Read what it refuses to do there. The Case is **open**, not failed — the word "failed" ' +
+          'belongs to the run and to the named check that decided it, and the page never lets it ' +
+          'slide onto the Case. The run carries **two** words rather than one, because whether ' +
+          'the work ran and whether it was verified are different questions with different ' +
+          'answers. And "needs your judgment" is offered as a reason with the run that caused it ' +
+          'named beside it, so it is something you can go and look at rather than a colour.',
+        '  ',
+      ),
+    );
+    say();
+    say('  And where something is waiting for a person, the page prints the line — not a button:');
+    say();
+    say(`    ${shownPending.next_command.what}`);
+    say(`      ${shownPending.next_command.command}`);
+    say();
+
+    // ── The publish twin.
+    const { url: remoteUrl } = provider.createRepository(PUBLISH_CONTAINER);
+    const copy = prepareTrackedBytesCopy(source, 'demo-s-publish');
+    writeProjectProcedure(copy, PUBLISH_PROCEDURE);
+    commit(copy, 'commit the Procedure that delegates, verifies, and publishes');
+    mustRun('git', ['remote', 'add', 'origin', remoteUrl], { cwd: copy });
+    mustRun('git', ['push', '--quiet', 'origin', 'HEAD:refs/heads/main'], { cwd: copy });
+
+    const publishCli = sidecarInstall.cliFor(copy);
+    publishCli([
+      'init',
+      '--accept',
+      '--reason',
+      'reviewed-and-accepted',
+      '--test-script',
+      DELEGATION_TAP_SCRIPT,
+      '--bind-command',
+      DELEGATION_WORKER_SCRIPT,
+      '--command-timeout',
+      `${DELEGATION_WORKER_SCRIPT}=900000`,
+    ]);
+    publishCli(['brief', 'accept', DELEGATION_BRIEF_PATH, '--reason', 'reviewed-and-accepted']);
+    publishCli([
+      'procedure',
+      'accept',
+      projectProcedurePath(PUBLISH_PROCEDURE),
+      '--reason',
+      'reviewed-and-accepted',
+    ]);
+    const publishSignalId = JSON.parse(
+      publishCli(['signal', 'submit', '-', '--format', 'json'], {
+        input: JSON.stringify(SIGNAL_ENVELOPE),
+      }).stdout,
+    ).signal.signal_id;
+    const publishCaseId = JSON.parse(
+      publishCli([
+        'case',
+        'open',
+        '--from-signal',
+        publishSignalId,
+        '--from',
+        '.continuity/cases/level1.case.json',
+        '--format',
+        'json',
+      ]).stdout,
+    ).case.case_id;
+    publishCli(['case', 'accept', publishCaseId, '--reason', 'outcome-agreed', '--may-publish'], {
+      env: publishEnv,
+    });
+    publishCli(['run', 'start', '--case', publishCaseId, '--procedure', PUBLISH_PROCEDURE_REF], {
+      env: publishEnv,
+    });
+    publishCli(['studio'], { env: publishEnv });
+    const publishHtml = readFileSync(
+      join(copy, '.continuity', 'diagnostics', 'studio.html'),
+      'utf8',
+    );
+    const publishSnapshot = JSON.parse(publishHtml.match(SNAPSHOT_PAYLOAD)[1]);
+    const publishStep = publishSnapshot.runs
+      .flatMap((run) => run.steps)
+      .find((step) => step.publish);
+    const publishCase = publishSnapshot.cases.find((entry) => entry.case_id === publishCaseId);
+
+    say('  A different project, where a run published a candidate. Three facts, kept as three:');
+    say();
+    say(`    intent    ${publishStep.publish.intent}`);
+    say(`    act       ${publishStep.publish.act}`);
+    say(`    observed  ${publishStep.publish.observed}`);
+    say();
+    say(`    ${publishStep.publish.confirmation_note}`);
+    say(`    ${publishStep.publish.merge_note}`);
+    say(`    ${publishStep.publish.review_note}`);
+    say();
+    say(`    the permission: ${publishCase.publish_grant.standing}`);
+    say(`    ${publishCase.publish_grant.standing_detail}`);
+    say();
+    say(
+      wrap(
+        'Three rows, never one. What was authorised, what was attempted, and what the provider ' +
+          'actually said back — because a push that exits zero is a claim and the read-back is ' +
+          'the observation, and a page that merged them into a green tick would be telling you ' +
+          'something nobody checked. When the provider says nothing back, the third row says so ' +
+          'and the permission stays unspent.',
+        '  ',
+      ),
+    );
+    say();
+    say(
+      wrap(
+        '**What the page will not do.** It has no button, no form, and no control of any kind, ' +
+          'because it records nothing: it cannot accept a Case, start a run, approve anything, ' +
+          'or reach outside the file it is. Where the record shows something waiting for you, it ' +
+          'prints the line you would type and leaves the typing to you. That is deliberate — the ' +
+          'decision a person makes should be a thing they typed, not a thing they clicked past.',
+        '  ',
+      ),
+    );
+    say();
+    say(
+      wrap(
+        'And the honest limit, said plainly: **somebody who will not use a command line still ' +
+          'cannot operate Continuity.** They can now read everything it has recorded, which is ' +
+          'most of what a person wants from it — but every act is still a line typed at a ' +
+          'terminal. Giving the page a way to act is a different piece of work, with its own ' +
+          'question about who is asking, and it has not been done.',
+        '  ',
+      ),
+    );
+
+    expect('scenario S writes one page and prints where it went', wrote.status === 0);
+    expect('scenario S’s page exists on disk, inside .continuity/', existsSync(pageFile));
+    expect(
+      'scenario S’s page is self-contained: nothing for a browser to go and fetch',
+      !html.includes('<script src=') &&
+        !html.includes('href="/assets/') &&
+        !html.includes('fetch(') &&
+        !html.includes('WebSocket'),
+    );
+    expect('scenario S’s page has no form and no control', !html.includes('<form'));
+    expect(
+      'scenario S shows the Case as open, with the failure on the run and a named check',
+      shownCase.lifecycle === 'open' &&
+        shownRun.verification === 'failed' &&
+        shownRun.checks.some((check) => check.status === 'failed' && check.check_id.length > 0),
+    );
+    expect(
+      'scenario S shows a run’s two outcomes as two',
+      typeof shownRun.execution === 'string' && typeof shownRun.verification === 'string',
+    );
+    expect(
+      'scenario S prints a complete line for the Case awaiting acceptance',
+      shownPending.next_command.complete === true &&
+        shownPending.next_command.command ===
+          `continuity case accept ${pendingCaseId} --reason outcome-agreed`,
+    );
+    expect(
+      'scenario S shows a publish step as three facts, with the observation apart from the act',
+      publishStep.publish.intent.length > 0 &&
+        publishStep.publish.act.length > 0 &&
+        publishStep.publish.observed.length > 0,
+    );
+    expect(
+      'scenario S says Continuity may not merge, and that no human review is recorded',
+      publishStep.publish.merge_note.includes('may not merge') &&
+        publishStep.publish.review_note.includes('No human review is recorded'),
+    );
+    expect(
+      'scenario S says in the product’s own words that the page is a file, not a server',
+      wrote.stdout.includes('It is a file, not a server: nothing is listening'),
+    );
+    expect(
+      'scenario S leaves the project tree holding nothing but .continuity/',
+      porcelain(consumer, { expand: true }).every((path) => path.startsWith('.continuity')),
+    );
+  } finally {
+    provider.stop();
+    sidecarInstall.dispose();
+    disposeConsumer(consumer);
+    disposeConsumer(source);
+  }
+}
+
 /**
  * Continuity watching Continuity: the packed binary, pointed at this
  * repository itself — its own consumer since increment 2 — renders the first
@@ -3195,10 +3530,11 @@ try {
   await playScenarioP(tarball);
   await playScenarioQ(tarball);
   await playScenarioR(tarball);
+  await playScenarioS(tarball);
   playSelfRescan(tarball);
 
   say();
-  say('── All eighteen endings wrote nothing outside .continuity/.');
+  say('── All nineteen endings wrote nothing outside .continuity/.');
   say(
     wrap(
       'A command that exits successfully is not a finished job, and neither is a confident ' +
@@ -3383,7 +3719,7 @@ try {
   );
   say(
     wrap(
-      'Scenario R is the last piece, and it is the one with the least in it on purpose. ' +
+      'Scenario R is the one with the least in it on purpose. ' +
         'Continuity does not schedule anything, does not run in the background, and does not ' +
         'pick work to do. What it now does is get out of the way: a run no longer holds the ' +
         'whole project while it works, so a command asked for beside it is answered instead of ' +
@@ -3392,6 +3728,21 @@ try {
         'by a single use \u2014 so a line in your crontab can fire as often as you like, and ' +
         'Continuity will still publish once per thing you agreed to. The timer is yours, in ' +
         'your own operating system. Continuity does not install it and does not know it exists.',
+      '   ',
+    ),
+  );
+  say(
+    wrap(
+      'Scenario S is the last piece, and it is a different kind of thing from everything before ' +
+        'it: a second way to look at the same record. Continuity now writes a page — one file, ' +
+        'with everything it needs already inside it — and you open it in a browser. Nothing is ' +
+        'serving it; nothing is listening on your machine; nothing on it moves. It shows the ' +
+        'same Cases, runs, asks and decisions the commands above showed, and it takes the same ' +
+        'care with words: a run carries two answers rather than one, a Case with a failed run is ' +
+        'still an open Case, and a branch that was pushed is three separate facts rather than a ' +
+        'tick. It has no buttons at all — where something is waiting for you, it prints the line ' +
+        'you would type. The record has a second reader. It has no second writer, and somebody ' +
+        'who will not use a command line still cannot operate Continuity.',
       '   ',
     ),
   );
