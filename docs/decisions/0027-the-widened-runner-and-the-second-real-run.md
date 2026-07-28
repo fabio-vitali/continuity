@@ -635,6 +635,20 @@ entry 11 with it. This increment builds none of it; its only obligation to the
 sequence is `~/continuity-handoffs/inc20-design.md`, written with no question in
 it.
 
+**That brief exists** and carries the standing decisions forward verbatim, so the
+design session cannot re-litigate them: the question altitude, the standing
+spending authorization with its route preference, the fired triggers, and the
+build order. It names the four things step 2 has to **decide** — where the token
+lives and how it never reaches the ledger, a prompt, or an agent's environment
+(§4.6's rule arrives one step earlier than §4.6 expected); what the immutable
+external reference is on a Signal record and whether it moves a schema version,
+under ADR-0025's own widen-or-freeze rule; how the chain stays hermetic (guard 9
+admits a second network reach only in a named adapter, and the consumer scenario
+uses a **fake** tracker); and what the opt-in real-tracker act looks like. It
+adds one thing to attack rather than assume: what a tracker issue's fingerprint
+is, and whether an edited issue is the same ask or a new one — the seam where a
+front door becomes a noise source.
+
 ## Mechanical deviations from the implementation handoff
 
 The handoff's design outcomes were binding; mechanical detail was this session's.
