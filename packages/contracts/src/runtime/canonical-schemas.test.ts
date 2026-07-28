@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { canonicalJson } from './canonical-json.js';
 import { decodeEvent, encodeEvent } from './event-codec.js';
 import { canonicalSchemas } from './generated/schemas.js';
+import { SEMCONV_VERSION } from './semconv.js';
 import type { DomainEvent } from './records.js';
 import { CURRENT_EVENT_SCHEMA_VERSION, DOMAIN_EVENT_TYPES } from './records.js';
 import { assertRecord, SchemaValidationError, validateRecord } from './validators.js';
@@ -98,7 +99,7 @@ describe('canonical schemas', () => {
 
   it('scopes retired and current vocabulary to the versions that wrote it', () => {
     const versionsAdmitting = (type: string) =>
-      ['0.1.0', '0.2.0', '0.3.0', '0.4.0', '0.5.0', '0.6.0'].filter(
+      ['0.1.0', '0.2.0', '0.3.0', '0.4.0', '0.5.0', '0.6.0', '0.7.0'].filter(
         (schemaVersion) =>
           validateRecord('event-envelope.schema.json', {
             schema_version: schemaVersion,
@@ -116,7 +117,7 @@ describe('canonical schemas', () => {
     // The rename is a version boundary, not a widening: neither name is valid
     // in the other's epoch, so no ledger can carry both spellings at once.
     expect(versionsAdmitting('signal.accepted')).toEqual(['0.1.0', '0.2.0', '0.3.0']);
-    expect(versionsAdmitting('signal.captured')).toEqual(['0.4.0', '0.5.0', '0.6.0']);
+    expect(versionsAdmitting('signal.captured')).toEqual(['0.4.0', '0.5.0', '0.6.0', '0.7.0']);
   });
 });
 
@@ -251,11 +252,12 @@ describe('additive versioning over immutable instances', () => {
     expect(validateRecord('event-envelope.schema.json', envelopeFor('0.4.0')).valid).toBe(true);
     expect(validateRecord('event-envelope.schema.json', envelopeFor('0.5.0')).valid).toBe(true);
     expect(validateRecord('event-envelope.schema.json', envelopeFor('0.6.0')).valid).toBe(true);
-    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.6.0');
+    expect(validateRecord('event-envelope.schema.json', envelopeFor('0.7.0')).valid).toBe(true);
+    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.7.0');
   });
 
   it('refuses a version it has never written', () => {
-    expect(validateRecord('event-envelope.schema.json', envelopeFor('0.7.0')).valid).toBe(false);
+    expect(validateRecord('event-envelope.schema.json', envelopeFor('0.8.0')).valid).toBe(false);
   });
 
   /**
@@ -355,7 +357,7 @@ describe('additive versioning over immutable instances', () => {
         },
       }),
     ).toEqual({ valid: true });
-    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.6.0');
+    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.7.0');
   });
 
   /**
@@ -455,7 +457,7 @@ describe('additive versioning over immutable instances', () => {
     // Widening, not freezing: a `signal.captured` with no external reference —
     // every one written before this increment — is still valid at every version
     // that has written the shape.
-    for (const schemaVersion of ['0.4.0', '0.5.0', '0.6.0']) {
+    for (const schemaVersion of ['0.4.0', '0.5.0', '0.6.0', '0.7.0']) {
       expect(
         validateRecord('event-envelope.schema.json', {
           ...envelopeFor(schemaVersion),
@@ -481,6 +483,149 @@ describe('additive versioning over immutable instances', () => {
       (canonicalSchemas['run-explanation.schema.json'] as { properties: Record<string, unknown> })
         .properties['schema_version'],
     ).toMatchObject({ const: '0.3.0' });
+  });
+
+  /**
+   * The same rule, applied to this increment's own addition (ADR-0029 D-F).
+   * The `publish` executor, the `publication_result` object and the further
+   * `effects[].type` value are all reachable from `envelope_run_step_completed`,
+   * whose `schema_version` **is** version-ranged — so the rule says the envelope
+   * version moves, and it moved to 0.7.0. Purely additive, so nothing froze:
+   * every 0.4.0, 0.5.0 and 0.6.0 event stays valid and stays exactly what it was.
+   */
+  it('decides the envelope version by the rule, for the minimal external effect', () => {
+    const stepFor = (schemaVersion: string, data: Record<string, unknown>) => ({
+      ...envelopeFor(schemaVersion),
+      type: 'run.step.completed',
+      data: {
+        run_id: 'run-0123456789ab',
+        case_id: 'case-0123456789ab',
+        step_id: 'publish-candidate',
+        step_index: 4,
+        title: 'Publish the candidate',
+        executor: 'publish',
+        status: 'passed',
+        action: 'Publish refs/heads/continuity/candidate/run-0123456789ab',
+        started_at: '2026-07-28T10:00:00.000Z',
+        duration_ms: 12,
+        effects: [
+          {
+            effect_id: 'eff-0123456789ab',
+            type: 'external-publication',
+            summary: 'Pushed the candidate and opened a pull request.',
+            reversible: false,
+          },
+        ],
+        ...data,
+      },
+    });
+    const facts = {
+      publication_result: {
+        intent: {
+          decision_id: 'dec-0123456789ab',
+          grant: 'publish:github:octo/tiny-orders',
+          provider: 'github',
+          container: 'octo/tiny-orders',
+          host: 'github.com',
+          ref: 'refs/heads/continuity/candidate/run-0123456789ab',
+          base_branch: 'main',
+          diff_digest: `sha256:${'d'.repeat(64)}`,
+          commit: 'a'.repeat(40),
+        },
+        act: {
+          push: {
+            attempted: true,
+            host: 'github.com',
+            refspec: `${'a'.repeat(40)}:refs/heads/continuity/candidate/run-0123456789ab`,
+            reported_success: true,
+            duration_ms: 8,
+          },
+          pull_request: {
+            attempted: true,
+            method: 'POST',
+            host: 'api.github.com',
+            status: 201,
+            duration_ms: 3,
+          },
+        },
+        observed: {
+          remote_ref_sha: 'a'.repeat(40),
+          pull_request: {
+            number: 7,
+            url: 'https://github.com/octo/tiny-orders/pull/7',
+            state: 'open',
+          },
+        },
+      },
+    };
+
+    expect(validateRecord('event-envelope.schema.json', stepFor('0.7.0', facts))).toEqual({
+      valid: true,
+    });
+    // Widening, not freezing: a step with none of this — every one written
+    // before this increment — is still valid at every version that wrote it.
+    for (const schemaVersion of ['0.4.0', '0.5.0', '0.6.0', '0.7.0']) {
+      expect(
+        validateRecord('event-envelope.schema.json', {
+          ...stepFor(schemaVersion, {}),
+          data: {
+            ...stepFor(schemaVersion, {}).data,
+            executor: 'command',
+            effects: [
+              {
+                effect_id: 'eff-0123456789ab',
+                type: 'none',
+                summary: 'No effect: the Procedure declares no mutation.',
+                reversible: true,
+              },
+            ],
+          },
+        }).valid,
+        schemaVersion,
+      ).toBe(true);
+    }
+    // The record has no place for a merge, a close, or a comment: the three
+    // facts are a closed shape, and so is every object inside them.
+    expect(
+      validateRecord('event-envelope.schema.json', {
+        ...stepFor('0.7.0', facts),
+        data: {
+          ...stepFor('0.7.0', facts).data,
+          publication_result: {
+            ...facts.publication_result,
+            act: {
+              ...facts.publication_result.act,
+              merge: { attempted: true },
+            },
+          },
+        },
+      }).valid,
+    ).toBe(false);
+  });
+
+  /**
+   * Three versions this increment deliberately does **not** move (ADR-0029
+   * D-F). The publish step adds no field to a Procedure's own version, no field
+   * to the run explanation — its `executor` is a free string and the step speaks
+   * through `action` and `bounded_output`, exactly as the delegation step does —
+   * and no span attribute. Stated as a check so that moving one is a decision
+   * rather than a side effect.
+   */
+  it('moves the envelope version, and leaves the other three where they are', () => {
+    const procedureSchema = canonicalSchemas['procedure-definition.schema.json'] as {
+      properties: { schema_version: { enum: string[] } };
+    };
+    expect(procedureSchema.properties.schema_version.enum).toEqual([
+      '0.1.0',
+      '0.2.0',
+      '0.3.0',
+      '0.4.0',
+    ]);
+    expect(
+      (canonicalSchemas['run-explanation.schema.json'] as { properties: Record<string, unknown> })
+        .properties['schema_version'],
+    ).toMatchObject({ const: '0.3.0' });
+    expect(SEMCONV_VERSION).toBe('continuity.semconv/0.3.0');
   });
 
   it('validates the acceptance of a consumer-owned Brief, and refuses a product one', () => {

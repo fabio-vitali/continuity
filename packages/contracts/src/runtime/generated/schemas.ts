@@ -673,7 +673,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
     $id: 'https://continuity.local/schemas/event-envelope.schema.json',
     title: 'EventEnvelope',
     description:
-      "One accepted domain event. The ledger persists one transition per line — the complete list of envelopes one append accepted — and `seq` is assigned by the ledger and is monotonic across transitions (ADR-0024 D-B). The vocabulary is scoped by version: an event validates against the shape its own epoch wrote, so historical events stay valid forever without the current vocabulary having to admit retired names. The rule that decides whether a shape is frozen or widened (ADR-0025): a change that retires or alters an existing field freezes the old shape as its own `-through-<version>` schema; a purely additive change widens the current shape's version range instead, because nothing becomes unreadable and nothing retired becomes writable. 0.5.0 is additive throughout — `brief.accepted`, the `delegation` executor, and the fields a delegated run records. 0.6.0 is additive too, and is one field: the optional `external_ref` a polled Signal carries (ADR-0028 D-D). By the rule above it moves the version because `envelope_signal_captured` is version-ranged and reaches it; because nothing is retired or altered, no shape freezes and every writable range simply widens.",
+      "One accepted domain event. The ledger persists one transition per line — the complete list of envelopes one append accepted — and `seq` is assigned by the ledger and is monotonic across transitions (ADR-0024 D-B). The vocabulary is scoped by version: an event validates against the shape its own epoch wrote, so historical events stay valid forever without the current vocabulary having to admit retired names. The rule that decides whether a shape is frozen or widened (ADR-0025): a change that retires or alters an existing field freezes the old shape as its own `-through-<version>` schema; a purely additive change widens the current shape's version range instead, because nothing becomes unreadable and nothing retired becomes writable. 0.5.0 is additive throughout — `brief.accepted`, the `delegation` executor, and the fields a delegated run records. 0.6.0 is additive too, and is one field: the optional `external_ref` a polled Signal carries (ADR-0028 D-D). By the rule above it moves the version because `envelope_signal_captured` is version-ranged and reaches it; because nothing is retired or altered, no shape freezes and every writable range simply widens. 0.7.0 is additive again and is the minimal external effect (ADR-0029 D-F): a `publish` executor value, the optional `publication_result` carrying an effect's three facts, and one further `effects[].type` value, all reachable from `envelope_run_step_completed`, whose `schema_version` is version-ranged. The same rule fires, the same way: nothing is retired or altered, so no shape freezes and every writable range widens once more.",
     type: 'object',
     required: [
       'schema_version',
@@ -688,7 +688,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       'data',
     ],
     properties: {
-      schema_version: { enum: ['0.1.0', '0.2.0', '0.3.0', '0.4.0', '0.5.0', '0.6.0'] },
+      schema_version: { enum: ['0.1.0', '0.2.0', '0.3.0', '0.4.0', '0.5.0', '0.6.0', '0.7.0'] },
       seq: { type: 'integer', minimum: 1 },
       event_id: { $ref: './common.schema.json#/$defs/entity_id' },
       at: { $ref: './common.schema.json#/$defs/iso_date_time' },
@@ -765,7 +765,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       envelope_profile_accepted: {
         type: 'object',
         properties: {
-          schema_version: { enum: ['0.4.0', '0.5.0', '0.6.0'] },
+          schema_version: { enum: ['0.4.0', '0.5.0', '0.6.0', '0.7.0'] },
           type: { const: 'profile.accepted' },
           data: { $ref: './event-profile-accepted.schema.json' },
         },
@@ -799,7 +799,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       envelope_signal_captured: {
         type: 'object',
         properties: {
-          schema_version: { enum: ['0.4.0', '0.5.0', '0.6.0'] },
+          schema_version: { enum: ['0.4.0', '0.5.0', '0.6.0', '0.7.0'] },
           type: { const: 'signal.captured' },
           data: { $ref: './event-signal-captured.schema.json' },
         },
@@ -825,7 +825,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       envelope_case_opened: {
         type: 'object',
         properties: {
-          schema_version: { enum: ['0.4.0', '0.5.0', '0.6.0'] },
+          schema_version: { enum: ['0.4.0', '0.5.0', '0.6.0', '0.7.0'] },
           type: { const: 'case.opened' },
           data: { $ref: './event-case-opened.schema.json' },
         },
@@ -851,7 +851,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       envelope_run_started: {
         type: 'object',
         properties: {
-          schema_version: { enum: ['0.4.0', '0.5.0', '0.6.0'] },
+          schema_version: { enum: ['0.4.0', '0.5.0', '0.6.0', '0.7.0'] },
           type: { const: 'run.started' },
           data: { $ref: './event-run-started.schema.json' },
         },
@@ -869,7 +869,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       envelope_run_step_completed: {
         type: 'object',
         properties: {
-          schema_version: { enum: ['0.4.0', '0.5.0', '0.6.0'] },
+          schema_version: { enum: ['0.4.0', '0.5.0', '0.6.0', '0.7.0'] },
           type: { const: 'run.step.completed' },
           data: { $ref: './event-run-step-completed.schema.json' },
         },
@@ -895,7 +895,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       envelope_run_completed: {
         type: 'object',
         properties: {
-          schema_version: { enum: ['0.4.0', '0.5.0', '0.6.0'] },
+          schema_version: { enum: ['0.4.0', '0.5.0', '0.6.0', '0.7.0'] },
           type: { const: 'run.completed' },
           data: { $ref: './event-run-completed.schema.json' },
         },
@@ -1219,8 +1219,8 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       title: { type: 'string', minLength: 1 },
       executor: {
         description:
-          'The typed executor that ran. `inference` is the canonical name of the one bounded model-answered executor; the first epoch recorded it as `agent`, a name that described what it was not yet (ADR-0024 D-E). `delegation` is the coding-worker executor the delegated-run loop added at 0.5.0 (ADR-0025) — a different risk profile, and deliberately a different name.',
-        enum: ['command', 'check', 'inference', 'delegation'],
+          'The typed executor that ran. `inference` is the canonical name of the one bounded model-answered executor; the first epoch recorded it as `agent`, a name that described what it was not yet (ADR-0024 D-E). `delegation` is the coding-worker executor the delegated-run loop added at 0.5.0 (ADR-0025) — a different risk profile, and deliberately a different name. `publish` is the minimal external effect added at 0.7.0 (ADR-0029): the runner, never the agent, pushing a candidate branch and opening a pull request under a Decision that named the effect in words before the Run started.',
+        enum: ['command', 'check', 'inference', 'delegation', 'publish'],
       },
       workspace: {
         description:
@@ -1361,6 +1361,154 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
         },
         additionalProperties: false,
       },
+      publication_result: {
+        description:
+          "An effect's three facts — intent, act, observed result — recorded on the one step that has an effect (ADR-0029 D-F). It is present only when something was actually attempted at the provider; a publish step that published nothing (the Case's completion conditions were not satisfied, or the worker changed nothing) says so in its `action` and carries no result here.\n\nWhy three facts and not three events. An outbox exists to make the intent durable before the act. Here it already is, before the Run started and without one line of machinery: the reviewed Procedure declares the step, the Decision records the grant, `run.started` records the Run id — and the ref name is a pure function of the Run id. So a crash between the push and the record leaves the ledger already saying what this Run was authorized to do and under what name. The marker a recovery would search for is the branch name, and the ledger already contains it. There is no outbox, no dispatch state and no reconciliation, and the crash window is named rather than hidden.",
+        type: 'object',
+        required: ['intent', 'act', 'observed'],
+        properties: {
+          intent: {
+            description:
+              'What was authorized and resolved, before anything was attempted. Every value here is computed or read: none of it comes from the Procedure, a flag, or a Profile field.',
+            type: 'object',
+            required: [
+              'decision_id',
+              'grant',
+              'provider',
+              'container',
+              'host',
+              'ref',
+              'base_branch',
+              'diff_digest',
+              'commit',
+            ],
+            properties: {
+              decision_id: {
+                $ref: './common.schema.json#/$defs/entity_id',
+                description:
+                  'The per-run Case Decision this effect acts under — the same one that authorized the Run.',
+              },
+              grant: {
+                type: 'string',
+                minLength: 1,
+                description:
+                  "The `publish:` entry in that Decision's `scope`, verbatim. The array is what binds; this is the record citing exactly what it read.",
+              },
+              provider: { const: 'github' },
+              container: { type: 'string', minLength: 1 },
+              host: {
+                type: 'string',
+                minLength: 1,
+                description:
+                  'The host the push reached. Named here so no publication is ambiguous about where it went.',
+              },
+              ref: {
+                type: 'string',
+                pattern: '^refs/heads/continuity/candidate/[A-Za-z0-9._-]+$',
+                description:
+                  'Computed, in one reserved namespace, unique per Run by construction — so the default branch, a protected branch and an existing branch are unreachable rather than defended against.',
+              },
+              base_branch: {
+                type: 'string',
+                minLength: 1,
+                description:
+                  "The branch the consumer repository's HEAD was on. Not configurable: opening a candidate against anything else would silently retarget the change.",
+              },
+              diff_digest: {
+                $ref: './common.schema.json#/$defs/sha256_digest',
+                description:
+                  'The digest of the diff the declared Checks ran against — the same evidence reference the delegation step recorded. It is what lets a reader ask “was what you pushed what your Checks read?” and get an answer from the record alone.',
+              },
+              commit: {
+                type: 'string',
+                pattern: '^[0-9a-f]{40,64}$',
+                description:
+                  "The candidate commit, created in Continuity's own disposable clone at the moment the diff was observed, under the clone's own `.invalid` identity. Continuity never authors a commit under the operator's name.",
+              },
+            },
+            additionalProperties: false,
+          },
+          act: {
+            description:
+              'What was attempted, and how each half ended. Bounded and sanitized; no credential appears anywhere, at any depth.',
+            type: 'object',
+            required: ['push', 'pull_request'],
+            properties: {
+              push: {
+                type: 'object',
+                required: ['attempted', 'host', 'refspec', 'reported_success', 'duration_ms'],
+                properties: {
+                  attempted: { type: 'boolean' },
+                  host: { type: 'string', minLength: 1 },
+                  refspec: {
+                    type: 'string',
+                    minLength: 1,
+                    description:
+                      'One explicit refspec, one ref. Never forced, never `--all`, never `--tags`.',
+                  },
+                  reported_success: {
+                    type: 'boolean',
+                    description:
+                      "What git's exit code claimed. It is a claim; `observed.remote_ref_sha` is the observation.",
+                  },
+                  duration_ms: { type: 'integer', minimum: 0 },
+                  detail: {
+                    type: 'string',
+                    description: "The provider's or git's own message, sanitized and bounded.",
+                  },
+                },
+                additionalProperties: false,
+              },
+              pull_request: {
+                type: 'object',
+                required: ['attempted'],
+                properties: {
+                  attempted: {
+                    type: 'boolean',
+                    description:
+                      'False when the push did not succeed: one attempt at each half, in order, and nothing is retried.',
+                  },
+                  method: { const: 'POST' },
+                  host: { type: 'string', minLength: 1 },
+                  status: { type: 'integer' },
+                  duration_ms: { type: 'integer', minimum: 0 },
+                  detail: { type: 'string' },
+                },
+                additionalProperties: false,
+              },
+            },
+            additionalProperties: false,
+          },
+          observed: {
+            description:
+              "What the provider ANSWERED, read back rather than inferred. `git push` exiting 0 is a claim; `ls-remote` is the observation — invariant 3, execution success is not verification, applied to this product's first external write.",
+            type: 'object',
+            required: ['remote_ref_sha', 'pull_request'],
+            properties: {
+              remote_ref_sha: {
+                description:
+                  "The sha the remote reports at the candidate ref, read after the push. `null` means the remote did not report one, whatever git's exit code claimed.",
+                type: ['string', 'null'],
+                pattern: '^[0-9a-f]{40,64}$',
+              },
+              pull_request: {
+                description:
+                  "The pull request as the provider's own response body reported it, structurally discarded to these three fields. `null` means none was opened — the push may still have succeeded, and the record says both facts.",
+                type: ['object', 'null'],
+                required: ['number', 'url', 'state'],
+                properties: {
+                  number: { type: 'integer', minimum: 1 },
+                  url: { type: 'string', minLength: 1 },
+                  state: { type: 'string', minLength: 1 },
+                },
+                additionalProperties: false,
+              },
+            },
+            additionalProperties: false,
+          },
+        },
+        additionalProperties: false,
+      },
       effects: {
         type: 'array',
         items: {
@@ -1368,7 +1516,11 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
           required: ['effect_id', 'type', 'summary', 'reversible'],
           properties: {
             effect_id: { $ref: './common.schema.json#/$defs/entity_id' },
-            type: { enum: ['none'] },
+            type: {
+              description:
+                "`none` is what every step of every Run recorded for twenty increments. `external-publication` is the one value added at 0.7.0 (ADR-0029 D-F), so the one step that has an effect stops saying it has none. It is never reversible: Continuity does not delete a branch it published, and cleanup is the human's.",
+              enum: ['none', 'external-publication'],
+            },
             summary: { type: 'string', minLength: 1 },
             reversible: { type: 'boolean' },
           },
@@ -1576,6 +1728,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
             { $ref: '#/$defs/check_step' },
             { $ref: '#/$defs/agent_step' },
             { $ref: '#/$defs/delegation_step' },
+            { $ref: '#/$defs/publish_step' },
           ],
         },
         minItems: 1,
@@ -1583,6 +1736,19 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
     },
     additionalProperties: false,
     $defs: {
+      publish_step: {
+        title: 'ProcedurePublishStep',
+        description:
+          "The minimal external effect, §6 step 3 (ADR-0029). After verification the RUNNER — never the agent — pushes the candidate branch and opens the pull request, under the same per-run Decision that authorized the Run and named the effect in words before it started. It MAY NOT MERGE, and cannot: the publication port declares exactly two operations that change anything at the provider, and a boundary guard refuses a third in any tracked source.\n\nThe step carries `step_id`, `title`, `executor` and NOTHING ELSE, and that is the decision rather than an omission: every input the effect needs is computed from the Run, the Case, the Decision and the repository. There is no remote, no ref, no branch, no base, no title, no body, no force and no draft, here or anywhere else, so the effect is not configurable by the recipe, by a flag, or by a Profile field.\n\nThree rules, enforced at `procedure accept` and again at Run time: a publish step requires a DELEGATION step earlier in the same Procedure (there is nothing else a candidate could be made of); it must be the LAST step (a step after it would run with an effect already applied); and there is AT MOST ONE (two would be two effects under one grant). A Procedure declares `mutating: true` if and only if it has one.\n\nTwo independent human acts are required and neither is sufficient: a human accepted a Procedure that publishes, and a human granted this Case's Decision the permission with `continuity case accept --may-publish`.",
+        type: 'object',
+        required: ['step_id', 'title', 'executor'],
+        properties: {
+          step_id: { type: 'string', pattern: '^[a-z][a-z0-9-]*$' },
+          title: { type: 'string', minLength: 1 },
+          executor: { const: 'publish' },
+        },
+        additionalProperties: false,
+      },
       command_step: {
         title: 'ProcedureCommandStep',
         type: 'object',

@@ -31,6 +31,7 @@ import type {
   ProcedureCheckStep as ProcedureCheckStepJson,
   ProcedureCommandStep as ProcedureCommandStepJson,
   ProcedureDelegationStep as ProcedureDelegationStepJson,
+  ProcedurePublishStep as ProcedurePublishStepJson,
   ProcedureAcceptedData as ProcedureAcceptedDataJson,
   ProcedureDefinition as ProcedureDefinitionJson,
   ProfileAcceptedData as ProfileAcceptedDataJson,
@@ -85,6 +86,7 @@ export type {
   ProcedureCheckStepJson,
   ProcedureCommandStepJson,
   ProcedureDelegationStepJson,
+  ProcedurePublishStepJson,
   ProcedureAcceptedDataJson,
   ProcedureDefinitionJson,
   ProfileAcceptedDataJson,
@@ -159,8 +161,11 @@ export type ProcedureCommandStep = Camelize<ProcedureCommandStepJson>;
 export type ProcedureCheckStep = Camelize<ProcedureCheckStepJson>;
 export type ProcedureAgentStep = Camelize<ProcedureAgentStepJson>;
 export type ProcedureDelegationStep = Camelize<ProcedureDelegationStepJson>;
+export type ProcedurePublishStep = Camelize<ProcedurePublishStepJson>;
 /** What a delegated run observed. Every field is an observation; none is a verdict. */
 export type DelegationResult = NonNullable<RunStepCompletedData['delegationResult']>;
+/** An effect's three facts: what was authorized, what was attempted, what the provider answered. */
+export type PublicationResult = NonNullable<RunStepCompletedData['publicationResult']>;
 /** Which tree a `command` step ran in: the consumer's, or the delegated clone. */
 export type StepWorkspace = NonNullable<RunStepCompletedData['workspace']>;
 /** Who produced an observation: the runner's own evaluator, or a delegated worker. */
@@ -273,18 +278,20 @@ export type DomainEventType = DomainEventPayload['type'];
  * written by increments 17–19 declares `0.5.0`, the version that speaks
  * `brief.accepted` and `delegation` — and every event written from increment 20
  * onwards declares `0.6.0`, the version at which a Signal may carry the
- * immutable external reference a poll observed. Nothing already written is
+ * immutable external reference a poll observed — and every event written from
+ * increment 21 onwards declares `0.7.0`, the version that speaks the `publish`
+ * executor and the three facts of an effect. Nothing already written is
  * rewritten or re-validated against a narrower contract (ADR-0011 D6, ADR-0024
  * D-A): the envelope scopes each shape to the versions that wrote it, so retired
- * vocabulary stays readable without staying writable. 0.5.0 and 0.6.0 are both
- * **additive only**, so each widened the current shapes' version range rather
- * than freezing them (ADR-0025, ADR-0028): nothing became unreadable, and
- * nothing retired became writable.
+ * vocabulary stays readable without staying writable. 0.5.0, 0.6.0 and 0.7.0 are
+ * all **additive only**, so each widened the current shapes' version range rather
+ * than freezing them (ADR-0025, ADR-0028, ADR-0029): nothing became unreadable,
+ * and nothing retired became writable.
  */
 export type EventSchemaVersion = EventEnvelopeJson['schema_version'];
 
 /** The version every newly written event declares. */
-export const CURRENT_EVENT_SCHEMA_VERSION = '0.6.0' satisfies EventSchemaVersion;
+export const CURRENT_EVENT_SCHEMA_VERSION = '0.7.0' satisfies EventSchemaVersion;
 
 /** Envelope fields the ledger assigns, separated from the caller-supplied ones. */
 export interface EventEnvelopeHeader {

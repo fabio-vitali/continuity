@@ -164,6 +164,41 @@ export class GitCloneWorkspace implements DelegatedWorkspacePort {
     };
   }
 
+  /**
+   * Commit what {@link diff} just observed, in Continuity's own clone
+   * (ADR-0029 D-E).
+   *
+   * `diff` has already run `git add --all`, so the index at this moment is
+   * exactly the tree the observation described. Committing it here is what makes
+   * "what is published is what was verified" structural: the declared suite runs
+   * in this clone next and can write into it, and nothing it writes can reach a
+   * commit that already exists.
+   *
+   * The identity is the clone's own — `Continuity delegated worker
+   * <delegated-worker@continuity.invalid>`, configured at {@link create}. `.invalid`
+   * is a reserved TLD, so no provider account is ever implied, and Continuity
+   * never authors a commit under the operator's name.
+   *
+   * A clone carries no hooks (`git clone` does not copy `.git/hooks`), so
+   * nothing in the consumer's repository runs here.
+   */
+  async commitObserved(workspace: DelegatedWorkspace, message: string): Promise<string> {
+    const committed = await this.#git(workspace.path, ['commit', '--quiet', '--message', message]);
+    if (!committed.ok) {
+      throw new UsageError(
+        'The candidate commit could not be created in the delegated workspace, so nothing was ' +
+          `published. ${committed.stderr.trim()}`,
+      );
+    }
+    const head = await this.#git(workspace.path, ['rev-parse', 'HEAD']);
+    if (!head.ok) {
+      throw new UsageError(
+        'The candidate commit was created and could not be read back, so nothing was published.',
+      );
+    }
+    return head.stdout.trim();
+  }
+
   async dispose(workspace: DelegatedWorkspace): Promise<void> {
     await rm(workspace.path, { recursive: true, force: true });
   }

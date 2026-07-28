@@ -49,6 +49,7 @@ export {
 export {
   acceptProjectProcedure,
   assertCommandRefsBound,
+  assertPublishStepRules,
   assertWorkerRefsBound,
   TEST_COMMAND_REF,
   type AcceptProcedureInput,
@@ -107,7 +108,21 @@ export {
   type ExitCode,
   type FailureCategory,
 } from './errors.js';
-export { assertModeSupported, assertProcedureAllowed, SUPPORTED_MODES } from './policy.js';
+export {
+  assertModeSupported,
+  assertProcedureAllowed,
+  SUPPORTED_MODES,
+  type RunAuthority,
+} from './policy.js';
+export {
+  candidateBranch,
+  candidateCommitMessage,
+  candidateRef,
+  pullRequestBody,
+  pullRequestTitle,
+  CANDIDATE_REF_PREFIX,
+  type CandidateFacts,
+} from './publication-text.js';
 export {
   publishGrantSentence,
   publishScopeEntry,
@@ -160,8 +175,12 @@ export type {
   ProfileStorePort,
   ProjectScannerPort,
   ProjectScanOptions,
+  OpenPullRequestRequest,
   PublicationPort,
   PublicationTarget,
+  PullRequestOutcome,
+  PushCandidateRequest,
+  PushOutcome,
   ResolvedBrief,
   ResolvedDefinition,
   ReviewedCommandBounds,

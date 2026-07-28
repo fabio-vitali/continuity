@@ -10,7 +10,12 @@ import {
   SchemaValidationError,
   toDomain,
 } from '@continuity/contracts/runtime';
-import { UsageError, type DefinitionSourcePort, type ResolvedDefinition } from '@continuity/core';
+import {
+  assertPublishStepRules,
+  UsageError,
+  type DefinitionSourcePort,
+  type ResolvedDefinition,
+} from '@continuity/core';
 
 import { assertModelsAreCatalogued, type OfficialDefinitionSource } from './definitions.js';
 
@@ -93,16 +98,12 @@ export function assertAcceptableProjectProcedure(
         'product definitions ship with the build.',
     );
   }
-  // No mutation-approval gate exists in this version, so invariant 4 is held
-  // structurally: a mutating Procedure has nowhere to be confirmed, and is
-  // therefore refused rather than gated.
-  if (definition.mutating) {
-    throw new UsageError(
-      `${definition.procedureId}@${definition.version} declares "mutating": true. A mutating Run ` +
-        'requires human confirmation, and no mutation-approval gate exists in this version, so ' +
-        'mutating Procedures are refused rather than silently treated as safe.',
-    );
-  }
+  // `mutating` is a derived fact, not a claim: a Procedure declares `true` if
+  // and only if it has a publish step (ADR-0029 D-J), and the publish step's own
+  // three rules are checked with it. Invariant 4 is still held **before** the
+  // Run rather than after it — the confirmation is the per-run Decision that
+  // named the effect in words, and no mutation-approval gate exists or is added.
+  assertPublishStepRules(definition, 'so it was not accepted');
   // A check step may reference product-shipped Checks only. Project-provenance
   // Check definitions stay shut: evaluator code is product-owned, so a project
   // Check could only rebind an existing evaluator — surface without power.

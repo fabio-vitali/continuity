@@ -4,10 +4,10 @@
 /* eslint-disable @typescript-eslint/no-empty-object-type */
 
 /**
- * One accepted domain event. The ledger persists one transition per line — the complete list of envelopes one append accepted — and `seq` is assigned by the ledger and is monotonic across transitions (ADR-0024 D-B). The vocabulary is scoped by version: an event validates against the shape its own epoch wrote, so historical events stay valid forever without the current vocabulary having to admit retired names. The rule that decides whether a shape is frozen or widened (ADR-0025): a change that retires or alters an existing field freezes the old shape as its own `-through-<version>` schema; a purely additive change widens the current shape's version range instead, because nothing becomes unreadable and nothing retired becomes writable. 0.5.0 is additive throughout — `brief.accepted`, the `delegation` executor, and the fields a delegated run records. 0.6.0 is additive too, and is one field: the optional `external_ref` a polled Signal carries (ADR-0028 D-D). By the rule above it moves the version because `envelope_signal_captured` is version-ranged and reaches it; because nothing is retired or altered, no shape freezes and every writable range simply widens.
+ * One accepted domain event. The ledger persists one transition per line — the complete list of envelopes one append accepted — and `seq` is assigned by the ledger and is monotonic across transitions (ADR-0024 D-B). The vocabulary is scoped by version: an event validates against the shape its own epoch wrote, so historical events stay valid forever without the current vocabulary having to admit retired names. The rule that decides whether a shape is frozen or widened (ADR-0025): a change that retires or alters an existing field freezes the old shape as its own `-through-<version>` schema; a purely additive change widens the current shape's version range instead, because nothing becomes unreadable and nothing retired becomes writable. 0.5.0 is additive throughout — `brief.accepted`, the `delegation` executor, and the fields a delegated run records. 0.6.0 is additive too, and is one field: the optional `external_ref` a polled Signal carries (ADR-0028 D-D). By the rule above it moves the version because `envelope_signal_captured` is version-ranged and reaches it; because nothing is retired or altered, no shape freezes and every writable range simply widens. 0.7.0 is additive again and is the minimal external effect (ADR-0029 D-F): a `publish` executor value, the optional `publication_result` carrying an effect's three facts, and one further `effects[].type` value, all reachable from `envelope_run_step_completed`, whose `schema_version` is version-ranged. The same rule fires, the same way: nothing is retired or altered, so no shape freezes and every writable range widens once more.
  */
 export type EventEnvelope = {
-  schema_version: '0.1.0' | '0.2.0' | '0.3.0' | '0.4.0' | '0.5.0' | '0.6.0';
+  schema_version: '0.1.0' | '0.2.0' | '0.3.0' | '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0';
   seq: number;
   event_id: string;
   at: string;
@@ -179,7 +179,7 @@ export interface ProfileAcceptedDataThrough03 {
   supersedes_profile_id?: string;
 }
 export interface EnvelopeProfileAccepted {
-  schema_version: '0.4.0' | '0.5.0' | '0.6.0';
+  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0';
   type: 'profile.accepted';
   data: ProfileAcceptedData;
 }
@@ -363,7 +363,7 @@ export interface ExternalRef {
   observed_content_digest: string;
 }
 export interface EnvelopeSignalCaptured {
-  schema_version: '0.4.0' | '0.5.0' | '0.6.0';
+  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0';
   type: 'signal.captured';
   data: SignalCapturedData;
 }
@@ -467,7 +467,7 @@ export interface CaseThrough03 {
   acceptance_decision_id?: string;
 }
 export interface EnvelopeCaseOpened {
-  schema_version: '0.4.0' | '0.5.0' | '0.6.0';
+  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0';
   type: 'case.opened';
   data: CaseOpenedData;
 }
@@ -607,7 +607,7 @@ export interface RunThrough03 {
   causation_id: string;
 }
 export interface EnvelopeRunStarted {
-  schema_version: '0.4.0' | '0.5.0' | '0.6.0';
+  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0';
   type: 'run.started';
   data: RunStartedData;
 }
@@ -804,7 +804,7 @@ export interface AgentAnswer {
     | [string, string, string, string, string];
 }
 export interface EnvelopeRunStepCompleted {
-  schema_version: '0.4.0' | '0.5.0' | '0.6.0';
+  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0';
   type: 'run.step.completed';
   data: RunStepCompletedData;
 }
@@ -815,9 +815,9 @@ export interface RunStepCompletedData {
   step_index: number;
   title: string;
   /**
-   * The typed executor that ran. `inference` is the canonical name of the one bounded model-answered executor; the first epoch recorded it as `agent`, a name that described what it was not yet (ADR-0024 D-E). `delegation` is the coding-worker executor the delegated-run loop added at 0.5.0 (ADR-0025) — a different risk profile, and deliberately a different name.
+   * The typed executor that ran. `inference` is the canonical name of the one bounded model-answered executor; the first epoch recorded it as `agent`, a name that described what it was not yet (ADR-0024 D-E). `delegation` is the coding-worker executor the delegated-run loop added at 0.5.0 (ADR-0025) — a different risk profile, and deliberately a different name. `publish` is the minimal external effect added at 0.7.0 (ADR-0029): the runner, never the agent, pushing a candidate branch and opening a pull request under a Decision that named the effect in words before the Run started.
    */
-  executor: 'command' | 'check' | 'inference' | 'delegation';
+  executor: 'command' | 'check' | 'inference' | 'delegation' | 'publish';
   /**
    * Where a `command` step executed. `consumer-root` is the default and was the only possibility before delegation existed. `delegated-workspace` means it ran in the standalone clone a delegation step earlier in the same Run created — which is what makes “the declared Checks judged the agent’s work” true rather than a claim about the wrong tree (ADR-0025 D-C). Absent on a step for which the question does not arise.
    */
@@ -902,9 +902,104 @@ export interface RunStepCompletedData {
       unchanged: boolean;
     };
   };
+  /**
+   * An effect's three facts — intent, act, observed result — recorded on the one step that has an effect (ADR-0029 D-F). It is present only when something was actually attempted at the provider; a publish step that published nothing (the Case's completion conditions were not satisfied, or the worker changed nothing) says so in its `action` and carries no result here.
+   *
+   * Why three facts and not three events. An outbox exists to make the intent durable before the act. Here it already is, before the Run started and without one line of machinery: the reviewed Procedure declares the step, the Decision records the grant, `run.started` records the Run id — and the ref name is a pure function of the Run id. So a crash between the push and the record leaves the ledger already saying what this Run was authorized to do and under what name. The marker a recovery would search for is the branch name, and the ledger already contains it. There is no outbox, no dispatch state and no reconciliation, and the crash window is named rather than hidden.
+   */
+  publication_result?: {
+    /**
+     * What was authorized and resolved, before anything was attempted. Every value here is computed or read: none of it comes from the Procedure, a flag, or a Profile field.
+     */
+    intent: {
+      /**
+       * The per-run Case Decision this effect acts under — the same one that authorized the Run.
+       */
+      decision_id: string;
+      /**
+       * The `publish:` entry in that Decision's `scope`, verbatim. The array is what binds; this is the record citing exactly what it read.
+       */
+      grant: string;
+      provider: 'github';
+      container: string;
+      /**
+       * The host the push reached. Named here so no publication is ambiguous about where it went.
+       */
+      host: string;
+      /**
+       * Computed, in one reserved namespace, unique per Run by construction — so the default branch, a protected branch and an existing branch are unreachable rather than defended against.
+       */
+      ref: string;
+      /**
+       * The branch the consumer repository's HEAD was on. Not configurable: opening a candidate against anything else would silently retarget the change.
+       */
+      base_branch: string;
+      /**
+       * The digest of the diff the declared Checks ran against — the same evidence reference the delegation step recorded. It is what lets a reader ask “was what you pushed what your Checks read?” and get an answer from the record alone.
+       */
+      diff_digest: string;
+      /**
+       * The candidate commit, created in Continuity's own disposable clone at the moment the diff was observed, under the clone's own `.invalid` identity. Continuity never authors a commit under the operator's name.
+       */
+      commit: string;
+    };
+    /**
+     * What was attempted, and how each half ended. Bounded and sanitized; no credential appears anywhere, at any depth.
+     */
+    act: {
+      push: {
+        attempted: boolean;
+        host: string;
+        /**
+         * One explicit refspec, one ref. Never forced, never `--all`, never `--tags`.
+         */
+        refspec: string;
+        /**
+         * What git's exit code claimed. It is a claim; `observed.remote_ref_sha` is the observation.
+         */
+        reported_success: boolean;
+        duration_ms: number;
+        /**
+         * The provider's or git's own message, sanitized and bounded.
+         */
+        detail?: string;
+      };
+      pull_request: {
+        /**
+         * False when the push did not succeed: one attempt at each half, in order, and nothing is retried.
+         */
+        attempted: boolean;
+        method?: 'POST';
+        host?: string;
+        status?: number;
+        duration_ms?: number;
+        detail?: string;
+      };
+    };
+    /**
+     * What the provider ANSWERED, read back rather than inferred. `git push` exiting 0 is a claim; `ls-remote` is the observation — invariant 3, execution success is not verification, applied to this product's first external write.
+     */
+    observed: {
+      /**
+       * The sha the remote reports at the candidate ref, read after the push. `null` means the remote did not report one, whatever git's exit code claimed.
+       */
+      remote_ref_sha: string | null;
+      /**
+       * The pull request as the provider's own response body reported it, structurally discarded to these three fields. `null` means none was opened — the push may still have succeeded, and the record says both facts.
+       */
+      pull_request: {
+        number: number;
+        url: string;
+        state: string;
+      } | null;
+    };
+  };
   effects: {
     effect_id: string;
-    type: 'none';
+    /**
+     * `none` is what every step of every Run recorded for twenty increments. `external-publication` is the one value added at 0.7.0 (ADR-0029 D-F), so the one step that has an effect stops saying it has none. It is never reversible: Continuity does not delete a branch it published, and cleanup is the human's.
+     */
+    type: 'none' | 'external-publication';
     summary: string;
     reversible: boolean;
   }[];
@@ -990,7 +1085,7 @@ export interface RunCompletedDataThrough03 {
   checks_passed: boolean;
 }
 export interface EnvelopeRunCompleted {
-  schema_version: '0.4.0' | '0.5.0' | '0.6.0';
+  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0';
   type: 'run.completed';
   data: RunCompletedData;
 }
@@ -1271,8 +1366,20 @@ export interface ProcedureDefinition {
    * @minItems 1
    */
   steps: [
-    ProcedureCommandStep | ProcedureCheckStep | ProcedureAgentStep | ProcedureDelegationStep,
-    ...(ProcedureCommandStep | ProcedureCheckStep | ProcedureAgentStep | ProcedureDelegationStep)[],
+    (
+      | ProcedureCommandStep
+      | ProcedureCheckStep
+      | ProcedureAgentStep
+      | ProcedureDelegationStep
+      | ProcedurePublishStep
+    ),
+    ...(
+      | ProcedureCommandStep
+      | ProcedureCheckStep
+      | ProcedureAgentStep
+      | ProcedureDelegationStep
+      | ProcedurePublishStep
+    )[],
   ];
 }
 export interface ProcedureCommandStep {
@@ -1345,6 +1452,20 @@ export interface ProcedureDelegationStep {
     brief_id: string;
     version: string;
   };
+}
+/**
+ * The minimal external effect, §6 step 3 (ADR-0029). After verification the RUNNER — never the agent — pushes the candidate branch and opens the pull request, under the same per-run Decision that authorized the Run and named the effect in words before it started. It MAY NOT MERGE, and cannot: the publication port declares exactly two operations that change anything at the provider, and a boundary guard refuses a third in any tracked source.
+ *
+ * The step carries `step_id`, `title`, `executor` and NOTHING ELSE, and that is the decision rather than an omission: every input the effect needs is computed from the Run, the Case, the Decision and the repository. There is no remote, no ref, no branch, no base, no title, no body, no force and no draft, here or anywhere else, so the effect is not configurable by the recipe, by a flag, or by a Profile field.
+ *
+ * Three rules, enforced at `procedure accept` and again at Run time: a publish step requires a DELEGATION step earlier in the same Procedure (there is nothing else a candidate could be made of); it must be the LAST step (a step after it would run with an effect already applied); and there is AT MOST ONE (two would be two effects under one grant). A Procedure declares `mutating: true` if and only if it has one.
+ *
+ * Two independent human acts are required and neither is sufficient: a human accepted a Procedure that publishes, and a human granted this Case's Decision the permission with `continuity case accept --may-publish`.
+ */
+export interface ProcedurePublishStep {
+  step_id: string;
+  title: string;
+  executor: 'publish';
 }
 /**
  * The product-shipped, versioned catalog an `agent` step's model reference resolves against. Each entry declares how it is answered; who answers a step is routed on that declaration alone, never inferred from the entry id, from key presence, or from answer absence, and nothing falls back from one channel to another. Environment resolution and catalog-version snapshots are deferred.

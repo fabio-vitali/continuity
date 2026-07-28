@@ -1161,7 +1161,7 @@ describe('the three planes stay separate', () => {
     // and the answer's own content address is compared rather than elided.
     expect(ledgers[0]).toContain('"executor":"inference"');
     expect(ledgers[0]).toContain('"kind":"agent-answer"');
-    expect(ledgers[0]).toContain('"schema_version":"0.6.0"');
+    expect(ledgers[0]).toContain('"schema_version":"0.7.0"');
     expect(new Set(ledgers.map(withoutExecutionTiming)).size).toBe(1);
   }, 120000);
 
@@ -1798,7 +1798,13 @@ describe('a project Procedure is accepted, pinned, and only then loads', () => {
     expect(stderr()).toContain('has changed since it was accepted');
   }, 30000);
 
-  it('refuses a mutating definition at acceptance time', async () => {
+  /**
+   * `mutating` is a derived fact rather than a claim (ADR-0029 D-J): true if and
+   * only if the Procedure has a publish step. A flag claiming a mutation the
+   * Procedure cannot perform is refused at acceptance, exactly as before — what
+   * changed is the reason, and that there is now one shape it can be true for.
+   */
+  it('refuses a mutating definition with no publish step, at acceptance time', async () => {
     await walkToAcceptedAgentCase('mutating');
     await writeDefinition(definition({ mutating: true }));
     const code = await cli([
@@ -1809,7 +1815,7 @@ describe('a project Procedure is accepted, pinned, and only then loads', () => {
       'reviewed-and-accepted',
     ]);
     expect(code).toBe(2);
-    expect(stderr()).toContain('no mutation-approval gate exists');
+    expect(stderr()).toContain('"mutating": true and has no publish step');
     // Nothing was recorded: a refused acceptance leaves the ledger alone.
     const ledger = await readFile(join(root, '.continuity', 'ledger', 'events.jsonl'), 'utf8');
     expect(ledger).not.toContain('procedure.accepted');

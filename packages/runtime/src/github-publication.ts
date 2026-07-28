@@ -1,4 +1,14 @@
-import { UsageError, type PublicationPort, type PublicationTarget } from '@continuity/core';
+import { sanitizeText } from '@continuity/contracts/runtime';
+import {
+  CANDIDATE_REF_PREFIX,
+  UsageError,
+  type OpenPullRequestRequest,
+  type PublicationPort,
+  type PublicationTarget,
+  type PullRequestOutcome,
+  type PushCandidateRequest,
+  type PushOutcome,
+} from '@continuity/core';
 
 import { runGit, type GitOutcome } from './git.js';
 
@@ -43,6 +53,19 @@ const GITHUB_PUBLIC_API_BASE = 'https://api.github.com';
 /** Bounded so a wedged git can never hold a Run open. */
 const DEFAULT_GIT_TIMEOUT_MS = 60_000;
 
+/** One bounded request. No retries, no backoff, no streaming. */
+const REQUEST_TIMEOUT_MS = 30_000;
+
+/** How much of a response body this adapter will read before discarding it. */
+const MAX_RESPONSE_BYTES = 1_048_576;
+
+/** How much sanitized provider or git text a record may carry. */
+const DETAIL_LIMIT = 300;
+
+function bounded(text: string): string {
+  return sanitizeText(text, { maxLength: DETAIL_LIMIT }).text.trim();
+}
+
 /**
  * `<owner>/<repo>`, in the characters the provider permits — the same shape the
  * tracker adapter judges a polled container by.
@@ -67,6 +90,8 @@ export interface GitHubPublicationSourceOptions {
   readonly gitTimeoutMs?: number;
   /** Injected by tests; defaults to the real git child. */
   readonly gitImpl?: (cwd: string, args: readonly string[]) => Promise<GitOutcome>;
+  /** Injected by tests; defaults to the platform fetch. */
+  readonly fetchImpl?: typeof globalThis.fetch;
 }
 
 export class GitHubPublicationSource implements PublicationPort {
@@ -75,6 +100,7 @@ export class GitHubPublicationSource implements PublicationPort {
   readonly #apiBase: string;
   readonly #gitTimeoutMs: number;
   readonly #gitImpl: ((cwd: string, args: readonly string[]) => Promise<GitOutcome>) | undefined;
+  readonly #fetch: typeof globalThis.fetch;
 
   constructor(options: GitHubPublicationSourceOptions) {
     this.#root = options.root;
@@ -82,6 +108,7 @@ export class GitHubPublicationSource implements PublicationPort {
     this.#apiBase = options.apiBase ?? GITHUB_PUBLIC_API_BASE;
     this.#gitTimeoutMs = options.gitTimeoutMs ?? DEFAULT_GIT_TIMEOUT_MS;
     this.#gitImpl = options.gitImpl;
+    this.#fetch = options.fetchImpl ?? globalThis.fetch;
   }
 
   async resolveTarget(): Promise<PublicationTarget> {
@@ -149,6 +176,140 @@ export class GitHubPublicationSource implements PublicationPort {
     );
   }
 
+  async remoteRefSha(target: PublicationTarget, ref: string): Promise<string | null> {
+    assertCandidateRef(ref);
+    const remote = await this.#remoteUrl();
+    const listed = await this.#git(['ls-remote', '--exit-code', '--', remote, ref]);
+    // `--exit-code` answers 2 for "no matching ref", which is a fact rather than
+    // a failure. Anything else is the remote refusing or being unreachable, and
+    // that is a refusal a caller must be able to tell apart from an absent ref.
+    if (!listed.ok && listed.stdout.trim().length === 0) {
+      const detail = bounded(listed.stderr);
+      if (detail.length > 0) {
+        throw new UsageError(
+          `The remote at ${target.host} could not be read for ${target.container}: ${detail}\n` +
+            'Continuity hands git no credential: it authenticates the way you already push, and ' +
+            'it will not stop to prompt. Check that your own git configuration can reach this ' +
+            'remote. Nothing was published.',
+        );
+      }
+      return null;
+    }
+    const sha = listed.stdout.trim().split(/\s+/)[0] ?? '';
+    return /^[0-9a-f]{40,64}$/.test(sha) ? sha : null;
+  }
+
+  /**
+   * **The first of two operations that change anything at the provider.**
+   *
+   * One explicit refspec, one ref, into one reserved namespace. The refspec is
+   * built from the commit and the ref alone — there is no place for a flag, a
+   * pattern, or a leading `+`, so a force push is not disabled, it is
+   * unrepresentable.
+   */
+  async pushCandidate(request: PushCandidateRequest): Promise<PushOutcome> {
+    assertCandidateRef(request.ref);
+    const remote = await this.#remoteUrl();
+    const refspec = `${request.commit}:${request.ref}`;
+    const startedAt = Date.now();
+    // The push runs in Continuity's own clone and names the consumer's remote by
+    // URL, never by the clone's `origin`: the clone's origin is a local path
+    // into the operator's own repository, and writing refs there would put
+    // Continuity inside a repository it only ever reads.
+    const pushed = await this.#gitIn(request.workspacePath, ['push', '--', remote, refspec]);
+    const detail = bounded(pushed.ok ? '' : pushed.stderr);
+    return {
+      reportedSuccess: pushed.ok,
+      host: request.target.host,
+      refspec,
+      durationMs: Math.max(0, Date.now() - startedAt),
+      ...(detail.length === 0 ? {} : { detail }),
+    };
+  }
+
+  /**
+   * **The second, and the last.** One `POST`, bounded, with the credential in a
+   * header and nowhere else. The response is structurally discarded to three
+   * fields: everything the provider says about the pull request beyond its
+   * number, its url and its state dies here.
+   */
+  async openPullRequest(request: OpenPullRequestRequest): Promise<PullRequestOutcome> {
+    const base = resolveApiBase(this.#apiBase);
+    const url = new URL(
+      `${base.pathname.replace(/\/$/, '')}/repos/${request.target.container}/pulls`,
+      base,
+    );
+    const startedAt = Date.now();
+    let response: Response;
+    try {
+      response = await this.#fetch(url, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${this.#token}`,
+          accept: 'application/vnd.github+json',
+          'content-type': 'application/json',
+          'x-github-api-version': '2022-11-28',
+          'user-agent': 'continuity',
+        },
+        body: JSON.stringify({
+          title: request.title,
+          head: request.head,
+          base: request.base,
+          body: request.body,
+        }),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+    } catch (error) {
+      return {
+        status: 0,
+        host: base.host,
+        durationMs: Math.max(0, Date.now() - startedAt),
+        pullRequest: null,
+        detail: `the provider could not be reached: ${bounded((error as Error).message)}`,
+      };
+    }
+
+    const durationMs = Math.max(0, Date.now() - startedAt);
+    const payload = await readBoundedJson(response);
+    if (!response.ok) {
+      const message =
+        payload !== null && typeof payload === 'object' && 'message' in payload
+          ? bounded(String((payload as { message: unknown }).message))
+          : '';
+      return {
+        status: response.status,
+        host: base.host,
+        durationMs,
+        pullRequest: null,
+        ...(message.length === 0 ? {} : { detail: message }),
+      };
+    }
+
+    const opened = toPullRequest(payload);
+    return {
+      status: response.status,
+      host: base.host,
+      durationMs,
+      pullRequest: opened,
+      ...(opened === null
+        ? { detail: 'the provider answered without a pull request number, url and state' }
+        : {}),
+    };
+  }
+
+  /** The remote URL, read fresh. It stays inside this class and reaches no record. */
+  async #remoteUrl(): Promise<string> {
+    const remote = await this.#git(['config', '--get', 'remote.origin.url']);
+    const url = remote.ok ? remote.stdout.trim() : '';
+    if (url.length === 0) {
+      throw new UsageError(
+        'This repository has no `origin` remote, so there is nowhere to publish a candidate ' +
+          'branch. Nothing was published.',
+      );
+    }
+    return url;
+  }
+
   /** The hosts a candidate may be pushed to: the provider's own, and the configured API's. */
   #allowedHosts(): Set<string> {
     const hosts = new Set<string>([GITHUB_HOST]);
@@ -162,8 +323,83 @@ export class GitHubPublicationSource implements PublicationPort {
   }
 
   #git(args: readonly string[]): Promise<GitOutcome> {
-    if (this.#gitImpl) return this.#gitImpl(this.#root, args);
-    return runGit({ cwd: this.#root, args, timeoutMs: this.#gitTimeoutMs });
+    return this.#gitIn(this.#root, args);
+  }
+
+  #gitIn(cwd: string, args: readonly string[]): Promise<GitOutcome> {
+    if (this.#gitImpl) return this.#gitImpl(cwd, args);
+    return runGit({ cwd, args, timeoutMs: this.#gitTimeoutMs });
+  }
+}
+
+/**
+ * Every ref this adapter touches lives in the reserved candidate namespace.
+ * Unreachable in practice — the ref is computed from the Run id — and asserted
+ * anyway, because "Continuity never pushes outside its own namespace" should be
+ * a property of the code and not of its callers.
+ */
+function assertCandidateRef(ref: string): void {
+  if (ref.startsWith(CANDIDATE_REF_PREFIX) && ref.length > CANDIDATE_REF_PREFIX.length) return;
+  throw new UsageError(
+    `Continuity publishes only into ${CANDIDATE_REF_PREFIX}, and "${ref}" is outside it. ` +
+      'Nothing was published.',
+  );
+}
+
+/** The provider's answer, reduced to the three fields a record may carry. */
+function toPullRequest(payload: unknown): { number: number; url: string; state: string } | null {
+  if (payload === null || typeof payload !== 'object') return null;
+  const entry = payload as Record<string, unknown>;
+  const number = entry['number'];
+  const url = entry['html_url'];
+  const state = entry['state'];
+  if (typeof number !== 'number' || typeof url !== 'string' || typeof state !== 'string') {
+    return null;
+  }
+  return { number, url, state };
+}
+
+/**
+ * The API base, judged before anything is built — the tracker adapter's rule,
+ * verbatim, because it is the same rule: an absolute `https://` URL, or
+ * `http://` restricted to a loopback host.
+ */
+function resolveApiBase(value: string): URL {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new UsageError(
+      `CONTINUITY_GITHUB_API_BASE is not an absolute URL ("${value}"). It must be an https:// ` +
+        'endpoint, or http:// on a loopback host. Nothing was published.',
+    );
+  }
+  if (url.protocol === 'https:') return url;
+  if (url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname)) return url;
+  throw new UsageError(
+    `CONTINUITY_GITHUB_API_BASE points at ${url.protocol}//${url.host}, and a credential is only ` +
+      'ever sent over https:// — or over http:// to a loopback host, which is how a local ' +
+      'fixture is reached. Nothing was published.',
+  );
+}
+
+/**
+ * Read the body as text under a named cap, then parse it. Reading text first is
+ * what makes the cap real. A body that cannot be read or parsed answers `null`:
+ * the status and the read-back are what the record leans on, not the prose.
+ */
+async function readBoundedJson(response: Response): Promise<unknown> {
+  let text: string;
+  try {
+    text = await response.text();
+  } catch {
+    return null;
+  }
+  if (Buffer.byteLength(text, 'utf8') > MAX_RESPONSE_BYTES) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
   }
 }
 

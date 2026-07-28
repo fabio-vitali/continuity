@@ -194,6 +194,24 @@ export interface DelegatedWorkspacePort {
   assertCaptureTarget(path: string): Promise<void>;
   /** Hand the observed diff to the operator, at a fresh path, never overwriting. */
   captureDiff(path: string, patch: string): Promise<void>;
+  /**
+   * Commit what {@link diff} just observed, in Continuity's own clone, and
+   * return the commit (ADR-0029 D-E).
+   *
+   * **This is what makes "what is published is what was verified" structural
+   * rather than asserted.** The diff is observed immediately after the worker
+   * exits, and the declared suite then runs in the same clone and can write
+   * into it. Committing at the moment of observation means the published tree
+   * *is* the tree the declared commands were executed against — nothing can
+   * drift between the two, and no comparison has to be got right.
+   *
+   * It is called **only when the Procedure declares a publish step**, so a plain
+   * delegated run's record does not grow a commit nobody asked for. It writes
+   * inside the disposable clone and nowhere else: Continuity still mutates no
+   * repository's working tree, and the commit carries the clone's own
+   * `.invalid` identity, so no provider account is ever implied.
+   */
+  commitObserved(workspace: DelegatedWorkspace, message: string): Promise<string>;
 }
 
 export interface ResolvedDefinition<T> {
@@ -423,6 +441,77 @@ export interface PublicationPort {
    * absent. It reports presence and never the value.
    */
   assertPublishCredential(): void;
+  /**
+   * Read: the sha the remote reports at a ref, or `null` when it has none.
+   *
+   * It is used twice, for two different reasons. At preflight it proves the
+   * candidate ref does not already exist **and** that git can reach and
+   * authenticate to the remote, before an agent spends a minute. After the
+   * push it is the **observation**: `git push` exiting 0 is a claim, and this
+   * is what the provider actually says it holds.
+   */
+  remoteRefSha(target: PublicationTarget, ref: string): Promise<string | null>;
+  /**
+   * **The first of two operations that change anything at the provider.**
+   *
+   * One explicit refspec, one ref, into one reserved namespace. Never forced,
+   * never `--all`, never `--tags`, and never to the clone's own `origin` —
+   * which is the operator's repository, and one Continuity only ever reads.
+   * It carries no Continuity credential: git authenticates the way the operator
+   * already pushes.
+   */
+  pushCandidate(request: PushCandidateRequest): Promise<PushOutcome>;
+  /**
+   * **The second, and the last.** There is no merge, no close, no delete, no
+   * comment, no review and no label — not disabled, absent.
+   */
+  openPullRequest(request: OpenPullRequestRequest): Promise<PullRequestOutcome>;
+}
+
+export interface PushCandidateRequest {
+  /** Continuity's own disposable clone, which holds the candidate commit. */
+  readonly workspacePath: string;
+  readonly target: PublicationTarget;
+  /** `refs/heads/continuity/candidate/<run-id>`, computed and unique per Run. */
+  readonly ref: string;
+  /** The candidate commit, created when the diff was observed. */
+  readonly commit: string;
+}
+
+export interface PushOutcome {
+  /** What git's exit code claimed. A claim, never the observation. */
+  readonly reportedSuccess: boolean;
+  readonly host: string;
+  readonly refspec: string;
+  readonly durationMs: number;
+  /** Git's own message, sanitized and bounded. Never a credential, at any depth. */
+  readonly detail?: string;
+}
+
+export interface OpenPullRequestRequest {
+  readonly target: PublicationTarget;
+  /** The candidate branch, as the provider names a head in its own repository. */
+  readonly head: string;
+  readonly base: string;
+  /** System-authored, from the record. Nothing a worker or a model wrote. */
+  readonly title: string;
+  readonly body: string;
+}
+
+export interface PullRequestOutcome {
+  readonly status: number;
+  readonly host: string;
+  readonly durationMs: number;
+  /**
+   * The provider's own response, structurally discarded to these three fields.
+   * `null` when the request did not produce one.
+   */
+  readonly pullRequest: {
+    readonly number: number;
+    readonly url: string;
+    readonly state: string;
+  } | null;
+  readonly detail?: string;
 }
 
 /**

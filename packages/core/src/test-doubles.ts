@@ -54,8 +54,12 @@ import type {
   ProfileStorePort,
   ProjectScannerPort,
   ProjectScanOptions,
+  OpenPullRequestRequest,
   PublicationPort,
   PublicationTarget,
+  PullRequestOutcome,
+  PushCandidateRequest,
+  PushOutcome,
   ResolvedBrief,
   SourceObservation,
   SpanHandle,
@@ -521,6 +525,8 @@ export class StubWorkspace implements DelegatedWorkspacePort {
   #created = 0;
   #disposed = 0;
   readonly captured: { path: string; patch: string }[] = [];
+  /** Every candidate commit message. Empty means no publish step asked for one. */
+  readonly commits: string[] = [];
 
   constructor(
     private readonly options: {
@@ -573,6 +579,11 @@ export class StubWorkspace implements DelegatedWorkspacePort {
 
   async captureDiff(path: string, patch: string): Promise<void> {
     this.captured.push({ path, patch });
+  }
+
+  async commitObserved(_workspace: DelegatedWorkspace, message: string): Promise<string> {
+    this.commits.push(message);
+    return 'c'.repeat(40);
   }
 }
 
@@ -764,12 +775,28 @@ export class StubTracker implements TrackerObservationPort {
  * publish has to say so — the same discipline {@link StubTracker} follows.
  */
 export class StubPublication implements PublicationPort {
+  /** Every ref that was pushed, and every pull request that was requested. */
+  readonly pushes: PushCandidateRequest[] = [];
+  readonly pullRequests: OpenPullRequestRequest[] = [];
+  /** Refs the "remote" holds. The preflight reads it, and so does the read-back. */
+  readonly remoteRefs = new Map<string, string>();
+
   constructor(
     private readonly options: {
       readonly target?: Partial<PublicationTarget>;
       /** A refusal to raise instead of resolving, for the preflight tests. */
       readonly refuseTarget?: string;
       readonly credential?: boolean;
+      /**
+       * The remote already holds the candidate ref, so the preflight refuses.
+       * The ref is a pure function of the Run id, so a test cannot name it
+       * before the Run exists — this says "whatever it would be".
+       */
+      readonly refAlreadyExists?: boolean;
+      /** The push fails: git reports non-zero and the remote gains no ref. */
+      readonly pushFails?: boolean;
+      /** The provider refuses the pull request after the push succeeded. */
+      readonly pullRequestStatus?: number;
     } = {},
   ) {}
 
@@ -787,6 +814,55 @@ export class StubPublication implements PublicationPort {
   assertPublishCredential(): void {
     if (this.options.credential !== false) return;
     throw new UsageError('Opening a pull request needs the owner’s credential, and none is set.');
+  }
+
+  async remoteRefSha(_target: PublicationTarget, ref: string): Promise<string | null> {
+    if (this.options.refAlreadyExists) return 'e'.repeat(40);
+    return this.remoteRefs.get(ref) ?? null;
+  }
+
+  async pushCandidate(request: PushCandidateRequest): Promise<PushOutcome> {
+    this.pushes.push(request);
+    if (this.options.pushFails) {
+      return {
+        reportedSuccess: false,
+        host: request.target.host,
+        refspec: `${request.commit}:${request.ref}`,
+        durationMs: 1,
+        detail: 'the remote refused the push',
+      };
+    }
+    this.remoteRefs.set(request.ref, request.commit);
+    return {
+      reportedSuccess: true,
+      host: request.target.host,
+      refspec: `${request.commit}:${request.ref}`,
+      durationMs: 1,
+    };
+  }
+
+  async openPullRequest(request: OpenPullRequestRequest): Promise<PullRequestOutcome> {
+    this.pullRequests.push(request);
+    const status = this.options.pullRequestStatus ?? 201;
+    if (status >= 300) {
+      return {
+        status,
+        host: request.target.host,
+        durationMs: 1,
+        pullRequest: null,
+        detail: 'the provider refused the pull request',
+      };
+    }
+    return {
+      status,
+      host: request.target.host,
+      durationMs: 1,
+      pullRequest: {
+        number: 7,
+        url: `https://${request.target.host}/${request.target.container}/pull/7`,
+        state: 'open',
+      },
+    };
   }
 }
 

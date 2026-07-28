@@ -144,14 +144,20 @@ describe('a project Procedure loads only when it was accepted and has not change
     expect(message).toContain('a changed definition is a new version, never a rewrite');
   });
 
-  it('refuses a mutating definition', async () => {
+  /**
+   * `mutating` is a derived fact, not a claim (ADR-0029 D-J): a Procedure
+   * declares `true` if and only if it has a publish step. A flag claiming a
+   * mutation the Procedure cannot perform is a claim nothing stands behind, and
+   * it is refused at load exactly as at acceptance.
+   */
+  it('refuses a mutating definition with no publish step', async () => {
     const mutating = { ...VALID, mutating: true };
     const message = await refusal({
       file: mutating,
       accepted: [acceptanceOf(mutating, 'project.name-verifying-tests', '1.0.0')],
     });
-    expect(message).toContain('"mutating": true');
-    expect(message).toContain('no mutation-approval gate exists');
+    expect(message).toContain('"mutating": true and has no publish step');
+    expect(message).toContain('a claim nothing stands behind');
   });
 
   it('refuses a definition claiming product provenance', async () => {

@@ -81,15 +81,19 @@ const NETWORK_REACHES = [
 const NETWORK_SCANNED_ROOTS = ['packages', 'apps'];
 
 /**
- * The **two** files that may call `fetch`, each a named live adapter: the
- * Anthropic Messages adapter (increment 4) and the GitHub issues adapter
- * (increment 20). From increment 4 the hermeticity claim is reviewed
- * configuration plus guards, and this allowlist is the "guards" half of the
- * network part. Two is the count, and the guard prints it.
+ * The **three** files that may call `fetch`, each a named live adapter: the
+ * Anthropic Messages adapter (increment 4), the GitHub issues adapter
+ * (increment 20), and the GitHub publication adapter (increment 21) — the only
+ * file in the product that can change anything at a provider. From increment 4
+ * the hermeticity claim is reviewed configuration plus guards, and this
+ * allowlist is the "guards" half of the network part. Three is the count, and
+ * the guard prints it: it went from one to two in increment 20 and from two to
+ * three here, and any fourth is a decision.
  */
 const FETCH_ALLOWED_FILES = [
   join('packages', 'runtime', 'src', 'anthropic-messages-source.ts'),
   join('packages', 'runtime', 'src', 'github-issues-source.ts'),
+  join('packages', 'runtime', 'src', 'github-publication.ts'),
 ];
 
 /**
@@ -106,6 +110,9 @@ const ENV_KEY_READS = [
   new RegExp(`\\benv(?:\\.|\\[["'\`])${['ANTHROPIC', 'API_KEY'].join('_')}`),
   new RegExp(`\\benv(?:\\.|\\[["'\`])${['CONTINUITY', 'GITHUB', 'TOKEN'].join('_')}`),
   new RegExp(`\\benv(?:\\.|\\[["'\`])${['GITHUB', 'TOKEN'].join('_')}`),
+  // The publish credential (increment 21). It is the sharpest of the three: a
+  // file that could read it could open a pull request nobody authorised.
+  new RegExp(`\\benv(?:\\.|\\[["'\`])${['CONTINUITY', 'GITHUB', 'PUBLISH', 'TOKEN'].join('_')}`),
 ];
 const ENV_KEY_ALLOWED_FILES = [
   join('apps', 'continuity', 'src', 'composition.ts'),
@@ -129,6 +136,7 @@ const ENV_KEY_ALLOWED_FILES = [
  * what is already committed.
  */
 const CREDENTIAL_VARIABLES = [
+  ['CONTINUITY', 'GITHUB', 'PUBLISH', 'TOKEN'].join('_'),
   ['CONTINUITY', 'GITHUB', 'TOKEN'].join('_'),
   ['GITHUB', 'TOKEN'].join('_'),
   ['ANTHROPIC', 'API_KEY'].join('_'),

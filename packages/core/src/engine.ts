@@ -14,7 +14,7 @@ import type {
 } from '@continuity/contracts/runtime';
 
 import { TransitionRejectedError, UsageError } from './errors.js';
-import { assertProcedureAllowed } from './policy.js';
+import { assertProcedureAllowed, type RunAuthority } from './policy.js';
 import type { ProjectionState } from './projection.js';
 
 /**
@@ -354,6 +354,11 @@ export interface StartRunInput {
   readonly run: Run;
   readonly procedure: ProcedureDefinition;
   readonly mode: ProjectMode;
+  /**
+   * What the authorizing Decision permits beyond the Case itself. Absent means
+   * nothing beyond it, which is what every Run before increment 21 meant.
+   */
+  readonly authority?: RunAuthority;
 }
 
 export function startRun(
@@ -397,7 +402,7 @@ export function startRun(
     );
   }
 
-  assertProcedureAllowed(input.mode, input.procedure);
+  assertProcedureAllowed(input.mode, input.procedure, input.authority);
 
   return [pending(context, { type: 'run.started', data: { run: input.run } })];
 }

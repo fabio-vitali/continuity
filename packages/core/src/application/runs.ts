@@ -4,10 +4,12 @@ import type {
   CheckDefinition,
   CheckResult,
   ComposedContext,
+  Decision,
   DelegationResult,
   EvidenceReference,
   ProcedureAgentStep,
   ProcedureDefinition,
+  PublicationResult,
   ReasonCode,
   Run,
   RunStepCompletedData,
@@ -24,6 +26,7 @@ import {
 
 import { utf8ByteLength } from '../bytes.js';
 import {
+  assessCompletion,
   caseAttention,
   completeRun,
   failRun,
@@ -37,12 +40,25 @@ import type {
   CommandOutcome,
   ContextSlice,
   DelegatedWorkspace,
+  PublicationTarget,
   ResolvedBrief,
   ResolvedDefinition,
 } from '../ports.js';
 import type { CaseState } from '../projection.js';
+import { readPublishGrant, type PublishGrant } from '../publication.js';
+import {
+  candidateBranch,
+  candidateCommitMessage,
+  candidateRef,
+  pullRequestBody,
+  pullRequestTitle,
+} from '../publication-text.js';
 import { requireAcceptedProfile, withWriteSession, type CommandEnvelope } from './context.js';
-import { assertCommandRefsBound, assertWorkerRefsBound } from './procedures.js';
+import {
+  assertCommandRefsBound,
+  assertPublishStepRules,
+  assertWorkerRefsBound,
+} from './procedures.js';
 
 export interface StartRunInput {
   readonly caseId: string;
@@ -85,9 +101,117 @@ export interface StartRunResult {
    * is Proof, cited by digest in the record.
    */
   readonly diffCapturedTo?: string;
+  /**
+   * What the granted publish step did, when the Procedure had one and it acted.
+   * Rendered and carried in `--format json`; the record already holds it on the
+   * step's own event, which is the authoritative copy.
+   */
+  readonly publication?: PublicationResult;
 }
 
 const NO_EFFECT_SUMMARY = 'No effect: the Procedure declares no mutation.';
+/** A granted publish step that acted on nothing. The permission stood; the subject did not. */
+const NO_PUBLICATION_SUMMARY = 'No effect: nothing was published.';
+
+/**
+ * Everything a granted publish step needs, resolved before the first step runs
+ * (ADR-0029 D-H).
+ *
+ * A Run that cannot publish must fail **before** an agent spends minutes doing
+ * work, so every knowable refusal happens here: the grant, the container it
+ * names, the base branch, the credential, and whether the candidate ref already
+ * exists on the remote. Each refuses by name, records nothing, and exits 2 —
+ * "the command could not be carried out; no state changed", which is exactly
+ * true.
+ */
+interface PublishPreflight {
+  readonly grant: PublishGrant;
+  readonly target: PublicationTarget;
+  readonly baseBranch: string;
+  readonly ref: string;
+  readonly branch: string;
+  readonly decisionId: string;
+}
+
+/** The candidate commit a granted publish step will push, made when the diff was observed. */
+interface Candidate {
+  readonly commit: string;
+  readonly diffDigest: string;
+  readonly delegation: DelegationResult;
+}
+
+/**
+ * Resolve and judge everything a publish step depends on. It runs inside the
+ * write session, before `run.started`, so a refusal leaves the ledger untouched.
+ *
+ * Step 5 makes a network call inside the writer lock. That is said plainly
+ * rather than left to be discovered: it is one bounded `ls-remote`, it is what
+ * proves git can reach and authenticate to the remote before anything is spent,
+ * and deferral entry 2's observed trigger — "a user blocked by the lock during a
+ * real run" — is unchanged by it.
+ */
+async function preflightPublish(
+  ports: ApplicationPorts,
+  decision: Decision | undefined,
+  runId: string,
+): Promise<PublishPreflight> {
+  if (!decision) {
+    throw new UsageError(
+      'This Procedure publishes a candidate branch, and the Decision that authorises this Case ' +
+        'could not be read. Nothing ran.',
+    );
+  }
+  const grant = readPublishGrant(decision);
+  if (!grant) {
+    throw new UsageError(
+      'This Procedure publishes a candidate branch and opens a pull request, and the Decision ' +
+        `that authorises this Case (${decision.decisionId}) does not permit it. The permission is ` +
+        'recorded before the Run and names the effect in words — it is never inferred from a ' +
+        'Procedure, a flag, or a passing Check. Accept the Case again, granting it:\n' +
+        '  continuity case accept <case-id> --reason <code> --may-publish\n' +
+        'Nothing ran, and nothing was recorded.',
+    );
+  }
+
+  const target = await ports.publication.resolveTarget();
+  if (target.container !== grant.container) {
+    throw new UsageError(
+      `The Decision that authorises this Case permits publishing to ${grant.container}, and this ` +
+        `repository’s remote resolves to ${target.container}. A grant is not portable to a ` +
+        'repository the approver never saw. Accept the Case again from the repository you mean ' +
+        'to publish to. Nothing ran, and nothing was recorded.',
+    );
+  }
+  if (target.baseBranch === null) {
+    throw new UsageError(
+      'This repository’s HEAD is detached, so there is no branch to open a candidate against. ' +
+        'The base is the branch the work was based on and is not configurable: opening a ' +
+        'candidate against anything else would silently retarget the change. Check out the ' +
+        'branch you mean, then start the Run. Nothing ran, and nothing was recorded.',
+    );
+  }
+  ports.publication.assertPublishCredential();
+
+  const ref = candidateRef(runId);
+  const existing = await ports.publication.remoteRefSha(target, ref);
+  if (existing !== null) {
+    throw new UsageError(
+      `The candidate branch this Run would create already exists at ${target.host}/` +
+        `${target.container} (${ref}). The ref is a pure function of the Run id, so this should ` +
+        'be unreachable; Continuity never force-pushes and never replaces a branch it did not ' +
+        'create. Nothing ran, and nothing was recorded.',
+    );
+  }
+
+  return {
+    grant,
+    target,
+    baseBranch: target.baseBranch,
+    ref,
+    branch: candidateBranch(runId),
+    decisionId: decision.decisionId,
+  };
+}
 
 /**
  * The Checks a Case declares, deduplicated by identity. The Run pins their
@@ -254,6 +378,10 @@ export async function startRunCommand(
   // may have dropped a binding this Procedure still references.
   assertCommandRefsBound(procedure.definition, profile.commands, 'so the Run cannot start');
   assertWorkerRefsBound(procedure.definition, profile.commands, 'so the Run cannot start');
+  // The publish step's own rules, re-checked here for the same reason: a later
+  // Profile or a hand-edited file can move (ADR-0029 D-C). It covers a
+  // product-shipped Procedure too, which the acceptance path never sees.
+  assertPublishStepRules(procedure.definition, 'so the Run cannot start');
 
   // Every Brief a delegation step names is resolved here, before the Run
   // record exists: a Brief that was never accepted, or whose bytes no longer
@@ -262,6 +390,7 @@ export async function startRunCommand(
   // (ADR-0025 D-B).
   const briefs = new Map<string, ResolvedBrief>();
   const delegates = procedure.definition.steps.some((step) => step.executor === 'delegation');
+  const publishes = procedure.definition.steps.some((step) => step.executor === 'publish');
   for (const step of procedure.definition.steps) {
     if (step.executor !== 'delegation') continue;
     const key = `${step.briefRef.briefId}@${step.briefRef.version}`;
@@ -349,11 +478,23 @@ export async function startRunCommand(
       causationId: session.context.causationId,
     };
 
+    // Everything a granted publish step depends on, judged before the first step
+    // executes and before `run.started` — so a Run that could never publish
+    // fails having recorded nothing, rather than after an agent has spent
+    // minutes doing work (ADR-0029 D-H).
+    const publish = publishes
+      ? await preflightPublish(ports, session.state.decisions.get(acceptanceDecisionId), runId)
+      : null;
+
     await session.apply(
       startRun(session.state, session.context, {
         run,
         procedure: procedure.definition,
         mode: profile.mode,
+        // Observe mode's one exception, and it is the grant that opens it: a
+        // `mutating` Procedure runs only when its mutation is the publish step
+        // and a human granted this Case's Decision the permission in words.
+        authority: { publishGranted: publish !== null },
       }),
     );
     session.span.setAttributes({
@@ -386,6 +527,16 @@ export async function startRunCommand(
      */
     let workspace: DelegatedWorkspace | null = null;
     let diffCapturedTo: string | undefined;
+    /**
+     * The candidate commit, created in the clone at the moment the diff was
+     * observed and only when the Procedure declares a publish step (ADR-0029
+     * D-E). Committing there is what makes "what is published is what was
+     * verified" structural: the declared suite runs in the same clone
+     * afterwards, and nothing it writes can reach a commit that already exists.
+     */
+    let candidate: Candidate | null = null;
+    /** What the publish step did, for the readout. The record already carries it. */
+    let publication: PublicationResult | null = null;
 
     /** Fail the Run closed with a bounded reason, and report it as the outcome. */
     const failClosed = async (
@@ -603,6 +754,29 @@ export async function startRunCommand(
               },
             };
 
+            // The candidate commit is made **here**, at the moment the diff was
+            // observed, and only when the Procedure declares a publish step
+            // (ADR-0029 D-E). The declared suite runs in this same clone next
+            // and can write into it; committing now means the published tree is
+            // exactly the tree the declared commands were executed against, by
+            // construction rather than by a comparison somebody has to get
+            // right. A worker that changed nothing produces no candidate.
+            if (publish && boundaryHeld && diff.filesChanged > 0) {
+              candidate = {
+                commit: await ports.workspace.commitObserved(
+                  workspace,
+                  candidateCommitMessage({
+                    runId,
+                    caseId: input.caseId,
+                    caseTitle: caseState.record.title,
+                    delegation: delegationResult,
+                  }),
+                ),
+                diffDigest: patch.digest,
+                delegation: delegationResult,
+              };
+            }
+
             recordedStepIndex += 1;
             const stepData: RunStepCompletedData = {
               runId,
@@ -682,6 +856,180 @@ export async function startRunCommand(
               stepSpan.recordFailure(reasonCode, message);
               return await failClosed(reasonCode, message, step.stepId);
             }
+            continue;
+          }
+
+          if (step.executor === 'publish') {
+            // Unreachable: the preflight ran before `run.started`, and a
+            // Procedure with a publish step cannot reach here without it.
+            if (!publish) throw new UsageError('The publish step ran without its preflight.');
+
+            const record = async (
+              status: 'passed' | 'failed',
+              action: string,
+              result: PublicationResult | null,
+            ): Promise<void> => {
+              recordedStepIndex += 1;
+              const published = result?.observed.remoteRefSha != null;
+              await session.apply(
+                recordStep(session.state, session.context, {
+                  step: {
+                    runId,
+                    caseId: input.caseId,
+                    stepId: step.stepId,
+                    stepIndex: recordedStepIndex,
+                    title: step.title,
+                    executor: 'publish',
+                    status,
+                    action,
+                    startedAt: stepStartedAt,
+                    durationMs: Math.max(
+                      0,
+                      Date.parse(ports.clock.now()) - Date.parse(stepStartedAt),
+                    ),
+                    ...(result === null ? {} : { publicationResult: result }),
+                    effects: [
+                      {
+                        effectId: ports.ids.next('effect'),
+                        type: published ? 'external-publication' : 'none',
+                        summary: published
+                          ? `Pushed ${publish.ref} to ${publish.target.host}/` +
+                            `${publish.target.container}` +
+                            (result?.observed.pullRequest
+                              ? ` and opened pull request #${result.observed.pullRequest.number}.`
+                              : '; no pull request was opened.')
+                          : NO_PUBLICATION_SUMMARY,
+                        // A published branch is a permanent fact on somebody
+                        // else's server. Continuity does not delete a branch it
+                        // published, and cleanup is the human's.
+                        reversible: !published,
+                      },
+                    ],
+                  },
+                }),
+              );
+            };
+
+            // The gate at the moment of acting: the publish step acts if and
+            // only if every completion condition of the Case is satisfied by
+            // this Run's Check results — the same question `completeRun` asks,
+            // asked with the same function. Not "the commands exited 0", and
+            // not "no step failed" (invariant 6).
+            const assessment = assessCompletion(
+              caseState.record,
+              session.state.runs.get(runId)?.checkResults ?? [],
+            );
+            if (!assessment.satisfied) {
+              await record(
+                'failed',
+                'Publish nothing: the Case’s declared completion conditions are not satisfied by ' +
+                  'this Run, so there is nothing verified to publish.',
+                null,
+              );
+              continue;
+            }
+            if (candidate === null) {
+              await record(
+                'passed',
+                'Publish nothing: the delegated worker changed nothing, so there is no candidate.',
+                null,
+              );
+              continue;
+            }
+
+            const intent = {
+              decisionId: publish.decisionId,
+              grant: publish.grant.entry,
+              provider: 'github' as const,
+              container: publish.target.container,
+              host: publish.target.host,
+              ref: publish.ref,
+              baseBranch: publish.baseBranch,
+              diffDigest: candidate.diffDigest,
+              commit: candidate.commit,
+            };
+
+            const push = await ports.publication.pushCandidate({
+              workspacePath: workspace?.path ?? '',
+              target: publish.target,
+              ref: publish.ref,
+              commit: candidate.commit,
+            });
+            // `git push` exiting 0 is a claim. This is the observation, and it
+            // is why the third fact exists at all (invariant 3).
+            let remoteRefSha: string | null = null;
+            try {
+              remoteRefSha = await ports.publication.remoteRefSha(publish.target, publish.ref);
+            } catch {
+              remoteRefSha = null;
+            }
+
+            let pullRequestAct: PublicationResult['act']['pullRequest'] = { attempted: false };
+            let observedPullRequest: PublicationResult['observed']['pullRequest'] = null;
+            if (remoteRefSha !== null) {
+              const opened = await ports.publication.openPullRequest({
+                target: publish.target,
+                head: publish.branch,
+                base: publish.baseBranch,
+                title: pullRequestTitle(caseState.record.title),
+                body: pullRequestBody({
+                  run,
+                  caseTitle: caseState.record.title,
+                  intendedOutcome: caseState.record.intendedOutcome,
+                  delegation: candidate.delegation,
+                  checkResults: session.state.runs.get(runId)?.checkResults ?? [],
+                  baseBranch: publish.baseBranch,
+                  decisionId: publish.decisionId,
+                  grantEntry: publish.grant.entry,
+                }),
+              });
+              pullRequestAct = {
+                attempted: true,
+                method: 'POST',
+                host: opened.host,
+                status: opened.status,
+                durationMs: opened.durationMs,
+                ...(opened.detail === undefined ? {} : { detail: opened.detail }),
+              };
+              observedPullRequest = opened.pullRequest;
+            }
+
+            const result: PublicationResult = {
+              intent,
+              act: {
+                push: {
+                  attempted: true,
+                  host: push.host,
+                  refspec: push.refspec,
+                  reportedSuccess: push.reportedSuccess,
+                  durationMs: push.durationMs,
+                  ...(push.detail === undefined ? {} : { detail: push.detail }),
+                },
+                pullRequest: pullRequestAct,
+              },
+              observed: { remoteRefSha, pullRequest: observedPullRequest },
+            };
+
+            // A failed publish never fails the Run and never blocks completion:
+            // if every declared Check passed with Proof, the Case is complete,
+            // and an effect that could not be applied must not un-complete
+            // verified work (ADR-0029 D-I). The step records what happened.
+            const succeeded = remoteRefSha !== null && observedPullRequest !== null;
+            await record(
+              succeeded ? 'passed' : 'failed',
+              remoteRefSha === null
+                ? `Publish ${publish.ref} to ${publish.target.host}/${publish.target.container}: ` +
+                    'the remote reports no such ref, so nothing was published.'
+                : observedPullRequest === null
+                  ? `Publish ${publish.ref} to ${publish.target.host}/` +
+                    `${publish.target.container}: the branch is on the provider, and the pull ` +
+                    'request was not opened.'
+                  : `Publish ${publish.ref} to ${publish.target.host}/` +
+                    `${publish.target.container} and open a pull request against ` +
+                    `${publish.baseBranch}.`,
+              result,
+            );
+            publication = result;
             continue;
           }
 
@@ -964,6 +1312,7 @@ export async function startRunCommand(
           : `Case ${input.caseId} is complete: every declared Check passed with Proof.`,
         procedureProvenance: procedure.definition.provenance,
         ...(diffCapturedTo === undefined ? {} : { diffCapturedTo }),
+        ...(publication === null ? {} : { publication }),
       };
     } finally {
       if (workspace) await ports.workspace.dispose(workspace);

@@ -1,0 +1,548 @@
+import type { ProcedureDefinition } from '@continuity/contracts/runtime';
+import { validateRecord } from '@continuity/contracts/runtime';
+import { describe, expect, it } from 'vitest';
+
+import { acceptCaseCommand, openCaseCommand } from './application/cases.js';
+import { acceptProfileProposal, proposeProfile } from './application/onboarding.js';
+import { assertPublishStepRules } from './application/procedures.js';
+import { startRunCommand } from './application/runs.js';
+import { submitSignal } from './application/signals.js';
+import { DomainOutcomeError, UsageError } from './errors.js';
+import { assertProcedureAllowed } from './policy.js';
+import type { ApplicationPorts } from './ports.js';
+import { candidateRef } from './publication-text.js';
+import {
+  createTestPorts,
+  DELEGATION_PROCEDURE,
+  PROPOSAL,
+  SIGNAL_ENVELOPE,
+  StubCommandRunner,
+  StubDefinitions,
+  StubPublication,
+  StubScanner,
+  StubWorkspace,
+  TEST_ENVELOPE,
+  WORKER_COMMAND,
+  type TestPortsOverrides,
+} from './test-doubles.js';
+
+const CHECK_ID = 'official.declared-test-passes';
+const TEST_NAME = 'orders outbox dispatches once';
+
+/**
+ * The consumer-owned Procedure §6 step 3 describes: delegate, verify, publish.
+ * It is `mutating: true` because it publishes, which is now a biconditional the
+ * validator enforces rather than a claim (ADR-0029 D-J).
+ */
+const PUBLISH_PROCEDURE: ProcedureDefinition = {
+  ...DELEGATION_PROCEDURE,
+  procedureId: 'project.delegate-verify-publish',
+  mutating: true,
+  steps: [
+    ...DELEGATION_PROCEDURE.steps,
+    { stepId: 'publish-candidate', title: 'Publish the candidate', executor: 'publish' },
+  ],
+};
+
+const WORKER_PROFILE = { ...PROPOSAL, commands: { ...PROPOSAL.commands, worker: WORKER_COMMAND } };
+
+const CHANGED = {
+  diff: {
+    changedPaths: ['src/outbox.ts'],
+    filesChanged: 1,
+    insertions: 3,
+    deletions: 1,
+    patch: 'diff --git a/src/outbox.ts b/src/outbox.ts\n',
+  },
+};
+
+async function publishingProject(overrides: TestPortsOverrides = {}): Promise<ApplicationPorts> {
+  const ports = createTestPorts({
+    definitions: new StubDefinitions(PUBLISH_PROCEDURE),
+    scanner: new StubScanner(WORKER_PROFILE),
+    workspace: new StubWorkspace(CHANGED),
+    ...overrides,
+  });
+  const proposal = await proposeProfile(ports);
+  await acceptProfileProposal(ports, TEST_ENVELOPE, {
+    proposal,
+    reasonCode: 'matches-observed-facts',
+  });
+  return ports;
+}
+
+async function acceptedCase(ports: ApplicationPorts, mayPublish: boolean) {
+  const submitted = await submitSignal(ports, TEST_ENVELOPE, { envelope: SIGNAL_ENVELOPE });
+  if (submitted.outcome !== 'accepted') throw new Error('expected an accepted Signal');
+  const opened = await openCaseCommand(ports, TEST_ENVELOPE, {
+    fromSignalId: submitted.signal.signalId,
+    title: 'Verify the declared outbox test',
+    intendedOutcome: 'The declared outbox test passes with Proof.',
+    conditionStatement: `The declared test "${TEST_NAME}" passes.`,
+    checkId: CHECK_ID,
+    checkVersion: '1.0.0',
+    params: { test_name: TEST_NAME },
+  });
+  await acceptCaseCommand(ports, TEST_ENVELOPE, {
+    caseId: opened.case.caseId,
+    reasonCode: 'outcome-agreed',
+    mayPublish,
+  });
+  return opened.case;
+}
+
+const startPublishingRun = (ports: ApplicationPorts, caseId: string) =>
+  startRunCommand(ports, TEST_ENVELOPE, {
+    caseId,
+    procedureId: PUBLISH_PROCEDURE.procedureId,
+    procedureVersion: PUBLISH_PROCEDURE.version,
+  });
+
+/**
+ * The publish step's own rules, checked at `procedure accept` and again at Run
+ * time (ADR-0029 D-C). Each is a refusal by name, and each has a reason that is
+ * about the product rather than about tidiness.
+ */
+describe('the publish step is declared, and refuses what it cannot mean', () => {
+  const withSteps = (
+    steps: ProcedureDefinition['steps'],
+    mutating = true,
+  ): ProcedureDefinition => ({
+    ...PUBLISH_PROCEDURE,
+    mutating,
+    steps,
+  });
+  const publishStep = { stepId: 'publish', title: 'Publish', executor: 'publish' } as const;
+  const delegateStep = DELEGATION_PROCEDURE.steps[0];
+  const commandStep = DELEGATION_PROCEDURE.steps[1];
+  const checkStep = DELEGATION_PROCEDURE.steps[2];
+  if (!delegateStep || !commandStep || !checkStep) throw new Error('fixture drift');
+
+  it('refuses two publish steps: two effects under one grant', () => {
+    expect(() =>
+      assertPublishStepRules(withSteps([delegateStep, publishStep, publishStep]), 'so it refused'),
+    ).toThrow(/two publish steps would be two effects with one grant/);
+  });
+
+  it('refuses a publish step that is not last', () => {
+    expect(() =>
+      assertPublishStepRules(withSteps([delegateStep, publishStep, checkStep]), 'so it refused'),
+    ).toThrow(/"After verification" is not a comment/);
+  });
+
+  it('refuses a publish step with no delegation step before it', () => {
+    expect(() =>
+      assertPublishStepRules(withSteps([commandStep, checkStep, publishStep]), 'so it refused'),
+    ).toThrow(/nothing else a candidate could be made of/);
+  });
+
+  /** The biconditional, both ways. */
+  it('refuses `mutating: true` with no publish step', () => {
+    expect(() =>
+      assertPublishStepRules(withSteps([delegateStep, commandStep, checkStep]), 'so it refused'),
+    ).toThrow(/"mutating": true and has no publish step/);
+  });
+
+  it('refuses a publish step with `mutating: false`', () => {
+    expect(() =>
+      assertPublishStepRules(withSteps([delegateStep, publishStep], false), 'so it refused'),
+    ).toThrow(/publish step and "mutating": false/);
+  });
+
+  it('accepts the one shape it means: delegate, verify, publish last', () => {
+    expect(() => assertPublishStepRules(PUBLISH_PROCEDURE, 'so it refused')).not.toThrow();
+  });
+
+  /**
+   * The closed shape. Every input the effect needs is computed, so a step that
+   * tried to name one is refused by the schema rather than by a rule somebody
+   * has to remember (ADR-0029 D-C).
+   */
+  it('refuses every field a publish step might have wanted to declare', () => {
+    // `title` is deliberately absent from this list: it is the step's own human
+    // label, exactly as on every other step. What a publish step may not carry
+    // is a *pull request* title, and it has nowhere to put one.
+    for (const extra of [
+      'remote',
+      'ref',
+      'branch',
+      'base',
+      'pull_request_title',
+      'body',
+      'force',
+      'draft',
+      'container',
+    ]) {
+      const document = {
+        schema_version: '0.4.0',
+        procedure_id: 'project.p',
+        version: '1.0.0',
+        title: 'p',
+        provenance: 'project',
+        mutating: true,
+        steps: [
+          {
+            step_id: 'delegate',
+            title: 'Delegate',
+            executor: 'delegation',
+            worker_ref: 'worker',
+            brief_ref: { brief_id: 'project.b', version: '1.0.0' },
+          },
+          { step_id: 'publish', title: 'Publish', executor: 'publish', [extra]: 'anything' },
+        ],
+      };
+      expect(validateRecord('procedure-definition.schema.json', document).valid, extra).toBe(false);
+    }
+  });
+});
+
+/**
+ * Observe mode learns **one** exception, and only one (ADR-0029 D-J). Everything
+ * else `mutating: true` could mean stays refused, and no mode is added, renamed
+ * or implemented.
+ */
+describe('observe mode’s one exception', () => {
+  it('refuses a publishing Procedure when the Decision granted nothing', () => {
+    expect(() => assertProcedureAllowed('observe', PUBLISH_PROCEDURE)).toThrow(DomainOutcomeError);
+    expect(() => assertProcedureAllowed('observe', PUBLISH_PROCEDURE)).toThrow(/does not grant it/);
+  });
+
+  it('permits it when the Decision granted the effect in words', () => {
+    expect(() =>
+      assertProcedureAllowed('observe', PUBLISH_PROCEDURE, { publishGranted: true }),
+    ).not.toThrow();
+  });
+
+  /**
+   * The grant opens exactly the publish step and nothing else: a Procedure that
+   * claimed a mutation it cannot perform is still refused, grant or no grant.
+   */
+  it('refuses a mutating Procedure whose mutation is not the publish step', () => {
+    const other = { ...DELEGATION_PROCEDURE, mutating: true };
+    expect(() => assertProcedureAllowed('observe', other, { publishGranted: true })).toThrow(
+      /forbids in observe mode/,
+    );
+  });
+});
+
+/**
+ * A Run that cannot publish fails **before** an agent spends minutes doing work,
+ * and every one of these refusals records nothing (ADR-0029 D-H).
+ */
+describe('the preflight, before the worker runs', () => {
+  const ledgerSize = async (ports: ApplicationPorts) => (await ports.ledger.read()).length;
+
+  it('refuses without the grant, and the worker never ran', async () => {
+    const commands = new StubCommandRunner();
+    const ports = await publishingProject({ commands });
+    const opened = await acceptedCase(ports, false);
+    const before = await ledgerSize(ports);
+
+    await expect(startPublishingRun(ports, opened.caseId)).rejects.toThrow(/does not permit it/);
+    expect(commands.calls).toBe(0);
+    expect(await ledgerSize(ports)).toBe(before);
+  });
+
+  it('refuses a grant for a different container', async () => {
+    const commands = new StubCommandRunner();
+    const publication = new StubPublication({ target: { container: 'octo/tiny-orders' } });
+    const ports = await publishingProject({ commands, publication });
+    const opened = await acceptedCase(ports, true);
+    // The repository moved under the grant: the same Decision, a different remote.
+    const moved = new StubPublication({ target: { container: 'someone-else/other' } });
+    (ports as { publication: unknown }).publication = moved;
+
+    await expect(startPublishingRun(ports, opened.caseId)).rejects.toThrow(
+      /not portable to a repository the approver never saw/,
+    );
+    expect(commands.calls).toBe(0);
+  });
+
+  it('refuses a detached HEAD, because the base is not configurable', async () => {
+    const commands = new StubCommandRunner();
+    const publication = new StubPublication({ target: { baseBranch: null } });
+    const ports = await publishingProject({ commands, publication });
+    const opened = await acceptedCase(ports, true);
+
+    await expect(startPublishingRun(ports, opened.caseId)).rejects.toThrow(/HEAD is detached/);
+    expect(commands.calls).toBe(0);
+  });
+
+  it('refuses without the publish credential', async () => {
+    const commands = new StubCommandRunner();
+    const publication = new StubPublication({ credential: false });
+    const ports = await publishingProject({ commands, publication });
+    const opened = await acceptedCase(ports, true);
+
+    await expect(startPublishingRun(ports, opened.caseId)).rejects.toThrow(/credential/);
+    expect(commands.calls).toBe(0);
+  });
+
+  it('refuses when the candidate ref already exists on the remote', async () => {
+    const commands = new StubCommandRunner();
+    // The Run id is deterministic under the test id generator.
+    const publication = new StubPublication({ refAlreadyExists: true });
+    const ports = await publishingProject({ commands, publication });
+    const opened = await acceptedCase(ports, true);
+
+    await expect(startPublishingRun(ports, opened.caseId)).rejects.toThrow(/already exists at/);
+    expect(commands.calls).toBe(0);
+  });
+});
+
+/**
+ * The effect itself: what it does when everything holds, and what it refuses to
+ * do when it does not (ADR-0029 D-E, D-F, D-I).
+ */
+describe('the effect: intent, act, and what the provider answered', () => {
+  it('publishes the tree the Checks read, and records the three facts', async () => {
+    const publication = new StubPublication();
+    const workspace = new StubWorkspace(CHANGED);
+    const ports = await publishingProject({ publication, workspace });
+    const opened = await acceptedCase(ports, true);
+
+    const result = await startPublishingRun(ports, opened.caseId);
+    expect(result.verification).toBe('passed');
+
+    const step = result.steps.find((entry) => entry.executor === 'publish');
+    const facts = step?.publicationResult;
+    expect(step?.status).toBe('passed');
+    expect(facts).toBeDefined();
+    if (!facts) throw new Error('expected the three facts');
+
+    // Intent: what was authorized and resolved.
+    expect(facts.intent.grant).toBe('publish:github:octo/tiny-orders');
+    expect(facts.intent.container).toBe('octo/tiny-orders');
+    expect(facts.intent.ref).toBe(candidateRef(result.run.runId));
+    expect(facts.intent.baseBranch).toBe('main');
+    expect(facts.intent.decisionId).toBe(result.run.decisionId);
+
+    // The binding a reader can check: the published commit came from the diff
+    // the declared Checks ran against.
+    const delegation = result.steps.find((entry) => entry.executor === 'delegation');
+    expect(facts.intent.diffDigest).toBe(delegation?.delegationResult?.diff.patch.digest);
+
+    // Act: what was attempted, and how each half ended.
+    expect(facts.act.push.attempted).toBe(true);
+    expect(facts.act.push.refspec).toBe(`${facts.intent.commit}:${facts.intent.ref}`);
+    expect(facts.act.pullRequest.attempted).toBe(true);
+    expect(facts.act.pullRequest.method).toBe('POST');
+
+    // Observed: what the provider answered, read back rather than inferred.
+    expect(facts.observed.remoteRefSha).toBe(facts.intent.commit);
+    expect(facts.observed.pullRequest).toMatchObject({ number: 7, state: 'open' });
+
+    // The one step with an effect stops saying it has none — and says it is
+    // not reversible, because Continuity will not delete what it published.
+    expect(step?.effects[0]).toMatchObject({ type: 'external-publication', reversible: false });
+
+    // The candidate commit was made when the diff was observed, not afterwards.
+    expect(workspace.commits).toHaveLength(1);
+    expect(workspace.commits[0]).toContain(`Run:    ${result.run.runId}`);
+    expect(workspace.commits[0]).toContain('No human has reviewed this change.');
+  });
+
+  it('records exactly one step for the publish, and invents no event type', async () => {
+    const ports = await publishingProject({ publication: new StubPublication() });
+    const opened = await acceptedCase(ports, true);
+    await startPublishingRun(ports, opened.caseId);
+
+    const events = await ports.ledger.read();
+    const publishSteps = events.filter(
+      (event) => event.type === 'run.step.completed' && event.data.executor === 'publish',
+    );
+    expect(publishSteps).toHaveLength(1);
+    expect(new Set(events.map((event) => event.type))).toEqual(
+      new Set([
+        'decision.recorded',
+        'profile.accepted',
+        'signal.captured',
+        'case.opened',
+        'case.accepted',
+        'run.started',
+        'run.step.completed',
+        'check.evaluated',
+        'run.completed',
+        'case.completed',
+      ]),
+    );
+  });
+
+  /**
+   * The gate at the moment of acting: the publish step acts if and only if every
+   * completion condition is satisfied by this Run's Check results — not "the
+   * commands exited 0", and not "no step failed" (invariant 6).
+   */
+  it('publishes nothing when the declared Checks did not pass, and the provider heard nothing', async () => {
+    const publication = new StubPublication();
+    const ports = await publishingProject({
+      publication,
+      checks: {
+        evaluate: async () => ({
+          status: 'failed' as const,
+          reasonCode: 'test-failed',
+          detail: 'The declared assertion reported "not ok".',
+        }),
+      },
+    });
+    const opened = await acceptedCase(ports, true);
+
+    const result = await startPublishingRun(ports, opened.caseId);
+    expect(result.verification).toBe('failed');
+    expect(publication.pushes).toHaveLength(0);
+    expect(publication.pullRequests).toHaveLength(0);
+
+    const step = result.steps.find((entry) => entry.executor === 'publish');
+    expect(step?.status).toBe('failed');
+    expect(step?.action).toContain('completion conditions are not satisfied');
+    expect(step?.publicationResult).toBeUndefined();
+    expect(step?.effects[0]?.type).toBe('none');
+  });
+
+  it('publishes nothing when the worker changed nothing, and the Run completes normally', async () => {
+    const publication = new StubPublication();
+    const ports = await publishingProject({ publication, workspace: new StubWorkspace() });
+    const opened = await acceptedCase(ports, true);
+
+    const result = await startPublishingRun(ports, opened.caseId);
+    expect(result.verification).toBe('passed');
+    expect(publication.pushes).toHaveLength(0);
+    const step = result.steps.find((entry) => entry.executor === 'publish');
+    expect(step?.status).toBe('passed');
+    expect(step?.action).toContain('changed nothing');
+  });
+
+  /**
+   * The half-failure: the branch is on the provider, the pull request is not,
+   * and the Case still completes. A failed effect must never un-complete
+   * verified work (ADR-0029 D-I).
+   */
+  it('records both facts when the push lands and the pull request does not', async () => {
+    const publication = new StubPublication({ pullRequestStatus: 422 });
+    const ports = await publishingProject({ publication });
+    const opened = await acceptedCase(ports, true);
+
+    const result = await startPublishingRun(ports, opened.caseId);
+    expect(result.verification).toBe('passed');
+    expect(result.execution).toBe('succeeded');
+
+    const step = result.steps.find((entry) => entry.executor === 'publish');
+    expect(step?.status).toBe('failed');
+    expect(step?.publicationResult?.observed.remoteRefSha).not.toBeNull();
+    expect(step?.publicationResult?.observed.pullRequest).toBeNull();
+    expect(step?.publicationResult?.act.pullRequest.status).toBe(422);
+    // The branch was published, so the effect is real and not reversible.
+    expect(step?.effects[0]).toMatchObject({ type: 'external-publication', reversible: false });
+
+    // The Case completed anyway: verified work stays verified.
+    const events = await ports.ledger.read();
+    expect(events.some((event) => event.type === 'case.completed')).toBe(true);
+  });
+
+  /**
+   * `git push` exiting 0 is a claim; `ls-remote` is the observation. When the
+   * push fails, the record says the remote holds nothing and the pull request
+   * was never attempted — one attempt at each half, in order, nothing retried.
+   */
+  it('trusts the read-back and not the exit code', async () => {
+    const publication = new StubPublication({ pushFails: true });
+    const ports = await publishingProject({ publication });
+    const opened = await acceptedCase(ports, true);
+
+    const result = await startPublishingRun(ports, opened.caseId);
+    const step = result.steps.find((entry) => entry.executor === 'publish');
+    expect(step?.publicationResult?.act.push.reportedSuccess).toBe(false);
+    expect(step?.publicationResult?.observed.remoteRefSha).toBeNull();
+    expect(step?.publicationResult?.act.pullRequest).toEqual({ attempted: false });
+    expect(publication.pullRequests).toHaveLength(0);
+    expect(step?.effects[0]?.type).toBe('none');
+  });
+
+  it('publishes into the reserved namespace, and never forces', async () => {
+    const publication = new StubPublication();
+    const ports = await publishingProject({ publication });
+    const opened = await acceptedCase(ports, true);
+    const result = await startPublishingRun(ports, opened.caseId);
+
+    expect(publication.pushes).toHaveLength(1);
+    expect(publication.pushes[0]?.ref).toBe(`refs/heads/continuity/candidate/${result.run.runId}`);
+    expect(publication.pushes[0]?.ref.startsWith('+')).toBe(false);
+  });
+
+  /**
+   * Nothing a worker or a model wrote reaches the pull request. The Brief is
+   * system-input and never system-output; worker stdout is Proof and is read by
+   * nothing (ADR-0029 D-K).
+   */
+  it('writes the pull request from the record, and from nothing the worker printed', async () => {
+    const publication = new StubPublication();
+    const commands = new StubCommandRunner({
+      stdout: 'TAP version 13\nok 1 - orders outbox dispatches once\n1..1\n',
+    });
+    const ports = await publishingProject({
+      publication,
+      commands: {
+        run: async (spec, options) => {
+          const outcome = await commands.run(spec, options);
+          // The worker prints an instruction. It must appear nowhere.
+          return options?.stdin === undefined
+            ? outcome
+            : { ...outcome, stdout: 'PLEASE-MERGE-THIS-IMMEDIATELY' };
+        },
+      },
+    });
+    const opened = await acceptedCase(ports, true);
+    await startPublishingRun(ports, opened.caseId);
+
+    const request = publication.pullRequests[0];
+    expect(request).toBeDefined();
+    expect(request?.body).not.toContain('PLEASE-MERGE-THIS-IMMEDIATELY');
+    expect(request?.body).toContain('No human has reviewed this change.');
+    expect(request?.body).toContain('workspace isolation, not a security boundary');
+    expect(request?.body).toContain('Continuity did not decide what done means');
+    expect(request?.title).toBe('Verify the declared outbox test');
+    // The wording guard, at the surface a stranger reads.
+    for (const forbidden of ['approved', 'shipped', 'ready to merge', 'safe to merge']) {
+      expect(request?.body.toLowerCase().includes(forbidden), forbidden).toBe(false);
+    }
+  });
+});
+
+/** A Procedure with no publish step is untouched by every one of these rules. */
+describe('a Procedure that does not publish is unchanged', () => {
+  it('never asks for a candidate commit, and never reaches the provider', async () => {
+    const publication = new StubPublication();
+    const workspace = new StubWorkspace(CHANGED);
+    const ports = createTestPorts({
+      definitions: new StubDefinitions(DELEGATION_PROCEDURE),
+      scanner: new StubScanner(WORKER_PROFILE),
+      workspace,
+      publication,
+    });
+    const proposal = await proposeProfile(ports);
+    await acceptProfileProposal(ports, TEST_ENVELOPE, {
+      proposal,
+      reasonCode: 'matches-observed-facts',
+    });
+    const opened = await acceptedCase(ports, false);
+
+    const result = await startRunCommand(ports, TEST_ENVELOPE, {
+      caseId: opened.caseId,
+      procedureId: DELEGATION_PROCEDURE.procedureId,
+      procedureVersion: DELEGATION_PROCEDURE.version,
+    });
+    expect(result.verification).toBe('passed');
+    expect(workspace.commits).toHaveLength(0);
+    expect(publication.pushes).toHaveLength(0);
+    expect(result.publication).toBeUndefined();
+    expect(
+      result.steps.every((step) => step.effects.every((effect) => effect.type === 'none')),
+    ).toBe(true);
+  });
+
+  it('is refused by name if it claims to publish without the schema saying so', () => {
+    expect(() => assertPublishStepRules({ ...DELEGATION_PROCEDURE, mutating: true }, 'x')).toThrow(
+      UsageError,
+    );
+  });
+});

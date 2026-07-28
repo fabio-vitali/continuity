@@ -147,6 +147,74 @@ export function assertWorkerRefsBound(
   }
 }
 
+/**
+ * The publish step's own rules, and the `mutating` biconditional that goes with
+ * them (ADR-0029 D-C, D-J).
+ *
+ * Checked at `procedure accept` **and again at Run time**, on the same reasoning
+ * every other definition rule follows: a later Profile or a hand-edited file can
+ * move, and what was reviewed is what runs.
+ *
+ * `mutating` stops being a free-text claim and becomes a **derived fact**: a
+ * Procedure declares `true` if and only if it has a publish step, so a reader of
+ * any Procedure sees `mutating: true` exactly when it publishes. ADR-0025 D-L is
+ * superseded in exactly one clause — "project Procedures still may not declare
+ * `true`" becomes "may declare `true` only by declaring a publish step". Its
+ * *definition* of `mutating` is untouched, and is what this rests on.
+ */
+export function assertPublishStepRules(definition: ProcedureDefinition, consequence: string): void {
+  const publishIndexes = definition.steps
+    .map((step, index) => (step.executor === 'publish' ? index : -1))
+    .filter((index) => index >= 0);
+  const identity = `${definition.procedureId}@${definition.version}`;
+
+  if (publishIndexes.length > 1) {
+    throw new UsageError(
+      `${identity} declares ${publishIndexes.length} publish steps, ${consequence}. One Run ` +
+        'publishes one candidate under one granted permission; two publish steps would be two ' +
+        'effects with one grant.',
+    );
+  }
+
+  if (publishIndexes.length === 0) {
+    if (definition.mutating) {
+      throw new UsageError(
+        `${identity} declares "mutating": true and has no publish step, ${consequence}. A ` +
+          'Procedure is mutating exactly when it publishes a candidate branch and opens a pull ' +
+          'request; there is no other mutation this version can perform, and a flag claiming one ' +
+          'that does not exist is a claim nothing stands behind.',
+      );
+    }
+    return;
+  }
+
+  if (!definition.mutating) {
+    throw new UsageError(
+      `${identity} declares a publish step and "mutating": false, ${consequence}. A Run that ` +
+        'pushes a branch and opens a pull request changes something outside Continuity’s record ' +
+        'that a human owns, so it is mutating, and calling it anything else would be the evasion ' +
+        'the word exists to prevent. Declare "mutating": true.',
+    );
+  }
+
+  const index = publishIndexes[0] ?? 0;
+  if (index !== definition.steps.length - 1) {
+    throw new UsageError(
+      `${identity} declares a publish step at position ${index + 1} of ${definition.steps.length}, ` +
+        `${consequence}. "After verification" is not a comment: a step after the publish step ` +
+        'would run with an effect already applied. The publish step is the last step.',
+    );
+  }
+  if (!definition.steps.slice(0, index).some((step) => step.executor === 'delegation')) {
+    throw new UsageError(
+      `${identity} declares a publish step with no delegation step before it, ${consequence}. ` +
+        'There is nothing else a candidate could be made of: the branch carries what a delegated ' +
+        'worker changed in Continuity’s own clone, and a Procedure that produces no workspace ' +
+        'would be a surface without a subject.',
+    );
+  }
+}
+
 export async function acceptProjectProcedure(
   ports: ApplicationPorts,
   envelope: CommandEnvelope,
@@ -159,6 +227,7 @@ export async function acceptProjectProcedure(
   const { definition, digest } = await validate(input.document);
   assertCommandRefsBound(definition, profile.commands, 'so it was not accepted');
   assertWorkerRefsBound(definition, profile.commands, 'so it was not accepted');
+  assertPublishStepRules(definition, 'so it was not accepted');
 
   return withWriteSession(
     ports,

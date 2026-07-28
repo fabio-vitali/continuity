@@ -407,6 +407,42 @@ export async function explainRun(
       redactionCount += sanitized.redactionCount;
       boundedOutput = sanitized.text;
     }
+    // A publish step's bounded output is the effect's three facts, in one
+    // reading (ADR-0029 D-F): what was authorized, what was attempted, and what
+    // the provider **answered**. The record on the step's own event is the
+    // authoritative copy; this is the rendering, inside the unchanged 0.3.0
+    // contract, whose `executor` is a free string and whose steps speak through
+    // `action` and `bounded_output` exactly as a delegation step does.
+    if (step.publicationResult) {
+      const facts = step.publicationResult;
+      const summary =
+        `intent: ${facts.intent.ref} at ${facts.intent.host}/${facts.intent.container}, ` +
+        `base ${facts.intent.baseBranch}, from commit ${facts.intent.commit} of the diff ` +
+        `${facts.intent.diffDigest}, under Decision ${facts.intent.decisionId} ` +
+        `(${facts.intent.grant}).\n` +
+        `act: push ${facts.act.push.reportedSuccess ? 'reported success' : 'reported failure'} ` +
+        `(${facts.act.push.refspec})` +
+        `${facts.act.push.detail ? ` — ${facts.act.push.detail}` : ''}; pull request ` +
+        `${
+          facts.act.pullRequest.attempted
+            ? `POST → ${facts.act.pullRequest.status ?? 'no status'}${
+                facts.act.pullRequest.detail ? ` — ${facts.act.pullRequest.detail}` : ''
+              }`
+            : 'not attempted'
+        }.\n` +
+        `observed: the remote reports ${facts.observed.remoteRefSha ?? 'no such ref'}; ` +
+        `${
+          facts.observed.pullRequest
+            ? `pull request #${facts.observed.pullRequest.number} (${facts.observed.pullRequest.state}) ` +
+              `at ${facts.observed.pullRequest.url}`
+            : 'no pull request'
+        }.\n` +
+        'A push exiting 0 is a claim; the read-back is the observation. Nothing was merged, ' +
+        'and Continuity has no way to merge it.';
+      const sanitized = sanitizeText(summary, { replacements, maxLength: 2000 });
+      redactionCount += sanitized.redactionCount;
+      boundedOutput = sanitized.text;
+    }
     // The answer takes the same bounded, redacted path as command output: it
     // came from outside the product and is treated that way.
     if (step.agentResult) {

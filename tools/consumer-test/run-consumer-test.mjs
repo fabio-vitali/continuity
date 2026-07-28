@@ -615,10 +615,14 @@ function runProjectProcedureScenario(tarball) {
   writeProjectProcedure(consumer, PROJECT_PROCEDURE);
 
   // The accept-time refusals, each committed deliberately.
+  // `mutating` is a derived fact rather than a claim (ADR-0029 D-J): true if and
+  // only if the Procedure has a publish step. A flag claiming a mutation the
+  // Procedure cannot perform is still refused, and now says why.
   const mutating = acceptVariant({ mutating: true });
   check(
-    'a mutating project Procedure is refused at acceptance',
-    mutating.result.status === 2 && mutating.result.stderr.includes('no mutation-approval gate'),
+    'a project Procedure claiming to mutate without a publish step is refused at acceptance',
+    mutating.result.status === 2 &&
+      mutating.result.stderr.includes('"mutating": true and has no publish step'),
     mutating.result.stderr.trim(),
   );
   const namespaced = acceptVariant({ procedure_id: 'official.name-verifying-tests' });

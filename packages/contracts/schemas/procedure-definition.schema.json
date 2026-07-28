@@ -48,6 +48,9 @@
           },
           {
             "$ref": "#/$defs/delegation_step"
+          },
+          {
+            "$ref": "#/$defs/publish_step"
           }
         ]
       },
@@ -56,6 +59,26 @@
   },
   "additionalProperties": false,
   "$defs": {
+    "publish_step": {
+      "title": "ProcedurePublishStep",
+      "description": "The minimal external effect, §6 step 3 (ADR-0029). After verification the RUNNER — never the agent — pushes the candidate branch and opens the pull request, under the same per-run Decision that authorized the Run and named the effect in words before it started. It MAY NOT MERGE, and cannot: the publication port declares exactly two operations that change anything at the provider, and a boundary guard refuses a third in any tracked source.\n\nThe step carries `step_id`, `title`, `executor` and NOTHING ELSE, and that is the decision rather than an omission: every input the effect needs is computed from the Run, the Case, the Decision and the repository. There is no remote, no ref, no branch, no base, no title, no body, no force and no draft, here or anywhere else, so the effect is not configurable by the recipe, by a flag, or by a Profile field.\n\nThree rules, enforced at `procedure accept` and again at Run time: a publish step requires a DELEGATION step earlier in the same Procedure (there is nothing else a candidate could be made of); it must be the LAST step (a step after it would run with an effect already applied); and there is AT MOST ONE (two would be two effects under one grant). A Procedure declares `mutating: true` if and only if it has one.\n\nTwo independent human acts are required and neither is sufficient: a human accepted a Procedure that publishes, and a human granted this Case's Decision the permission with `continuity case accept --may-publish`.",
+      "type": "object",
+      "required": ["step_id", "title", "executor"],
+      "properties": {
+        "step_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "executor": {
+          "const": "publish"
+        }
+      },
+      "additionalProperties": false
+    },
     "command_step": {
       "title": "ProcedureCommandStep",
       "type": "object",
