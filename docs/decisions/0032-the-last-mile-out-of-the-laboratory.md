@@ -366,7 +366,79 @@ it is exactly what increment 25 is for.
 
 ### D-L. The documents, including two sentences that are false as shipped
 
-_Filled in at checkpoint 4._
+**1. §6 step 3 claimed the loop observes itself. It does not, and never did.**
+The bullet used to end: _"the merge — and Continuity's own branch and PR — are
+later observed by the next poll as Signals, which is why step 2 leans on the
+deduplication increment 14 already proved."_ That is **false as shipped**, and it
+was false when it was written. `packages/runtime/src/github-issues-source.ts`
+skips every entry carrying `pull_request`, by design and in as many words —
+_"The REST issues endpoint returns pull requests as issues. A pull request is not
+an ask, so it is skipped"_ — counting them and naming the count in the readout.
+So Continuity's own pull request is never recorded as a Signal, and neither is a
+merge. **Corrected to what is true**: the merge is a human act which a human may
+choose to record as a Signal, by hand, exactly as every Nestfolio adoption commit
+was; nothing in the shipped product observes it. §4.7 gained the same fact from
+the poll's side, because that is where the behaviour lives and it is correct
+behaviour for a front door — a front door that recorded its own output would be a
+noise source.
+
+**2. Invariant 7 has never been demonstrated, and as shipped the poll cannot
+demonstrate it.** Not "was cut", not "is partial": there is **no producer of
+feedback Signals at all**. So there is no feedback Signal, no origin/causation
+chain, no depth bound, no rate limit and no circuit breaker, and none of them
+could be tested if they existed. Said in §9, and **filed as a new §7 entry, 19**,
+with its trigger: _the first time a Run's own outcome must re-enter the Inbox
+without a human retyping it._ What enters then is invariant 7's full list and
+nothing less, because a loop that can feed itself is the one place where
+propose-only stops being sufficient on its own. `docs/product/concept-model.md`'s
+"From learning to maintenance" paragraph described the mechanism as if it
+existed; it now carries the same status note. **The deferral ledger grows by one
+for the first time in this series — this ADR says so in its own headline — and
+nothing was removed to make room.**
+
+**3. Invariant 5 says a Run is "one durable, resumable attempt", and resume is
+not implemented.** A Run that loses its process is swept and recorded
+`interrupted`, and every surface offers a **fresh attempt** instead — Studio's
+printed line says so in as many words. Nothing resumes anything. **The
+discrepancy is recorded here and the durable invariant list is not edited.**
+Changing a durable invariant is a product decision; this session neither makes it
+nor hides it. It is carried in §9 as well, and it is Fabio's to settle: either
+resume gets built, or invariant 5 loses a word it never earned.
+
+**4. §16.2 re-read, and both remaining rows stand — neither is disposed of.**
+ADR-0031 D-P disposed of the `--actor` row and the fixture-Studio row, leaving
+two:
+
+- **`packages/storage/src/evidence.ts` and project paths** — _"symlink/path/
+  payload provenance may be unsafe"_. **Stands, and its risk is not the shipped
+  code.** `ContentAddressedEvidenceStore` constructs exactly one kind of
+  filename: the hex of a SHA-256 of the payload it just hashed, joined to a
+  directory the composition root owns. It never takes a path from a record, from
+  an operator, or from a worker. The row's treatment — _"quarantine and inspect
+  before blob import; never follow an untrusted legacy path automatically"_ — is
+  about a **migration importing a foreign blob store**, which is §7 entry 1's
+  storage-placement change and has not happened. Increment 24 is the first
+  increment to record a delegated worker's observed paths **on the real path**,
+  and the reading holds there too: recorded paths are **data in a record**, never
+  a filesystem operand, and the run explanation replaces the project root with
+  `<project>` before any of it is rendered. The row keeps entry 1's trigger.
+- **`packages/core/src/projection.ts`** — _"repeated whole-map copying makes
+  large replay expensive"_. **Stands, and it is now the row with a number**
+  rather than a feeling. See D-J: entry 18 fires when an ordinary-loop command
+  exceeds five seconds on this repository's real history, or `studio` exceeds
+  ten. Two measurements exist rather than one.
+
+**5. The rest.** §4.6 records that both external writes were performed for real,
+once, and bounds what that proves; §4.7 records the pull-request skip; §6's
+closing paragraph records that Flow 1's sentence became true outside a laboratory
+**once**, with the last clause still a person's; §7's preamble records entry 11
+fired and the ledger's growth, and entries 11, 12, 18 and the new 19 carry their
+states; §9 carries items 2 and 3 above. `docs/engineering/development-loop.md`
+§ "Standing decisions" §3 gains entry 11's fired row, extends the agreed vision's
+sentence so that "the runtime-backed Studio" reads as a Studio that **acts**, and
+extends the standing build order to six steps with what has landed marked.
+`docs/product/review-guide.md`'s question 6 lost the clause quoting the
+accepted-Brief gap D-I closed. **No trigger's wording was rewritten anywhere.**
 
 ### D-M. The noun budget, the versions, the guards
 

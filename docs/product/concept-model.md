@@ -125,6 +125,17 @@ bounded by deduplication, rate limits, maximum feedback depth, and a circuit
 breaker. Feedback may propose work, but it never inherits mutation authority
 from the work that produced it.
 
+**Status, as of increment 24 (2026-07-28): none of this paragraph is built, and
+saying so is the point of writing it down** (ADR-0032 D-L; core spec §7 entry
+19). There is no producer of feedback Signals at all — a Run's outcome is
+recorded as Run facts and read by a person, and the tracker poll skips every pull
+request by design, so Continuity's own published candidate is never observed back
+and neither is a merge. Invariant 7 is therefore a rule about a mechanism that
+does not yet exist. Its trigger is the first time a Run's own outcome must
+re-enter the Inbox without a human retyping it; what enters then is this
+paragraph in full, because a loop that can feed itself is the one place where
+"propose-only" stops being sufficient on its own.
+
 Project maintenance follows a parallel review principle: a rescan creates
 sourced facts and a proposed Project Profile diff; only an accepted diff changes
 the reviewed binding.

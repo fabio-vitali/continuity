@@ -71,43 +71,60 @@ Two things this does **not** relax, because they are different in kind:
 ### 3. The destination, and the triggers that are already fired
 
 The agreed vision is the core spec's §6 — **Flow 1, end to end** — **plus the
-runtime-backed Studio**, plus the automation that makes both run without a
-person typing each command. Getting there quickly is the standing objective,
-and "quickly" means fewer increments, not thinner ones.
+runtime-backed Studio, which since 2026-07-28 means a Studio that acts and not
+only one that reads** — plus the automation that makes both run without a person
+typing each command. Getting there quickly is the standing objective, and
+"quickly" means fewer increments, not thinner ones.
 
-The four §7 entries whose triggers are **owner-fireable** are therefore
-**fired as of 2026-07-28**, and no increment asks again:
+The §7 entries whose triggers are **owner-fireable** are therefore **fired**, and
+no increment asks again:
 
-| Entry | What it admits                                            | State                                   |
-| ----- | --------------------------------------------------------- | --------------------------------------- |
-| 4     | Delegation — §6 step 1                                    | **fired** 2026-07-27, landed (ADR-0025) |
-| 7     | GitHub intake, polling only — §6 step 2                   | **fired** 2026-07-28                    |
-| 6     | Minimal external effects: branch and PR — §6 step 3       | **fired** 2026-07-28                    |
-| 2     | Continuous operation: a timer, then packaging — §6 step 4 | **fired** 2026-07-28                    |
-| 12    | The runtime-backed Studio                                 | **fired** 2026-07-28                    |
+| Entry | What it admits                                               | State                                             |
+| ----- | ------------------------------------------------------------ | ------------------------------------------------- |
+| 4     | Delegation — §6 step 1                                       | **fired** 2026-07-27, landed (ADR-0025)           |
+| 7     | GitHub intake, polling only — §6 step 2                      | **fired** 2026-07-28, landed (ADR-0028)           |
+| 6     | Minimal external effects: branch and PR — §6 step 3          | **fired** 2026-07-28, landed (ADR-0029)           |
+| 2     | Continuous operation: a timer, then packaging — §6 step 4    | **fired** 2026-07-28, landed (ADR-0030)           |
+| 12    | The runtime-backed Studio                                    | **fired** 2026-07-28, landed (ADR-0031)           |
+| 11    | The authenticated local API, and the Studio's **write path** | **fired** 2026-07-28, increment 25 (ADR-0032 D-K) |
 
-**What stays deferred is unchanged**, and firing these four does not touch it.
+Entry 11 was fired by Fabio's own live request, in his own words: **_"I want the
+Studio to be able to act."_** That is the trigger ADR-0031 D-B filed, in the
+words it named. **No trigger's wording was rewritten** — a fired trigger keeps
+its words and gains a state, exactly as the five above it did. Increment 24
+recorded the firing and built **none** of the mechanism; increment 25 is where it
+lands.
+
+**What stays deferred is unchanged**, and firing these six does not touch it.
 The _machinery_ halves of entries 2 and 6 — leases, fences, queues, heartbeats;
 outbox, reconciliation, capability grants — keep their own observed triggers,
 exactly as §7 states. Entry 5 (the enforced sandbox) keeps its observational
-trigger. Entry 11 (the authenticated local API) fires by consequence when the
-first non-CLI surface ships, which is a fact about Studio's increment rather
-than a decision to take now. Everything else in §7 is untouched, and nothing is
-removed from the ledger.
+trigger. Everything else in §7 is untouched, and nothing is removed from the
+ledger. (§7 **gained** one entry in increment 24 — entry 19, the feedback Signal
+— because invariant 7 has never been demonstrated and the poll cannot
+demonstrate it. That is an addition with its own trigger, not a firing.)
 
 **The standing build order**, which a design session may reorder with a
 recorded reason but may not silently drop:
 
 1. §6 step 2 — `continuity poll`: issues by immutable node id, Signals
-   recorded, deterministic propose-only correlation. The product's front door;
+   recorded, deterministic propose-only correlation. The product's front door.
+   **Landed, increment 20**;
 2. §6 step 3 — the runner (never the agent) pushes the candidate branch and
    opens the pull request under the **same per-run Decision** that authorized
-   the run, which says so in words before the run. The merge stays human;
+   the run, which says so in words before the run. The merge stays human.
+   **Landed, increment 21**;
 3. §6 step 4 — the same commands on a timer first, a resident process after.
    **Course correction C3 lands here**, because this is where a run first
-   outlives the invocation that started it, which is C3's trigger;
+   outlives the invocation that started it, which is C3's trigger. **Landed,
+   increment 22**;
 4. the runtime-backed Studio over the application commands the CLI already
-   uses, with entry 11's local API arriving as its consequence.
+   uses. **Landed read-only, increment 23**;
+5. **the last mile**: every capability above had only ever run in a laboratory,
+   and the first real publish on a real repository is what takes it out of one.
+   **Landed, increment 24**;
+6. **the Studio that acts**: entry 11 in full — a local API, a session, an
+   origin story — and the write path behind it. **Increment 25.**
 
 An increment that lands one of these lands it in the **minimal form §6
 describes**, not the catalog's full apparatus. That constraint is what makes
