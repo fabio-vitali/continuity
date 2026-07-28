@@ -1,6 +1,6 @@
 # ADR-0026: The Arc Proof and the Reviewed Bounds
 
-- Status: **Proposed** (2026-07-27, awaiting the increment-18 completion report)
+- Status: **Accepted** (2026-07-28; Fabio's "procedi pure" on the increment-18 closing report)
 - Date: 2026-07-27
 - Scope: increment 18 — the **hardening increment** that follows delegation. It
   builds no new capability. It makes the untested testable and the unreviewable
