@@ -5,10 +5,11 @@
 // rule in the operating contract that would otherwise only be a convention.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { basename, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const workspaceRoot = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
+const guardFile = fileURLToPath(import.meta.url);
+const workspaceRoot = dirname(dirname(dirname(guardFile)));
 
 const SCANNED_ROOTS = ['packages', 'apps', 'tools', 'examples'];
 const SCANNED_EXTENSIONS = ['.ts', '.tsx', '.mjs', '.js', '.json', '.md'];
@@ -63,6 +64,11 @@ const EVIDENCE_REPOSITORIES = ['continuity-lab', 'nestfolio'];
 const CREDENTIAL_PATTERNS = [
   new RegExp(['sk', 'ant', '[a-z0-9-]{20,}'].join('-')),
   new RegExp(['ctx7sk', ''].join('-')),
+  // The tracker provider's own shapes, from increment 20: a fine-grained
+  // token, and the five classic prefixes. Same rule, same assembly — written
+  // out whole they would match here.
+  new RegExp([['github', 'pat'].join('_'), '[A-Za-z0-9_]{30,}'].join('_')),
+  new RegExp([['gh', '[pousr]'].join(''), '[A-Za-z0-9]{30,}'].join('_')),
 ];
 
 /** Modules and calls that could reach the network from the product itself. */
@@ -75,24 +81,61 @@ const NETWORK_REACHES = [
 const NETWORK_SCANNED_ROOTS = ['packages', 'apps'];
 
 /**
- * The one file that may call `fetch`: the live Anthropic Messages adapter.
- * From increment 4 the hermeticity claim is reviewed configuration plus
- * guards, and this allowlist is the "guards" half of the network part.
+ * The **two** files that may call `fetch`, each a named live adapter: the
+ * Anthropic Messages adapter (increment 4) and the GitHub issues adapter
+ * (increment 20). From increment 4 the hermeticity claim is reviewed
+ * configuration plus guards, and this allowlist is the "guards" half of the
+ * network part. Two is the count, and the guard prints it.
  */
-const FETCH_ALLOWED_FILES = [join('packages', 'runtime', 'src', 'anthropic-messages-source.ts')];
+const FETCH_ALLOWED_FILES = [
+  join('packages', 'runtime', 'src', 'anthropic-messages-source.ts'),
+  join('packages', 'runtime', 'src', 'github-issues-source.ts'),
+];
 
 /**
- * The files that may read the provider credential from the environment: the
+ * The files that may read a provider credential from the environment: the
  * product composition root, and the opt-in live tests, each the composition
- * root of its own isolated fixture. The needle is a regex for an actual env
- * read — a message that merely names the variable is fine.
+ * root of its own isolated fixture. The needles are regexes for an actual env
+ * read — a message that merely names a variable is fine.
+ *
+ * From increment 20 this covers the tracker credential too, under both names
+ * (ADR-0028 D-G). Everything else receives a credential as an injected opaque
+ * value or does not see one at all.
  */
-const ENV_KEY_READ = new RegExp(`\\benv(?:\\.|\\[["'\`])${['ANTHROPIC', 'API_KEY'].join('_')}`);
+const ENV_KEY_READS = [
+  new RegExp(`\\benv(?:\\.|\\[["'\`])${['ANTHROPIC', 'API_KEY'].join('_')}`),
+  new RegExp(`\\benv(?:\\.|\\[["'\`])${['CONTINUITY', 'GITHUB', 'TOKEN'].join('_')}`),
+  new RegExp(`\\benv(?:\\.|\\[["'\`])${['GITHUB', 'TOKEN'].join('_')}`),
+];
 const ENV_KEY_ALLOWED_FILES = [
   join('apps', 'continuity', 'src', 'composition.ts'),
   join('tools', 'live-test', 'live-call.livetest.ts'),
   join('tools', 'live-test', 'tier-smoke.livetest.ts'),
 ];
+
+/**
+ * The credentials Continuity itself reads. No reviewed `env_allowlist` in any
+ * tracked file or committed record may name one: a command's environment is
+ * built from that list, so it is the only door, and §4.6's clause "never
+ * enter … any agent's environment" is kept there. The product refuses one at
+ * `init` and `init --accept` identically; this guard is the second half, over
+ * what is already committed.
+ */
+const CREDENTIAL_VARIABLES = [
+  ['CONTINUITY', 'GITHUB', 'TOKEN'].join('_'),
+  ['GITHUB', 'TOKEN'].join('_'),
+  ['ANTHROPIC', 'API_KEY'].join('_'),
+];
+
+/**
+ * The application module `continuity poll` is implemented in, and the only
+ * imports it may carry. Propose-only is structural: a poll reaches the Signal
+ * Gateway and read-only queries, and nothing that opens, accepts, or starts
+ * anything. The type checker cannot express "this module may not import that
+ * one", so this guard does.
+ */
+const POLL_MODULE = join('packages', 'core', 'src', 'application', 'tracker.ts');
+const POLL_FORBIDDEN_IMPORTS = ['./cases.js', './runs.js', './onboarding.js', './procedures.js'];
 
 let failures = 0;
 
@@ -246,14 +289,16 @@ guard(
   }),
 );
 
-// 9. The product's only network reach is the single named live adapter. The
-//    `fetch` call is permitted in exactly that file; the node network builtins
-//    stay banned everywhere under `packages/` and `apps/`. Through increment 3
-//    this guard proved hermeticity by construction; from increment 4 the claim
-//    is hermetic by reviewed configuration plus guards, and this is one of the
-//    guards.
+// 9. The product's only network reach is the two named live adapters. The
+//    `fetch` call is permitted in exactly those files; the node network
+//    builtins stay banned everywhere under `packages/` and `apps/`. Through
+//    increment 3 this guard proved hermeticity by construction; from increment
+//    4 the claim is hermetic by reviewed configuration plus guards, and this is
+//    one of the guards. The count is stated rather than implied: it went from
+//    one file to two in increment 20, and any third is a decision.
 guard(
-  'the only network reach is the single named live adapter',
+  `the only network reach is the ${FETCH_ALLOWED_FILES.length} named live adapters ` +
+    `(${FETCH_ALLOWED_FILES.map((file) => basename(file)).join(', ')})`,
   files
     .filter((file) => {
       const path = relative(workspaceRoot, file);
@@ -360,15 +405,101 @@ function liveBindings(node, found = []) {
   return found;
 }
 
-// 11. Only the two named composition roots read the provider credential from
-//     the environment. Everything else receives it as an injected opaque value
-//     or does not see it at all.
+// 11. Only the named composition roots read a provider credential from the
+//     environment — the model provider's key and, from increment 20, the
+//     tracker's under both names. Everything else receives one as an injected
+//     opaque value or does not see one at all.
 guard(
-  'nothing outside the composition roots reads the provider credential',
+  'nothing outside the composition roots reads a provider credential',
   files
     .filter((file) => !ENV_KEY_ALLOWED_FILES.includes(relative(workspaceRoot, file)))
-    .filter((file) => ENV_KEY_READ.test(readFileSync(file, 'utf8')))
-    .map((file) => `${relative(workspaceRoot, file)} reads the credential from the environment`),
+    .flatMap((file) => {
+      const content = readFileSync(file, 'utf8');
+      return ENV_KEY_READS.filter((pattern) => pattern.test(content)).map(
+        () => `${relative(workspaceRoot, file)} reads a credential from the environment`,
+      );
+    }),
+);
+
+// 12. No reviewed environment list, in any tracked file or committed record,
+//     names a credential Continuity itself reads. A command's environment is
+//     built from that list, so it is the only door — and §4.6's clause "never
+//     enter … any agent's environment" is kept there. The product refuses one
+//     at `init` and `init --accept` identically (ADR-0028 D-H); this is the
+//     second half, over what is already committed.
+guard('no reviewed environment list hands over a credential Continuity reads', [
+  // Structurally, over every `env_allowlist` array in a JSON document.
+  ...files
+    .filter((file) => RECORD_EXTENSIONS.some((extension) => file.endsWith(extension)))
+    .flatMap((file) => {
+      const path = relative(workspaceRoot, file);
+      const content = readFileSync(file, 'utf8');
+      if (!content.includes('env_allowlist')) return [];
+      let documents;
+      try {
+        documents = file.endsWith('.jsonl')
+          ? content
+              .split('\n')
+              .filter((line) => line.trim().length > 0)
+              .map((line) => JSON.parse(line))
+          : [JSON.parse(content)];
+      } catch {
+        return [];
+      }
+      return documents
+        .flatMap((document) => credentialAllowlists(document))
+        .map((name) => `${path} hands ${name} to a bound command`);
+    }),
+  // Textually, over the flag a human would type into a fixture or a script.
+  ...files
+    .flatMap((file) => {
+      const path = relative(workspaceRoot, file);
+      const content = readFileSync(file, 'utf8');
+      return content
+        .split('\n')
+        .filter((line) => line.includes('command-env'))
+        .flatMap((line) =>
+          CREDENTIAL_VARIABLES.filter((name) => line.includes(name)).map(
+            (name) => `${path} reviews ${name} into a bound command's environment`,
+          ),
+        );
+    })
+    .filter((problem) => !problem.startsWith(relative(workspaceRoot, guardFile))),
+]);
+
+/** Every credential variable named inside an `env_allowlist` array. */
+function credentialAllowlists(node, found = []) {
+  if (Array.isArray(node)) {
+    for (const item of node) credentialAllowlists(item, found);
+    return found;
+  }
+  if (node === null || typeof node !== 'object') return found;
+  const allowlist = node.env_allowlist;
+  if (Array.isArray(allowlist)) {
+    for (const name of allowlist) {
+      if (CREDENTIAL_VARIABLES.includes(name)) found.push(name);
+    }
+  }
+  for (const value of Object.values(node)) credentialAllowlists(value, found);
+  return found;
+}
+
+// 13. The poll opens, accepts, and authorizes nothing — structurally. The
+//     module `continuity poll` is implemented in reaches the Signal Gateway
+//     and read-only queries, and may not import a module that opens a Case,
+//     accepts one, or starts a Run. A type checker cannot express "this module
+//     may not import that one", so this does; the ledger-footprint test in
+//     `tracker.test.ts` proves the same property from the other side.
+const pollSource = existsSync(join(workspaceRoot, POLL_MODULE))
+  ? readFileSync(join(workspaceRoot, POLL_MODULE), 'utf8')
+  : null;
+guard(
+  'the poll reaches nothing that opens, accepts, or authorises',
+  pollSource === null
+    ? [`${POLL_MODULE} is missing, so this guard is guarding nothing`]
+    : POLL_FORBIDDEN_IMPORTS.filter((module) =>
+        new RegExp(`from '${module.replace('.', '\\.')}'`).test(pollSource),
+      ).map((module) => `${POLL_MODULE} imports ${module}`),
 );
 
 console.log(failures === 0 ? '\nAll guards passed.' : `\n${failures} guard(s) failed.`);

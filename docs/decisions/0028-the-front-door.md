@@ -294,15 +294,135 @@ authentication (D-G).
 
 ### D-F. The scanner is untouched, and the proposal is byte-identical
 
-_Recorded at checkpoint 5._
+No tracker field enters `ProjectProfileProposal`, `ProjectProfile`,
+`profile-diff`, or the scanner's discovery. The **one** change inside
+`packages/project/src/scanner.ts` is D-H's refusal, which fires only on a
+**reviewed** environment list an operator supplied — so a default scan's output
+does not move by one byte. A test in the same block asserts exactly that: the
+refusal fires on a reviewed list, and a scan nobody reviewed still proposes
+`['PATH', 'HOME', 'LANG']`.
 
-### D-G. Where the credential lives
+The consequences that had to stay true, and did: `init` and `init --accept`
+still refuse identically, Nestfolio's rescan still reports "no change", and this
+repository's self-hosting fact 10 — _a fresh deterministic scan proposes no
+change to the accepted Project Profile_ — stays green in `pnpm test:tap`.
 
-_Recorded at checkpoint 5._
+### D-G. Where the credential lives — and how it never reaches a record, a prompt, or an agent
+
+§4.6 already writes the rule in one line — _the owner's credentials live where
+the OS keeps them, and never enter the ledger, the Profile, logs, prompts, or
+any agent's environment_ — and it said the rule arrives at §6 step 3. **Step 2
+arrived first, so the rule is now this increment's**, and §4.6 is corrected to
+say so (D-P).
+
+- **Continuity stores no credential, ever.** No keychain integration, no
+  credential file, no `login` command, no `connection` record. Adding one would
+  be storing what the OS already stores.
+- **The credential is read from the environment at the moment of use**, in the
+  **composition root only** — the `ANTHROPIC_API_KEY` precedent, unchanged, and
+  guard 11 now covers it by name.
+- **Two variables, resolved in order: `CONTINUITY_GITHUB_TOKEN`, then
+  `GITHUB_TOKEN`.** This revises the design session's first answer, which was
+  the product-namespaced name **only**, and the revision is recorded because the
+  reasoning changed under a fair test: _every consumer's owner or developer has
+  to do this too, and it has to be explainable in one line of the README._
+  `GITHUB_TOKEN` is the ecosystem's de facto standard — what a developer already
+  has, what CI already injects, what nearly every GitHub-reading CLI reads.
+  Refusing it would tax every consumer's onboarding to defend against a thin
+  hazard: a poll is **read-only and always typed by a human at a container they
+  named**, so an ambiently present token makes a command the operator invoked
+  succeed rather than making anything happen by surprise. The product-namespaced
+  name stays **first** so a deliberate, unambiguous handover always wins — the
+  same order and the same reason `gh` resolves `GH_TOKEN` before `GITHUB_TOKEN`.
+  **Step 3 must decide this again, and probably differently:** the fallback is
+  admitted here for a command that only reads.
+- **Continuity does not tell the operator where to keep it, and cannot see where
+  they did.** The refusal and the README name the ordinary routes without
+  ranking a platform: the GitHub CLI (`GITHUB_TOKEN=$(gh auth token) …`), an OS
+  keychain, a shell/`direnv` environment file, or a secrets manager. **No
+  macOS-specific command is the documented route.**
+- **Absence is a refusal, not an anonymous read.** A poll with no credential
+  fails closed, names both variables and the rule, and reads nothing. Continuity
+  does not read a tracker anonymously, because then the record would not mean
+  "the owner's authenticated read of a container they can see".
+- **The record says nothing about authentication.** Not a field, not an event,
+  not "a token was present". The record is about the **ask**. Authentication
+  appears in exactly two places: a refusal when it is missing, and the readout's
+  sentence naming the host reached and stating that the credential came from the
+  environment at the moment of use and is in no record.
+- **The refusal names the least privilege the command needs**, in the provider's
+  own vocabulary: read access to issues on **the one container being read** — a
+  fine-grained token scoped to that repository, Issues: read — and it says a
+  broad account-wide token buys the operator nothing here. **One credential per
+  container is the operator's own hygiene, and the product deliberately does not
+  model it:** one variable, one container, one invocation, and the mapping lives
+  in the operator's shell. The moment Continuity would have to hold a table of
+  container-to-credential it has acquired the `connection_id` D-A cut. That
+  moment is §6 step 4.
+- **One honest interaction with step 1.** A credential kept in a plaintext file
+  inside the consumer's own repository root (`.env` and its kind) is reachable
+  by a **delegated worker**: the clone keeps its `origin` remote by design
+  (ADR-0025 D-C), and scenario m proves a stand-in walking back through it into
+  the source tree. §9's admission covers this in general terms, but the specific
+  path is now short enough to name, and the environment-at-the-moment-of-use
+  route closes it at no cost — the second reason it is the documented one.
+  Continuity cannot and must not check where the operator's shell got the value;
+  the recommendation is documentation, never a product refusal.
 
 ### D-H. The guard surface, and the one new product refusal
 
-_Recorded at checkpoint 5._
+The guard count goes from eleven to **thirteen**, and each change is
+load-bearing:
+
+1. **Guard 8 learned the provider's token shapes.** It matched only the model
+   provider's key shape. It now also matches a fine-grained token and the five
+   classic prefixes, **assembled from fragments** exactly as the existing
+   needles are — written out whole, the guard file would match its own guard.
+2. **Guard 9's allowlist gained the tracker adapter, and its sentence got
+   honest.** "The only network reach is the single named live adapter" is now
+   "the only network reach is the **2** named live adapters
+   (`anthropic-messages-source.ts`, `github-issues-source.ts`)" — the count is
+   computed and printed, so a third would be a visible decision rather than a
+   quiet edit. The node network builtins stay banned everywhere under
+   `packages/` and `apps/`.
+3. **Guard 11 covers both credentials.** "Nothing outside the composition roots
+   reads **the** provider credential" became "**a** provider credential", over
+   three needles — the model key and the tracker's two names — with the same
+   allowed files and nothing new.
+4. **Guard 12 is new: no reviewed `env_allowlist` in any tracked file or
+   committed record names a credential Continuity reads** — structurally over
+   every `env_allowlist` array in every committed JSON document, and textually
+   over the `--command-env` flag a human would type into a fixture or a script.
+5. **Guard 13 is new, and it is this increment's own job made structural: the
+   poll reaches nothing that opens, accepts, or authorises.** The module
+   `continuity poll` is implemented in may not import `cases.js`, `runs.js`,
+   `onboarding.js`, or `procedures.js`. A type checker cannot express "this
+   module may not import that one", so a guard does — and the ledger-footprint
+   test proves the same property from the other side.
+
+**And the product itself refuses it**, in `#reviewedEnvAllowlist` beside the
+existing name-shape refusal, at `init` and `init --accept` identically. This is
+what turns §4.6's clause _"never enter … any agent's environment"_ from prose
+into a rule a consumer cannot break by review: a worker's environment is built
+from the reviewed allowlist, so the allowlist is the only door, and the door is
+now shut by name. The refusal quotes the variable and the rule, and points at
+the remedy — _give the command a credential of its own, under a name Continuity
+does not read_.
+
+**The limit is deliberate and stated: this is not a secret detector.** It names
+the three variables this product reads — `CONTINUITY_GITHUB_TOKEN`,
+`GITHUB_TOKEN`, `ANTHROPIC_API_KEY` — and nothing else. A consumer's own
+`AWS_SECRET_ACCESS_KEY` is theirs to reason about, and a refusal that guessed at
+what looks secret would be a rule nobody could predict.
+
+**All three new guard behaviours were shown to fail**, against throwaway
+violations that were removed immediately: a record carrying a token-shaped
+string (guard 8), a record handing `GITHUB_TOKEN` to a bound command (guard 12),
+and the poll module importing `./cases.js` (guard 13). A guard that cannot be
+shown to fail is decoration.
+
+The poll itself spawns no child process, so nothing inherits its environment
+from it.
 
 ### D-I. The poll's refusals, by name
 

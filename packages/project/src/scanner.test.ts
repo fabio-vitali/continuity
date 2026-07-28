@@ -429,6 +429,43 @@ describe('reviewed bounds, per binding', () => {
     ).rejects.toThrow(/never reads, prints, or records a value/);
   });
 
+  /**
+   * §4.6's clause "never enter … any agent's environment", turned from prose
+   * into a rule a consumer cannot break by review (ADR-0028 D-H). A command's
+   * environment is built from the reviewed allowlist, so the allowlist is the
+   * only door — and the door is shut by name for the credentials Continuity
+   * itself reads.
+   */
+  it('refuses to hand over a credential Continuity itself reads, quoting it and the rule', async () => {
+    await writeManifest(MANIFEST);
+    for (const name of ['CONTINUITY_GITHUB_TOKEN', 'GITHUB_TOKEN', 'ANTHROPIC_API_KEY']) {
+      await expect(
+        scanWith({ commandBounds: { test: { envAllowlist: ['PATH', name] } } }),
+        name,
+      ).rejects.toThrow(new RegExp(`"${name}"`));
+      await expect(
+        scanWith({ commandBounds: { test: { envAllowlist: [name] } } }),
+        name,
+      ).rejects.toThrow(/never enter[^]*any agent’s environment/);
+    }
+  });
+
+  it('refuses it identically wherever the review arrives from, and leaves the default scan alone', async () => {
+    await writeManifest(MANIFEST);
+    // The same refusal on the `test` binding and on a second bound command:
+    // there is no binding for which the door is open.
+    await expect(
+      scanWith({
+        bindCommands: ['delegated-worker'],
+        commandBounds: { 'delegated-worker': { envAllowlist: ['PATH', 'GITHUB_TOKEN'] } },
+      }),
+    ).rejects.toThrow(/"GITHUB_TOKEN"/);
+    // And a scan nobody reviewed is untouched: the refusal fires only on a
+    // reviewed list an operator supplied, so no default proposal moves.
+    const untouched = await scanWith({});
+    expect(untouched.commands.test.envAllowlist).toEqual(['PATH', 'HOME', 'LANG']);
+  });
+
   it('replaces the reviewed environment rather than adding to it, and deduplicates', async () => {
     await writeManifest(MANIFEST);
     const proposal = await scanWith({
