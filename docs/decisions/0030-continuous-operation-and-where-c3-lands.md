@@ -1,6 +1,6 @@
 # ADR-0030: Continuous Operation, and Where C3 Lands
 
-- Status: **Proposed** (2026-07-28, awaiting the increment-22 completion report)
+- Status: **Accepted** (2026-07-28; the increment-22 completion report was approved)
 - Date: 2026-07-28
 - Scope: increment 22 — **§6 step 4**, in the minimal form the core spec
   describes, and the increment where **course correction C3 lands**. The writer
