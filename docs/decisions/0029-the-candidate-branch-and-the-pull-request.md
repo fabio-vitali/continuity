@@ -479,7 +479,40 @@ the demo assert both.
 
 ### D-L. The guard surface
 
-_Recorded at checkpoint 7._
+Guards go from **thirteen to fourteen**, plus three extensions.
+
+1. **Guard 9** (network reach): the publication adapter is a third named live
+   file. The guard computes and prints its count, so the move from **2** to **3**
+   is a visible decision rather than a quiet edit. Node network builtins stay
+   banned everywhere under `packages/` and `apps/`.
+2. **Guard 11** (credential reads): a third needle,
+   `CONTINUITY_GITHUB_PUBLISH_TOKEN`, with the same allowed composition roots and
+   nothing new. **No file under `packages/` or `apps/` gained an exception, and
+   none ever has.**
+3. **Guard 12** (reviewed environment lists): the new variable joined the three
+   names it already refuses, structurally over every committed `env_allowlist`
+   and textually over `--command-env`. The product's own `#reviewedEnvAllowlist`
+   refusal learned it too, at `init` and `init --accept` identically.
+4. **Guard 14 is new: the product cannot merge, close, delete, or comment.** Ten
+   needles over every tracked source under `packages/` and `apps/`: a merge, a
+   comments, a reviews or a labels endpoint; a `PATCH`, `DELETE` or `PUT`
+   request; a force flag, a delete flag, or a `+`-prefixed refspec. The needles
+   are assembled from fragments, as guards 8, 11 and 12 assemble theirs.
+
+**Each new or changed guard behaviour was shown failing**, against throwaway
+violations removed immediately: all ten of guard 14's needles, a fourth `fetch`
+for guard 9, a publish-credential read outside a composition root for guard 11,
+and the publish variable added to this repository's own accepted `env_allowlist`
+for guard 12.
+
+**Guard 14's limit is stated in its own comment rather than discovered.** It
+matches literals, so a string composed at runtime from fragments would pass it —
+the same limit every needle guard here has. What it defends against is the
+ordinary way such a call gets written. The structural half is the port: it
+declares the two write operations, and no surface, Procedure, Brief or worker
+output can reach past them.
+
+**Guard 1 stays at zero exceptions.**
 
 ### D-M. The proof in the chain: the loopback provider, scenario o, demo Q
 
@@ -546,7 +579,39 @@ _Recorded at checkpoint 9._
 
 ### D-Q. The documents this increment corrects
 
-_Recorded at checkpoint 7._
+- **§4.1** — "the runtime never commits" gained its exact scope: the ledger, and
+  the consumer's repository, both still true. The runtime now authors one commit,
+  in a directory it owns, from a diff it observed, and only under a granted
+  publish step. No repository the operator owns gains a commit from Continuity.
+- **§4.3** — the two approvals gained the sentence that a Case acceptance may
+  also name an effect it authorizes, in the field Decisions already have, and
+  that entry 3 is **not** thereby fired.
+- **§4.6** — retitled from _External effects: the human's hands_ to _External
+  effects: two, named before the run_, and rewritten to what is now true.
+  Everything Continuity does not perform is still the human's, and merging in
+  particular stays human, on the provider, always.
+- **§6** — the header note now reads "three of the four steps have landed"; step
+  3's bullet carries what landed and what stayed cut; and the noun-budget
+  sentence records that step 3's three facts entered as fields on a Run's step
+  and added no noun.
+- **§7** — entry 6's row reads `Fired 2026-07-28; landed in increment 21
+(ADR-0029)`, naming what arrived and what stayed cut. **No trigger's wording
+  moved and nothing left the ledger**; the broker apparatus keeps its own
+  observed trigger, and entry 5's is untouched.
+- **§9** — three trades added, in the words D-G and D-I use.
+- **The architecture document and the rest of `docs/product/`** were swept for
+  any sentence claiming Continuity performs no external writes. There were none:
+  the claim lived in §4.6 and in the README, and both are corrected. The
+  concept model's definition of an Effect was already right.
+- **The CLI help text**: `case accept --may-publish` with the words it grants and
+  the fact that the permission belongs to the Case.
+- **The README gained "Publish a candidate"** — what the grant says, the two
+  credentials and which is which, the least privilege in the provider's own
+  vocabulary, that the push uses the operator's own git configuration and
+  Continuity holds nothing for it, the reserved branch namespace, that what is
+  published is what was verified, and, said plainly, that the merge is theirs and
+  always will be. Its "Human control and local data" section now says there is
+  exactly one mutating run and that no approval gate arrives after the fact.
 
 ## Consequences
 

@@ -368,7 +368,7 @@ your source tree through the clone's `origin`. Keeping the value in your environ
 a tracked-adjacent file closes that particular path.
 
 One token per GitHub account is normal. Per-repository tokens are available and start earning their
-keep when a credential can _write_ — which is a later step, and not this one.
+keep when a credential can _write_ — which is the next section.
 
 **The limit that matters most, said plainly: Continuity records the ask and never writes the
 definition of done.** An issue is somebody describing a problem. Turning that into "this is
@@ -381,6 +381,72 @@ immutable id, so an edited title — or even a renamed repository — is still t
 will say the wording changed; it will not pretend a second thing was asked for. It reads one bounded
 page and tells you when more exist, and it does not read closed issues, comments, labels, or pull
 requests: a pull request is somebody answering, not somebody asking.
+
+## Publish a candidate
+
+After the Checks a person declared have passed, Continuity can push the branch and open the pull
+request itself. **The runner does it, never the agent**, and only because a person wrote the
+permission down before the run.
+
+```bash
+# The permission, in the approval that already authorises the work
+continuity case accept <case-id> --reason outcome-agreed --may-publish
+```
+
+That prints, and records, one sentence:
+
+> A Run of this Case may publish a candidate branch to github.com/&lt;owner&gt;/&lt;repo&gt; and open a
+> pull request there; it may not merge.
+
+**What the grant is.** A second entry in the Decision's `scope` array —
+`publish:github:<owner>/<repo>` — resolved from your own `origin` remote rather than typed. There
+is no default, no inference, and no way for it to appear except you typing the flag. The runner
+reads the array; the sentence is for you. The permission belongs to the **Case**, not to one run:
+every later run of it may publish too, until you accept the Case again without the flag, which is
+recorded as a fact rather than an edit.
+
+**Two independent acts are required, and neither is enough on its own.** You accepted a Procedure
+that declares a `publish` step, and you granted this Case's Decision the permission. A Run with one
+and not the other refuses **before the agent starts work**.
+
+**Two credentials, and which is which.**
+
+| What                | Variable                          | Needs                                           |
+| ------------------- | --------------------------------- | ----------------------------------------------- |
+| Pushing the branch  | none — Continuity holds nothing   | your own git configuration, as you already push |
+| Opening the request | `CONTINUITY_GITHUB_PUBLISH_TOKEN` | **Pull requests: read and write**, that repo    |
+
+The push uses **your** git setup — an SSH key, a keychain helper, whatever your OS holds.
+Continuity hands git no credential at all, and it strips its own from every git child's
+environment, so the push cannot authenticate with the pull request's token. It sets
+`GIT_TERMINAL_PROMPT=0` so a missing credential fails immediately instead of hanging on a prompt
+nobody is there to answer.
+
+The pull request reads `CONTINUITY_GITHUB_PUBLISH_TOKEN` and nothing else. `GITHUB_TOKEN` is
+deliberately **not** accepted here: inside a CI runner that name is an ambient token that can
+write, and accepting it would let an unattended process publish. `CONTINUITY_GITHUB_TOKEN` is not
+accepted either — the token that reads your tracker should not be one that can write. A
+fine-grained token scoped to the one repository, with **Pull requests: read and write**, is the
+whole of what it needs; it never needs write access to contents.
+
+**Where the branch goes.** One reserved namespace, `refs/heads/continuity/candidate/<run-id>`,
+computed from the run and unique by construction — so your default branch, a protected branch and
+any existing branch are unreachable rather than defended against. Never forced, never `--all`,
+never `--tags`, and never to anything but your repository's own remote. The base is the branch your
+HEAD is on, and it is not configurable: opening a candidate against anything else would silently
+retarget the change.
+
+**What is published is what was verified.** The commit is made in Continuity's own throwaway clone
+at the moment it observes what the agent changed — before your test suite runs there — so the tree
+on the branch is exactly the tree the Checks were executed against, and the record binds the two by
+digest. A run whose Checks did not pass publishes nothing at all.
+
+**And the part that matters most: Continuity cannot merge.** It cannot close, comment, label,
+review, or delete either. Those are not switched off — there is no code in the product that could
+do them, and a boundary guard refuses one being written. Whether a candidate lands is yours to
+decide, and it always will be. If the push succeeds and the pull request does not, Continuity says
+so, hands you the compare link, and stops: it never retries, never rolls back, and never deletes a
+branch it published.
 
 ## Continuity watching Continuity
 
@@ -525,8 +591,11 @@ pinned Playwright release's Chromium build into the local user cache.
 ## Human control and local data
 
 Triggers may capture, correlate, and propose work automatically; they do not inherit mutation
-authority. Mutating Runs require human confirmation by default, and procedure or policy promotion
-always retains a human floor. A Procedure a project publishes for itself takes effect only through
+authority. Mutating Runs require human confirmation by default — and there is exactly one mutating
+run: one that publishes a candidate branch and opens a pull request, confirmed by a Decision
+recorded **before** it, naming the effect in words. There is no approval gate after the fact, and
+adding one is not planned: an approval that arrives after the work is not a floor. Procedure or
+policy promotion always retains a human floor. A Procedure a project publishes for itself takes effect only through
 an explicit acceptance Decision, pinned to the digest of the bytes that were reviewed — a file
 appearing in `.continuity/procedures/` grants nothing on its own. Product truth is recorded
 independently of display verbosity.

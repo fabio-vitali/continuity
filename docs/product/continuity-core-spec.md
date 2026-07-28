@@ -123,8 +123,9 @@ event per line, appended atomically, never edited. Reads replay the file into me
 There is no database, no daemon-owned state repository, and no projection store.
 
 Durability and history come from Git the way developers already use Git: the **owner**
-commits the ledger when they choose to. The runtime never commits, so the charge that
-"the runtime authors source commits" does not apply — increment 14 proved the model:
+commits the ledger when they choose to. The runtime never commits **the ledger, and never
+commits in the consumer's repository**, so the charge that "the runtime authors source
+commits" does not apply — increment 14 proved the model:
 committed ledger revisions form a byte-prefix chain across git history (ADR-0022), so
 every committed revision is a verifiable recovery point, and a corrupt tail can be
 diagnosed against the last committed prefix. A corrupt line anywhere but the tail fails
@@ -168,6 +169,15 @@ the binding, because it is not the Decision record:
   bytes still match; and the Run record writes the Procedure and Check digests it
   resolved, so the attempt stays explainable after the definitions move. Drift is
   refused at each of the three.
+
+From increment 21 a Case acceptance may also **name an effect it authorizes**: a second
+entry in the Decision's existing `scope` array, `publish:github:<owner>/<repo>`, entered
+only by a human typing `case accept --may-publish` (ADR-0029 D-B). It is not a new field
+and not a new record — §3 already defines a Decision as an approval naming exactly what it
+approves, and `scope` is where that name goes. It does **not** fire entry 3: that trigger
+is about re-deriving _what the approver saw_, which is unchanged and still pinned by
+digest at every load; this is a different fact — _what the approval permits_ — and it lands
+in the field built to hold it.
 
 So invariant 4 holds today — but it holds because the loaders recompute, not because the
 authorization record says what it authorized. That residue is real, and it is entry 3's
@@ -223,14 +233,36 @@ six-dimension assurance profile is deferred behind a dispute that has never happ
 the shipped chain: the engine reaches `case.completed` only through Check results, never
 through an exit code.
 
-### 4.6 External effects: the human's hands
+### 4.6 External effects: two, named before the run
 
-Pushing, opening PRs, commenting, merging — the human performs them, and Continuity
-records that they happened, as Signals/facts. This is exactly what happens today (every
-Nestfolio adoption commit was made by the owner; nothing was ever pushed). There is no
-Effect Broker, no outbox, no reconciliation machinery, and no capability grant
-vocabulary, because the product performs no external writes. The day the user asks
-Continuity — rather than themselves — to perform one is the named trigger (§7 entry 6).
+Continuity performs **exactly two external writes**: it creates a candidate branch, and it
+opens a pull request. Both happen only inside a Run, only from a reviewed Procedure that
+declares a publish step, and only under a per-run Decision that named them in words
+**before** the Run — _may publish a candidate branch and open a pull request; may not
+merge_ (§6 step 3, increment 21, ADR-0029). Everything else a provider offers stays the
+human's: merging, closing, commenting, labelling, deleting a branch. Those are not
+disabled, they are absent — the publication port declares the two operations and there is
+nowhere for a third, and a boundary guard refuses one being written in any tracked source.
+Merging in particular stays human, on the provider, always.
+
+Everything Continuity does **not** perform is still the human's, and Continuity records
+that it happened, as Signals and facts — which is what every Nestfolio adoption commit
+was, and what a merge will be.
+
+There is still no Effect Broker, no outbox, no reconciliation machinery, and no capability
+grant vocabulary. What replaces the outbox is stated rather than skipped: the reviewed
+Procedure, the Decision's grant and `run.started` make the intent durable before the act,
+and the candidate ref is a pure function of the Run id — so a crash between the push and
+the record leaves the ledger already naming what to look for. The broker _apparatus_ keeps
+its own observed trigger (§7 entry 6).
+
+**Two credentials, two powers, named apart.** The **push carries no Continuity credential
+at all**: git authenticates the way the operator already pushes, and every credential
+Continuity itself reads is stripped from every git child's environment. The **pull
+request** reads `CONTINUITY_GITHUB_PUBLISH_TOKEN` and nothing else — no `GITHUB_TOKEN`
+fallback, because inside a CI runner that name is an ambient write token, and no
+`CONTINUITY_GITHUB_TOKEN` either, because one variable for both powers would hand the
+read-only poll a credential that can write.
 
 The credential rule arrived earlier than this section expected — at **§6 step 2**, not
 step 3, because reading a tracker needs one too (increment 20, ADR-0028). What is true
@@ -240,9 +272,10 @@ this section always promised — the owner's credentials live where the OS keeps
 never enter the ledger, the Profile, logs, prompts, or any agent's environment — and it
 is now enforced rather than described: the product refuses a reviewed `env_allowlist`
 naming a credential it reads, because a command's environment is built from that list and
-the list is therefore the only door. Two boundary guards keep the other halves: only the
-named composition roots read a credential variable, and no tracked file or committed
-record hands one to a bound command.
+the list is therefore the only door. Three boundary guards keep the other halves: only the
+named composition roots read a credential variable, no tracked file or committed record
+hands one to a bound command, and no tracked source can merge, close, delete, comment, or
+force a push.
 
 ### 4.7 Signals, with one tracker
 
@@ -524,7 +557,19 @@ they are Flow 1. In build order:
    reconciliation, and capability grants stay in the catalog. The merge stays human, on
    GitHub, always; the merge — and Continuity's own branch and PR — are later _observed_
    by the next poll as Signals, which is why step 2 leans on the deduplication increment
-   14 already proved on the real path.
+   14 already proved on the real path. **Landed in increment 21 (ADR-0029).** The
+   authority is structural rather than narrated: the grant is a second entry in the
+   Decision's existing `scope`, entered only by a human typing `case accept
+--may-publish`, and a Run whose Procedure publishes and whose Decision does not grant
+   it refuses **before the worker runs**. Two independent human acts are required and
+   neither is sufficient — a human accepted a Procedure that publishes, and a human
+   granted this Case's Decision the permission. `mutating` became a derived fact rather
+   than a claim, and observe mode learned exactly one exception. What is published is what
+   was verified, by construction: the candidate commit is made at the moment the diff is
+   observed, and the record binds it to that diff by digest. "May not merge" is a fact
+   about the code — the publication port declares the two write operations and a boundary
+   guard refuses a third being written. What stayed cut: outbox, reconciliation,
+   capability grants, retries, a publication noun, and any configurability of the effect.
 
 4. **Continuous operation** (§7 entry 2). When intake and runs should happen while
    nobody is typing, the same commands run on a timer — cron/launchd first. A small
@@ -537,7 +582,10 @@ Flow 1 does not stay at eight nouns, and should not pretend to: step 1 adds a
 digest-pinned Brief, step 2 an external reference (an immutable provider id, not a
 mutable issue number), step 3 an effect's three facts. Each is named where it enters,
 none becomes a destination or grows a lifecycle of its own, and the budget in §3
-describes the core rather than the destination. Naming the growth is what keeps it from
+describes the core rather than the destination. Step 3's three facts entered as **fields
+on a Run's step** and added no noun at all: no `continuity publish` command, no
+publication id, no publication query, and no lifecycle — an effect happens only inside a
+Run, only from a reviewed Procedure, only under a granted Decision. Naming the growth is what keeps it from
 happening by accident.
 
 What stays out of Flow 1 even at its end state: the webhook inbox (polling suffices for
@@ -574,7 +622,7 @@ of entries 2 and 6 still wait on their own observed triggers.
 | 3   | CaseSpecRevision + RunPlan + ReviewPackage records (R3 §8)                                                        | The reviewed proposal copied into the ledger at `case.opened`, a Decision naming its target, and digests recomputed and refused on drift at every load — three mechanisms, not one record (§4.3)    | An authorized run demonstrably executes something its approver did not review; **or** the binding stops being reconstructible — the day re-deriving _what the approver saw_ is ambiguous or wrong, the Decision starts carrying its own digest set (one field, §4.3)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | 4   | Typed inference/delegation split, worker profiles, structured handoff, checkpoints (R4 §9)                        | `agent` = one bounded structured answer (all that has ever run)                                                                                                                                     | **Fired 2026-07-27; landed in increment 17 (ADR-0025).** The first real delegated coding-agent run through Continuity. Arrives with: standalone-clone workspace, an independently computed workspace diff after handoff, producer identity on its observations, cancel basics — still no enforced sandbox. The diff is not optional garnish: it is the only thing that can ever make entry 5's trigger fire, and an unenforced boundary with no observation of what crossed it is a label protecting nothing. **Note: unlike every other entry, this trigger is owner-fireable — it is a product decision, not an external event.** Factory's contribution to Continuity is precisely the proof that this loop is buildable small: a detached run in a standalone clone, process-tree kill on cancel/timeout, bounded output streams, and a digest-pinned Markdown Brief (through the same artifact-acceptance path as Procedures). On Continuity's existing authority/verification substrate, that minimal loop is Factory's demo with guarantees Factory lacks. It is the natural candidate for a future increment and fits the loop without touching anything else in the core |
 | 5   | Enforced sandbox / microVM isolation profiles (R4 §9.5, §19.14)                                                   | Standalone clone, no injected credentials, honestly labeled "workspace isolation, not a security boundary"                                                                                          | An agent run mutates something outside its workspace — observable only because entry 4 arrives with the independent workspace diff, and unfalsifiable without it; **or** Continuity first executes code not authored or reviewed by its operator                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| 6   | Effect Broker, transactional outbox, reconciliation, capability grants (R5 §10)                                   | The human performs external effects; Continuity records them as facts                                                                                                                               | **Fired 2026-07-28.** **Product path (§6 step 3, owner-fireable):** the runner pushes the candidate branch and opens the PR after verification, recording intent/act/observation; the agent never holds a token, and the authority is the same per-run Decision, which says so in words before the run rather than being inferred from its success. The broker _apparatus_ (outbox, reconciliation, grants) keeps its observed trigger: the first effect whose outcome was lost or double-applied, or unattended dispatch                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| 6   | Effect Broker, transactional outbox, reconciliation, capability grants (R5 §10)                                   | The human performs external effects; Continuity records them as facts                                                                                                                               | **Fired 2026-07-28; landed in increment 21 (ADR-0029).** **Product path (§6 step 3, owner-fireable):** the runner pushes the candidate branch and opens the PR after verification, recording intent/act/observation; the agent never holds a token, and the authority is the same per-run Decision, which says so in words before the run rather than being inferred from its success. Arrived with: a publish grant as a second entry in the Decision's existing `scope`, one closed `publish` step in a reviewed Procedure, a publication port with exactly two write operations, the effect's three facts on the step's own event (envelope 0.7.0), a second credential for the write path, and a fourteenth boundary guard. What stayed cut: outbox, dispatch claim, fencing token, delivery-attempt record, reconciliation, capability grants, an effect lifecycle enum, revocation, expiry, retries, merge of any kind, and any configurability of the effect. The broker _apparatus_ keeps its observed trigger, unchanged: the first effect whose outcome was lost or double-applied, or unattended dispatch                                                              |
 | 7   | GitHub connector — polling intake, stable external refs, correlation policy (R6 §11)                              | Manual Signal recording                                                                                                                                                                             | **Fired 2026-07-28; landed in increment 20 (ADR-0028).** **Product path (§6 step 2, owner-fireable):** `continuity poll` — issues by immutable node id, Signals recorded, deterministic propose-only correlation. Arrived with: one read-only tracker port and one named GitHub adapter, an optional immutable `external_ref` on the Signal (envelope 0.6.0), and the credential rule §4.6 had filed under step 3. The catalog's `connection_id`, `role`, `account_or_site_id` and `observed_revision` stayed cut, as did pagination beyond one bounded page. Webhooks and cursor machinery remain entry 8                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | 8   | Webhook inbox, delivery receipts, cursor machinery (R6 §11.4)                                                     | Polling only, once entry 7 has landed                                                                                                                                                               | Polling latency demonstrably hurts a connected user (a proposal arrived too late to matter, reported by that user)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | 9   | Jira connector (Stage 8)                                                                                          | —                                                                                                                                                                                                   | The first real Jira-using consumer asks                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
@@ -665,7 +713,17 @@ operator configured, so the honest protections are a bounded scheme (`https://`,
 independence is structural in the schema (only
 the runner produces Check results), not enforced by isolation. External effects are as
 trustworthy as the human's discipline in recording them. Local-only state means a lost
-machine loses whatever was never pushed. Every one of these is a real weakness — and
+machine loses whatever was never pushed. Three trades arrive with §6 step 3 (ADR-0029).
+**Continuity cannot see what a credential can do, and never claims to**: the Decision's
+sentence is a statement about what Continuity will do, made structurally true by a
+publication port that declares exactly two operations changing anything at a provider —
+what the operator's token could do besides is theirs to scope. **A published branch and a
+pull request are permanent facts on somebody else's server**: Continuity does not delete a
+branch it published and cannot close a pull request, so cleanup is the human's, and a
+second attempt is a new Run with a new branch rather than a retry. And **a Run that
+verified but could not publish exits 0**, because the exit codes answer "did the work
+verify" — a program that cares about the effect reads `--format json`, which carries the
+result, rather than the code. Every one of these is a real weakness — and
 every one is either survivable at one-to-five users who are also the operators, or has a
 named trigger in §7 that re-admits the defense the moment reality demands it. What the
 core refuses to do is pay, today, the complexity cost of defending against users,

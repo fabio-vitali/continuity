@@ -152,6 +152,37 @@ const CREDENTIAL_VARIABLES = [
 const POLL_MODULE = join('packages', 'core', 'src', 'application', 'tracker.ts');
 const POLL_FORBIDDEN_IMPORTS = ['./cases.js', './runs.js', './onboarding.js', './procedures.js'];
 
+/**
+ * Everything the product may never do at a provider or to a ref (ADR-0029 D-L).
+ * `may not merge` is a sentence in a Decision a human reads; this is what makes
+ * it a property of the code. Two operations change anything at the provider —
+ * create the candidate ref, and open the pull request — and a third cannot be
+ * written without tripping this.
+ *
+ * The needles are assembled from fragments, exactly as guards 8, 11 and 12
+ * assemble theirs: written out whole, this file would match its own guard.
+ *
+ * **Its limit, stated rather than discovered:** it matches literals, so a string
+ * composed at runtime from fragments would pass it — the same limit every needle
+ * guard here has. What it defends against is the ordinary way such a call gets
+ * written, which is the way it would actually get written. The structural half
+ * is the port: the publication port declares the two write operations and there
+ * is nowhere for a third, and no surface, Procedure, Brief or worker output can
+ * reach past them.
+ */
+const FORBIDDEN_EFFECTS = [
+  { needle: ['/', 'merge'].join(''), label: 'reaches a merge endpoint' },
+  { needle: ['/', 'comments'].join(''), label: 'reaches a comments endpoint' },
+  { needle: ['/', 'reviews'].join(''), label: 'reaches a reviews endpoint' },
+  { needle: ['/', 'labels'].join(''), label: 'reaches a labels endpoint' },
+  { needle: `'${['PA', 'TCH'].join('')}'`, label: 'names a PATCH request' },
+  { needle: `'${['DEL', 'ETE'].join('')}'`, label: 'names a DELETE request' },
+  { needle: `'${['P', 'UT'].join('')}'`, label: 'names a PUT request' },
+  { needle: ['--', 'force'].join(''), label: 'names a force flag' },
+  { needle: ['--', 'delete'].join(''), label: 'names a delete flag' },
+  { needle: ['+', 'refs/'].join(''), label: 'names a force-prefixed refspec' },
+];
+
 let failures = 0;
 
 function guard(description, problems) {
@@ -515,6 +546,31 @@ guard(
     : POLL_FORBIDDEN_IMPORTS.filter((module) =>
         new RegExp(`from '${module.replace('.', '\\.')}'`).test(pollSource),
       ).map((module) => `${POLL_MODULE} imports ${module}`),
+);
+
+// 14. The product cannot merge, close, delete, or comment — and cannot force a
+//     push or reach outside its own candidate namespace. This is what makes
+//     "may not merge" a fact about the code rather than a promise in prose
+//     (ADR-0029 D-L). The publication port declares exactly two operations that
+//     change anything at a provider; this guard is what keeps a third from
+//     being written, in any tracked source under `packages/` or `apps/`.
+//
+//     The needles are assembled from fragments on purpose: written out whole,
+//     this file would match its own guard, since `tools/` is a scanned root.
+guard(
+  'the product cannot merge, close, delete, or comment, and cannot force a push',
+  files
+    .filter((file) => {
+      const path = relative(workspaceRoot, file);
+      return NETWORK_SCANNED_ROOTS.some((root) => path.startsWith(`${root}/`));
+    })
+    .flatMap((file) => {
+      const path = relative(workspaceRoot, file);
+      const content = readFileSync(file, 'utf8');
+      return FORBIDDEN_EFFECTS.filter((effect) => content.includes(effect.needle)).map(
+        (effect) => `${path} ${effect.label}`,
+      );
+    }),
 );
 
 console.log(failures === 0 ? '\nAll guards passed.' : `\n${failures} guard(s) failed.`);
