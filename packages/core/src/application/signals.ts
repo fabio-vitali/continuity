@@ -1,5 +1,10 @@
-import type { SignalRecord } from '@continuity/contracts/runtime';
-import { assertRecord, canonicalJson, SchemaValidationError } from '@continuity/contracts/runtime';
+import type { SignalRecord, SignalRecordJson } from '@continuity/contracts/runtime';
+import {
+  assertRecord,
+  canonicalJson,
+  SchemaValidationError,
+  toDomain,
+} from '@continuity/contracts/runtime';
 
 import { captureSignal } from '../engine.js';
 import { UsageError } from '../errors.js';
@@ -21,6 +26,14 @@ interface SignalEnvelopeShape {
     readonly fingerprint: string;
     readonly mutation_authority: false;
     readonly evidence_refs: string[];
+    /**
+     * Where the ask came from, when it came from somewhere (ADR-0028 D-D).
+     * Absent for a Signal a human typed, which has no origin outside this
+     * machine. It is read here because there is exactly one ingress: a poll
+     * submits the same envelope through the same gateway, so this is the only
+     * place an external reference can enter.
+     */
+    readonly external_ref?: SignalRecordJson['external_ref'];
   };
 }
 
@@ -79,6 +92,9 @@ export async function submitSignal(
         causationId: submitted.causationid,
         traceId: session.context.traceId,
         evidenceRefs: submitted.data.evidence_refs,
+        ...(submitted.data.external_ref === undefined
+          ? {}
+          : { externalRef: toDomain(submitted.data.external_ref) }),
       };
 
       await session.apply(captureSignal(session.state, session.context, { signal: record }));

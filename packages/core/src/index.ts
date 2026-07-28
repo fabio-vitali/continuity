@@ -70,6 +70,14 @@ export {
 export { startRunCommand, type StartRunInput, type StartRunResult } from './application/runs.js';
 export { submitSignal, type SubmitSignalResult } from './application/signals.js';
 export {
+  pollTracker,
+  trackerFingerprint,
+  type PolledIssue,
+  type PollTrackerInput,
+  type PollTrackerResult,
+  type TrackerCorrelation,
+} from './application/tracker.js';
+export {
   acceptBrief,
   acceptCase,
   acceptProcedureDefinition,

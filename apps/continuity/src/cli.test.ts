@@ -1867,3 +1867,76 @@ describe('a project Procedure is accepted, pinned, and only then loads', () => {
     expect(stderr()).toContain('never writes a definition file on your behalf');
   });
 });
+
+/**
+ * `continuity poll`, at the surface (ADR-0028 D-I, D-J). Every refusal here is
+ * reachable without a tracker of any kind, because each one fires **before** a
+ * request is built. The path that actually reads a tracker is proven against a
+ * real loopback fixture in the consumer chain, not here.
+ */
+describe('the front door refuses before it reads', () => {
+  /** No credential in this process's environment, whatever the machine carries. */
+  const noCredential = {
+    env: { ...process.env, CONTINUITY_GITHUB_TOKEN: '', GITHUB_TOKEN: '' },
+  };
+
+  it('names the command in the help text, with the token and the least privilege', async () => {
+    await cli(['--help']);
+    expect(stdout()).toContain('continuity poll <owner>/<repo>');
+    expect(stdout()).toContain('CONTINUITY_GITHUB_TOKEN');
+    expect(stdout()).toContain('Issues: read');
+    expect(stdout()).toContain('it opens,');
+  });
+
+  it('refuses without an accepted Profile', async () => {
+    const code = await cli(['poll', 'octo/tiny-orders'], noCredential);
+    expect(code).toBe(2);
+    expect(stderr()).toContain('no reviewed Project Profile');
+  });
+
+  it('refuses a container that is not <owner>/<repo>', async () => {
+    await cli(['init', '--accept', '--reason', 'reviewed-and-accepted']);
+    const code = await cli(['poll', 'octo'], noCredential);
+    expect(code).toBe(2);
+    expect(stderr()).toContain('is not a repository');
+    expect(stderr()).toContain('Nothing was read');
+  });
+
+  it('refuses a second container, rather than quietly reading one of them', async () => {
+    await cli(['init', '--accept', '--reason', 'reviewed-and-accepted']);
+    const code = await cli(['poll', 'octo/one', 'octo/two'], noCredential);
+    expect(code).toBe(2);
+    expect(stderr()).toContain('A poll reads one container');
+  });
+
+  it('refuses with no credential, naming both variables and the least privilege', async () => {
+    await cli(['init', '--accept', '--reason', 'reviewed-and-accepted']);
+    const code = await cli(['poll', 'octo/tiny-orders'], noCredential);
+    expect(code).toBe(2);
+    expect(stderr()).toContain('CONTINUITY_GITHUB_TOKEN');
+    expect(stderr()).toContain('GITHUB_TOKEN');
+    expect(stderr()).toContain('Issues: read');
+    expect(stderr()).toContain('Continuity stores no credential');
+    // Fails closed: no ledger event, and no `.continuity/` change beyond
+    // whatever onboarding already wrote.
+    const ledger = await readFile(join(root, '.continuity', 'ledger', 'events.jsonl'), 'utf8');
+    expect(ledgerEvents(ledger).some((event) => String(event.type).startsWith('signal'))).toBe(
+      false,
+    );
+  });
+
+  it('refuses an API base that is neither https nor loopback http', async () => {
+    await cli(['init', '--accept', '--reason', 'reviewed-and-accepted']);
+    const code = await cli(['poll', 'octo/tiny-orders'], {
+      env: {
+        ...process.env,
+        CONTINUITY_GITHUB_TOKEN: 'not-a-real-token',
+        CONTINUITY_GITHUB_API_BASE: 'http://tracker.example.invalid',
+      },
+    });
+    expect(code).toBe(2);
+    expect(stderr()).toContain('CONTINUITY_GITHUB_API_BASE');
+    expect(stderr()).toContain('https://');
+    expect(stderr()).toContain('Nothing was read');
+  });
+});

@@ -86,7 +86,24 @@ export async function inspectSignal(ports: ApplicationPorts, signalId: string) {
   const state = await readState(ports);
   const signal = state.signals.get(signalId);
   if (!signal) throw new UsageError(`Unknown Signal: ${signalId}`, 'other');
-  return toRecord<Record<string, unknown>>(signal);
+  const record = toRecord<Record<string, unknown>>(signal);
+  // The external reference is shown with the labels every surface owes it
+  // (ADR-0028 D-J): which field is the identity, which two are mutable display
+  // values a rename or a renumber may change, and that a title is **observed**
+  // rather than accepted scope. The labels travel with the data, so no reader
+  // can mistake a tracker's current words for what a person agreed to.
+  if (signal.externalRef !== undefined) {
+    record['external_ref_note'] = {
+      item_id: 'The immutable provider id. This is the identity, and the whole fingerprint.',
+      container: 'Mutable display. A rename changes it and changes nothing else.',
+      display_key: 'Mutable display: the issue number, which the tracker may change.',
+      summary:
+        'The title as observed when this Signal was recorded. The tracker owns the current ' +
+        'text; the record keeps the ask as first observed, forever, append-only.',
+      authority: 'None. A Signal is an ask, and no external field is ever accepted scope.',
+    };
+  }
+  return record;
 }
 
 export async function inspectCase(ports: ApplicationPorts, caseId: string) {

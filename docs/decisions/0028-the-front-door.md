@@ -76,7 +76,49 @@ Nothing is removed from the deferral ledger, and nothing is added to it.
 
 ### D-B. The command: `continuity poll <owner>/<repo>`
 
-_Recorded at checkpoint 4._
+One positional argument, in the provider's own name shape. **No flags beyond
+the globals** — a second container, a filter, a mapping, a cursor and a page
+each have nowhere to be typed. It:
+
+1. requires an accepted Profile — the existing refusal, unchanged;
+2. makes **one bounded read of the provider, before any write lock is taken**. A
+   poll that cannot read records nothing, and no lock is ever held across a
+   network call — which matters, because deferral entry 2's observed trigger is
+   "a user blocked by the lock during a real run";
+3. submits each observed issue through **`submitSignal`, the same Signal Gateway
+   `continuity signal submit` uses**. There is no second ingress path, and the
+   `mutation_authority: false` const, the envelope digest, the fingerprint
+   deduplication and the trace parent all come from it unchanged;
+4. renders the deterministic correlation (D-E);
+5. exits 0, including when the tracker had **zero open issues** — a complete,
+   successful observation of nothing, said in words and distinguished from a
+   failure.
+
+**A poll is not atomic, and that is the decision.** Each Signal is its own
+transition, appended in its own write session. A poll interrupted halfway has
+recorded exactly the facts it observed, and a re-poll is idempotent by
+fingerprint. The cost — one ledger replay per issue — is bounded by the page
+bound and is acceptable at this scale. Stating it here beats implying an
+atomicity nothing provides.
+
+**Order is deterministic:** issues are submitted in ascending immutable-id
+order, computed by the adapter, never in the provider's response order and never
+by timestamp.
+
+**Propose-only is structural, not policed.** `packages/core/src/application/
+tracker.ts` imports `submitSignal` and read-only queries and **nothing else**.
+It has no access to `openCaseCommand`, `acceptCaseCommand`, or
+`startRunCommand`, and cannot acquire it without an import somebody would have
+to write. It is proven as a fact rather than claimed as a property: a test polls
+a tracker with two issues and asserts the poll's **entire ledger footprint** is
+`['signal.captured', 'signal.captured']`, and a re-poll's is two
+`signal.deduplicated` and nothing else. A poll that opens a Case is
+unrepresentable, not merely absent.
+
+**One honest coupling, named.** The domain reads no filesystem, so the CLI lists
+`.continuity/cases/*.case.json` and hands the names in as an input. They are
+**candidates a human chooses between**, never one chosen for them, and a file
+still has no authority by presence.
 
 ### D-C. The port and the one named adapter
 
@@ -195,7 +237,60 @@ increment 16's conversion remains the only seam this project has ever made.
 
 ### D-E. The fingerprint, the edit, and the correlation
 
-_Recorded at checkpoint 4._
+**The fingerprint is `github:issue:<node_id>`** — provider-scoped and built from
+the immutable node id alone. The container is deliberately **not** in it: a node
+id is already globally unique, and including a mutable `owner/repo` would make a
+repository rename mint a second ask for the same issue. A test polls the same
+issue through two different container names and asserts one Signal.
+
+**An edited issue is the same ask.** The node id does not change, so the
+fingerprint does not change, so a later poll records `signal.deduplicated` and
+**no second proposal is made**. This is a statement about the product's model: a
+Signal is the **ask**, and an edit changes the wording of an ask rather than
+making a second one. Putting the content digest in the fingerprint would make
+every typo fix a new proposal — precisely how a front door becomes a noise
+source.
+
+**The edit is still visible, without a new record.** The poll compares the
+freshly observed content digest with the digest the remembered Signal recorded
+and **says which it is** — "its content is unchanged since it was recorded" or
+"its content has changed since it was recorded". That is a derived comparison at
+the surface (§4.8: a derived listing is a query, not a store), and it adds no
+event and no field. What the poll **cannot** say is _what_ changed; showing a
+delta is entry 8's observation machinery and stays out. The readout says that
+limit in words.
+
+**The record remembers the ask as first observed.** A deduplicated observation
+writes no new SignalRecord, so the ledger keeps the title it first saw, forever,
+append-only. A test asserts exactly that: after an edited poll, one Signal, and
+its summary is still the first title. The tracker owns the current text, and the
+readout points at the url.
+
+**The deterministic correlation, propose-only.** For each observed issue, in
+order: **no Case cites its Signal** → propose, by printing the exact, runnable
+`continuity case open --from-signal <sig-id> --from <path>` line together with
+the sentence that **Continuity does not author a definition of done**, and
+naming the committed proposals the project already carries as candidates;
+**exactly one Case cites it** → name the Case and its acceptance and lifecycle,
+and propose nothing; **more than one** → say so and propose nothing, because
+ambiguity is reported and never resolved (R6 §11.5).
+
+Correlation runs against the state as it stood **before** the poll, so a freshly
+recorded ask is always uncited and says so.
+
+**The poll has no privileged ingress, and that is falsifiable.** The envelope
+the poll submits is exactly an envelope a human could have typed and validates
+against the public `signal.schema.json`; `--format json` carries it per item as
+`submitted_envelope`. A domain test resubmits one through `submitSignal` and
+asserts it deduplicates, and consumer scenario n does the same through the
+packed CLI. The envelope's `traceparent` is derived from the command's
+correlation id and the fingerprint, so it is a real W3C value rather than a
+fabricated one.
+
+**The envelope's `source` names the provider and the container, not the host.**
+`github:<owner>/<repo>`. The host the credential reached is an operational fact
+of one poll and belongs in the readout; the record says nothing about
+authentication (D-G).
 
 ### D-F. The scanner is untouched, and the proposal is byte-identical
 
@@ -211,11 +306,56 @@ _Recorded at checkpoint 5._
 
 ### D-I. The poll's refusals, by name
 
-_Recorded at checkpoint 4._
+Each names the rule, fails closed, and records nothing. All six exit **2** — the
+code that already means "the command could not be carried out; no state
+changed", which is exactly true of every one of them:
+
+1. **no credential in the environment** (D-G) — names both variables, the rule
+   that Continuity stores none, and the least privilege the command needs;
+2. **the container argument is not `<owner>/<repo>`** — judged in the provider's
+   own name shape, before anything is built;
+3. **the API base is neither `https://` nor loopback `http://`** (D-C);
+4. **the provider answered non-2xx** — the status and the provider's own
+   bounded, sanitized message, and nothing recorded;
+5. **the body is not the shape the adapter requires, or exceeds its cap** —
+   including a body that is not JSON, a page that is not an array, an entry
+   missing its node id, and a body over 1 MiB, which is discarded unparsed;
+6. **no accepted Profile** — the existing refusal, unchanged, and it fires
+   before the read, so a project with no reviewed configuration never reaches
+   the provider at all.
+
+And the standing one, structural rather than checked: **the poll opens,
+accepts, and authorizes nothing** (D-B).
+
+A seventh case is deliberately **not** a refusal: a second positional argument
+is refused at parse time with "a poll reads one container", because quietly
+reading one of two is worse than reading neither.
 
 ### D-J. What the readout says, and what it may never say
 
-_Recorded at checkpoint 4._
+In order: the host reached and the container read, with the credential sentence;
+how many items the one page held, how many were issues, how many were pull
+requests skipped, and **whether more exist** — never a silent cap; then per
+issue in stable order, the display key **labelled as the number the tracker may
+change**, the immutable id, the title **labelled observed**, the url, and the
+outcome (recorded with its Signal id, or the same ask already recorded, with the
+content comparison); then the correlation (D-E); then the closing sentence that
+nothing was opened, accepted, or authorized, and that a Signal is an ask that
+carries no authority.
+
+An empty tracker gets its own sentence — _"No open issues. That is a complete
+observation of nothing, not a failure"_ — because a successful read of nothing
+and a failed read must never look alike.
+
+**It may never read as** "the issue is tracked", "the Case is linked", "this is
+now scope", "verified", or anything that presents an external mutable field as
+accepted scope (R6 §11.9's own rule).
+
+`continuity inspect signal` shows the external reference with the same labels,
+in the style `inspect case` already uses for a reported model: a sibling
+`external_ref_note` naming which field is the identity, which two are mutable
+display, that the summary is the title **as observed** when the Signal was
+recorded, and that the whole thing carries no authority.
 
 ### D-K. The proof in the chain: consumer scenario n and demo scenario P
 

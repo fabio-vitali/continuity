@@ -39,6 +39,13 @@ export type Command =
       readonly commandBounds: Readonly<Record<string, ReviewedCommandBounds>>;
     }
   | { readonly kind: 'signal-submit'; readonly source: string }
+  /**
+   * One positional argument, in the provider's own name shape. No flags beyond
+   * the globals: a poll reads one container a human named, and everything else
+   * a connector could carry — a cursor, a filter, a mapping, a second page —
+   * is deferred (ADR-0028 D-A).
+   */
+  | { readonly kind: 'poll'; readonly container: string }
   | ({ readonly kind: 'case-open'; readonly fromSignal: string } & (
       | { readonly from: string }
       | {
@@ -249,6 +256,17 @@ export function parseArguments(
       bag.rejectUnknown(GLOBAL_FLAGS);
       if (!third) throw new UsageError('Usage: continuity signal submit <file|->');
       return { options: globals(), command: { kind: 'signal-submit', source: third } };
+    }
+
+    case 'poll': {
+      bag.rejectUnknown(GLOBAL_FLAGS);
+      if (!second) throw new UsageError('Usage: continuity poll <owner>/<repo>');
+      if (third !== undefined) {
+        throw new UsageError(
+          'A poll reads one container. Run it again for another; nothing here follows a list.',
+        );
+      }
+      return { options: globals(), command: { kind: 'poll', container: second } };
     }
 
     case 'case': {

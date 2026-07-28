@@ -4,6 +4,8 @@ import type {
   ListedCase,
   ListedRun,
   ListedSignal,
+  PolledIssue,
+  PollTrackerResult,
   StartRunResult,
 } from '@continuity/core';
 import { describeBoundChanges } from '@continuity/core';
@@ -96,6 +98,102 @@ export function renderInferenceBrief(brief: InferenceBriefResult): string {
       `${brief.procedureId}@${brief.procedureVersion}`,
   );
   return lines.join('\n');
+}
+
+/**
+ * What a poll says (ADR-0028 D-J), in order: the host reached and the container
+ * read, with the credential sentence; what the one bounded page held; each
+ * observed issue, labelled; the deterministic correlation; and the closing
+ * sentence that nothing was opened, accepted, or authorized.
+ *
+ * **What it may never say.** Not "the issue is tracked", not "the Case is
+ * linked", not "this is now scope", not "verified". An external mutable field
+ * is never presented as accepted scope (R6 §11.9), so a title is **observed**
+ * and a number is labelled **mutable**, wherever either appears.
+ */
+export function renderPoll(result: PollTrackerResult): string {
+  const lines: string[] = [
+    `Read ${result.container} at ${result.host}.`,
+    '  The credential came from the environment at the moment of use. It is in no record,',
+    '  and Continuity stores none of it.',
+    '',
+    `One page: ${result.itemsRead} ${result.itemsRead === 1 ? 'item' : 'items'}, of which ` +
+      `${result.issues.length} ${result.issues.length === 1 ? 'is an issue' : 'are issues'} and ` +
+      `${result.pullRequestsSkipped} ${result.pullRequestsSkipped === 1 ? 'is a pull request' : 'are pull requests'}, ` +
+      'skipped — a pull request is not an ask.',
+    result.morePagesExist
+      ? '  There may be more: this command reads one bounded page and does not follow another.'
+      : '  That is every open issue the provider reported.',
+  ];
+
+  if (result.issues.length === 0) {
+    lines.push(
+      '',
+      'No open issues. That is a complete observation of nothing, not a failure —',
+      'the read succeeded and there was nothing to record.',
+    );
+  }
+
+  for (const issue of result.issues) {
+    lines.push(
+      '',
+      `#${issue.displayKey} (the issue number, which the tracker may change) — ${issue.itemId}`,
+      `  observed title: ${issue.observedTitle}`,
+      `  ${issue.url}`,
+    );
+    lines.push(
+      issue.outcome === 'recorded'
+        ? `  Recorded as Signal ${issue.signalId}.`
+        : `  The same ask, already recorded as ${issue.signalId}; nothing was added.` +
+            (issue.contentChanged === undefined
+              ? ''
+              : issue.contentChanged
+                ? '\n    Its content has changed since it was recorded. What changed is not shown:' +
+                  '\n    the tracker owns the current text, and the record keeps the ask as first' +
+                  '\n    observed.'
+                : '\n    Its content is unchanged since it was recorded.'),
+    );
+    lines.push(...correlationLines(issue));
+  }
+
+  lines.push(
+    '',
+    'Nothing was opened, accepted, or authorized. A Signal is an ask, and it carries no',
+    'authority: what a Case means by done, and whether any work is authorized, stay a',
+    "person's to say.",
+  );
+  return lines.join('\n');
+}
+
+function correlationLines(issue: PolledIssue): string[] {
+  const correlation = issue.correlation;
+  if (correlation.kind === 'one-case') {
+    return [
+      `  Case ${correlation.caseId} cites it — ${correlation.acceptance}, ` +
+        `${correlation.lifecycle}: ${correlation.title}`,
+      '  Nothing is proposed for it.',
+    ];
+  }
+  if (correlation.kind === 'many-cases') {
+    return [
+      `  ${correlation.caseIds.length} Cases cite it: ${correlation.caseIds.join(', ')}.`,
+      '  Nothing is proposed: which one you mean is yours to say, and Continuity will not',
+      '  pick for you.',
+    ];
+  }
+  return [
+    '  No Case cites it yet. If you want one, you write what done means:',
+    `    ${correlation.openCommand}`,
+    '  Continuity does not author a definition of done. An issue supplies an ask; the',
+    '  completion conditions are yours, and inventing Checks from prose is the one thing',
+    '  this product exists to refuse.',
+    ...(correlation.candidateProposals.length === 0
+      ? []
+      : [
+          '  Reviewed proposals this project already carries, if one of them is what you mean:',
+          ...correlation.candidateProposals.map((path) => `    ${path}`),
+        ]),
+  ];
 }
 
 export function renderSignals(

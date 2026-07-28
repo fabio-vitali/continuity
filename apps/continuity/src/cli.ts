@@ -1,5 +1,5 @@
-import { readFile } from 'node:fs/promises';
-import { basename, resolve } from 'node:path';
+import { readdir, readFile } from 'node:fs/promises';
+import { basename, join, resolve } from 'node:path';
 import { userInfo } from 'node:os';
 
 import { toRecord } from '@continuity/contracts/runtime';
@@ -19,6 +19,7 @@ import {
   listSignals,
   openCaseCommand,
   openCaseFromProposal,
+  pollTracker,
   previewProfile,
   startRunCommand,
   submitAgentAnswer,
@@ -44,6 +45,7 @@ import {
   atLeast,
   renderInferenceBrief,
   renderCases,
+  renderPoll,
   renderProposal,
   renderRescan,
   renderRunOutcome,
@@ -77,6 +79,15 @@ const HELP = `continuity ${CONTINUITY_VERSION} — observe mode
                                                    rather than confining anything. The command a binding runs
                                                    is never settable: it is the project's own declared script
   continuity signal submit <file|->                validate a Signal envelope, deduplicate by fingerprint, accept it
+  continuity poll <owner>/<repo>                   read a tracker's open issues by their immutable ids,
+                                                   record each as a Signal, and propose — it opens,
+                                                   accepts and authorizes nothing. One bounded page,
+                                                   and it says so when more exist. The credential comes
+                                                   from CONTINUITY_GITHUB_TOKEN, or GITHUB_TOKEN, read
+                                                   at the moment of use: Continuity stores none of it,
+                                                   and it needs only Issues: read on the one repository
+                                                   being polled. Re-polling the same issues records
+                                                   nothing new; an edited issue is the same ask
   continuity case open --from-signal <id> --from <path>
                                                    open a Case from a reviewed proposal file
                                                    (case-proposal.schema.json): a title, an outcome,
@@ -403,6 +414,49 @@ async function dispatch(
       return 0;
     }
 
+    case 'poll': {
+      const result = await pollTracker(ports, envelope, {
+        container: command.container,
+        // The domain reads no filesystem, so the surface tells it what reviewed
+        // proposals this project already carries. They are named as candidates,
+        // never chosen.
+        candidateProposals: await committedCaseProposals(projectRoot),
+      });
+      emit(
+        {
+          provider: result.provider,
+          container: result.container,
+          host: result.host,
+          items_read: result.itemsRead,
+          pull_requests_skipped: result.pullRequestsSkipped,
+          more_pages_exist: result.morePagesExist,
+          recorded: result.recorded,
+          remembered: result.remembered,
+          issues: result.issues.map((issue) => ({
+            item_id: issue.itemId,
+            display_key: issue.displayKey,
+            observed_title: issue.observedTitle,
+            url: issue.url,
+            fingerprint: issue.fingerprint,
+            outcome: issue.outcome,
+            signal_id: issue.signalId,
+            ...(issue.contentChanged === undefined
+              ? {}
+              : { content_changed: issue.contentChanged }),
+            correlation: toRecord(issue.correlation),
+            // The envelope that was submitted, verbatim. Piping it back into
+            // `continuity signal submit -` deduplicates, which is what makes
+            // "a poll has no privileged ingress" falsifiable (ADR-0028 D-E).
+            submitted_envelope: issue.envelope,
+          })),
+        },
+        renderPoll(result),
+      );
+      // A complete observation of nothing is a success, said in words above and
+      // distinguished from a failure here.
+      return 0;
+    }
+
     case 'case-open': {
       const opened =
         command.from !== undefined
@@ -698,6 +752,25 @@ async function dispatch(
       deps.stdout(`${JSON.stringify(record, null, 2)}\n`);
       return 0;
     }
+  }
+}
+
+/**
+ * The reviewed Case proposals this project already carries. A poll names them
+ * as candidates a human may choose between when an ask has no Case — never one
+ * chosen for them, and never a file with any authority by presence.
+ */
+async function committedCaseProposals(projectRoot: string): Promise<string[]> {
+  try {
+    const dir = join(projectRoot, '.continuity', 'cases');
+    const names = await readdir(dir);
+    return names
+      .filter((name) => name.endsWith('.case.json'))
+      .sort()
+      .map((name) => `.continuity/cases/${name}`);
+  } catch {
+    // No directory is the ordinary case: a project need not carry any.
+    return [];
   }
 }
 
