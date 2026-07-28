@@ -138,6 +138,7 @@ export type {
   ModelInvocationRequest,
   ModelInvocationResult,
   ModelInvocationUsage,
+  ObservedIssue,
   ProfileStorePort,
   ProjectScannerPort,
   ProjectScanOptions,
@@ -151,6 +152,8 @@ export type {
   SpanOptions,
   TelemetryPort,
   TestReportPort,
+  TrackerObservation,
+  TrackerObservationPort,
   WorkspaceDiff,
 } from './ports.js';
 export {

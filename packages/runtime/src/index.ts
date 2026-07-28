@@ -39,6 +39,11 @@ export {
   type OfficialDefinitionSourceOptions,
 } from './definitions.js';
 export {
+  GITHUB_PUBLIC_API_BASE,
+  GitHubIssuesSource,
+  type GitHubIssuesSourceOptions,
+} from './github-issues-source.js';
+export {
   assertProjectBriefNamespace,
   briefIdentityFromFilename,
   ProjectBriefSource,

@@ -50,6 +50,7 @@ import type {
   ModelInvocationPort,
   ModelInvocationRequest,
   ModelInvocationResult,
+  ObservedIssue,
   ProfileStorePort,
   ProjectScannerPort,
   ProjectScanOptions,
@@ -58,6 +59,8 @@ import type {
   SpanHandle,
   TelemetryPort,
   TestReportPort,
+  TrackerObservation,
+  TrackerObservationPort,
   WorkspaceDiff,
 } from './ports.js';
 
@@ -732,6 +735,27 @@ export class BoundsHonouringScanner implements ProjectScannerPort {
   }
 }
 
+/**
+ * A tracker that has nothing to say. The default: a domain test that does not
+ * poll must not be able to observe anything by accident, and one that does
+ * hands in its own double.
+ */
+export class StubTracker implements TrackerObservationPort {
+  constructor(private readonly issues: readonly ObservedIssue[] = []) {}
+
+  async observeOpenIssues(container: string): Promise<TrackerObservation> {
+    return {
+      provider: 'github',
+      container,
+      host: 'tracker.invalid',
+      issues: this.issues,
+      itemsRead: this.issues.length,
+      pullRequestsSkipped: 0,
+      morePagesExist: false,
+    };
+  }
+}
+
 export interface TestPortsOverrides {
   readonly ids?: IdGenerator;
   readonly ledger?: LedgerPort;
@@ -746,6 +770,7 @@ export interface TestPortsOverrides {
   readonly models?: ModelInvocationPort;
   readonly submissions?: AnswerSubmissionStorePort;
   readonly telemetry?: TelemetryPort;
+  readonly tracker?: TrackerObservationPort;
 }
 
 export function createTestPorts(overrides: TestPortsOverrides = {}): ApplicationPorts {
@@ -772,6 +797,7 @@ export function createTestPorts(overrides: TestPortsOverrides = {}): Application
     models: overrides.models ?? new StubModelInvocation(),
     sourceRevision: { read: async () => ({ head: 'f'.repeat(40), dirty: false }) },
     submissions: overrides.submissions ?? new InMemorySubmissionStore(),
+    tracker: overrides.tracker ?? new StubTracker(),
   };
 }
 

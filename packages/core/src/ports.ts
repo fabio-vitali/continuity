@@ -309,6 +309,72 @@ export interface ModelInvocationPort {
 }
 
 /**
+ * One open issue, as a provider-neutral bounded record (ADR-0028 D-C).
+ *
+ * There is deliberately no `body`, `state`, `labels`, `assignees`, `author`, or
+ * `comments` field. The tracker owns the discussion; what a Signal needs is the
+ * ask and a way to point at it. The body reaches this record only as part of
+ * `contentDigest`, which is what makes "the same ask, and its content has
+ * changed" sayable without the content ever being stored.
+ */
+export interface ObservedIssue {
+  /** The provider's immutable node id. The identity, and the whole fingerprint. */
+  readonly itemId: string;
+  /** The issue number as a string. Mutable, and labelled as such wherever it appears. */
+  readonly displayKey: string;
+  /** The title as the provider reported it — sanitized and bounded, and always **observed**. */
+  readonly title: string;
+  readonly url: string;
+  /** sha256 over the material fields the provider reported, canonically joined. */
+  readonly contentDigest: string;
+}
+
+/** One bounded read of one tracker container. */
+export interface TrackerObservation {
+  readonly provider: 'github';
+  /** The `<owner>/<repo>` the human named. Mutable display, never an identity. */
+  readonly container: string;
+  /**
+   * The host the credential was actually sent to. Every readout names it, so no
+   * poll is ambiguous about where the operator's credential went.
+   */
+  readonly host: string;
+  /** The open issues, in ascending immutable-id order. */
+  readonly issues: readonly ObservedIssue[];
+  /** How many items the one page held, issues and pull requests alike. */
+  readonly itemsRead: number;
+  /**
+   * Items the provider returned that are **not issues**. The REST issues
+   * endpoint returns pull requests as issues; they are skipped and counted, and
+   * the count is stated. Getting this wrong silently is how a front door
+   * becomes a noise source.
+   */
+  readonly pullRequestsSkipped: number;
+  /**
+   * Whether more than this one bounded page exists. It errs toward "yes": a
+   * full page with no `next` link is reported as "there may be more", because
+   * a silent cap is the one thing a bounded read may never be.
+   */
+  readonly morePagesExist: boolean;
+}
+
+/**
+ * What a tracker can be asked about itself (ADR-0028 D-C).
+ *
+ * One method, and it **reads**. There is no `plan_effect`, no `apply_effect`,
+ * no `reconcile`, and no `health`: writing a tracker is §6 step 3's, and the
+ * observation machinery around it is deferral entry 8's. A port with one
+ * read method is what makes "the poll opens, accepts and authorizes nothing"
+ * structural rather than policed.
+ *
+ * It is called **before any write lock is taken**. A poll that cannot read
+ * records nothing, and no lock is ever held across a network call.
+ */
+export interface TrackerObservationPort {
+  observeOpenIssues(container: string): Promise<TrackerObservation>;
+}
+
+/**
  * The consumer answers file, as text. Reading serves every replay channel;
  * writing exists for exactly one command — `continuity agent submit` — which
  * writes the Case-bound `submissions` section on behalf of an external coding
@@ -486,6 +552,8 @@ export interface ApplicationPorts {
   readonly models: ModelInvocationPort;
   readonly submissions: AnswerSubmissionStorePort;
   readonly sourceRevision: SourceRevisionPort;
+  /** The one tracker a poll may read. Present always; it refuses when it has no credential. */
+  readonly tracker: TrackerObservationPort;
   /**
    * Where the application reports something it did that the operator did not
    * ask for and should still know about — the same channel the ledger and the

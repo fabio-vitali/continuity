@@ -13,6 +13,7 @@ import {
   CatalogRoutedAnswerSource,
   ChildProcessCommandRunner,
   GitCloneWorkspace,
+  GitHubIssuesSource,
   GitSourceRevisionReader,
   OfficialCheckEvaluators,
   OfficialDefinitionSource,
@@ -120,6 +121,17 @@ export function compose(options: CompositionOptions): Composition {
   // adapter is composed, and a Procedure naming a live entry fails closed.
   const apiKey = options.env['ANTHROPIC_API_KEY'];
 
+  // The same rule for the tracker credential (ADR-0028 D-G). Continuity
+  // **stores** no credential: it reads the variable here, at the moment of use,
+  // and hands it on as an opaque value. Two names, resolved in order — the
+  // product-namespaced one first so that a deliberate handover always wins,
+  // then the ecosystem's de facto standard, which is what a developer already
+  // has and what CI already injects. Unlike the model adapter this one is
+  // composed either way: with no credential it refuses **by name**, which is a
+  // better answer than a missing port.
+  const trackerToken = options.env['CONTINUITY_GITHUB_TOKEN'] ?? options.env['GITHUB_TOKEN'] ?? '';
+  const trackerApiBase = options.env['CONTINUITY_GITHUB_API_BASE'];
+
   const ports: ApplicationPorts = {
     clock,
     ids,
@@ -141,6 +153,12 @@ export function compose(options: CompositionOptions): Composition {
     checks: new OfficialCheckEvaluators(),
     reports: new TapTestReport(),
     sourceRevision: new GitSourceRevisionReader({ cwd: options.projectRoot }),
+    // The one tracker a poll may read: one bounded authenticated GET, and no
+    // write method anywhere in the port or the adapter.
+    tracker: new GitHubIssuesSource({
+      token: trackerToken,
+      ...(trackerApiBase === undefined ? {} : { apiBase: trackerApiBase }),
+    }),
     ...(options.warn ? { warn: options.warn } : {}),
     // Who answers an `agent` step is declared per catalog entry and routed on
     // that declaration alone: replay and submission read the consumer file,

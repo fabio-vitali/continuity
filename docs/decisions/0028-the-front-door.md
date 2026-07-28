@@ -80,7 +80,62 @@ _Recorded at checkpoint 4._
 
 ### D-C. The port and the one named adapter
 
-_Recorded at checkpoint 3._
+A **tracker observation port** in `packages/core/src/ports.ts`, beside
+`ModelInvocationPort` and `DelegatedWorkspacePort`: **one method**,
+`observeOpenIssues(container)`, returning provider-neutral bounded records.
+Nothing else. R6 §11.3's other six ports — `plan_effect`, `apply_effect`,
+`reconcile_effect`, `validate_mapping`, `fetch_item`, `health` — are step 3's
+and entry 8's. A port with one read method is what makes "the poll opens,
+accepts and authorizes nothing" structural rather than policed: there is no
+write method, and nowhere for one to be added.
+
+**One adapter, named**, in `packages/runtime/src/github-issues-source.ts`, built
+to `anthropic-messages-source.ts`'s pattern and for the same reasons:
+
+- **REST, not GraphQL.** One bounded `GET` of the repository's issues, reading
+  each item's `node_id` — the same immutable global identity GraphQL exposes as
+  `id`. No query language, no GraphQL error envelope, no SDK: the published
+  bundle declares zero runtime dependencies and this is one bounded request.
+- **Pull requests are filtered out and named.** The REST issues endpoint returns
+  pull requests as issues. An item carrying the pull-request marker is not an
+  issue, is skipped, and the count of skipped items is stated in the readout.
+- **Bounded everything:** `state=open`, one page at the provider's maximum
+  (`per_page=100`), a deterministic sort (`sort=created&direction=asc`), a named
+  response cap (1 MiB, read as text **before** parsing so the cap is real), and
+  a 30-second request timeout. **No retries, no backoff, no streaming.** The
+  model adapter has _no_ timeout; that asymmetry is filed as an observation
+  here, not fixed.
+- **Structural discard.** The response is parsed into exactly the five fields
+  `ObservedIssue` declares. The body, labels, assignees, author, milestone,
+  reactions and comment count die in the adapter — there is no field for them.
+  The issue **body never leaves the adapter except as a digest**.
+- **The credential is opaque:** it arrives from the composition root, goes into
+  the request header, and appears in no port type, no event, no evidence
+  payload, no span attribute, and no error message. Errors are built from the
+  HTTP status and the provider's own bounded, sanitized `message`; request
+  headers are never serialized.
+- **Titles are sanitized and bounded** with the existing `sanitizeText` before
+  they become a Signal's `summary`.
+- **Order is ascending immutable-id order**, computed by the adapter, never the
+  provider's response order and never a timestamp.
+- **Unit-tested hermetically with an injected `fetchImpl`**, fifteen tests: the
+  request shape, the auth header, the node-id read, the structural discard, the
+  pull-request filter, the ordering, the more-pages answer, title sanitization,
+  and every refusal.
+
+**The API base comes from the environment** (`CONTINUITY_GITHUB_API_BASE`,
+defaulting to `https://api.github.com`). This is the one place the chain's fake
+reaches into the product's configuration, and the trade is stated rather than
+hidden. It is justified independently of testing — GitHub Enterprise Server is a
+real deployment and every GitHub client has this setting — and it is bounded: an
+absolute `https://` URL, or `http://` restricted to a loopback host, with
+anything else refused by name. The readout **always names the host it reached**,
+so no poll is ambiguous about where the operator's credential went.
+
+**More pages: the ambiguity resolves toward "there may be more".** A `next` link
+in the `Link` header is the provider's own answer; a full page without one is
+ambiguous, and the adapter reports it as "more may exist". Reporting "that is
+all" would be the silent cap a bounded read may never make.
 
 ### D-D. The immutable external reference, and the version it moves
 
@@ -188,7 +243,37 @@ _Recorded at checkpoint 8._
 
 ## Mechanical deviations from the implementation handoff
 
-_Recorded as they happen._
+**1. The redaction layer could not redact the tracker provider's own token
+shape, and it was repaired red-first.** The handoff plans no change to
+`sanitize.ts`. A test asserting that an unreachable-provider message carries no
+credential failed:
+
+```text
+AssertionError: expected 'The tracker at api.github.com could n…' not to contain 'github_pat_11ABCDEFG…'
+Received: "The tracker at api.github.com could not be reached: connect ECONNREFUSED
+127.0.0.1:443 (using github_pat_11ABCDEFG0123456789012345678901234567890123456789).
+Nothing was recorded, and nothing falls back."
+```
+
+The cause is one character. `SECRET_PATTERNS`' third needle is
+`/\b[A-Za-z0-9_-]*(?:sk|pat)-[A-Za-z0-9_-]{16,}\b/g` — it requires `pat-` with a
+**hyphen**, and every GitHub token uses an underscore (`github_pat_…`, `ghp_…`,
+`gho_…`, `ghs_…`, `ghr_…`). This is a defect on the **shipped** path, not a new
+one: a worker's stdout, a test's log, or a command's stderr could already carry
+a GitHub token into a sanitized preview, and increment 20 is simply the first
+increment to point a test at it.
+
+Repaired at the redaction layer rather than at the one call site, because that
+is where the rule lives, with a new `sanitize.test.ts` pinning every credential
+shape this product can meet. It is a **repair**, not a capability: two needles,
+no new field, no new surface, no format change.
+
+**2. One test outside this increment's subject needed one line.**
+`studio-fixture.test.ts` compiles `signal.schema.json` standalone; now that the
+envelope references the shared definitions, the test adds `common` to its Ajv
+instance exactly as the run-explanation test beside it already does.
+`cli.test.ts`'s byte-identical-ledger assertion moved from `"0.5.0"` to
+`"0.6.0"`, which is the version move itself.
 
 ## Consequences
 

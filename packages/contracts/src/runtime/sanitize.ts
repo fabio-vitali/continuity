@@ -25,6 +25,13 @@ const SECRET_PATTERNS: readonly RegExp[] = [
   /\b(api[_-]?key|secret|token|password|passwd|authorization)\b(\s*[:=]\s*)(\S+)/gi,
   /\bBearer\s+[A-Za-z0-9._~+/-]{8,}=*/g,
   /\b[A-Za-z0-9_-]*(?:sk|pat)-[A-Za-z0-9_-]{16,}\b/g,
+  // The tracker provider's own token shapes, which use `_` where the needle
+  // above requires `-` (ADR-0028, deviation 1). Found by a test asserting that
+  // an unreachable-provider message carries no credential, and repaired here
+  // rather than at the one call site: this is the redaction layer, and a
+  // worker's stdout or a test's log can carry one of these just as easily.
+  /\bgh[pousr]_[A-Za-z0-9]{16,}\b/g,
+  /\bgithub_pat_[A-Za-z0-9_]{16,}\b/g,
 ];
 
 /** Machine-identifying path roots masked when a caller-supplied literal missed them. */
