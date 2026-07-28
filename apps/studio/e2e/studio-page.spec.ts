@@ -49,7 +49,10 @@ async function capture(
       document.body.scrollTop = 0;
       window.scrollTo(0, 0);
     });
-    await page.screenshot({ path: resolve(reviewScreenshots, file), fullPage: options.fullPage });
+    await page.screenshot({
+      path: resolve(reviewScreenshots, file),
+      ...(options.fullPage === undefined ? {} : { fullPage: options.fullPage }),
+    });
   } catch (error) {
     test.info().annotations.push({
       type: 'screenshot-not-captured',
