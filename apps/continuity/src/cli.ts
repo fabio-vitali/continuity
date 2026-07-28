@@ -194,7 +194,13 @@ Exit codes
   1  a typed domain outcome that is not success — a Run's execution failed, its
      verification did not pass, or the reviewed mode forbids the Procedure
   2  usage, validation, or a fail-closed persistence failure; no state changed
-  3  the single-writer lock is held by a live writer
+  3  another Continuity command, or another Run, holds this project. "Not now",
+     not a failure of the work: retry later. A Run no longer blocks ordinary
+     commands — only a second Run is refused while one is executing
+
+Continuity has no scheduler and installs no timer. If you want these commands on
+one, write the line yourself in cron or launchd; Continuity does not read it and
+does not know it exists. See "Run it on a timer" in the README.
 
 Observe mode means Continuity writes nothing outside .continuity/. It does not
 sandbox the project's own declared test command.

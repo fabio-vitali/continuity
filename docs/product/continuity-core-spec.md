@@ -23,16 +23,16 @@
 > safety/privacy boundaries. Where the two overlap, **this document governs and
 > the architecture document stops restating it.**
 >
-> **§6's destination, "Flow 1", is half built.** Its **step 1 (delegation) landed
-> in increment 17** (ADR-0025) and its **step 2 (GitHub intake, polling only)
-> landed in increment 20** (ADR-0028), each as its own increment and its own ADR,
-> on the owner's explicit product decisions of 2026-07-27 and 2026-07-28 — which
-> is exactly what §7 says an owner-fireable trigger is. **Steps 3 and 4 had their
-> triggers fired on 2026-07-28** (§6's header note), which adopts the build order
-> and nothing else: each still needs its own increment and its own ADR before one
-> line is built toward it, and as of increment 20 **no line has been** — step 3,
-> which has Continuity itself pushing a branch and opening a pull request, is
-> untouched.
+> **§6's destination, "Flow 1", is built.** Step 1 (delegation) landed in
+> increment 17 (ADR-0025), step 2 (GitHub intake, polling only) in increment 20
+> (ADR-0028), step 3 (the candidate branch and the pull request) in increment 21
+> (ADR-0029), and step 4 (continuous operation, where C3 landed) in increment 22
+> (ADR-0030) — each as its own increment and its own ADR, on the owner's explicit
+> product decisions of 2026-07-27 and 2026-07-28, which is exactly what §7 says an
+> owner-fireable trigger is. Each landed the **minimal form §6 describes and
+> nothing else**; the machinery halves of entries 2 and 6 keep their own observed
+> triggers, and nothing was removed from the deferral ledger. What remains fired
+> and unbuilt is entry 12, the runtime-backed Studio.
 
 - **Status:** Review Draft — proposed simplicity baseline; direction, not an authorization.
 - **Entered this repository:** increment 15, 2026-07-26 (ADR-0023 D-E). The reference
@@ -139,15 +139,33 @@ This protects invariant 1 at this scale. Fourteen increments, two consumers, six
 Nestfolio runs, and forty-plus byte-identical foreign-file verifications have not
 produced one lost or corrupted fact.
 
-### 4.2 Process model: a short-lived CLI and one lock
+### 4.2 Process model: a short-lived CLI and two locks, one mechanism
 
-Continuity is a CLI process that starts, takes one lock, does one thing, appends facts,
-and exits. Concurrent invocations are excluded by the existing writer lock. If a run is
-long, it may execute as a detached process that reports its outcome back through a
-normal command — an observation like any other. There is no supervisor daemon, no
-queue, no lease, no fencing epoch, and no heartbeat, because there is no concurrency to
-coordinate: one human, one machine, one thing at a time. This has not hurt once in 14
-increments.
+Continuity is a CLI process that starts, does one thing, appends facts, and exits.
+**Nothing detaches**: a run executes synchronously inside the invocation that started it,
+and there is no supervisor daemon, no queue, no lease, no fencing epoch, and no
+heartbeat.
+
+What changed at §6 step 4 (increment 22, ADR-0030, and it is where C3 landed) is when the
+writer lock is held. It is now taken **per transition**: a run opens a short write
+session for `run.started`, one for each recorded step, one for the transition that ends
+it, and holds nothing in between. **No step executes while it is held** — no child
+process, no network request, no model call — so **a long run no longer blocks a short
+command**. Recording a Signal while your own run executes is an ordinary thing to do, and
+it was not before.
+
+That release needed evidence to stay sound, because the interruption rule used to read "a
+run left pending while nobody holds the lock belonged to a process that is gone". The
+evidence is a **run lock**: the same PID file mechanism in a second instance, held by a
+run for its whole duration, probed with `kill(pid, 0)`, reclaimed loudly when its holder
+is gone. A run is recorded as interrupted when it is pending **and no live run lock
+exists**, and the same lock is what keeps **one run at a time** — a second `run start`
+refuses at exit 3, naming a run rather than a command. Both files live in
+`.continuity/lock/`, under the one ignore pattern that was already there.
+
+It is a PID file and not a lease: no renewal, no fence, no expiry, and no second writer to
+coordinate with. One human, one machine, one run at a time. What this does **not** buy is
+concurrent runs, which stay refused (§7 entry 2's machinery half).
 
 ### 4.3 Authority: two approvals, and what actually binds them
 
@@ -178,6 +196,17 @@ approves, and `scope` is where that name goes. It does **not** fire entry 3: tha
 is about re-deriving _what the approver saw_, which is unchanged and still pinned by
 digest at every load; this is a different fact — _what the approval permits_ — and it lands
 in the field built to hold it.
+
+**That grant authorizes exactly one published candidate** (increment 22, ADR-0030 D-H).
+It is **derived, not stored**: a grant is spent once the ledger records a publish step
+citing that Decision whose _observed_ remote ref sha is non-null — observed, not
+attempted, because a push the provider never confirmed consumed nothing. No field, no
+event, no record and no noun was added for it; it is reconstructed exactly as the digest
+bindings above are. On every ordinary path the bound was already structural (publishing
+satisfies the completion conditions, which completes the Case, and no run starts on a Case
+that is not open); what the derivation closes is the one interleaving that escaped it — a
+run that published and was then interrupted. A human notices that. A timer does not, which
+is why the bound is the product's rather than the operator's.
 
 So invariant 4 holds today — but it holds because the loaders recompute, not because the
 authorization record says what it authorized. That residue is real, and it is entry 3's
@@ -244,6 +273,13 @@ human's: merging, closing, commenting, labelling, deleting a branch. Those are n
 disabled, they are absent — the publication port declares the two operations and there is
 nowhere for a third, and a boundary guard refuses one being written in any tracked source.
 Merging in particular stays human, on the provider, always.
+
+**One human act, one published candidate** (increment 22, ADR-0030 D-H). The grant is
+spent by the first candidate the provider confirms it holds, and a further publish needs
+a new `case accept --may-publish`. That bound is what makes the effect safe to reach from
+an unattended caller: however often a schedule fires the line, Continuity publishes once
+per act of approval. The number of _runs_ a schedule may start is the operator's business
+and is bounded by nothing here (§9).
 
 Everything Continuity does **not** perform is still the human's, and Continuity records
 that it happened, as Signals and facts — which is what every Nestfolio adoption commit
@@ -365,28 +401,36 @@ structural instead of behavioral, and "the process finished, the verification di
 pass" becomes one Run's two fields instead of a join the reader has to perform. **Landed in increment 16 (ADR-0024).** `rejected` and `cancelled` deliberately did **not** enter the enums — no
 shipped transition can produce either.
 
-**C3. No long work under the writer lock — filed with entry 4, not adopted.**
-`run start` already records `run.started` durably before executing, but the whole
-procedure — model calls, command execution, Check evaluation — runs inside
-`withWriteSession`, holding the writer lock throughout (`runs.ts`). The obvious
+**C3. No long work under the writer lock. Landed in increment 22 (ADR-0030).**
+`run start` recorded `run.started` durably before executing, but the whole procedure —
+model calls, command execution, Check evaluation, the delegated worker, the push — ran
+inside one `withWriteSession`, holding the writer lock throughout (`runs.ts`). The obvious
 correction — keep the transitions exactly as they are and release the lock between
 them — is **wrong as stated**, and increment 15 established why in the code (ADR-0023
-D-C): `recordInterruptedRuns` (`context.ts`) treats status `running` as proof that a
+D-C): `recordInterruptedRuns` (`context.ts`) treated a Run left pending as proof that a
 process is gone, and that inference is sound _only_ because the lock is held for the
 whole Run. Release the lock between transitions and a second `continuity` invocation
 acquires it, sees a Run that is genuinely executing, and records it as interrupted —
 corrupting the record of a live Run, which is worse than the constraint C3 removes.
-Making it sound needs evidence of process liveness that survives lock release; the lock
-file already carries pid, host and a `kill(pid, 0)` probe, but that evidence _is_ the
-lock, and moving it onto the Run record means a new persisted field — and a persisted
-pid is _weaker_ evidence, since it outlives the process and is subject to pid reuse.
-C3 is therefore filed with **entry 4** (the delegated-run loop), not entry 2 (the
-supervisor): it lands _with_ the first delegated-run increment, where detached execution
-makes a liveness marker meaningful and where a schema revision is happening anyway.
-Filing it against the supervisor would bury it behind a trigger that will never fire.
-Increment 15 pinned the premise instead — a test asserts the writer lock is held across
-the entire Run, so whoever later lands C3 trips a red test rather than silently
-corrupting a live Run's record.
+C3 was therefore **cut** in increment 15 and filed with **entry 4**, and increment 15
+pinned the premise instead: a test asserted the writer lock was held across the entire
+Run, so whoever later landed C3 would trip a red test rather than silently corrupt a live
+Run's record.
+
+**What actually landed, in increment 22, is the correction _plus_ the evidence that makes
+it sound.** Each transition takes the writer lock, appends, and gives it back; no step
+executes while it is held. A Run holds a **run lock** of its own for its whole duration —
+the same PID-file mechanism in a second instance, not a lease — and the interruption rule
+gained the clause that was implicit: pending **and no live run lock**. That answers
+ADR-0023 D-C's objection rather than ignoring it: the objection was to _persisting_ a pid
+on an append-only record, where it outlives the process and can never be removed, not to
+pid evidence as such. A lock file has the opposite lifetime. The same lock keeps one Run
+at a time, so releasing the writer lock admits no concurrency; entry 2's machinery half
+(leases, fences, queues, heartbeats) keeps its own observed trigger and none of it was
+built. Increment 15's pin was **replaced by its inverse**, in place, and the replacement
+was shown failing against the pre-C3 code before one line of it was made true.
+
+**All eight course corrections are now landed.**
 
 **C4. A Run names the source revision it ran against.**
 No persisted record carries a source baseline: `run.schema.json` pins Procedure and
@@ -480,8 +524,11 @@ first consumer not owned by us commits a ledger — that event is the deadline t
 this cheap today and a migration project afterward.
 
 **Increment 16 landed that whole revision — C1, C2, C4, C5, C6b and C8 — as one
-increment (ADR-0024), while the deadline was still open.** Of the eight course
-corrections, only C3 remains, cut and filed with entry 4.
+increment (ADR-0024), while the deadline was still open.** **Increment 22 landed C3
+(ADR-0030)**, the last of the eight — at §6 step 4 rather than with entry 4, because
+that is where a caller who is not a person makes the constraint ordinary rather than
+theoretical, and it landed with the run lock that makes the correction sound.
+**All eight course corrections are landed.**
 
 **A standing exception to the catalog's demotion.** C1, C3, C6 and the rejected
 ID change all came from one place: the catalog's baseline-hazard table (§16.2), a
@@ -495,25 +542,36 @@ this C-series, not as a deferred mechanism waiting for permission.
 Its rows not yet disposed of, so that none of them is quietly lost: `evidence.ts` accepts
 and later reads raw paths (harmless while every path is the runtime's own — revisit when
 entry 4 lets a worker name one); `projection.ts` copies whole maps per event (this is
-entry 18's replay budget wearing different clothes); `lock.ts` is a PID file and not a
-lease (deferred with the supervisor, entry 2); `--actor` is an unauthenticated display
-claim and the product should never call it more (true at one OS user, and the sentence
-that says so belongs in the CLI's own help before a second surface exists, entry 11);
-the fixture Studio's states prove nothing about a runtime (entry 12, already stated in
-§4.8).
+entry 18's replay budget wearing different clothes); `--actor` is an unauthenticated
+display claim and the product should never call it more (true at one OS user, and the
+sentence that says so belongs in the CLI's own help before a second surface exists,
+entry 11); the fixture Studio's states prove nothing about a runtime (entry 12, already
+stated in §4.8).
+
+Three of its rows were re-read in increment 22, because C3 changed the shipped code
+directly beneath them (ADR-0030). Its `context.ts` row ("writer session encloses callback
+work") and its `runs.ts` row ("model/commands may run while writer lock is held") name
+exactly what C3 fixed, and the fix is the one this document describes rather than the
+catalog's — no v2 writer path, no supervisor. Its `lock.ts` row ("PID file is not an
+operation lease/fence") is **accepted and deliberately not acted on**: the run lock is a
+second PID file and not a lease, said in as many words, and the catalog's own treatment
+for that row — "use only to stop the legacy writer during cutover; never translate it
+into a live v2 claim" — is migration guidance for a cutover that is not happening. The
+row stays on this list, with the supervisor (entry 2), unchanged.
 
 ## 6. The destination — Flow 1 in core form
 
-> **Status, 2026-07-28: every owner-fireable trigger on this path is fired, and the
-> first two steps have landed.** Step 1 (delegation, §7 entry 4) was fired 2026-07-27
-> and landed in increment 17 (ADR-0025); step 2 (GitHub intake, §7 entry 7) was fired
-> 2026-07-28 and landed in increment 20 (ADR-0028); entries 6 and 2 — steps 3 and 4 —
-> and entry 12 (the runtime-backed Studio) were fired by the owner's product decision
-> recorded in `docs/engineering/development-loop.md` § "Standing decisions". Firing a
-> trigger admits the **minimal form described below and nothing else**: **steps 3 and 4**
-> each still need their own increment and their own ADR before a line is built toward
-> them, the _machinery_ halves of entries 2 and 6 keep their own observed triggers, and
-> nothing was removed from the deferral ledger.
+> **Status, 2026-07-28: every owner-fireable trigger on this path is fired, and all four
+> steps have landed.** Step 1 (delegation, §7 entry 4) was fired 2026-07-27 and landed in
+> increment 17 (ADR-0025); step 2 (GitHub intake, §7 entry 7) was fired 2026-07-28 and
+> landed in increment 20 (ADR-0028); step 3 (minimal external effects, §7 entry 6) was
+> fired 2026-07-28 and landed in increment 21 (ADR-0029); step 4 (continuous operation,
+> §7 entry 2) was fired 2026-07-28 and landed in increment 22 (ADR-0030). Entry 12 (the
+> runtime-backed Studio) was fired with them and has not landed. Firing a trigger admitted
+> the **minimal form described below and nothing else**: the _machinery_ halves of entries
+> 2 and 6 keep their own observed triggers, nothing was removed from the deferral ledger,
+> and **Flow 1's sentence is now true end to end** — with the last clause still a person's:
+> a human merges it, or does not.
 
 The catalog's "Flow 1 — from GitHub issue to verified PR" is not a defense, and the
 calibration rule must not be allowed to cut it: it is the product's own definition of
@@ -574,9 +632,27 @@ they are Flow 1. In build order:
 4. **Continuous operation** (§7 entry 2). When intake and runs should happen while
    nobody is typing, the same commands run on a timer — cron/launchd first. A small
    resident process after that is **packaging, not architecture**: course-correction C3
-   already moves every long-running thing outside the writer lock, so a daemon adds a
+   moves every long-running thing outside the writer lock, so a daemon would add a
    scheduler around existing short commands, nothing more. Leases, fences, queues, and
    heartbeats remain behind the observed-concurrency trigger even then.
+   **Landed in increment 22 (ADR-0030), and it added no product surface at all.** The
+   honest reading of "the same commands run on a timer" is the literal one: the timer is
+   `cron` or `launchd`, the line is one the operator writes, and Continuity does not
+   install it, read it, or know it exists. There is no `continuity schedule`, no
+   `--once`, no `--interval`, and no file the product writes outside `.continuity/`. What
+   shipped instead is what makes an unattended line honest and safe: **C3**, so a poll
+   fired during a run succeeds rather than exiting 3 — the sentence above became true here
+   rather than earlier, and ADR-0023 D-E filed that discrepancy for this increment to
+   inherit; **the run lock**, so one run at a time survives the release and a crashed run
+   is still recorded honestly; and **one published candidate per grant**, so a schedule
+   can fire as often as it likes and Continuity still publishes once per human act. What
+   stayed cut: the daemon, every scheduler surface, `run cancel` and cancellation states,
+   detached execution, and any **chooser** — nothing in this product selects a Case, a
+   Procedure or a Signal to act on, because that is policy-based auto-run and invariant 4
+   defers it explicitly. A timer that runs `continuity poll` needs nothing chosen; a timer
+   that runs `continuity run start` needs a Case and a Procedure, and the human names
+   them. That is not a shortfall — it is the human floor, in the place the product already
+   puts it.
 
 Flow 1 does not stay at eight nouns, and should not pretend to: step 1 adds a
 digest-pinned Brief, step 2 an external reference (an immutable provider id, not a
@@ -585,8 +661,11 @@ none becomes a destination or grows a lifecycle of its own, and the budget in §
 describes the core rather than the destination. Step 3's three facts entered as **fields
 on a Run's step** and added no noun at all: no `continuity publish` command, no
 publication id, no publication query, and no lifecycle — an effect happens only inside a
-Run, only from a reviewed Procedure, only under a granted Decision. Naming the growth is what keeps it from
-happening by accident.
+Run, only from a reviewed Procedure, only under a granted Decision. **Step 4 added no noun
+and no record at all**: the run lock is a _mechanism_, in the same class as the writer
+lock, the ledger and the projection, and one published candidate per grant is a _derived
+fact_ over events the ledger already carried. The timer is not in the product. Naming the
+growth is what keeps it from happening by accident.
 
 What stays out of Flow 1 even at its end state: the webhook inbox (polling suffices for
 one-to-five users), the Effect Broker apparatus, the private Git state channel and
@@ -618,7 +697,7 @@ of entries 2 and 6 still wait on their own observed triggers.
 | #   | Deferred mechanism (catalog ref)                                                                                  | Simplest stand-in today                                                                                                                                                                             | Trigger that re-admits it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | --- | ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1   | Private bare-Git state channel, CAS acceptance, 20-gate Stage-0 spike, migration seal/genesis (R1 §6, §16, §19.1) | JSONL ledger + atomic append + fail-closed replay + owner-committed byte-prefix chain (ADR-0022); the size bound named in §4.1 is not yet built                                                     | An accepted fact is lost or corrupted; **or** a consumer not owned by us declines to carry `.continuity/` in its tree; **or** append/replay exceeds one second on real history                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| 2   | Supervisor daemon, queues, leases, fencing, heartbeats, cancellation states (R2 §7)                               | Short-lived CLI + writer lock; long runs as detached processes reporting back                                                                                                                       | **Fired 2026-07-28.** **Product path (§6 step 4, owner-fireable):** continuous operation — first a timer over existing commands, then a resident process as packaging over C3. The daemon's _machinery_ (leases, fences, queues, heartbeats) keeps its observed trigger: a user blocked by the lock during a real run, **or** two runs genuinely needing to execute concurrently                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| 2   | Supervisor daemon, queues, leases, fencing, heartbeats, cancellation states (R2 §7)                               | Short-lived CLI + writer lock; long runs as detached processes reporting back                                                                                                                       | **Fired 2026-07-28; landed in increment 22 (ADR-0030).** **Product path (§6 step 4, owner-fireable):** continuous operation — the same commands on a timer the operator writes. Arrived with: course-correction C3 (the writer lock held per transition, so no step executes under it), a **run lock** — the same PID file mechanism in a second instance — carrying a run's liveness and keeping one run at a time, the interruption rule's premise made explicit, and a publish grant bounded to **one published candidate**. What stayed cut: the resident process, every scheduler surface, `run cancel` and cancellation states, detached execution, and any chooser. The daemon's _machinery_ (leases, fences, queues, heartbeats) keeps its observed trigger, **unchanged**: a user blocked by the lock during a real run, **or** two runs genuinely needing to execute concurrently                                                                                                                                                                                                                                                                                       |
 | 3   | CaseSpecRevision + RunPlan + ReviewPackage records (R3 §8)                                                        | The reviewed proposal copied into the ledger at `case.opened`, a Decision naming its target, and digests recomputed and refused on drift at every load — three mechanisms, not one record (§4.3)    | An authorized run demonstrably executes something its approver did not review; **or** the binding stops being reconstructible — the day re-deriving _what the approver saw_ is ambiguous or wrong, the Decision starts carrying its own digest set (one field, §4.3)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | 4   | Typed inference/delegation split, worker profiles, structured handoff, checkpoints (R4 §9)                        | `agent` = one bounded structured answer (all that has ever run)                                                                                                                                     | **Fired 2026-07-27; landed in increment 17 (ADR-0025).** The first real delegated coding-agent run through Continuity. Arrives with: standalone-clone workspace, an independently computed workspace diff after handoff, producer identity on its observations, cancel basics — still no enforced sandbox. The diff is not optional garnish: it is the only thing that can ever make entry 5's trigger fire, and an unenforced boundary with no observation of what crossed it is a label protecting nothing. **Note: unlike every other entry, this trigger is owner-fireable — it is a product decision, not an external event.** Factory's contribution to Continuity is precisely the proof that this loop is buildable small: a detached run in a standalone clone, process-tree kill on cancel/timeout, bounded output streams, and a digest-pinned Markdown Brief (through the same artifact-acceptance path as Procedures). On Continuity's existing authority/verification substrate, that minimal loop is Factory's demo with guarantees Factory lacks. It is the natural candidate for a future increment and fits the loop without touching anything else in the core |
 | 5   | Enforced sandbox / microVM isolation profiles (R4 §9.5, §19.14)                                                   | Standalone clone, no injected credentials, honestly labeled "workspace isolation, not a security boundary"                                                                                          | An agent run mutates something outside its workspace — observable only because entry 4 arrives with the independent workspace diff, and unfalsifiable without it; **or** Continuity first executes code not authored or reviewed by its operator                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -662,7 +741,13 @@ deferral ledger and have no trigger.
   migration then, from the catalog.
 - **`unknown` / `inconclusive` / `needs_reconciliation` status vocabulary** — meaningful
   only under detached async execution; a synchronous runner observes its own child, and
-  `interrupted` covers crashes with the human present.
+  `interrupted` covers crashes with the human present. **Re-examined in increment 22, at
+  exactly the moment it would have been convenient to re-admit them, and the deletion
+  stands** (ADR-0030 D-C): C3 releases the writer lock between transitions, which is the
+  release that used to make "is this run alive?" unanswerable. It is answerable — "does a
+  live run lock exist on this machine" has two answers — and the residual, a pid reused
+  after a crash, leaves a run honestly `pending` until it is swept rather than in an
+  unknown state. Nothing detaches, so nothing needs a third word.
 - **The fixed 17-kind Attention taxonomy** — kinds are enumerated from facts the core
   emits (~5), not designed in advance; a taxonomy of states the product cannot produce
   is documentation debt.
@@ -692,9 +777,17 @@ derived query; Studio → a deferred surface (entry 12).
 The trade should be accepted with open eyes. The ledger's tail between owner commits is
 protected only by atomic-append discipline and the committed byte-prefix behind it: a
 disk failure at the wrong moment can lose uncommitted facts, and recovery is "diagnose
-against the last committed prefix," not automatic. One lock means one thing at a time:
-a long run blocks other writes until it finishes or is detached, and nothing fences a
-detached run that misbehaves. Agents run under the owner's OS user with workspace
+against the last committed prefix," not automatic. One run at a time is still the rule, and since
+increment 22 (ADR-0030) it is a **run lock** rather than the writer lock that says so —
+which buys four trades worth naming. A reclaimed pid can be reused, so a crashed run can
+stay honestly `pending` rather than being swept: the same exposure the writer lock has
+always had, now visible in a second place. A sweep may be **late** while another run
+executes, because the rule asks "is any run live" rather than "is this one" — late, never
+wrong. The ledger is now replayed **once per transition** instead of once per run, and if
+that ever becomes noticeable, §7 entry 18 is the trigger that admits the fix. And a run
+that loses the writer-lock race to a short command mid-flight fails closed at exit 3
+rather than waiting for it: no retry, no queue, and the run is left `pending` for the next
+command to record as interrupted — "not now", and nothing corrupted. Agents run under the owner's OS user with workspace
 isolation only — a buggy or malicious agent process _can_ read the owner's files and
 credentials, and the product's honesty about that is a label, not a boundary; §4.6's
 credential rule does not change it, because keeping tokens out of the ledger and out of
@@ -723,14 +816,22 @@ branch it published and cannot close a pull request, so cleanup is the human's, 
 second attempt is a new Run with a new branch rather than a retry. And **a Run that
 verified but could not publish exits 0**, because the exit codes answer "did the work
 verify" — a program that cares about the effect reads `--format json`, which carries the
-result, rather than the code. Every one of these is a real weakness — and
-every one is either survivable at one-to-five users who are also the operators, or has a
-named trigger in §7 that re-admits the defense the moment reality demands it. What the
+result, rather than the code. Increment 22 adds one more, and it is the one an
+unattended caller has to understand: **a timer's _runs_ are bounded by the operator's own
+line, and only its _publications_ are bounded by the product.** A schedule may start the
+same Run again and again while its Case stays open, paying a worker each time. That is the
+operator running their own binary on their own schedule with their own money; Continuity
+records every attempt, rate-limits none of them, and guarantees only that however often
+the line fires, **one human act authorises one published candidate**. Every one of these
+is a real weakness — and every one is either survivable at one-to-five users who are also
+the operators, or has a named trigger in §7 that re-admits the defense the moment reality
+demands it. What the
 core refuses to do is pay, today, the complexity cost of defending against users,
 machines, and adversaries that do not exist.
 
-Two of them narrow when §5 lands: C1 makes a truncated tail transition-atomic rather
-than merely line-atomic, and C6 closes the acceptance window. Neither removes the
+Two of them narrowed when §5 landed: C1 made a truncated tail transition-atomic rather
+than merely line-atomic, and C6 closed the acceptance window. Neither removes the
 underlying trade — between owner commits, the record is still only as durable as the
-disk — and nothing else in §5 buys safety at all. C2, C4, C5 and C8 buy honesty, which
-is the currency this product is actually denominated in.
+disk — and nothing else in §5 bought safety at all. C2, C4, C5 and C8 bought honesty,
+which is the currency this product is actually denominated in; C3 bought one constraint's
+removal and paid for it with the four trades above.

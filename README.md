@@ -401,9 +401,14 @@ That prints, and records, one sentence:
 **What the grant is.** A second entry in the Decision's `scope` array —
 `publish:github:<owner>/<repo>` — resolved from your own `origin` remote rather than typed. There
 is no default, no inference, and no way for it to appear except you typing the flag. The runner
-reads the array; the sentence is for you. The permission belongs to the **Case**, not to one run:
-every later run of it may publish too, until you accept the Case again without the flag, which is
-recorded as a fact rather than an edit.
+reads the array; the sentence is for you.
+
+**One act, one candidate.** The grant authorises **exactly one published branch**. Once a run has
+published one — and the provider has confirmed it holds it; an attempt that changed nothing there
+consumes nothing — a further publish needs you to accept the Case again with the flag. That is
+what makes the effect safe to reach from a scheduled line: however often a timer fires, Continuity
+publishes once per act of yours. You can also withdraw the permission before then by accepting the
+Case again without the flag, which is recorded as a fact rather than an edit.
 
 **Two independent acts are required, and neither is enough on its own.** You accepted a Procedure
 that declares a `publish` step, and you granted this Case's Decision the permission. A Run with one
@@ -447,6 +452,58 @@ do them, and a boundary guard refuses one being written. Whether a candidate lan
 decide, and it always will be. If the push succeeds and the pull request does not, Continuity says
 so, hands you the compare link, and stops: it never retries, never rolls back, and never deletes a
 branch it published.
+
+## Run it on a timer
+
+Continuity has no scheduler, no background process, and nothing in it that decides what to work on.
+**The timer is yours.** You write one line in your own `cron` or `launchd`, and Continuity does not
+install it, does not read it, and does not know it exists — exactly as `cron` running your test
+suite is not a permission `npm` holds.
+
+```cron
+# crontab -e — every half hour, read the tracker and write down what it says
+*/30 * * * *  cd /path/to/your/project && /path/to/node_modules/.bin/continuity poll owner/repo
+```
+
+```xml
+<!-- ~/Library/LaunchAgents/local.continuity.poll.plist — the same thing on macOS -->
+<key>ProgramArguments</key>
+<array>
+  <string>/path/to/node_modules/.bin/continuity</string>
+  <string>poll</string>
+  <string>owner/repo</string>
+</array>
+<key>WorkingDirectory</key><string>/path/to/your/project</string>
+<key>StartInterval</key><integer>1800</integer>
+```
+
+**Continuity ships neither file.** There is no `continuity schedule`, no `--interval`, and nothing
+the product writes outside `.continuity/`. Copy what fits, or write your own.
+
+**What is safe to put on a line.** `continuity poll` is: it reads asks and proposes, and proposing
+is not deciding. `continuity run start` is too — but it needs a Case and a Procedure, and **nothing
+in this product chooses them**. Something that chose would be policy-based auto-run, which the
+product defers on purpose. You name them, or nothing runs.
+
+**Exit codes, for a script that is reading them:**
+
+| Code | Meaning                                                                                              |
+| ---- | ---------------------------------------------------------------------------------------------------- |
+| `0`  | it verified                                                                                          |
+| `1`  | it did not verify — a Check failed, or the Case is blocked                                           |
+| `2`  | it refused before acting; nothing changed                                                            |
+| `3`  | another Continuity command or another Run holds the project — **not now**, not a failure of the work |
+
+`3` is the one worth handling: retry later, and do not treat it as an error.
+
+**What overlaps safely.** A long run no longer holds the project. A poll fired while a run is
+executing records its asks and exits `0`; a run whose process is killed is recorded as interrupted
+by the next command that runs. What is still refused is a **second run** while one is executing —
+one run at a time, and the refusal says which run and since when.
+
+**The one guarantee about acting.** However often your line fires, a publish permission is spent by
+one published branch. The number of runs a schedule starts is yours to bound; the number of pull
+requests it can open per approval is one.
 
 ## Continuity watching Continuity
 
@@ -593,9 +650,12 @@ pinned Playwright release's Chromium build into the local user cache.
 Triggers may capture, correlate, and propose work automatically; they do not inherit mutation
 authority. Mutating Runs require human confirmation by default — and there is exactly one mutating
 run: one that publishes a candidate branch and opens a pull request, confirmed by a Decision
-recorded **before** it, naming the effect in words. There is no approval gate after the fact, and
-adding one is not planned: an approval that arrives after the work is not a floor. Procedure or
-policy promotion always retains a human floor. A Procedure a project publishes for itself takes effect only through
+recorded **before** it, naming the effect in words, and good for **one** published branch. There is
+no approval gate after the fact, and adding one is not planned: an approval that arrives after the
+work is not a floor. Putting a Continuity command on a timer confers no authority either — a
+schedule is your operating system's, and what a run may do is still exactly what a reviewed
+Procedure declares and what a recorded Decision grants. Procedure or policy promotion always
+retains a human floor. A Procedure a project publishes for itself takes effect only through
 an explicit acceptance Decision, pinned to the digest of the bytes that were reviewed — a file
 appearing in `.continuity/procedures/` grants nothing on its own. Product truth is recorded
 independently of display verbosity.

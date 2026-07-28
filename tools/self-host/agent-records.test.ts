@@ -18,7 +18,7 @@ import { describe, expect, it } from 'vitest';
  * It asserts **no Check outcome and no Case stage**. The Check that reads this
  * test's result must not be asserted by it, or the completion rule becomes
  * circular. It reads and never writes, and it never spawns a `continuity`
- * command: it runs inside a Run that holds the single-writer lock.
+ * command: it runs inside a Run, which holds the run lock.
  */
 
 const repositoryRoot = dirname(dirname(dirname(fileURLToPath(import.meta.url))));

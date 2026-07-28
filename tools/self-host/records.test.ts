@@ -19,7 +19,8 @@ import { describe, expect, it } from 'vitest';
  * this test's result, so this test must not read the Check's.
  *
  * It reads and never writes. It must also never spawn a `continuity` command:
- * it runs inside a Run that holds the single-writer lock.
+ * it runs inside a Run, which holds the run lock, and a test that wrote through
+ * the product would be writing inside the Run judging it.
  *
  * The committed ledger is a format-2 file (increment 16, ADR-0024): its first
  * line is the format header, and every subsequent line carries one transition

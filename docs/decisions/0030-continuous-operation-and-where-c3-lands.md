@@ -241,7 +241,37 @@ reconstruction of that behaviour, and no patch existed to revert.
 
 ### D-G. What "on a timer" is: nothing new in the product
 
-_Recorded at checkpoint 7._
+**Decided: no new product surface.** §6 says "the same commands run on a timer",
+and the honest reading is the literal one — the timer is `cron` or `launchd`, the
+line is one the operator writes, and Continuity does not install it, read it, or
+know it exists. There is no `continuity schedule`, no `--once`, no `--interval`,
+no installed crontab or launchd plist, and no file the product writes outside
+`.continuity/`.
+
+The reason it can be no more than that: a timer running `continuity poll` needs
+nothing chosen — a poll records asks and proposes, which is observation without
+authority, exactly what invariant 2 permits to be automatic. A timer running
+`continuity run start` needs a Case id and a Procedure ref, and **nothing in this
+product chooses them, by design**. Something that chose would be policy-based
+auto-run, which invariant 4 defers explicitly and every phase section has
+refused. So the human writes the line, and that is not a shortfall — it is the
+human floor, in the place the product already puts it.
+
+**What shipped instead of a surface:** C3, which makes an unattended line honest
+rather than a source of exit-3 noise; D-H's bound, which makes it safe; a README
+section, **"Run it on a timer"**, carrying an example crontab line and an example
+launchd plist **inline as text** with the sentence that Continuity ships neither;
+and the exit codes an unattended caller reads, in that section and in
+`continuity --help`: **0** verified, **1** did not verify, **2** refused before
+acting, **3** another Continuity command or Run holds the project — "not now",
+not a failure of the work. **The exit contract is not reopened**; the `3` entry
+was reworded to stop saying "the single-writer lock is held by a live writer",
+which stopped being the whole truth, and to say that a Run no longer blocks
+ordinary commands.
+
+**No file that anything installs was shipped.** An installed unit would encode a
+path into a repository in this repository's own files, which the operating
+contract forbids outright.
 
 ### D-H. The human floor when nobody is typing — and ADR-0029's consequence, corrected
 
@@ -406,7 +436,18 @@ moved in the demo are the ending count and one import.
 
 ### D-N. The guard surface: fourteen, unchanged, with the reason
 
-_Recorded at checkpoint 7._
+**No fifteenth guard, and the reason is not thrift.** The property C3 asserts —
+no long work under the writer lock — is a **runtime** fact about when a lock is
+held, and the witness test in D-F observes it at the actual moment each executor
+is invoked. A static needle over source would be strictly weaker: it could see
+that `runs.ts` calls `withWriteSession` several times, and it could not see
+whether a step ran inside one. The only way to make a static guard strong would
+be to split `startRunCommand` into modules for the guard's benefit — a refactor
+whose purpose is to satisfy a guard, which the operating contract calls out by
+name.
+
+**Guard 1 stays at zero exceptions.** Guard 14 stays and nothing in this
+increment went near it. Guards run: **fourteen**, all passing.
 
 ### D-O. The unrepaired limit stays filed
 
@@ -422,7 +463,80 @@ _Recorded at checkpoint 8._
 
 ### D-R. The documents this increment corrects
 
-_Recorded at checkpoint 7._
+- **§4.2**, retitled _a short-lived CLI and two locks, one mechanism_: the writer
+  lock per transition, the run lock carrying a Run's liveness and keeping one Run
+  at a time, that **nothing detaches**, and that a long Run no longer blocks a
+  short command. It says plainly that it is a PID file and not a lease.
+- **§4.3** — the grant authorises one published candidate, **derived not
+  stored**, in the same paragraph as the digest bindings it is reconstructed
+  like. **§4.6** — the same, said where the effect is described, with the reason
+  it matters to an unattended caller.
+- **§5's C3 entry** — rewritten to **Landed in increment 22 (ADR-0030)**,
+  recording that the correction as stated was wrong, what actually landed, that
+  ADR-0023 D-C's objection was answered rather than ignored, and that increment
+  15's pin was replaced by its inverse and shown failing first. The closing
+  paragraph and the C-series summary both now say **all eight course corrections
+  are landed**.
+- **§6's header note** — all four steps have landed, with entry 12 named as the
+  one fired trigger that has not. **Step 4's bullet** — landed, with what arrived
+  (C3, the run lock, the bound, no surface) and what stayed cut (daemon,
+  scheduler, `run cancel`, detached execution, chooser), including why a chooser
+  is not a shortfall. **The noun-budget paragraph** gains D-K's sentence: step 4
+  added no noun and no record at all.
+- **§7 entry 2** — `Fired 2026-07-28; landed in increment 22 (ADR-0030)`, product
+  path only, naming what arrived and what stayed cut. **No trigger's wording
+  moved and nothing left the ledger**; the machinery half keeps its observed
+  trigger verbatim, and entry 5's is untouched.
+- **§8** — the `unknown`/`inconclusive`/`needs_reconciliation` entry records that
+  the list was re-examined at exactly the moment it would have been convenient to
+  re-admit them, and stands, with the reason.
+- **§9** — four trades in plain words where the one-lock sentence used to be (pid
+  reuse, the late sweep, one replay per transition with **entry 18** named as its
+  trigger, and a Run that loses the writer-lock race failing closed at exit 3),
+  plus the one an unattended caller must understand: **a timer's Runs are bounded
+  by the operator's line; only its publications are bounded by the product**.
+- **§5's standing-exception list** — the catalog's `lock.ts` row was re-read and
+  is **accepted and deliberately not acted on**; its `context.ts` and `runs.ts`
+  rows name exactly what C3 fixed. See the catalog note below.
+- **The architecture document and the rest of `docs/product/`** were swept for
+  any sentence claiming one lock, a lock held for a whole Run, or a Run that
+  blocks every other command. **There were none** — the claim lived only in §4.2
+  and §9. `target-architecture.md`'s "concurrency and lock semantics must be
+  designed before multiple writers are supported" is still exactly true and was
+  left alone.
+- **The README** gained **"Run it on a timer"** — the crontab line, the launchd
+  plist, what is safe to schedule and why nothing chooses a Case, the four exit
+  codes as a table, what overlaps safely, and the one guarantee about acting. Its
+  publish section's "the permission belongs to the Case… every later run may
+  publish too" became **one act, one candidate**, and "Human control and local
+  data" now says a schedule confers no Continuity authority.
+- **The CLI help text** — `case accept --may-publish` says the grant authorises
+  one published candidate; the exit-code list says what `3` now means; and a new
+  paragraph says Continuity has no scheduler and installs no timer.
+- **Three self-hosting test headers** said their assertions must not spawn a
+  `continuity` command because "it runs inside a Run that holds the
+  single-writer lock, so spawning `continuity` would deadlock". The deadlock
+  stopped being the reason at checkpoint 2. The rule is unchanged and its real
+  reason is now stated: a test that wrote through the product would be writing
+  inside the Run judging it.
+
+**The catalog's §16.2, re-read as the standing exception requires.** Three of its
+rows sit directly under this increment's path. Its `context.ts` row — _"writer
+session encloses callback work"_ — and its `runs.ts` row — _"model/commands may
+run while writer lock is held"_ — name exactly the hazard C3 fixed, and reading
+them confirmed the diagnosis. **Nothing was taken from their prescribed
+treatments**, which are migration instructions for a v2 cutover that is not
+happening ("v2 writer path built separately; do not retrofit migration into the
+long session"; "no v2 operation launch until short-command/supervisor path
+exists"). Its `lock.ts` row — _"PID file is not an operation lease/fence"_ — is
+**accepted and refused in the same breath**: it is true, the run lock is a second
+PID file and not a lease, and the core spec says so in as many words. Its
+treatment ("use only to stop the legacy writer during cutover; never translate it
+into a live v2 claim") is again cutover guidance with no cutover. The row stays
+on §5's not-yet-disposed list with the supervisor, unchanged. That is the whole
+of what the catalog contributed to this increment, and it is proportionate: the
+table is a good diagnosis of the shipped code and a bad prescription for a
+product that is not being migrated.
 
 ## The interleaving, as this design produces it
 

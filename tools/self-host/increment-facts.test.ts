@@ -23,9 +23,12 @@ import { describe, expect, it } from 'vitest';
  *
  * Two rules these assertions inherit from `records.test.ts`, both load-bearing:
  * they **read and never write**, and they **never spawn a `continuity`
- * command** — they run inside a Run that holds the single-writer lock, so
- * spawning `continuity` would deadlock. Spawning `node` (the guard script) or
- * `git` is fine.
+ * command** — they run inside a Run, which holds the run lock, so a spawned
+ * `continuity run start` would be refused at exit 3 and any command that wrote
+ * would be writing inside the Run judging it. Since C3 (ADR-0030) the writer
+ * lock is no longer held while a step executes, so the hazard is no longer a
+ * deadlock — it is a test that reads its own subject. The rule is unchanged.
+ * Spawning `node` (the guard script) or `git` is fine.
  *
  * The decision behind each assertion is a pure function, so the fixture tests
  * below can prove it fails when its fact is false — a negative test over a
