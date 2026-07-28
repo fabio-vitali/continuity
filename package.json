@@ -21,6 +21,7 @@
     "test:e2e": "nx e2e studio",
     "test:consumer": "node tools/consumer-test/run-consumer-test.mjs",
     "test:real-consumer": "node tools/real-consumer/run-real-consumer.mjs",
+    "poll:real-tracker": "node tools/real-consumer/poll-real-tracker.mjs",
     "test:runner-arc": "node tools/real-consumer/prove-arc.mjs",
     "demo": "node tools/demo/run-demo.mjs",
     "continuity": "node apps/continuity/build.mjs 1>&2 && node apps/continuity/dist/continuity.js",

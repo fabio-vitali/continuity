@@ -111,6 +111,13 @@ const ENV_KEY_ALLOWED_FILES = [
   join('apps', 'continuity', 'src', 'composition.ts'),
   join('tools', 'live-test', 'live-call.livetest.ts'),
   join('tools', 'live-test', 'tier-smoke.livetest.ts'),
+  // The opt-in real-tracker poll, on the same footing as the live tests: it is
+  // the composition root of its own isolated fixture, it reads the variable
+  // only to refuse loudly before packing anything, and it hands the value to
+  // nothing but the child's inherited environment. The **product** claim this
+  // guard makes is untouched — no file under `packages/` or `apps/` gains an
+  // exception, and none ever has.
+  join('tools', 'real-consumer', 'poll-real-tracker.mjs'),
 ];
 
 /**

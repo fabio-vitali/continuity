@@ -117,10 +117,7 @@ export function renderPoll(result: PollTrackerResult): string {
     '  The credential came from the environment at the moment of use. It is in no record,',
     '  and Continuity stores none of it.',
     '',
-    `One page: ${result.itemsRead} ${result.itemsRead === 1 ? 'item' : 'items'}, of which ` +
-      `${result.issues.length} ${result.issues.length === 1 ? 'is an issue' : 'are issues'} and ` +
-      `${result.pullRequestsSkipped} ${result.pullRequestsSkipped === 1 ? 'is a pull request' : 'are pull requests'}, ` +
-      'skipped — a pull request is not an ask.',
+    pageLine(result),
     result.morePagesExist
       ? '  There may be more: this command reads one bounded page and does not follow another.'
       : '  That is every open issue the provider reported.',
@@ -163,6 +160,31 @@ export function renderPoll(result: PollTrackerResult): string {
     "person's to say.",
   );
   return lines.join('\n');
+}
+
+/**
+ * What the one bounded page held, said about what was actually on it.
+ *
+ * The real poll of an empty tracker produced "0 items, of which 0 are issues
+ * and 0 are pull requests, skipped — a pull request is not an ask", which is
+ * true and about nothing (ADR-0028 D-M). A readout earns its place by saying
+ * what happened, so the pull-request clause appears only when the provider
+ * actually returned one.
+ */
+function pageLine(result: PollTrackerResult): string {
+  if (result.itemsRead === 0) return 'One page: nothing at all.';
+  const items = `${result.itemsRead} ${result.itemsRead === 1 ? 'item' : 'items'}`;
+  const issues = `${result.issues.length} ${result.issues.length === 1 ? 'is an issue' : 'are issues'}`;
+  if (result.pullRequestsSkipped === 0) {
+    return result.itemsRead === 1
+      ? 'One page: 1 item, and it is an issue.'
+      : `One page: ${items}, and all of them are issues.`;
+  }
+  const pulls =
+    result.pullRequestsSkipped === 1
+      ? '1 is a pull request'
+      : `${result.pullRequestsSkipped} are pull requests`;
+  return `One page: ${items}, of which ${issues} and ${pulls}, skipped — a pull request is not an ask.`;
 }
 
 function correlationLines(issue: PolledIssue): string[] {
