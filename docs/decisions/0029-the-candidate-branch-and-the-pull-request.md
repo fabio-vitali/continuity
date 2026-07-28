@@ -233,7 +233,67 @@ runs.
 
 ### D-D. Where the push comes from, and where it goes
 
-_Recorded at checkpoint 4._
+**It comes from the delegated clone, before disposal** — Continuity's own
+directory in temporary space, made by `git clone --no-hardlinks --local` and
+destroyed in the Run's `finally`.
+
+**The working-tree rule is untouched, and here is exactly why.** Continuity still
+writes into no repository's working tree: not the consumer's (proved per run by
+the boundary observation, which still fails the Run when it moves), not the
+clone's `origin`. What changed is a different rule — §4.6's "the product performs
+no external writes" — and changing it is precisely what §6 step 3 is, under an
+authority recorded before the Run. The two must not be conflated in any report.
+
+**It goes to the consumer repository's own remote, and never to the clone's
+`origin`.** The clone's `origin` is a local filesystem path into the operator's
+own repository, and pushing there would write refs into a repository Continuity
+only ever reads — so the adapter names the consumer's remote by URL, read fresh,
+and never uses the word `origin` in the clone at all. Consumer scenario o asserts
+the consumer repository gained no ref.
+
+The publish target is resolved by bounded read-only git commands in the consumer
+repository — `remote.origin.url` and `symbolic-ref --short HEAD` — through the
+publication port, at acceptance time (for the grant) and again at preflight.
+Refusals: **no `origin`**; a scheme that is not `https://`, `ssh://`,
+`git@host:owner/repo`, or loopback `http://`; a host that is neither `github.com`
+nor the host of `CONTINUITY_GITHUB_API_BASE`; a URL that does not yield an
+`<owner>/<repo>`; and a resolved container different from the one the grant names.
+The remote URL itself never leaves the adapter — a git remote URL can carry
+userinfo, so it reaches no domain type, no record and no message.
+
+**The ref is computed and lives in one reserved namespace:**
+`refs/heads/continuity/candidate/<run_id>`. It is unique per Run by construction,
+so the default branch, a protected branch and an existing branch are all
+unreachable rather than defended against. **Never force. Never `--all`. Never
+`--tags`.** One explicit refspec, one ref, built from the commit and the ref
+alone — there is no place for a flag or a leading `+`, so a force push is not
+disabled, it is unrepresentable. The adapter also asserts its own ref is inside
+the reserved namespace, so the property is the code's rather than its callers'.
+
+**The base is the branch the consumer repository's HEAD is on**, read read-only.
+A detached HEAD refuses at preflight. The base is not configurable: opening a
+candidate against anything but the branch the work was based on would silently
+retarget the change. If that branch does not exist on the remote the provider
+refuses — which consumer scenario o drives rather than forces, and which is where
+the half-failure comes from.
+
+**Continuity never authors a commit under the operator's name.** The candidate
+commit uses the identity the clone is already configured with
+(`Continuity delegated worker <delegated-worker@continuity.invalid>`); `.invalid`
+is reserved, so no provider account is ever implied.
+
+**One property stated out loud, because §4.1 states its opposite:** the runtime
+now authors one commit, in a directory it owns, from a diff it observed, and only
+when a human granted the effect. §4.1's sentence is about the ledger and the
+consumer's repository and stays true of both; it has been corrected so the
+distinction is on the record rather than in a reader's head (D-Q).
+
+**No child the runner spawns receives a credential Continuity itself reads.**
+`git.ts` strips them from every git child's environment, so the push structurally
+cannot use the pull-request credential. **The operator's own ecosystem variables
+are left alone**: git's credential helper is theirs, some helpers read
+`GITHUB_TOKEN`, and stripping it would silently break a working push setup to
+defend a boundary Continuity does not own. A unit test asserts both halves.
 
 ### D-E. What is published is what was verified
 
@@ -565,17 +625,61 @@ byte-untouched; the only shared line that moved is the ending count.
 real `git push` — to loopback — and still makes **zero** external network
 requests.
 
-### D-N. No real act
+### D-N. No real act, and the one line that would perform one
 
-_Recorded at checkpoint 9._
+**This increment performed no real act, and asked for none.** A real publish
+**is** publishing: a branch and a pull request on a repository the owner owns.
+Standing decision 2 authorizes spending and real acts; it explicitly does not
+authorize publishing, which needs an explicit request every time. There is no
+version of this act that is smaller — a push is a push.
 
-### D-O. Nestfolio: no act at all
+So the hermetic proof is the whole of it, and this is the first increment since
+18 to perform no real act. Nothing was pushed, tagged, or opened as a pull
+request or an issue anywhere, in this repository or in Nestfolio.
 
-_Recorded at checkpoint 9._
+**Publishing for real is one session's work and one line, and it needs Fabio's
+word.** Nestfolio is the only prepared consumer and it does have a real remote, a
+reviewed `delegated-worker` binding, an accepted Brief and an accepted delegation
+Procedure. What it does not have is a **publish** Procedure, and committing and
+accepting one there is itself an act this increment did not take (D-O).
 
-### D-P. Self-hosting: eleven facts
+### D-O. Nestfolio: no act at all, for the third increment running
 
-_Recorded at checkpoint 9._
+Read-only evidence: no file written, nothing committed, no acceptance, no ledger
+capture. It stands at **nine unpushed commits with a clean tree**, HEAD
+`f952ac39`, exactly where increment 19 left it.
+
+The reason is D-N's: the only thing this increment could do there is prepare for
+an act it may not perform, and an accepted Procedure sitting unused in a
+consumer's tree is a small claim about intent that nobody made.
+
+### D-P. Self-hosting: eleven facts, and this increment's own Case
+
+**Eleven, no twelfth, with the reason said.** This repository publishes nothing,
+holds no publish Procedure and grants no Decision a publish scope, so a
+self-hosting fact about a published candidate would be decoration. The count is
+not a score: 13, 15, 17, 18, 19, 20 and now 21 declined one; 14 earned one; 16
+re-shaped one.
+
+What did change is one fact's **reasoning**. The committed-Procedure fact
+asserted `mutating === false` and explained it with "no mutation-approval gate
+exists", which stopped being the reason. It now asserts the rule that is actually
+true — `mutating` if and only if the Procedure has a publish step — and,
+separately, this repository's own statement that it publishes nothing. That is a
+sharpening, not a twelfth fact: the same fact, saying what it actually means.
+
+**This repository's increment-21 Case:** committed proposal
+`.continuity/cases/increment-21.case.json`, the same **eleven** conditions,
+opened with `case open --from` (invoked once), accepted with the human-floor
+Decision **and without any grant** — `scope` is exactly
+`["case:case-4ee7137fdaf1"]` — and run on the already-accepted
+`project.increment-is-complete@1.0.0`, bytes and digest untouched. Eleven of
+eleven passed with Proof; the Run exited 0. The ADR number derives as increment
+
+- 8 → **29**; no constant in `tools/self-host/` changed.
+
+**Fact eleven is untouched:** no ledger was converted, no shape frozen, and the
+one seam stays the only one — every schema change here is additive.
 
 ### D-Q. The documents this increment corrects
 
@@ -615,8 +719,80 @@ _Recorded at checkpoint 9._
 
 ## Consequences
 
-_Recorded as the increment lands._
+**What the product can now do that it could not.** After the Checks a person
+declared have passed, Continuity pushes a candidate branch and opens a pull
+request, itself, on the repository's own remote — under a permission that person
+recorded before the Run and which names the effect in words. It is the last
+missing half of the product's own one-line position, and §6's Flow 1 is now three
+quarters built.
+
+**What it deliberately still cannot do.** Merge. Close, comment, label, review,
+request a review, write a status or a check run, or delete a branch — including
+one it published. Retry an effect, roll one back, or clean up after itself.
+Publish anything a Procedure or a flag configured: the remote, the ref, the
+branch, the base and the commit are all computed. Publish more than one candidate
+per Run, or publish from a Procedure whose publish step is not last, or publish at
+all without both of two independent human acts.
+
+**The costs, stated rather than discovered:**
+
+- **A grant is not consumed by use.** It belongs to the Case, so every subsequent
+  Run of that Case may publish, each with its own candidate branch, until a later
+  acceptance withdraws it. Both surfaces that show a grant say so.
+- **A Run that verified but could not publish exits 0.** The exit codes answer
+  "did the work verify". A program that cares about the effect reads
+  `--format json`.
+- **A published branch is a permanent fact on somebody else's server.**
+  Continuity will not delete it, and a second attempt is a new Run with a new
+  branch.
+- **One `ls-remote` happens inside the writer lock.** Bounded and short, and it is
+  what proves git can reach and authenticate before an agent spends a minute.
+- **The grant's words are printed at acceptance and in the Run's readout, not
+  streamed before the work.** `run start` produces no output until it ends, and
+  adding a progressive channel was not this increment's job (D-K).
+
+**What this increment does not prove.** It has never published to a real
+provider: one fixture, on loopback, built by the same repository that builds the
+adapter — the arc proof's sharpest standing limit, in a new place. It does not
+prove a real provider accepts what it sends, nor that a real credential has the
+power the refusal describes. It does not merge and never will. It does not clean
+up after itself.
+
+**No unattended consumer exists.** Every Signal and every Run in every ledger was
+started by a human at a keyboard, every commit in every tree was made by a human
+hand, and nothing has been pushed anywhere.
 
 ## Deviations from the handoff
 
-_Recorded as they are taken._
+Mechanical, each with its reason. No design-level conflict arose.
+
+1. **Checkpoints 3 and 4 were merged**, and so were **5 and 6**. The handoff
+   permits merging "when it avoids leaving a green checkpoint over an unreachable
+   path". Declaring the publish step without its executor would have left the
+   runner silently skipping a step a reviewed Procedure declares; landing scenario
+   o without the readout would have left a committed state in which a Run pushed a
+   branch and said nothing about it. Both are worse than a large commit.
+2. **Guards 9, 11 and 12 landed at checkpoint 3–4 rather than 7.** The publication
+   adapter calls `fetch`, so guard 9 went red the moment it existed. A guard that
+   must change with the code it guards cannot wait for a later checkpoint without
+   leaving the branch red between commits.
+3. **`acceptCase` gained superseding acceptance.** The brief asserted a withdrawal
+   path that did not exist; it does now, in the smallest form that makes the
+   brief's own claim true. Recorded in full in D-B.
+4. **A shared `runGit` helper was extracted.** D-D requires every git child to run
+   with Continuity's own credentials stripped, and the workspace and the
+   publication adapter both spawn git. One implementation is the only way that is
+   a fact rather than a convention repeated twice.
+5. **The candidate commit message names the Case, the Run, the Brief and the base
+   revision, not the Checks.** D-D asked for the Checks; D-E's chosen option
+   creates the commit before they run, so naming them would be false. They are in
+   the pull-request body instead, which is written afterwards.
+6. **`title` is not among the publish step's refused fields.** It is the step's own
+   human label, exactly as on every other step. The test refuses
+   `pull_request_title` in its place, which is the field that would actually have
+   been a configuration of the effect.
+7. **The optional item was CUT**, first on the cut list, as the handoff provides
+   for: the arc proof's sixth branch and the opt-in runner's grant. The product
+   path is proven by consumer scenario o regardless, and the limit ADR-0028 D-L
+   recorded — an opt-in act nothing covers — stands unrepaired, filed for a later
+   increment. Nothing else on the cut list was needed.
