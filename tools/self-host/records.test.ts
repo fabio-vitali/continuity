@@ -285,13 +285,23 @@ describe('self-hosting records', () => {
         version: string;
         provenance: string;
         mutating: boolean;
+        steps?: { executor: string }[];
       };
       expect(name).toBe(`${definition.procedure_id}.${definition.version}.procedure.json`);
       expect(definition.provenance).toBe('project');
       expect(definition.procedure_id.startsWith('project.')).toBe(true);
-      // Invariant 4 held structurally: no mutation-approval gate exists, so a
-      // mutating Procedure has nowhere to be confirmed.
-      expect(definition.mutating).toBe(false);
+      // `mutating` is a derived fact, not a claim (ADR-0029 D-J): a Procedure
+      // declares `true` if and only if it has a publish step. Asserted here as
+      // the biconditional, so the fact stays true of any Procedure this
+      // repository ever commits rather than only of the ones it has.
+      const publishes = (definition.steps ?? []).some((step) => step.executor === 'publish');
+      expect(definition.mutating, `${name} declares mutating without a publish step`).toBe(
+        publishes,
+      );
+      // And this repository's own statement: it publishes nothing. It holds no
+      // publish Procedure and grants no Decision a publish scope, which is why
+      // increment 21 earned no twelfth self-hosting fact.
+      expect(publishes, `${name} publishes, and this repository publishes nothing`).toBe(false);
 
       const record = accepted.get(`${definition.procedure_id}@${definition.version}`);
       expect(record, `${name} has no acceptance in the ledger`).toBeDefined();
