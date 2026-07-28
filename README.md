@@ -562,6 +562,7 @@ version it has ever written.
 ```sh
 pnpm continuity list cases      # runs a fresh build of the public bundle, then that bundle
 pnpm continuity inspect run <run-id>
+pnpm continuity studio          # writes the page below, over this repository's own records
 ```
 
 Two honest limits. Self-hosting runs the **built bundle in place**, not an npm-installed package:
