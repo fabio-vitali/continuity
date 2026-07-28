@@ -1,6 +1,6 @@
 # ADR-0031: The Runtime-Backed Studio — A Second Reader, and No Second Writer
 
-- Status: **Proposed** (2026-07-28, awaiting the increment-23 completion report)
+- Status: **Accepted** (2026-07-28; the increment-23 completion report was approved)
 - Date: 2026-07-28
 - Scope: increment 23 — **§7 entry 12**, in the minimal form §6's fourth
   destination describes. Studio becomes a rendering of this project's real
