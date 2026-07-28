@@ -1,102 +1,100 @@
-# Stage 0 Product Review Guide
+# Product Review Guide — reading the record
 
-> Status: **Review Draft**. This guide is for evaluating the diagrams and
-> fixture-driven Studio prototype before any runtime foundation is implemented.
+> Status: **current**, from increment 23 (ADR-0031). It replaces the Stage-0
+> guide, which walked a **fixture** prototype through a scenario library. That
+> prototype and its whole fixture domain model were retired: they simulated
+> transitions the runtime cannot produce, so nothing seen in them was evidence
+> about the product. There is one Studio now, and it renders real records.
 
-## What to review
+## What to review, and how to get it
 
-View each of the four rendered diagrams at its normal reading size, then walk
-through the Tiny Orders fixture scenario in Studio from the incoming test
-failure to the verified or feedback outcome. Open the Run Inspector, change
-presentation verbosity, preview the diagnostic bundle, and inspect a proposed
-Project Profile diff. Also open a Run's per-step Execution panel (model, effort,
-and composed context), read the derived cost shown before a mutation Decision, and
-see the Model Catalog and reusable Context Packs in Automations and the consumer's
-Areas and project-layer packs in Project.
+Everything below is a reading of one project's own `.continuity/`. Nothing here
+is a fixture, a mock, or a scenario library.
 
-Prototype behavior is illustrative fixture state. Review the mental model and
-interaction contract, not backend completeness or performance.
+```
+continuity studio                # writes .continuity/diagnostics/studio.html
+continuity studio --out ~/x.html # or anywhere else
+continuity studio --format json  # the same snapshot, printed, writing no file
+```
 
-## Exact questions for Fabio
+Open the file in a browser. It is a **file, not a server**: nothing is
+listening, nothing is being served, and the page opens over `file://`. It is
+also a **snapshot** — running the command again is the only refresh there is,
+and the page says so at the top.
 
-Please answer each question by number. A short **yes/no + correction** is enough
-where appropriate.
+The page has four views, each answering one question a person who is also the
+operator actually asks:
 
-1. After the one-minute overview, how would you describe Continuity in one
-   sentence? Is any essential idea missing from the diagram?
-2. Do the six conceptual components feel like one coherent local product, or
-   does any component look like an independent service or competing workflow?
-3. Is **Case** clearly the primary work object? Are Backlog and Audit
-   understandable as views/uses of the same lifecycle rather than separate
-   systems?
-4. At every point from Signal to Run, is it obvious who has authority and where
-   a human Decision is required? Does any interaction imply that a trigger or
-   feedback Signal can mutate the project automatically?
-5. Can you follow the complete path from an integration/E2E failure through
-   deduplication, Case acceptance, Procedure execution, Checks and Proof, then
-   completion or feedback? Where does the path become ambiguous?
-6. Does the Case view expose enough scope, completion conditions,
-   relationships, Decisions, attempts, and feedback to let you decide what to
-   do next without reconstructing context elsewhere?
-7. Does onboarding make the difference clear between sourced facts, semantic
-   suggestions, human review, the accepted Project Profile, and a later rescan
-   diff? What additional provenance or confidence information would you need?
-8. In the Run Inspector, can a human determine what input was considered, which
-   Procedure and policy versions applied, why each Decision occurred, what
-   actions and effects happened, what failed or retried, and what Proof supports
-   the outcome? What is missing?
-9. Would the same sanitized structured Run explanation be sufficient for a
-   coding agent to diagnose or resume the work without transcript scraping? If
-   not, which structured field or relationship is missing?
-10. Do `quiet`, `normal`, `detailed`, and `diagnostic` presentation levels behave
-    predictably? Is it clear that switching verbosity does not alter the Run,
-    execution, capture policy, or durable product truth?
-11. Does the diagnostic preview make redactions, excluded content, retention,
-    expiry, and optional export clear enough to trust? Is any sensitive or
-    internal material shown without a clear reason?
-12. Is it clear how a failed Check becomes a correlated feedback Signal while
-    deduplication, feedback-depth limits, rate limits, and a circuit breaker
-    prevent recursive self-trigger storms?
-13. Does the ownership/packaging view clearly separate product-owned runtime,
-    the thin consumer `.continuity/` surface, native consumer assets, and
-    model-specific generated shims? Does any boundary crossing look unsafe or
-    unexplained?
-14. Does any internal noun leak into the primary experience or compete with the
-    public vocabulary: Signal, Case, Run, Procedure, Check, Decision, and
-    Project Profile? Name each term that should be removed, renamed, or hidden.
-15. Does the Tiny Orders -> self-hosting -> Nestfolio ladder feel like a credible
-    progression of maturity without implying universal portability? What proof
-    would you require before moving to the next target?
-16. Which single diagram or Studio interaction should change first before the
-    runtime foundation begins, and what decision should that change clarify?
+1. **Cases** — what did I accept, and where has it got to?
+2. **Runs** — what happened, and why is it (or is it not) verified?
+3. **Signals** — what was observed, and what is an ask rather than a permission?
+4. **Project** — what is accepted, and what is it pinned to?
 
-## Additional prompts — per-step execution and composable context
+## What the page will not do, deliberately
 
-These supporting records are new in this revision. They do not replace any
-question above; answer any that apply.
+It **records nothing**. There is no button, no form, and no control of any kind:
+it cannot accept a Case, start a Run, approve anything, or reach outside the file
+it is. Where the record shows something awaiting a person, it prints the CLI line
+that would act on it — as selectable text, for that person to type.
 
-- Is it clear that each `agent` step records the model, effort, and context it
-  used, that this recorded choice is product truth, and that the cost shown is a
-  relative estimate rather than a real charge?
-- Does the cheapest-adequate rule read correctly across the two linked Runs — a
-  cheap first attempt, then a new escalated Run once a judgment boundary is hit?
-- Does the derived cost shown before a mutation Decision give enough visibility to
-  weigh model power against spend?
-- Are the layered Context Packs (`core`, `extension`, `project`) and the
-  consumer's Areas legible, and is it clear that project packs and Areas are the
-  consumer's own — reviewed like Facts, not product-fixed?
-- Does the composed context make scoping obvious: what was included, what was
-  excluded and why, and that an unreviewed project pack is left out?
-- Is model neutrality preserved — does anything imply the product depends on a
-  specific model rather than treating the catalog as replaceable?
+That is the honest limit of this surface, and it is worth stating before
+reviewing it: **somebody who will not use a command line still cannot operate
+Continuity.** They can now read everything it has recorded. Every act is still a
+line typed at a terminal.
+
+## What to look for — the wording, not the layout
+
+The rules the page is built to are in
+`packages/contracts/src/runtime/studio-wording.ts`, and they are asserted over
+rendered output rather than over source. When reviewing, read for the places a
+dashboard usually lies:
+
+- a Run carries **two** outcomes — did it run, and did its Checks pass — and
+  nothing on the page merges them into one word, one badge, or one colour;
+- the word **"verified"** belongs to a Check result, cites the Check definition
+  it evaluated and the Proof it read, and never attaches to a Case, a Run, a
+  branch, or a change;
+- a Case that is **open** with a Run that failed verification is an **open**
+  Case; "failed" belongs to the Run and to a named Check;
+- an **exit code is an observation**, never a verdict, and never gets a success
+  colour or a checkmark;
+- a **published candidate is three facts** — what was authorized, what was
+  attempted, and what the provider actually said back — and a push that exits
+  zero is a claim rather than a confirmation;
+- a **delegated step** carries its isolation sentence whole: a standalone clone,
+  workspace isolation and **not** a security boundary;
+- a **tracker item's title is observed**, its immutable node id is its identity,
+  and neither is ever the Case's accepted scope;
+- every **state carries a word** beside its colour, and every **actor** carries
+  the sentence that Continuity does not authenticate it.
+
+## Questions worth answering
+
+Answer by number; a short **yes/no + correction** is enough.
+
+1. Reading only the page, can you tell what this project has accepted, what has
+   run, and what is waiting for you — without going to a terminal to find out?
+2. Is there anywhere the page reads as more certain than the record is? Name the
+   sentence.
+3. In the Runs view, can you determine which Procedure version ran, under which
+   Decision, against which revision, what each step did, and what Proof each
+   Check read? What is missing?
+4. Do the printed command lines look like something you would actually type? Is
+   any of them missing an input it needs?
+5. Is it clear at every point that the page decides nothing — and that the CLI is
+   still where every act happens?
+6. Is anything on the page a fact the product does not actually hold? (The
+   Project view, for one, does not list accepted Briefs: a Brief appears on the
+   delegated step that used it, because that is where the record carries it.)
+7. Which view would you want first if you could only have one, and what would you
+   cut from the other three?
 
 ## Decision requested
 
-After answering, choose one outcome:
+Choose one outcome:
 
-- **Revise Stage 0**: the mental model or control boundaries require another
-  diagram/prototype iteration.
-- **Approve the foundation direction**: incorporate the review notes and create
-  a separate handoff for the first runtime increment.
-
-Do not begin runtime implementation as part of this review.
+- **Revise the surface**: a wording rule is wrong, or a view answers the wrong
+  question.
+- **Approve it as it is**, and decide separately whether the next Studio
+  increment is the **write path** — Studio recording a Decision, which arrives
+  with §7 entry 11 in full: a local API, a session, and an origin story.

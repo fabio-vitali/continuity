@@ -192,8 +192,10 @@ persists required truth before acknowledging an accepted transition.
 - Ajv performs runtime schema validation.
 - Contract versions and compatibility rules are explicit; adapters never infer
   compatibility from TypeScript assignability.
-- `continuity inspect run <run-id> --format json`, the Studio Run Inspector, and
-  read-only MCP resources/tools expose equivalent structured explanation.
+- `continuity inspect run <run-id> --format json`, the Studio Runs view, and
+  read-only MCP resources/tools expose equivalent structured explanation. The
+  first two shipped: the Studio snapshot is a pure function of that same run
+  explanation and of the other read queries (ADR-0031 D-E).
 - Diagnostic bundle export is explicit, previewable, sanitized, bounded, and
   includes retention/expiry metadata and a redaction manifest.
 
@@ -375,7 +377,22 @@ recorded (the in-memory projection instead of SQLite, and `run-explanation` at
 
 The one rule from that section that was not a status claim survives, because it
 is a boundary and this document owns boundaries: **fixture state is labelled
-clearly, everywhere it appears.**
+clearly, everywhere it appears.** Increment 23 discharged it the strongest way
+available: there is no fixture state left to label. The Stage-0 fixture Studio
+and its whole domain model were deleted, and Studio renders real records
+(ADR-0031 D-I).
+
+**Status note added at increment 23 (ADR-0031).** The topology above is still the
+target and is not rewritten here. What shipped is narrower and deliberately so:
+Studio is **not** served. `continuity studio` writes one self-contained HTML file
+and a person opens it over `file://`; no HTTP API, no SSE, and no process serving
+assets exist, and a boundary guard refuses `node:http`, `node:https`, `node:net`
+and `fetch(` anywhere under `packages/` and `apps/`. The application boundary
+below is what the surface actually rests on, and this increment is the first time
+that claim was testable: Studio consumes one snapshot assembled from the same
+application queries the CLI uses, and a fifteenth guard refuses a domain import in
+its bundle. When a socket is opened, §7 entry 11 fires and this section becomes
+live; until then the OS user boundary is the security model.
 
 ## Review questions, and where they were answered
 

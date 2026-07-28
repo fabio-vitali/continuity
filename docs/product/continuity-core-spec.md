@@ -330,15 +330,34 @@ command a human types. Continuity does not author a definition of done from an i
 prose and never will — the ask comes from the tracker, the completion conditions come
 from a person.
 
-### 4.8 The surface: the CLI
+### 4.8 The surfaces: one that acts, one that reads
 
-The CLI is the product surface: propose, accept, decide, run, rescan, capture, state
-queries. Because every fact is in the ledger, a derived "needs your judgment" listing
+The CLI is the surface that **acts**: propose, accept, decide, run, rescan, capture,
+state queries. Every mutation in this product is a line a person typed at a terminal.
+
+Since increment 23 (ADR-0031) there is a second surface, and it **reads**. `continuity
+studio` writes one self-contained HTML file — every byte of markup, style, script and
+data inlined — and a person opens it over `file://`. It shows the project's Signals,
+Cases, Runs, Decisions and Check results through the same application queries the CLI
+uses, and it records nothing: no button, no form, no control of any kind. Where the
+record shows something awaiting a person, the page prints the CLI line that would act on
+it. Because every fact is in the ledger, a derived "needs your judgment" listing
 (proposals awaiting review, runs that failed verification, drift refusals) is a query,
-not a store — if added, it adds no noun. The fixture Studio remains what it is: design
-evidence and a scenario library, not a runtime commitment. There is no HTTP server, so
-there is no local-web-auth problem to solve — the OS user boundary is the security
-model, stated plainly.
+not a store — if added, it adds no noun, and Studio renders it as a filter over Cases
+and Runs rather than as a destination.
+
+**There is no HTTP server, so there is no local-web-auth problem to solve — the OS user
+boundary is the security model, stated plainly.** That sentence survives the second
+surface, and it is why the second surface is a file. A loopback socket would not merely
+fail to defend against an attacker; it would **create** a path that did not exist, since
+every page the operator's browser loads can reach `http://127.0.0.1:<port>`. A file under
+the operator's own OS user creates no such path: it is readable by exactly what can
+already read the ledger. The cost is stated in §9 — the page is a snapshot, and only
+running the command again refreshes it.
+
+The Stage-0 fixture Studio was **retired** with this change (ADR-0031 D-I): it simulated
+transitions the runtime cannot produce and formed a second product model. There is one
+Studio, and it renders real records.
 
 ### 4.9 The core is already built
 
@@ -352,6 +371,14 @@ contract 0/1/2 (inc 12–13), append-only coexistence and the committed-prefix c
 authorization, execution vs. verification, honest isolation labels — are all present in
 minimal form above. What the spec adds beyond this is scaffolding for scale that has not
 arrived, and it waits in the catalog behind the triggers below.
+
+**The second surface is the same claim, tested for the first time** (inc 23). The
+operating contract has said since Stage 0 that every UI, CLI, HTTP and MCP surface
+invokes the same application commands and queries — a sentence nothing could test while
+there was one surface. Studio adds no application logic: it consumes one snapshot
+assembled from `listSignals`, `listCases`, `listRuns`, `inspectSignal`, `inspectCase` and
+`explainRun`, and a boundary guard refuses a domain import in its bundle. The views are
+the queries, rendered.
 
 The claim is that the core is _already built_, not that it is already finished. §4 above
 describes the code as it is, including three places where the shape is cruder than the
@@ -542,11 +569,16 @@ this C-series, not as a deferred mechanism waiting for permission.
 Its rows not yet disposed of, so that none of them is quietly lost: `evidence.ts` accepts
 and later reads raw paths (harmless while every path is the runtime's own — revisit when
 entry 4 lets a worker name one); `projection.ts` copies whole maps per event (this is
-entry 18's replay budget wearing different clothes); `--actor` is an unauthenticated
-display claim and the product should never call it more (true at one OS user, and the
-sentence that says so belongs in the CLI's own help before a second surface exists,
-entry 11); the fixture Studio's states prove nothing about a runtime (entry 12, already
-stated in §4.8).
+entry 18's replay budget wearing different clothes).
+
+**Two rows were disposed of in increment 23** (ADR-0031 D-P, D-I). The `--actor` row —
+"an unauthenticated display claim, and the product should never call it more" — is
+**satisfied**: its own note said the sentence belongs in the CLI's help before a second
+surface exists, and increment 23 is that increment. `continuity --help` now says it under
+`--actor`, and the second surface repeats the qualification wherever an actor appears.
+The fixture-Studio row — "its states do not prove runtime migration; cut over after
+canonical API queries" — is **satisfied by the cut-over**: the fixture Studio and the
+whole Stage-0 fixture model are deleted, and Studio renders the canonical queries.
 
 Three of its rows were re-read in increment 22, because C3 changed the shipped code
 directly beneath them (ADR-0030). Its `context.ts` row ("writer session encloses callback
@@ -566,12 +598,25 @@ row stays on this list, with the supervisor (entry 2), unchanged.
 > increment 17 (ADR-0025); step 2 (GitHub intake, §7 entry 7) was fired 2026-07-28 and
 > landed in increment 20 (ADR-0028); step 3 (minimal external effects, §7 entry 6) was
 > fired 2026-07-28 and landed in increment 21 (ADR-0029); step 4 (continuous operation,
-> §7 entry 2) was fired 2026-07-28 and landed in increment 22 (ADR-0030). Entry 12 (the
-> runtime-backed Studio) was fired with them and has not landed. Firing a trigger admitted
-> the **minimal form described below and nothing else**: the _machinery_ halves of entries
-> 2 and 6 keep their own observed triggers, nothing was removed from the deferral ledger,
-> and **Flow 1's sentence is now true end to end** — with the last clause still a person's:
-> a human merges it, or does not.
+> §7 entry 2) was fired 2026-07-28 and landed in increment 22 (ADR-0030). Firing a trigger
+> admitted the **minimal form described below and nothing else**: the _machinery_ halves of
+> entries 2 and 6 keep their own observed triggers, nothing was removed from the deferral
+> ledger, and **Flow 1's sentence is now true end to end** — with the last clause still a
+> person's: a human merges it, or does not.
+>
+> **The fourth destination — the runtime-backed Studio (§7 entry 12) — landed in increment
+> 23 (ADR-0031)**, and it is not a §6 step: it adds no capability to the loop above, it
+> adds a **second surface** over it. What arrived is the minimal form: a read-only
+> rendering over the existing application queries, one command (`continuity studio`), and
+> one self-contained file a person opens over `file://`. What stayed cut: the local HTTP
+> server and its whole authentication apparatus, any write path from the browser, live
+> updates of any kind, R8's Attention destination and its seventeen-kind taxonomy,
+> federation and health views, and the WCAG gate programme (§7 entry 13, whose trigger has
+> not fired). **It added no noun and no record**: a view is a query, and the page is a
+> rendering — written outside the ledger, disposable, never read back — in the same class
+> as `--format json` output and `--diff-out`'s file. Entry 11 (the authenticated local API)
+> **did not fire**, because a generated file is asked nothing; its trigger stands unchanged
+> for the day a socket is opened, which is the same day Studio gains a write path.
 
 The catalog's "Flow 1 — from GitHub issue to verified PR" is not a defense, and the
 calibration rule must not be allowed to cut it: it is the product's own definition of
@@ -706,9 +751,9 @@ of entries 2 and 6 still wait on their own observed triggers.
 | 8   | Webhook inbox, delivery receipts, cursor machinery (R6 §11.4)                                                     | Polling only, once entry 7 has landed                                                                                                                                                               | Polling latency demonstrably hurts a connected user (a proposal arrived too late to matter, reported by that user)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | 9   | Jira connector (Stage 8)                                                                                          | —                                                                                                                                                                                                   | The first real Jira-using consumer asks                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | 10  | Cross-project federation, multi-project queries and views (§11.8)                                                 | One project at a time; typed Case references only                                                                                                                                                   | A user operates two or more projects and reports needing a cross-project view                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| 11  | One authenticated local API: sessions, CSRF, origin checks, MCP surfaces (R7 §12)                                 | The CLI is the only surface; no server exists, so no local-web-auth surface exists                                                                                                                  | The first non-CLI surface ships (runtime Studio or MCP)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| 12  | Runtime-backed Studio rebuild (R8 §13)                                                                            | CLI; the fixture Studio stays as design evidence                                                                                                                                                    | **Fired 2026-07-28 by its second clause — the owner made it the next product bet after Flow 1.** The first user who will not operate a CLI; **or** the owner explicitly makes the GUI the next product bet                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| 13  | WCAG 2.2 AA gate program, 400% zoom, virtualized logs, the 17-kind Attention taxonomy (R8 §13.3, §13.10)          | Keyboard operability and readable contrast as practice; attention kinds enumerated from facts the core actually emits (about five)                                                                  | The first assistive-technology user; **or** distribution beyond the first five users                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| 11  | One authenticated local API: sessions, CSRF, origin checks, MCP surfaces (R7 §12)                                 | The CLI is the only surface; no server exists, so no local-web-auth surface exists                                                                                                                  | **Status 2026-07-28: a non-CLI rendering shipped in increment 23 (ADR-0031) and this entry did NOT fire.** Authentication is a question about who is asking, and a generated file is asked nothing; the stand-in on the left is still literally true, because no server exists. Nothing was admitted and nothing was deferred — there was nothing for the mechanism to attach to. The trigger is unchanged and stands for the day a socket is opened, which is the same day Studio gains a write path. **Trigger:** the first non-CLI surface ships that _receives commands_ — a local API, MCP, or a Studio that records a Decision                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| 12  | Runtime-backed Studio rebuild (R8 §13)                                                                            | —                                                                                                                                                                                                   | **Fired 2026-07-28 by its second clause; landed in increment 23 (ADR-0031), product path only.** `continuity studio` writes one self-contained page over the existing application queries; the Stage-0 fixture Studio and the whole fixture domain model were deleted with it, and a fifteenth boundary guard keeps the browser bundle free of domain logic. **Honest about the clause it did not satisfy:** Studio decides nothing, so a user who will not operate a CLI **still cannot operate Continuity** — the first clause of this trigger is unsatisfied, and the write path, with entry 11 in full, is the Studio's own next increment. What stayed cut: the server, the write path, live updates, the Attention destination, federation, health views, and the gate programme (entry 13)                                                                                                                                                                                                                                                                                                                                                                                 |
+| 13  | WCAG 2.2 AA gate program, 400% zoom, virtualized logs, the 17-kind Attention taxonomy (R8 §13.3, §13.10)          | Keyboard operability and readable contrast as practice; attention kinds enumerated from facts the core actually emits (about five)                                                                  | **Re-examined in increment 23 — at exactly the moment it would have been convenient to admit it, since that increment shipped the first visual surface — and it stands.** The practice held: semantic HTML, keyboard reachability with a visible focus indicator, status never by colour alone, real table headers, unambiguous timestamps, no dialogs; the end-to-end suite asserts the keyboard and colour-independence properties as consequences of the _wording rules_ rather than of a gate programme. **Trigger, unchanged:** the first assistive-technology user; **or** distribution beyond the first five users                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | 14  | Six-dimension Proof assurance profile (R9 §14.2)                                                                  | Structural independence (only the runner's evaluator can produce a Check result) + the Check definition digest + content-addressed Proof for the evidence read; the source revision arrives with C4 | The first dispute about what a passed Check proved; **or** the first external/attested verifier integration                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | 15  | Retention profiles, content-addressed blob store, quotas (R9 §14.3–14.4)                                          | Evidence as plain files with a size bound; manual deletion                                                                                                                                          | Evidence size actually hurts (disk pressure reported); **or** the first consumer with confidentiality requirements                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | 16  | OpenTelemetry pipeline (R9 §14.6)                                                                                 | The ledger and exit codes are the record                                                                                                                                                            | The first operational question the ledger cannot answer                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
@@ -750,7 +795,14 @@ deferral ledger and have no trigger.
   unknown state. Nothing detaches, so nothing needs a third word.
 - **The fixed 17-kind Attention taxonomy** — kinds are enumerated from facts the core
   emits (~5), not designed in advance; a taxonomy of states the product cannot produce
-  is documentation debt.
+  is documentation debt. **Re-examined in increment 23 — the increment that shipped the
+  first visual surface, and therefore exactly the moment it would have been convenient to
+  re-admit it — and the deletion stands** (ADR-0031 D-J). Studio has no Attention
+  destination: at one project "needs your judgment" is a filter over Cases and Runs, it is
+  rendered as a derived reason naming the Run it came from, and the printed CLI lines are
+  where the judgment actually surfaces. Making it a destination would be the first step of
+  the catalog's information architecture, and it is filed with its own trigger: the first
+  time the operator cannot find what needs judgment from the Cases and Runs views.
 - **CloudEvents observation envelope (§11.4)** — an interop standard with no second
   party to interoperate with.
 - **The 16-term glossary** — displaced by the eight nouns (§3, §8-table below).
@@ -770,7 +822,9 @@ record pins; Effect → folded into Signal (a human-performed act, recorded); St
 channel → the ledger file, a mechanism rather than a noun (§3); Supervisor → deleted (no
 daemon); Worker/agent → an executor kind inside Procedure steps, not a top-level noun;
 Verifier → the runner executing Checks, independent by construction; Attention → a
-derived query; Studio → a deferred surface (entry 12).
+derived query; Studio → the second surface, which **reads** (§4.8, ADR-0031): a page
+the product writes from the same application queries, in which a view is a query rather
+than a noun.
 
 ## 9. What the core knowingly gives up
 
@@ -828,6 +882,22 @@ the operators, or has a named trigger in §7 that re-admits the defense the mome
 demands it. What the
 core refuses to do is pay, today, the complexity cost of defending against users,
 machines, and adversaries that do not exist.
+
+Increment 23 adds four more, and they all come from one decision — the second surface is
+a **file**, not a server (ADR-0031 D-C). **The page is a snapshot, not a live view**:
+something recorded after it was generated is not on it, and the only cure is running the
+command again, which the page says on itself. **It is a file on disk, readable by anything
+running as the operator** — the same exposure the ledger has always had, now in a second
+place; it carries whatever the queries already sanitize and nothing more, and no absolute
+path or credential reaches it. **A rendering can mislead in ways a paragraph cannot**: a
+badge is a claim compressed until its qualifications are gone, and the mitigation is a
+rule set plus tests over rendered output, not a boundary — twelve wording rules in one
+module, asserted in component tests, in the end-to-end suite, and at the packed CLI. And
+the one a reader must not miss: **Studio decides nothing, so the first clause of §7 entry
+12's trigger is unsatisfied — a person who will not operate a CLI still cannot operate
+Continuity.** They can read everything the product has recorded; every act is still a line
+typed at a terminal. Giving the page a way to act needs its own increment, its own
+authentication story, and entry 11 in full.
 
 Two of them narrowed when §5 landed: C1 made a truncated tail transition-atomic rather
 than merely line-atomic, and C6 closed the acceptance window. Neither removes the

@@ -537,22 +537,115 @@ of `docs/product/`, with `docs/product/review-guide.md` rewritten to describe
 reviewing real records; the README's "Review the prototype" section; and the CLI
 help text.
 
-## The measurement
-
-> Recorded once, so that §7 entry 18's trigger — "replay time becomes noticeable
-> in normal use on real history" — acquires a number to be compared against
-> rather than a feeling.
-
-See "Measured baselines" at the end of this document.
-
 ## Mechanical deviations from the handoff
 
-Recorded per the operating contract.
+Recorded per the operating contract. Each is mechanical; none is a design-level
+change.
+
+1. **Checkpoints 2, 3, 4 and 5 landed in two commits rather than four.** The
+   page template is produced by building Studio, so the rendering command could
+   not be honest until Studio rendered the snapshot; and guard 15 has nothing to
+   guard until the bundle exists. The first commit is marked `wip:` and carries
+   only the query and `--format json`; the second carries the page, the rebuilt
+   Studio, the fixture's retirement, and the guard.
+2. **The page is client-rendered from an inlined payload, and the alternative
+   was refused by an existing boundary rather than by preference.** Rendering
+   Studio's components to static markup inside the CLI would have produced a page
+   with no JavaScript at all — attractive, and stronger on this increment's own
+   sentence. It would also have required `apps/continuity` to import
+   `@continuity/studio`, and the repository's own module-boundary rule says a
+   `type:app` project may depend only on contracts, domain and infrastructure.
+   Weakening that rule inside a UI increment is the same move D-C refuses for
+   guard 9, so the handoff's mechanism stands: `build.mjs` inlines the Vite
+   output, and the CLI substitutes the payload.
+3. **The template is read from disk beside the bundle rather than embedded in
+   it.** `pnpm verify` typechecks and tests before it builds, so a generated
+   source module would be missing on a clean tree. The template ships in `dist/`,
+   which the published `files` list already carries; assembling the page is a
+   pure function of the template and the snapshot, which is what lets the
+   escaping traps be tested without a build.
+4. **The composer takes two inputs beyond D-E's list**: the ledger's event count
+   and the accepted Profile's recorded digest, both read from one `readState`
+   call. Rule 10 requires the page to say how many events it read, and no listed
+   query result carries either number. Neither reaches past the application
+   layer, and the port-surface test covers both.
+5. **The Project view lists accepted Procedures but not accepted Briefs.** No
+   query result the snapshot is built from carries the accepted-Brief list; a
+   Brief appears on the delegated step that used it, which is where the record
+   carries it. Adding a read outside D-E's list would have broken the rule that
+   makes the snapshot's provenance checkable, so the gap is **stated on the page**
+   rather than closed. It is a candidate for `inc24-design.md`.
+6. **Demo scenario S narrates a publish the provider confirmed.** D-N asked for
+   an unconfirmed push reading as unconfirmed with the grant standing. Producing
+   one at the packed CLI would mean a loopback provider that accepts a push and
+   then denies the ref, which is a fixture-provider change in service of a
+   narration. The three rows are shown as three from a real publish, the demo
+   says in words what the third row reads when nothing comes back, and the
+   unconfirmed rendering is proven directly by a component test over a snapshot
+   the real engine produced.
+7. **Two escaping defects were found on this increment's own seam**, both of the
+   same shape, and both are pinned by tests. `String.prototype.replace` with a
+   **string** replacement treats `$&` as a substitution pattern; minified React is
+   full of them, and the first build spliced the matched `<script src=…>` tag back
+   into the middle of the inlined bundle. The same class of defect is what the
+   `</script` escape guards against in the payload. Both replacements now go
+   through a function, and `studio-page.test.ts` pins both.
 
 ## Consequences
 
-To be completed with the increment.
+**What is now true.** This project's record has a second reader. It is one file,
+written by the product, opened over `file://`, and it decides nothing. The claim
+ADR-0003 made in Stage 0 — that every surface invokes the same application
+commands and queries — was untestable while there was one surface, and is now a
+property two things enforce: the snapshot is a pure function of the existing
+query results, and guard 15 refuses a domain import in the browser bundle.
+
+**What is now false that was true.** The Stage-0 fixture Studio no longer exists,
+and neither does the fixture domain model behind it. `packages/contracts`'s root
+entry point exports types only. `lucide-react` is gone from the dependency graph.
+`pnpm test:e2e` no longer starts a server: the Playwright config has no
+`webServer`, and a page that needed one could not be tested at all.
+
+**What did not change.** No noun, event, record, Decision kind, Check, run state,
+reason code, executor or exit code. No schema, envelope or contract version:
+envelope **0.7.0**, procedure-definition **0.4.0**, run-explanation **0.3.0**,
+semantic convention **0.3.0**. The `.gitignore` Continuity writes is byte-
+unchanged, and the page's default location is a category it already ignored.
+Guard 1 stays at **zero exceptions**; guard 9's allowlist stays at **three**.
+Nothing was pushed, tagged, or opened anywhere, and Nestfolio was not touched.
+
+**The costs, carried into §9.** The page is a snapshot rather than a live view; it
+is a file on disk readable by anything running as the operator; a rendering can
+mislead in ways a paragraph cannot, and the mitigation is a rule set plus tests
+over rendered output rather than a boundary; and **a person who will not operate a
+CLI still cannot operate Continuity** — entry 12's trigger has two clauses and
+this increment fired only the second.
 
 ## Measured baselines
 
-To be completed with the increment.
+> Recorded once, so that §7 entry 18's trigger — "replay time becomes noticeable
+> in normal use on real history" — has a number to be compared against rather
+> than a feeling (D-P item 2).
+
+Measured on this repository, 2026-07-28, at the packed bundle, three runs each,
+warm:
+
+| What                                 | Wall clock | Corpus                                       |
+| ------------------------------------ | ---------- | -------------------------------------------- |
+| `continuity list runs --format json` | **0.21 s** | 549 events across 459 transition lines       |
+| `continuity studio --format json`    | **2.24 s** | the same, plus 22 signals, 23 cases, 22 runs |
+
+The difference is the shape of the query rather than a defect: the snapshot calls
+`inspectSignal` once per Signal, `inspectCase` once per Case and `explainRun` once
+per Run, and every one of those replays the ledger from scratch — sixty-eight
+replays where `list` performs two. That is the honest reading of "the ledger is
+replayed once per command" when a command asks sixty-eight questions.
+
+Two things follow, and neither is a change made here. It is **not slow enough to
+act on**: 2.2 seconds for a read command a person runs deliberately is inside what
+anyone would accept, and building the fix now would be exactly the speculative
+work §2 refuses. And it is **the first measurement that could make entry 18's
+trigger fire**, because it is the first command whose cost scales with the number
+of records rather than with the size of the ledger. The number to watch is this
+one, on this corpus, and the artifact for reference is **697 KiB** of page from a
+**217 KiB** template.

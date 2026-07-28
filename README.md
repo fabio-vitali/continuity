@@ -10,8 +10,9 @@ maturation of the project's own guardrails — with no autonomous learning and n
 > the Tiny Orders fixture. Its headline deliverable is a safety property, not a feature set —
 > **Continuity writes nothing outside `.continuity/`** — asserted by `git status` inside an isolated
 > consumer copy. There is still no `agent` step, no model invocation, no feedback loop, no Run
-> resume, no rescan, no HTTP/SSE/MCP surface, and no SQLite read model. Studio remains a Stage 0
-> fixture prototype and is not wired to the runtime. See
+> resume, no rescan, no HTTP/SSE/MCP surface, and no SQLite read model. Studio is a Stage 0 fixture
+> prototype at this point and is not wired to the runtime; it was rebuilt over the runtime in
+> increment 23. See
 > [ADR-0009](docs/decisions/0009-first-runtime-increment-and-observe-boundary.md).
 >
 > **Runtime increment 2 — self-hosting Observe.** This repository is now its own first consumer:
@@ -568,20 +569,41 @@ the packed-and-installed path is proven by the isolated consumer harness, not by
 the self-hosted Case verifies one vitest slice — `pnpm verify` remains this repository's actual
 quality gate and is not what the Case verifies.
 
-## Review the prototype
+## Read the record as a page
 
-Requirements: Node.js 24 and Corepack.
+Continuity has a second surface, and it **reads**. `continuity studio` writes one page showing this
+project's Signals, Cases, Runs, Decisions and Check results, and prints where it went:
 
 ```sh
-corepack enable
-pnpm install --frozen-lockfile
-pnpm dev
+continuity studio                  # .continuity/diagnostics/studio.html
+continuity studio --out ~/page.html
+continuity studio --format json    # the same snapshot, printed, writing no file
 ```
 
-Open the local URL printed by Vite. Studio is a responsive, dark-mode prototype powered entirely by
-typed fixtures in `packages/contracts`; every screen labels that fact. The main path starts with the
-Tiny Orders checkout failure in **Inbox**, creates and reviews a Case, reaches a human mutation gate,
-and opens the correlated Run Inspector.
+Open it in a browser. Four things are worth knowing before you do.
+
+**It is a file, not a server.** Nothing is listening on your machine because of it, and nothing is
+serving it — the page opens over `file://`, and every byte of markup, style, script and data it needs
+is already inside it. That is why there is still no local-web-auth problem to solve here: the
+operating-system user boundary is the security model, and the page is readable by exactly what can
+already read the ledger it was built from.
+
+**It is a snapshot.** Anything recorded after it was generated is not on it. Running the command
+again is the only refresh there is, and the page says so at the top.
+
+**It decides nothing.** There is no button, no form, and no control of any kind: it cannot accept a
+Case, start a Run, approve anything, or reach outside the file it is. Where the record shows
+something waiting for you, it prints the CLI line you would type.
+
+**The default location is already ignored.** `.continuity/diagnostics/` is in the ignore file
+Continuity writes, so the page never appears in your `git status`.
+
+The honest limit, said plainly: **somebody who will not use a command line still cannot operate
+Continuity.** They can read everything it has recorded; every act is still a line typed at a
+terminal.
+
+To work on Studio itself, `pnpm dev` serves it with Vite — over this repository's own real records,
+because no Studio input is hand-authored anywhere, development included.
 
 The four editable diagrams are available together in the [diagram index](docs/diagrams/README.md):
 
@@ -602,7 +624,8 @@ packages/runtime/     Typed executors, TAP parser, recorded-answer adapter, prod
                       Procedures, Checks, and Model Catalog
 packages/storage/     Ledger, lock, evidence, reviewed profile, diagnostic capture
 apps/continuity/      Composition root: the CLI and the single publishable artefact
-apps/studio/          Fixture-driven React/Vite product prototype (Stage 0)
+apps/studio/          Studio: the read-only React surface `continuity studio` renders into one
+                      self-contained page. It imports no domain package — a guard says so
 examples/tiny-orders/ Zero-dependency consumer fixture and three scenario overlays
 examples/nestfolio-shaped-consumer/
                       Fixture mirroring Nestfolio's multi-script declaration; bound test is a

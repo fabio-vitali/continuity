@@ -152,6 +152,13 @@ instrumentation, export, MCP server, hooks, adapters, or an actual consumer.
 Prototype interactions and diagnostics are fixture data, not claims of working
 runtime behavior.
 
+**Status note added at increment 23 (ADR-0031).** The Stage-0 Studio prototype
+named above no longer exists: it and its whole fixture domain model were deleted,
+and Studio was rebuilt over the runtime as a read-only page `continuity studio`
+writes from the project's real records. The paragraph above is kept as the
+historical record of what Stage 0 delivered, not as a description of the
+repository today.
+
 ## Review standard
 
 This foundation is successful when a reviewer can:
@@ -164,6 +171,7 @@ This foundation is successful when a reviewer can:
 - inspect one Run sufficiently as either a human or coding agent; and
 - change presentation verbosity without changing the Run or its durable truth.
 
-The next product operation after Stage 0 is review of the diagrams and Studio
-prototype. Runtime foundation work should not begin until that feedback has
-been incorporated.
+The next product operation after Stage 0 was review of the diagrams and the
+Studio prototype; the runtime foundation began after it, and twenty-three
+increments have shipped since. Reviewing Studio now means reviewing real records
+— see `docs/product/review-guide.md`.
