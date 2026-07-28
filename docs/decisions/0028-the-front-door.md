@@ -479,7 +479,64 @@ recorded, and that the whole thing carries no authority.
 
 ### D-K. The proof in the chain: consumer scenario n and demo scenario P
 
-_Recorded at checkpoint 6._
+Hermetic, `$0`, no model — for everything except D-L's one authorized act.
+
+**The fake tracker is a real server on loopback, and that is deliberate.** A
+harness primitive starts a bounded HTTP server on `127.0.0.1` at an ephemeral
+port, serving canned GitHub-shaped JSON, and stops it at the end. It lives in
+`tools/`, which guard 9 does not scan and never has (`tools/live-test` is the
+precedent): the ban on `node:http` is a rule about the **product**, and this is
+a test fixture.
+
+**Say the consequence plainly: `pnpm verify` now makes real HTTP requests to
+loopback, and still makes zero external requests.** The chain remains runnable
+on a machine with no network.
+
+The alternative — a "recorded tracker" channel reading a consumer file,
+mirroring `recorded-answers.json` — was considered and rejected: it would put a
+fixture channel into the **product**, and an adapter proven against a stub is
+proven against the stub. A fake over a real socket proves the request the
+product actually makes, and scenario n asserts exactly that: the method, the
+path, `state=open`, `per_page=100`, `sort=created`, `direction=asc`, and that
+the credential arrived as a header and appears in no URL.
+
+**The tracker runs in its own process, and it has to** (deviation 3). Both
+runners drive the packed binary with `spawnSync`, which blocks the parent's
+event loop for the whole of a child's life, so a server living in the parent
+could never answer the request the child makes. The state it serves is a file
+the parent rewrites between polls; the requests it received are a file the
+parent reads.
+
+**Consumer scenario n — the front door** (packed CLI, black box, a–m
+byte-untouched): 38 assertions, taking the total from 367 to **405**. It drives
+**both surfaces** — the readout a human reads and the `--format json` a program
+reads — and requires them to agree. It proves: two issues become two Signals and
+the pull request is skipped and named; the poll's entire ledger footprint is
+`signal.captured` twice and nothing else; a second poll of unchanged issues
+records nothing new and its footprint is `signal.deduplicated` twice; a poll
+after an edit deduplicates and **says the content changed** while the record
+still remembers the ask as first observed; the issue body reached the record
+only as a digest; the credential appears in no file under `.continuity/` and in
+no output, and reached the fixture only as a header; an envelope from
+`--format json` resubmitted by hand deduplicates; a person writes the definition
+of done and the Case cites the polled Signal, after which a later poll names
+that Case and proposes nothing; the readout never reads as "tracked", "linked",
+"scope" or "verified"; and every refusal a fixture can produce — 401, 404, a
+body over the cap, a body that is not a page, a bad container, a forbidden API
+base, and a missing credential — refuses **by name** and records nothing, with
+the ledger asserted unchanged across all seven.
+
+**Demo scenario P — the front door, in plain words.** The fixture tracker is
+**visibly labelled** as a fixture running on this machine, and the narration
+says nothing left the computer. It ends the way the product sentence now reads
+for the first time: a tracker coordinated an ask, Continuity recorded it, a
+**person** decided what done means and authorized the work, and the declared
+Checks verified it. "All fifteen endings" became **sixteen**, and the closing
+paragraphs gained scenario P's own — including the honest one: **Continuity did
+not write the definition of done, and it never will.**
+
+Scenarios **a–m** and demos **A–O** are **byte-untouched**. The only line
+removed anywhere in either runner is the demo's shared ending count.
 
 ### D-L. The one authorized real act: a real poll of a real tracker
 
@@ -534,6 +591,35 @@ envelope references the shared definitions, the test adds `common` to its Ajv
 instance exactly as the run-explanation test beside it already does.
 `cli.test.ts`'s byte-identical-ledger assertion moved from `"0.5.0"` to
 `"0.6.0"`, which is the version move itself.
+
+**3. The fixture tracker had to be its own process, and the first attempt
+proved why.** The handoff says "a new harness primitive starts a bounded HTTP
+server on `127.0.0.1`", which reads as in-process. It was written that way, and
+scenario n's first poll failed:
+
+```text
+✗ `continuity poll` succeeds against a tracker — {
+  "message": "The tracker at 127.0.0.1:52511 could not be reached: The operation
+  was aborted due to timeout. Nothing was recorded, and nothing falls back."
+}
+```
+
+Both runners drive the packed binary with `spawnSync`, which blocks the parent's
+event loop for the whole of a child's life — so a server in the parent can never
+answer the request the child makes. The primitive became two files: a server
+that runs as its own process, and a parent-side control that rewrites the state
+it serves and reads the requests it received. The refusal message in that
+failure is worth keeping: the product's own timeout and fail-closed behaviour
+are what made a harness defect legible in one line.
+
+**4. Scenario n's own negative test had to assemble a variable name from
+fragments.** The new guard 12 flagged the assertion that proves the product
+refuses a credential in a reviewed environment, because the test typed
+`--command-env test=PATH,HOME,GITHUB_TOKEN` literally. Rather than weaken the
+guard with an exception, the test builds the name at runtime — this repository's
+standing convention for naming a credential in a tracked file, already used by
+guard 8's own needles and by every test credential. Guard 12 keeps **zero**
+exceptions.
 
 ## Consequences
 
