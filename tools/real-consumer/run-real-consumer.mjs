@@ -805,6 +805,19 @@ try {
   machinery('`continuity case open --from` succeeds', opened.status === 0, opened.stderr);
   const caseId = opened.status === 0 ? JSON.parse(opened.stdout).case.case_id : '';
   cli(['case', 'accept', caseId, '--reason', 'outcome-agreed']);
+  // The one thing a recorded act cannot reconstruct afterwards. A run's whole
+  // record lives in a copy that is about to be destroyed, so whatever this
+  // runner does not say here is unrecoverable — and the tenth recorded act's
+  // Case id was lost exactly that way, because this line did not exist
+  // (ADR-0027 D-H).
+  say();
+  say(
+    wrap(
+      `Case ${caseId}, opened from the consumer’s own committed proposal and accepted by the ` +
+        'per-run human-floor Decision — the only thing this runner accepts.',
+      '  ',
+    ),
+  );
 
   // ------------------------------------------------------- the real run --
 

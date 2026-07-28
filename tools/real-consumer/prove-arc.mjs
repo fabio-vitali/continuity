@@ -263,6 +263,16 @@ try {
     !prose(first).includes('The Signal Gateway recognized this ask'),
   );
   check(
+    'it names the Case it opened and the Decision that authorized the Run',
+    // The one thing a recorded act cannot reconstruct afterwards: the copy is
+    // gone. The tenth recorded act's Case id is unrecoverable because this line
+    // did not exist (ADR-0027 D-H).
+    /Case case-[0-9a-f]{12}, opened from the consumer’s own committed proposal and accepted/.test(
+      prose(first),
+    ),
+    quote(first),
+  );
+  check(
     'the test Check judged each declared assertion on its own name, all passing',
     TWIN_TEST_NAMES.every((name) => first.stdout.includes(`✓ ${name}`)),
     quote(first),
