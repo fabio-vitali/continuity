@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,18 +7,26 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 
 /**
- * The opt-in runner's refusal modes, proven hermetically: the six standing
+ * The opt-in runner's refusal modes, proven hermetically: the seven standing
  * modes (ADR-0019 D-E; the fourth since ADR-0020 D-B, the fifth since
  * ADR-0021 D-B, the sixth — a first-epoch committed ledger, refused by name —
- * since ADR-0024 D-B) plus the two capture-path refusals of the opt-in
- * ledger capture (ADR-0022 D-A — the named file must not resolve inside the
- * source repository and must not already exist). Every mode refuses loudly —
- * never silently skips — before building anything: no pack, no copy, no scan
- * happens ahead of the gate. The runner takes the source repository and the
- * capture path from the environment only; no default path exists, and its
- * refusals name the variables (or the relative product paths of the missing
- * half, or the capture rule, or the format conversion), never a path into an
- * evidence repository and never an echoed operator path.
+ * since ADR-0024 D-B, and the seventh — a Procedure carrying an `inference`
+ * step — since ADR-0027 D-D) plus the capture-path refusals of both opt-in
+ * captures (ADR-0022 D-A and ADR-0027 D-C — the named file must not resolve
+ * inside the source repository and must not already exist) and the two
+ * declaration-path shape rules (ADR-0027 D-B — a declaration path is relative
+ * to the consumer's own root and may not climb out of it). Every mode refuses
+ * loudly — never silently skips — before building anything: no pack, no copy,
+ * no scan happens ahead of the gate.
+ *
+ * The runner takes the source repository, both declaration paths and both
+ * capture paths from the environment only; no default source path exists, and
+ * its refusals name the variables, or the relative product paths of the missing
+ * half, or the capture rule, or the format conversion — never a path into an
+ * evidence repository and never an echoed capture path. The one deliberate
+ * exception is a **declaration** path, which a refusal does echo: that is the
+ * operator's own input about their own repository, and a refusal that hides it
+ * is unusable.
  */
 
 const repositoryRoot = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
@@ -102,17 +110,74 @@ writeFileSync(
 firstEpoch.git(['add', '-A']);
 firstEpoch.git(['commit', '--quiet', '--no-gpg-sign', '-m', 'a first-epoch acceptance']);
 
+// A tiny throwaway repository that gets past all six standing modes: both
+// declaration paths present at HEAD, a committed profile, and a committed
+// ledger whose first line is a format-2 header. It carries TWO Procedures at
+// two paths the operator can name — one whose steps are command + check, one
+// carrying an `inference` step — which is what the seventh mode and the diff
+// capture's added rule are judged against. Dummy bytes suffice everywhere: the
+// runner reads only the ledger's first line and the named Procedure's own
+// `steps[].executor`, both pre-copy, and the product's own validation is the
+// gate for everything else.
+const COMMAND_ONLY_PROCEDURE_PATH =
+  '.continuity/procedures/project.command-and-check.1.0.0.procedure.json';
+const INFERENCE_PROCEDURE_PATH =
+  '.continuity/procedures/project.with-an-inference-step.1.0.0.procedure.json';
+const namedDeclarations = tinyRepository('continuity-refusal-named-declarations-');
+mkdirSync(join(namedDeclarations.root, '.continuity', 'procedures'), { recursive: true });
+mkdirSync(join(namedDeclarations.root, '.continuity', 'cases'), { recursive: true });
+mkdirSync(join(namedDeclarations.root, '.continuity', 'ledger'), { recursive: true });
+writeFileSync(
+  join(namedDeclarations.root, COMMAND_ONLY_PROCEDURE_PATH),
+  `${JSON.stringify({
+    procedure_id: 'project.command-and-check',
+    version: '1.0.0',
+    steps: [
+      { step_id: 'run-the-suite', executor: 'command', command_ref: 'test' },
+      { step_id: 'judge-it', executor: 'check' },
+    ],
+  })}\n`,
+);
+writeFileSync(
+  join(namedDeclarations.root, INFERENCE_PROCEDURE_PATH),
+  `${JSON.stringify({
+    procedure_id: 'project.with-an-inference-step',
+    version: '1.0.0',
+    steps: [
+      { step_id: 'run-the-suite', executor: 'command', command_ref: 'test' },
+      { step_id: 'ask-a-model', executor: 'inference' },
+      { step_id: 'judge-it', executor: 'check' },
+    ],
+  })}\n`,
+);
+writeFileSync(join(namedDeclarations.root, '.continuity', 'cases', 'level1.case.json'), '{}\n');
+writeFileSync(join(namedDeclarations.root, '.continuity', 'profile.json'), '{}\n');
+writeFileSync(
+  join(namedDeclarations.root, '.continuity', 'ledger', 'events.jsonl'),
+  '{"ledger_format":2}\n[{"type":"decision.recorded","seq":1}]\n',
+);
+namedDeclarations.git(['add', '-A']);
+namedDeclarations.git([
+  'commit',
+  '--quiet',
+  '--no-gpg-sign',
+  '-m',
+  'two named Procedures, and an acceptance the runner can read',
+]);
+
 // A scratch directory outside every repository, holding one pre-existing
 // file — the already-exists capture refusal's target.
 const captureScratch = mkdtempSync(join(tmpdir(), 'continuity-refusal-capture-'));
 const existingCaptureFile = join(captureScratch, 'already-there.jsonl');
 writeFileSync(existingCaptureFile, 'occupied\n');
+const freshCaptureFile = join(captureScratch, 'not-there-yet.patch');
 
 afterAll(() => {
   rmSync(notARepository, { recursive: true, force: true });
   rmSync(undeclared.root, { recursive: true, force: true });
   rmSync(declaredOnly.root, { recursive: true, force: true });
   rmSync(firstEpoch.root, { recursive: true, force: true });
+  rmSync(namedDeclarations.root, { recursive: true, force: true });
   rmSync(captureScratch, { recursive: true, force: true });
 });
 
@@ -127,6 +192,9 @@ function invoke(env: Record<string, string>) {
       CONTINUITY_REAL_CONSUMER: '',
       CONTINUITY_REAL_CONSUMER_ROOT: '',
       CONTINUITY_REAL_CONSUMER_LEDGER_CAPTURE: '',
+      CONTINUITY_REAL_CONSUMER_PROCEDURE_PATH: '',
+      CONTINUITY_REAL_CONSUMER_PROPOSAL_PATH: '',
+      CONTINUITY_REAL_CONSUMER_DIFF_CAPTURE: '',
       ...env,
     },
   });
@@ -232,6 +300,116 @@ describe('the opt-in real-consumer runner refuses loudly', () => {
     expect(result.stdout).toBe('');
   });
 
+  it('with a declaration path that is absolute, naming the rule and echoing the path', () => {
+    const absolute = join(tmpdir(), 'somewhere', 'else.procedure.json');
+    const result = invoke({
+      CONTINUITY_REAL_CONSUMER: '1',
+      CONTINUITY_REAL_CONSUMER_ROOT: namedDeclarations.root,
+      CONTINUITY_REAL_CONSUMER_PROCEDURE_PATH: absolute,
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('CONTINUITY_REAL_CONSUMER_PROCEDURE_PATH');
+    expect(result.stderr).toContain('relative to the consumer’s own root');
+    // A declaration path IS echoed, deliberately: it is the operator's own
+    // input about their own repository (ADR-0027 D-B).
+    expect(result.stderr).toContain(absolute);
+    expect(result.stdout).toBe('');
+  });
+
+  it('with a declaration path that climbs out of the consumer’s root', () => {
+    const result = invoke({
+      CONTINUITY_REAL_CONSUMER: '1',
+      CONTINUITY_REAL_CONSUMER_ROOT: namedDeclarations.root,
+      CONTINUITY_REAL_CONSUMER_PROPOSAL_PATH: '.continuity/../../elsewhere/level1.case.json',
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('CONTINUITY_REAL_CONSUMER_PROPOSAL_PATH');
+    expect(result.stderr).toContain('climbs out');
+    expect(result.stderr).toContain('tracked bytes at HEAD');
+    expect(result.stdout).toBe('');
+  });
+
+  it('with a named declaration path the source’s HEAD does not carry', () => {
+    const result = invoke({
+      CONTINUITY_REAL_CONSUMER: '1',
+      CONTINUITY_REAL_CONSUMER_ROOT: namedDeclarations.root,
+      CONTINUITY_REAL_CONSUMER_PROCEDURE_PATH:
+        '.continuity/procedures/project.not-committed.1.0.0.procedure.json',
+    });
+    expect(result.status).toBe(1);
+    // The fourth refusal mode, on the path the operator named rather than on a
+    // constant — the wall increment 17 hit, now nameable.
+    expect(result.stderr).toContain('.continuity/procedures/project.not-committed');
+    expect(result.stderr).toContain('reads the consumer’s own committed declaration');
+    expect(result.stderr).toContain('CONTINUITY_REAL_CONSUMER_PROCEDURE_PATH');
+    expect(result.stdout).toBe('');
+  });
+
+  it('with a named Procedure carrying an inference step, refusing to invoke a model', () => {
+    const result = invoke({
+      CONTINUITY_REAL_CONSUMER: '1',
+      CONTINUITY_REAL_CONSUMER_ROOT: namedDeclarations.root,
+      CONTINUITY_REAL_CONSUMER_PROCEDURE_PATH: INFERENCE_PROCEDURE_PATH,
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(INFERENCE_PROCEDURE_PATH);
+    expect(result.stderr).toContain('`inference` step');
+    expect(result.stderr).toContain('spends nothing and invokes no model');
+    expect(result.stderr).toContain('is not something it will drive');
+    expect(result.stdout).toBe('');
+  });
+
+  it('with a diff capture against a Procedure that has no delegation step', () => {
+    // This is also the seventh mode's complement, for free: the same Procedure
+    // is read and its executors are `command` and `check`, so the run is
+    // refused here — on the diff rule — and not at the inference gate. Only
+    // `inference` is refused; every other executor is narrated, never judged.
+    const result = invoke({
+      CONTINUITY_REAL_CONSUMER: '1',
+      CONTINUITY_REAL_CONSUMER_ROOT: namedDeclarations.root,
+      CONTINUITY_REAL_CONSUMER_PROCEDURE_PATH: COMMAND_ONLY_PROCEDURE_PATH,
+      CONTINUITY_REAL_CONSUMER_DIFF_CAPTURE: freshCaptureFile,
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('CONTINUITY_REAL_CONSUMER_DIFF_CAPTURE');
+    expect(result.stderr).toContain('no delegation step');
+    expect(result.stderr).toContain('There is no diff to hand over');
+    // Refused outright rather than silently ignored, and never overwritten:
+    // nothing was written at the named path.
+    expect(result.stderr).not.toContain(freshCaptureFile);
+    expect(existsSync(freshCaptureFile)).toBe(false);
+    expect(result.stdout).toBe('');
+  });
+
+  it('with a diff capture path inside the source repository, echoing no path', () => {
+    const insidePath = join(namedDeclarations.root, 'observed.patch');
+    const result = invoke({
+      CONTINUITY_REAL_CONSUMER: '1',
+      CONTINUITY_REAL_CONSUMER_ROOT: namedDeclarations.root,
+      CONTINUITY_REAL_CONSUMER_DIFF_CAPTURE: insidePath,
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('CONTINUITY_REAL_CONSUMER_DIFF_CAPTURE');
+    expect(result.stderr).toContain('outside the source repository');
+    expect(result.stderr).toContain('nothing applies a diff anywhere');
+    expect(result.stderr).not.toContain(insidePath);
+    expect(result.stdout).toBe('');
+  });
+
+  it('with a diff capture path that already exists, refusing to overwrite', () => {
+    const result = invoke({
+      CONTINUITY_REAL_CONSUMER: '1',
+      CONTINUITY_REAL_CONSUMER_ROOT: namedDeclarations.root,
+      CONTINUITY_REAL_CONSUMER_DIFF_CAPTURE: existingCaptureFile,
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('CONTINUITY_REAL_CONSUMER_DIFF_CAPTURE');
+    expect(result.stderr).toContain('already exists');
+    expect(result.stderr).toContain('never overwrites');
+    expect(result.stderr).not.toContain(existingCaptureFile);
+    expect(result.stdout).toBe('');
+  });
+
   it('never names a path into an evidence repository in any refusal', () => {
     const refusals = [
       invoke({}),
@@ -258,6 +436,27 @@ describe('the opt-in real-consumer runner refuses loudly', () => {
         CONTINUITY_REAL_CONSUMER: '1',
         CONTINUITY_REAL_CONSUMER_ROOT: undeclared.root,
         CONTINUITY_REAL_CONSUMER_LEDGER_CAPTURE: existingCaptureFile,
+      }),
+      invoke({
+        CONTINUITY_REAL_CONSUMER: '1',
+        CONTINUITY_REAL_CONSUMER_ROOT: namedDeclarations.root,
+        CONTINUITY_REAL_CONSUMER_PROPOSAL_PATH: '../outside/level1.case.json',
+      }),
+      invoke({
+        CONTINUITY_REAL_CONSUMER: '1',
+        CONTINUITY_REAL_CONSUMER_ROOT: namedDeclarations.root,
+        CONTINUITY_REAL_CONSUMER_PROCEDURE_PATH: INFERENCE_PROCEDURE_PATH,
+      }),
+      invoke({
+        CONTINUITY_REAL_CONSUMER: '1',
+        CONTINUITY_REAL_CONSUMER_ROOT: namedDeclarations.root,
+        CONTINUITY_REAL_CONSUMER_PROCEDURE_PATH: COMMAND_ONLY_PROCEDURE_PATH,
+        CONTINUITY_REAL_CONSUMER_DIFF_CAPTURE: freshCaptureFile,
+      }),
+      invoke({
+        CONTINUITY_REAL_CONSUMER: '1',
+        CONTINUITY_REAL_CONSUMER_ROOT: namedDeclarations.root,
+        CONTINUITY_REAL_CONSUMER_DIFF_CAPTURE: join(namedDeclarations.root, 'observed.patch'),
       }),
     ];
     for (const result of refusals) {

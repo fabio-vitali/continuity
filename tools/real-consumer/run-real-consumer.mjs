@@ -9,12 +9,28 @@
 // sidecar install, the rescan preview against the committed acceptance, the
 // per-assertion Case judged by the test Check, the append-only coexistence
 // proof, the opt-in ledger capture, disposal — against the REAL consumer
-// repository. It spends nothing and invokes no model: every step is
-// command + check only.
+// repository.
+//
+// Since increment 19 (ADR-0027 D-B) the operator names the consumer's two
+// DECLARATION PATHS at the moment of use, with today's constants as the
+// defaults, exactly as the source root and the capture path are named. There
+// is deliberately NO MODE SELECTOR and no classification of Procedures into
+// kinds: a Procedure is a list of steps and the executor of each step is
+// already in the record, so this runner narrates WHAT THE RUN RECORDED, in the
+// record's own order, and asserts only what the record actually contains. A
+// tool that classifies would be deciding; this one reads.
+//
+// **Continuity invokes no model here and this runner spends nothing itself.** A
+// `delegation` step runs the consumer's OWN declared worker, which on a real
+// repository may be a real coding agent spending the owner's own budget — that
+// is the consumer's declaration and the consumer's cost, never this runner's
+// choice. A Procedure carrying an `inference` step, which would have Continuity
+// itself invoke a model and spend, is refused by name before anything is built
+// (the seventh refusal mode, ADR-0027 D-D).
 //
 // Both halves of the consumer's standing state are read from its own tracked
 // bytes at HEAD, committed by its owner-authorized hand: the DECLARATION
-// (the per-assertion Procedure and the definition of done, since ADR-0020)
+// (a Procedure and the definition of done, since ADR-0020)
 // and the ACCEPTANCE (the accepted Project Profile binding the TAP variant,
 // and the committed ledger the per-run history appends after, since
 // ADR-0021). This runner writes no declaration, performs no acceptance act,
@@ -31,7 +47,9 @@
 // gated exactly as the live test is gated: it refuses loudly unless
 // CONTINUITY_REAL_CONSUMER=1 is set and CONTINUITY_REAL_CONSUMER_ROOT names
 // an existing git repository. The operator names the source at the moment of
-// use; no default path exists (ADR-0019 D-E).
+// use; no default path exists (ADR-0019 D-E). The declaration paths and the
+// two capture paths are named the same way, and every one of them is judged
+// before anything is packed, copied or installed.
 //
 // The boundary, stated once and enforced structurally: the only commands ever
 // run against the source repository are read-only (`git rev-parse`,
@@ -50,7 +68,7 @@
 // verdict that is not verified, which is not a failure of this runner.
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, normalize, resolve, sep } from 'node:path';
 
 import { EXIT_MACHINERY, runnerExitCode } from './exit-codes.mjs';
 
@@ -69,17 +87,24 @@ import {
 
 /**
  * The consumer's committed declaration — two relative product paths this
- * runner reads and never writes (ADR-0020 D-A/D-B): the per-assertion
- * Procedure and the definition of done, committed in the consumer's own tree
- * by its owner-authorized hand. The Procedure reference passed to the Run
- * and the completion-condition count come from these files' own content; the
- * runner performs no byte or content check of them against anything — the
- * product's own validation (`case open --from`, the acceptance digest pinned
- * at load) is the gate, and whose declaration this is stays the consumer's.
+ * runner reads and never writes (ADR-0020 D-A/D-B): a Procedure and the
+ * definition of done, committed in the consumer's own tree by its
+ * owner-authorized hand. The Procedure reference passed to the Run and the
+ * completion-condition count come from these files' own content; the runner
+ * performs no byte or content check of them against anything — the product's
+ * own validation (`case open --from`, the acceptance digest pinned at load) is
+ * the gate, and whose declaration this is stays the consumer's.
+ *
+ * These two constants are the DEFAULTS since increment 19 (ADR-0027 D-B): the
+ * operator may name either path in the environment, and unset behaves
+ * byte-identically to the two hard-coded names the runner carried before.
+ * A consumer with two accepted Procedures — as the real one now has — can be
+ * driven through either without a hand-written driver outside this repository,
+ * which is what the first real delegated run needed and did not have.
  */
-const REAL_PROCEDURE_PATH =
+const DEFAULT_PROCEDURE_PATH =
   '.continuity/procedures/project.verify-declared-level1-tests.1.0.0.procedure.json';
-const REAL_PROPOSAL_PATH = '.continuity/cases/level1.case.json';
+const DEFAULT_PROPOSAL_PATH = '.continuity/cases/level1.case.json';
 
 /**
  * The consumer's committed acceptance — two relative product paths this
@@ -175,20 +200,66 @@ if (!existsSync(join(sourceRepo, '.git'))) {
   process.exit(EXIT_MACHINERY);
 }
 
-// The capture surface (ADR-0022 D-A), opt-in and the owner's choice: when
-// the operator names a file here, the post-run ledger's bytes are handed
-// over before disposal — the record the owner may then choose to commit,
-// by the owner's own hand. When unset, nothing changes: the post-run
-// ledger evaporates with the copy, and that evaporation stays the default.
-// The path is validated pre-copy, in the same family as the refusals
-// around it: it must not resolve inside the source repository (the runner
-// must never gain a way to write into the consumer's tree — that is the
-// line between the product's hand and the owner's), and it must not
-// already exist (never overwrite: the operator names a fresh file per
-// run). The refusals name the rule and never echo a path.
-const capturePath = process.env['CONTINUITY_REAL_CONSUMER_LEDGER_CAPTURE'];
-const captureRequested = capturePath !== undefined && capturePath.length > 0;
-if (captureRequested) {
+/**
+ * A declaration path the operator named (ADR-0027 D-B), judged before anything
+ * is packed, copied or installed. Two rules about its shape, each refused by
+ * name: it is **relative to the consumer's own root**, so an absolute path is
+ * refused, and it may not climb out with `..` — this runner reads a consumer's
+ * TRACKED BYTES AT HEAD, and a path that escapes that is not a declaration.
+ * Existence at HEAD is the fourth refusal mode's business, below.
+ *
+ * Unlike the capture refusals — whose whole point is never echoing a path —
+ * these name the path the operator typed. A declaration path is their own input
+ * about their own repository, and a refusal that hides it is unusable.
+ */
+function declarationPath(variable, value, fallback) {
+  const named = (value ?? '').trim();
+  if (named.length === 0) return fallback;
+  if (isAbsolute(named)) {
+    console.error(
+      `${variable} must name a path relative to the consumer’s own root, and “${named}” is ` +
+        'absolute. This runner reads the consumer’s tracked bytes at HEAD, so a declaration is ' +
+        'always a path inside that repository — name it the way the consumer’s own tree does, ' +
+        'e.g. .continuity/procedures/<id>.<version>.procedure.json. This runner refuses loudly ' +
+        'rather than skipping.',
+    );
+    process.exit(EXIT_MACHINERY);
+  }
+  const normalized = normalize(named);
+  if (normalized.split(sep).some((segment) => segment === '..')) {
+    console.error(
+      `${variable} must name a path inside the consumer’s own root, and “${named}” climbs out ` +
+        'of it. This runner reads the consumer’s tracked bytes at HEAD; a path that leaves that ' +
+        'tree names no declaration this runner could read. This runner refuses loudly rather ' +
+        'than skipping.',
+    );
+    process.exit(EXIT_MACHINERY);
+  }
+  return normalized;
+}
+
+const procedurePath = declarationPath(
+  'CONTINUITY_REAL_CONSUMER_PROCEDURE_PATH',
+  process.env['CONTINUITY_REAL_CONSUMER_PROCEDURE_PATH'],
+  DEFAULT_PROCEDURE_PATH,
+);
+const proposalPath = declarationPath(
+  'CONTINUITY_REAL_CONSUMER_PROPOSAL_PATH',
+  process.env['CONTINUITY_REAL_CONSUMER_PROPOSAL_PATH'],
+  DEFAULT_PROPOSAL_PATH,
+);
+
+/**
+ * The rules both capture paths obey, in one place (ADR-0022 D-A, extended to
+ * the diff capture by ADR-0027 D-C). A capture target must not resolve inside
+ * the source repository — the runner must never gain a way to write into the
+ * consumer's tree, and that is the line between the product's hand and the
+ * owner's — and it must not already exist, because the operator names a fresh
+ * file per run and no captured record silently replaces another. Both forms of
+ * the path are checked, resolved and realpath, so a symlinked parent cannot
+ * smuggle a target back inside. Returns the rule that was broken, or `null`.
+ */
+function captureTargetProblem(value) {
   const realIfPossible = (path) => {
     try {
       return realpathSync(path);
@@ -197,16 +268,29 @@ if (captureRequested) {
     }
   };
   const sourceRootForms = [resolve(sourceRepo), realIfPossible(sourceRepo)].filter(Boolean);
-  const captureTarget = resolve(capturePath);
-  const captureParentReal = realIfPossible(dirname(captureTarget));
-  const captureForms = [
-    captureTarget,
-    ...(captureParentReal ? [join(captureParentReal, basename(captureTarget))] : []),
-  ];
-  const insideSource = captureForms.some((candidate) =>
+  const target = resolve(value);
+  const parentReal = realIfPossible(dirname(target));
+  const forms = [target, ...(parentReal ? [join(parentReal, basename(target))] : [])];
+  const insideSource = forms.some((candidate) =>
     sourceRootForms.some((root) => candidate === root || candidate.startsWith(`${root}${sep}`)),
   );
-  if (insideSource) {
+  if (insideSource) return 'inside-source';
+  if (existsSync(target)) return 'already-exists';
+  return null;
+}
+
+// The capture surface (ADR-0022 D-A), opt-in and the owner's choice: when
+// the operator names a file here, the post-run ledger's bytes are handed
+// over before disposal — the record the owner may then choose to commit,
+// by the owner's own hand. When unset, nothing changes: the post-run
+// ledger evaporates with the copy, and that evaporation stays the default.
+// The path is validated pre-copy, in the same family as the refusals
+// around it. The refusals name the rule and never echo a path.
+const capturePath = process.env['CONTINUITY_REAL_CONSUMER_LEDGER_CAPTURE'];
+const captureRequested = capturePath !== undefined && capturePath.length > 0;
+if (captureRequested) {
+  const problem = captureTargetProblem(capturePath);
+  if (problem === 'inside-source') {
     console.error(
       'CONTINUITY_REAL_CONSUMER_LEDGER_CAPTURE must name a file outside the source repository. ' +
         'The capture hands the post-run ledger to the operator; committing it into the ' +
@@ -216,10 +300,51 @@ if (captureRequested) {
     );
     process.exit(EXIT_MACHINERY);
   }
-  if (existsSync(captureTarget)) {
+  if (problem === 'already-exists') {
     console.error(
       'CONTINUITY_REAL_CONSUMER_LEDGER_CAPTURE names a file that already exists. The capture ' +
         'never overwrites: the operator names a fresh file per run, so no captured record can ' +
+        'silently replace another. Name a file that does not exist yet. This runner refuses ' +
+        'loudly rather than skipping.',
+    );
+    process.exit(EXIT_MACHINERY);
+  }
+}
+
+// The diff capture (ADR-0027 D-C), opt-in the same way: when the operator
+// names a file here, `--diff-out` is passed through to the Run, so a
+// delegated run driven by this runner can leave the owner the one thing they
+// can actually use. Its path rules are the ledger capture's, through the same
+// helper and for the same reasons; one rule it adds — mirroring `--diff-out`'s
+// own (ADR-0025 D-K) — is that asking for it against a Procedure with no
+// delegation step is refused outright rather than silently ignored, which is
+// judged below, as soon as the declared Procedure has been read.
+//
+// The asymmetry between the two captures is real and named rather than
+// smoothed away: the ledger capture is THIS RUNNER's act, and it is gated on
+// this runner's machinery holding — never hand the owner bytes from a broken
+// boundary. The diff capture is the PRODUCT's act, gated by the product's own
+// rule (it is written only after the boundary observation held), and this
+// runner does not second-guess it: it narrates where the diff went and does
+// not pretend to own that gate. Unset, the diff evaporates with the clone.
+const diffCapturePath = process.env['CONTINUITY_REAL_CONSUMER_DIFF_CAPTURE'];
+const diffCaptureRequested = diffCapturePath !== undefined && diffCapturePath.length > 0;
+if (diffCaptureRequested) {
+  const problem = captureTargetProblem(diffCapturePath);
+  if (problem === 'inside-source') {
+    console.error(
+      'CONTINUITY_REAL_CONSUMER_DIFF_CAPTURE must name a file outside the source repository. ' +
+        'The diff a delegated run observed is handed to the operator, outside the tree it was ' +
+        'observed from; this runner never gains a way to write into the consumer’s tree, and ' +
+        'nothing applies a diff anywhere. Name a fresh file somewhere else. This runner refuses ' +
+        'loudly rather than skipping.',
+    );
+    process.exit(EXIT_MACHINERY);
+  }
+  if (problem === 'already-exists') {
+    console.error(
+      'CONTINUITY_REAL_CONSUMER_DIFF_CAPTURE names a file that already exists. The capture ' +
+        'never overwrites: the operator names a fresh file per run, so no observed diff can ' +
         'silently replace another. Name a file that does not exist yet. This runner refuses ' +
         'loudly rather than skipping.',
     );
@@ -233,17 +358,19 @@ if (captureRequested) {
 // working tree — with the same read-only git commands the runner already
 // uses. No fallback path exists: the played hand is retired from the real
 // side, not kept in reserve.
-const missingDeclaration = [REAL_PROCEDURE_PATH, REAL_PROPOSAL_PATH].filter((path) => {
+const missingDeclaration = [procedurePath, proposalPath].filter((path) => {
   const listed = run('git', ['ls-tree', '--name-only', 'HEAD', '--', path], { cwd: sourceRepo });
   return listed.status !== 0 || listed.stdout.trim().length === 0;
 });
 if (missingDeclaration.length > 0) {
   console.error(
-    'This runner reads the consumer’s own committed declaration — the per-assertion Procedure ' +
+    'This runner reads the consumer’s own committed declaration — the Procedure ' +
       'and the definition of done — and writes no declaration itself. The source repository at ' +
       `HEAD does not carry: ${missingDeclaration.join(', ')}. Commit the declaration in the ` +
-      'consumer’s own tree, then run again. This runner refuses loudly rather than skipping, ' +
-      'and it never writes the declaration as a played hand.',
+      'consumer’s own tree — or, if the consumer carries it under other names, name them with ' +
+      'CONTINUITY_REAL_CONSUMER_PROCEDURE_PATH and CONTINUITY_REAL_CONSUMER_PROPOSAL_PATH — then ' +
+      'run again. This runner refuses loudly rather than skipping, and it never writes the ' +
+      'declaration as a played hand.',
   );
   process.exit(EXIT_MACHINERY);
 }
@@ -299,6 +426,59 @@ if (firstEpochLedger) {
       'conversion tool (tools/convert-ledger), and commit the converted file in the consumer’s ' +
       'own tree; the seam and its guarantees are recorded in ADR-0024. This runner refuses ' +
       'loudly rather than skipping, and it never converts on the consumer’s behalf.',
+  );
+  process.exit(EXIT_MACHINERY);
+}
+
+// The seventh refusal mode (ADR-0027 D-D), pre-copy and read-only: a Procedure
+// whose steps include an `inference` executor is refused by name. The moment
+// the Procedure path became an operator's input, this runner's own promise —
+// that Continuity invokes no model and spends nothing here — became something
+// an operator could falsify by accident, against a real repository, from a tool
+// whose entire premise is that it is safe to point at one.
+//
+// The declared Procedure is read from the source's HEAD with `git show`, exactly
+// as the ledger's first committed line is. Its executors are also what tells
+// this runner whether the Procedure delegates at all, which is the one thing
+// the diff capture needs to know before anything is built. Every other executor
+// is narrated later rather than judged here: refusing one that does not exist
+// yet would be guessing.
+const declaredProcedureAtHead = run('git', ['show', `HEAD:${procedurePath}`], { cwd: sourceRepo });
+let declaredSteps;
+try {
+  const parsed = JSON.parse(declaredProcedureAtHead.stdout ?? '');
+  declaredSteps = Array.isArray(parsed?.steps) ? parsed.steps : [];
+} catch {
+  // Unparseable bytes are not this runner's business to judge: the product's
+  // own validation refuses an invalid Procedure at `procedure accept` and again
+  // at load, by name and with its own words. Nothing is assumed about the
+  // executors of a file this runner could not read.
+  declaredSteps = [];
+}
+const declaredExecutors = declaredSteps.map((step) => step?.executor).filter(Boolean);
+const declarationDelegates = declaredExecutors.includes('delegation');
+if (declaredExecutors.includes('inference')) {
+  console.error(
+    `The declared Procedure at ${procedurePath} carries an \`inference\` step. This runner ` +
+      'spends nothing and invokes no model: an inference step has Continuity itself call a ' +
+      'model and spend money, against a real repository, from a tool whose whole premise is ' +
+      'that pointing it at one is safe. A Procedure with an inference step is not something it ' +
+      'will drive. Name a Procedure whose steps are command, delegation and check with ' +
+      'CONTINUITY_REAL_CONSUMER_PROCEDURE_PATH, or drive the inference path deliberately ' +
+      'elsewhere. This runner refuses loudly rather than skipping.',
+  );
+  process.exit(EXIT_MACHINERY);
+}
+
+// The diff capture's one added rule (ADR-0027 D-C), mirroring `--diff-out`'s own
+// (ADR-0025 D-K): a Procedure with no delegation step observes no diff, so
+// asking for one is refused outright rather than silently ignored.
+if (diffCaptureRequested && !declarationDelegates) {
+  console.error(
+    'CONTINUITY_REAL_CONSUMER_DIFF_CAPTURE names the file that receives the diff a delegated ' +
+      `run observed, and the declared Procedure at ${procedurePath} has no delegation step. ` +
+      'There is no diff to hand over. Leave the variable unset, or name a Procedure that ' +
+      'delegates. This runner refuses loudly rather than ignoring the ask.',
   );
   process.exit(EXIT_MACHINERY);
 }
@@ -430,8 +610,8 @@ try {
 
   // ------------------ the definition of done, the consumer's own commit --
 
-  const declaredProcedure = JSON.parse(readFileSync(join(copy, REAL_PROCEDURE_PATH), 'utf8'));
-  const declaredProposal = JSON.parse(readFileSync(join(copy, REAL_PROPOSAL_PATH), 'utf8'));
+  const declaredProcedure = JSON.parse(readFileSync(join(copy, procedurePath), 'utf8'));
+  const declaredProposal = JSON.parse(readFileSync(join(copy, proposalPath), 'utf8'));
   const declaredProcedureRef = `${declaredProcedure.procedure_id}@${declaredProcedure.version}`;
   const conditionCount = (declaredProposal.completion_conditions ?? []).length;
 
@@ -487,7 +667,7 @@ try {
     '--from-signal',
     signalId,
     '--from',
-    REAL_PROPOSAL_PATH,
+    proposalPath,
     '--format',
     'json',
   ]);
