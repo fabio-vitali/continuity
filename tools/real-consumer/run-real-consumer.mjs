@@ -143,6 +143,103 @@ function wrap(text, indent) {
   return lines.map((line) => `${indent}${line}`).join('\n');
 }
 
+/**
+ * Where a `command` step ran, in the record's own vocabulary, spelled out. The
+ * field is absent on a step for which the question does not arise, and this
+ * says so rather than guessing a default.
+ */
+function whereItRan(step) {
+  if (step.workspace === 'delegated-workspace') return 'the delegated workspace';
+  if (step.workspace === 'consumer-root') return 'the consumer’s own tree (this disposable copy)';
+  return 'a tree the record does not name';
+}
+
+/** The isolation label the record carries, in plain words rather than as a slug. */
+function isolationInPlainWords(isolation) {
+  return isolation === 'workspace-isolation-not-a-security-boundary'
+    ? 'workspace isolation, not a security boundary: the worker ran under your own OS user and ' +
+        'nothing confined it'
+    : `the record labels this workspace "${isolation}"`;
+}
+
+/**
+ * The delegation readout (ADR-0027 D-B): everything `delegation_result` carries,
+ * printed in this runner's own voice, and nothing this runner inferred. Every
+ * line here is an OBSERVATION — the exit code included — and the declared Checks
+ * are the only verdict (invariant 6).
+ */
+function narrateDelegation(step) {
+  const observed = step.delegation_result;
+  if (!observed) {
+    say('       the record carries no delegation observation for this step.');
+    return;
+  }
+  say(
+    `       worker: the bound command "${observed.worker_ref}" the consumer itself declared — ` +
+      'Continuity named no agent, no vendor, and no model.',
+  );
+  say(
+    `       Brief: ${observed.brief.brief_id}@${observed.brief.version}, the exact bytes a ` +
+      `human accepted, pinned by ${observed.brief.digest}`,
+  );
+  say(`       workspace: ${observed.workspace.kind}, from ${observed.workspace.base_revision}`);
+  say(`         ${isolationInPlainWords(observed.workspace.isolation)}.`);
+  say(
+    `       exit ${observed.exit_code ?? 'none'}, signal ${observed.signal ?? 'none'}, timed out ` +
+      `${observed.timed_out}, ${observed.duration_ms} ms`,
+  );
+  say('         the exit is an observation and decided nothing.');
+  say(
+    `       what the worker printed: ${observed.stdout.bytes} bytes of stdout and ` +
+      `${observed.stderr.bytes} bytes of stderr, producer ${observed.stdout.producer} — ` +
+      'recorded as Proof and read by nothing.',
+  );
+  say(
+    `       Continuity’s own observed diff (producer ${observed.diff.producer}): ` +
+      `${observed.diff.files_changed} file(s), +${observed.diff.insertions} ` +
+      `-${observed.diff.deletions}`,
+  );
+  say(
+    wrap(
+      `changed paths: ${observed.diff.changed_paths.join(', ') || '(none)'}` +
+        `${observed.diff.paths_truncated ? ' (the path list was truncated)' : ''}`,
+      '         ',
+    ),
+  );
+  say(
+    `         patch evidence: ${observed.diff.patch.digest} (${observed.diff.patch.bytes} bytes, ` +
+      `truncated ${observed.diff.patch.truncated})`,
+  );
+  say('         the worker was never asked what it changed.');
+  say(
+    `       boundary (producer ${observed.boundary.producer}, excludes ` +
+      `${JSON.stringify(observed.boundary.excludes)} — the Run writes its own record there):`,
+  );
+  for (const [when, reading] of [
+    ['before', observed.boundary.before],
+    ['after ', observed.boundary.after],
+  ]) {
+    say(
+      `         ${when}: HEAD ${reading.head}, changed ` +
+        `${JSON.stringify(reading.changed_paths)}` +
+        `${reading.paths_truncated ? ' (truncated)' : ''}`,
+    );
+  }
+  say(`         unchanged: ${observed.boundary.unchanged}`);
+  say();
+  say(
+    wrap(
+      'Two observers, at two radii, and neither of them is a boundary. The product’s boundary ' +
+        'observation above watches THIS DISPOSABLE COPY across the worker’s lifetime. This ' +
+        'runner’s own coexistence proof and its source-untouched checks below watch the REAL ' +
+        'consumer repository across the whole run — which the product cannot see at all, ' +
+        'because the product is running against the copy. Neither of them sees a write a worker ' +
+        'makes and then reverts inside its own lifetime.',
+      '       ',
+    ),
+  );
+}
+
 /** A Signal a human submits: the real onboarding asks for a verified Case. */
 const REAL_SIGNAL = {
   specversion: '1.0',
@@ -620,16 +717,50 @@ try {
   say();
   say(
     wrap(
-      'This runner wrote no declaration and played no hand: the per-assertion Procedure ' +
-        `(${declaredProcedureRef}) and the definition of done naming the suite's ` +
-        `${conditionCount} declared tests were read from the consumer's own tracked bytes at ` +
-        'HEAD, exactly as the profile and the ledger were. The Procedure was accepted once, ' +
-        'in the committed ledger, its digest pinned at load; nothing is re-accepted per run. ' +
-        'The only thing accepted below is the per-run human-floor Case Decision.',
+      'This runner wrote no declaration and played no hand: the Procedure ' +
+        `(${declaredProcedureRef}), read at ${procedurePath}, and the definition of done ` +
+        `naming its ${conditionCount} declared completion conditions were read from the ` +
+        "consumer's own tracked bytes at HEAD, exactly as the profile and the ledger were. The " +
+        'Procedure was accepted once, in the committed ledger, its digest pinned at load; ' +
+        'nothing is re-accepted per run. The only thing accepted below is the per-run ' +
+        'human-floor Case Decision.',
+      '  ',
+    ),
+  );
+  say();
+  say("  the declared steps, in the Procedure's own order:");
+  for (const [index, step] of (declaredProcedure.steps ?? []).entries()) {
+    say(`    ${index + 1}. ${step.executor} — ${step.title ?? step.step_id}`);
+  }
+  say();
+  say(
+    wrap(
+      'This runner drives whatever the Procedure declares and classifies nothing: the executor ' +
+        'of each step is already in the record, and every step below is narrated in its own ' +
+        'executor’s words. There is no mode here to select. The one exception is an ' +
+        '`inference` step, refused before anything was built: this runner spends nothing and ' +
+        'invokes no model, and a delegation step spends only what the consumer’s own declared ' +
+        'worker spends.',
       '  ',
     ),
   );
 
+  // THE SIGNAL'S ONE LIMIT, written down where it lives (ADR-0027 D-E). This
+  // runner submits ONE envelope with ONE fingerprint —
+  // `real-consumer:onboarding:level1` — whatever Procedure it was told to
+  // drive, and that is correct rather than sloppy: a Signal is the **ask**, a
+  // Procedure is the **method**. Two Procedures that answer the same
+  // definition of done (as the real consumer's two do: both open from the same
+  // committed proposal, the same declared conditions) are two methods for one
+  // ask, so deduplicating the second against the first is designed behaviour —
+  // a remembered ask is still only an ask, and it gains no authority either
+  // way.
+  //
+  // The condition that would fire a change: one consumer carrying **two
+  // genuinely different definitions of done** — the day this runner is pointed
+  // at two different proposal paths in one repository, the ask stops being one
+  // ask and the fingerprint has to follow the proposal, not the constant above.
+  // Nothing has reached that yet.
   const submitted = cli(['signal', 'submit', '-', '--format', 'json'], {
     input: JSON.stringify(REAL_SIGNAL),
   });
@@ -678,7 +809,7 @@ try {
   // ------------------------------------------------------- the real run --
 
   say();
-  say('── The Run: the real declared level-1 suite, judged per assertion');
+  say('── The Run: the real declared suite, and what the record says about each step');
   say();
   const started = cli([
     'run',
@@ -687,16 +818,69 @@ try {
     caseId,
     '--procedure',
     declaredProcedureRef,
+    ...(diffCaptureRequested ? ['--diff-out', resolve(diffCapturePath)] : []),
     '--format',
     'json',
   ]);
   const result = started.stdout ? JSON.parse(started.stdout) : { checks: [], steps: [] };
   caseVerification = result.verification;
-  const commandStep = (result.steps ?? []).find((step) => step.executor === 'command');
+  const recordedSteps = result.steps ?? [];
   const checkResults = result.checks ?? [];
 
-  say(`  the bound command exited ${commandStep?.command_result?.exit_code ?? 'unknown'}.`);
-  say(`  the test check judged each of the ${conditionCount} declared assertions on its own name:`);
+  // The record's own order, each step in its own executor's words. Nothing here
+  // assumes a shape: no "the interesting step", no count, no kind. A step whose
+  // executor this runner has nothing to say about is named and left alone,
+  // because inventing an observation is worse than admitting there is none.
+  for (const [index, step] of recordedSteps.entries()) {
+    say(`  ${index + 1}. ${step.executor} — ${step.title ?? step.step_id}`);
+    if (step.executor === 'command') {
+      say(
+        `       the bound command exited ${step.command_result?.exit_code ?? 'unknown'}` +
+          `${step.command_result?.timed_out ? ' (it timed out)' : ''}, in ${whereItRan(step)}.`,
+      );
+    } else if (step.executor === 'delegation') {
+      narrateDelegation(step);
+    } else if (step.executor === 'check') {
+      say('       the declared Check ran; its verdicts are below, one per declared condition.');
+    } else {
+      say(
+        `       recorded as ${step.status ?? 'unrecorded'}. This runner has nothing specific to ` +
+          `say about a ${step.executor} step and invents nothing.`,
+      );
+    }
+  }
+
+  // The one new machinery rule delegation earns (ADR-0027 D-B), and the only
+  // delegation property nothing else in this runner's machinery already covers:
+  // a Run with a delegation step must run every LATER command step in the
+  // delegated workspace. Without it the declared suite judged the wrong tree,
+  // and "the Checks verified the agent's work" is false. A boundary breach needs
+  // no rule of its own — it fails the Run inside the product, so the standing
+  // "the Run produced a verdict rather than failing to run" rule already fires.
+  const delegationIndex = recordedSteps.findIndex((step) => step.executor === 'delegation');
+  if (delegationIndex >= 0) {
+    const laterCommandSteps = recordedSteps.filter(
+      (step, index) => index > delegationIndex && step.executor === 'command',
+    );
+    say();
+    say(
+      laterCommandSteps.length === 0
+        ? '  no command step follows the delegation step, so nothing judged the workspace’s tree.'
+        : `  the declared suite ran in: ${[
+            ...new Set(laterCommandSteps.map((step) => step.workspace ?? 'unrecorded')),
+          ].join(', ')}`,
+    );
+    machinery(
+      'every command step after a delegation step ran in the delegated workspace',
+      laterCommandSteps.every((step) => step.workspace === 'delegated-workspace'),
+      laterCommandSteps
+        .map((step) => `${step.step_id}=${step.workspace ?? 'unrecorded'}`)
+        .join(', '),
+    );
+  }
+
+  say();
+  say(`  the declared Check judged each of the ${conditionCount} declared conditions by name:`);
   for (const verdict of checkResults) {
     say(
       `    ${verdict.status === 'passed' ? '✓' : '✗'} ${verdict.params?.test_name ?? verdict.completion_condition_ids?.[0]}` +
@@ -732,10 +916,45 @@ try {
     `execution=${result.execution}, verification=${result.verification}, stderr=${started.stderr}`,
   );
   machinery(
-    'one verdict arrived per declared test of the level-1 suite',
+    'one verdict arrived per declared completion condition',
     checkResults.length === conditionCount,
     `${checkResults.length} verdicts for ${conditionCount} declared completion conditions`,
   );
+
+  // ------------------------------------------- the diff, if one was asked for --
+
+  // The product's act, not this runner's, and this runner does not pretend to
+  // own the gate (ADR-0027 D-C): `--diff-out` is written by the Run itself and
+  // only after the boundary observation held. What this runner does is narrate
+  // where the diff went — or that the product wrote none, and why that is the
+  // product's rule holding rather than a machinery deviation here.
+  if (diffCaptureRequested) {
+    say();
+    say('── The observed diff, handed over at the operator’s ask');
+    say();
+    if (result.diff_captured_to) {
+      say(wrap(`written by the Run to: ${result.diff_captured_to}`, '  '));
+      say(
+        wrap(
+          'Those bytes are Continuity’s own observation of what changed in a clone that no ' +
+            'longer exists — never the worker’s account of its work. Applying them is the ' +
+            'owner’s hand: nothing here applies a diff, and the product has no way to apply, ' +
+            'push, or open anything.',
+          '  ',
+        ),
+      );
+    } else {
+      say(
+        wrap(
+          'The Run recorded no diff handover. That is the product’s own rule, not a deviation ' +
+            'here: the diff is written only after the boundary observation held, and a Run that ' +
+            'failed before or at its delegation step hands over nothing. Whatever the record ' +
+            'above says is what happened.',
+          '  ',
+        ),
+      );
+    }
+  }
 
   // ------------------------------------------------- the coexistence proof --
 
