@@ -39,10 +39,21 @@ export {
   type OfficialDefinitionSourceOptions,
 } from './definitions.js';
 export {
+  gitChildEnvironment,
+  runGit,
+  STRIPPED_CREDENTIAL_VARIABLES,
+  type GitOutcome,
+  type RunGitOptions,
+} from './git.js';
+export {
   GITHUB_PUBLIC_API_BASE,
   GitHubIssuesSource,
   type GitHubIssuesSourceOptions,
 } from './github-issues-source.js';
+export {
+  GitHubPublicationSource,
+  type GitHubPublicationSourceOptions,
+} from './github-publication.js';
 export {
   assertProjectBriefNamespace,
   briefIdentityFromFilename,

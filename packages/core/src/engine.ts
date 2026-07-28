@@ -301,6 +301,23 @@ export function openCase(
   return [pending(context, { type: 'case.opened', data: { case: record } })];
 }
 
+/**
+ * Accept a Case, or supersede an earlier acceptance of one that is still open.
+ *
+ * A second acceptance is not a rewrite: it appends a further `decision.recorded`
+ * and `case.accepted`, and `run start` reads `decisionIds.at(-1)`, so the latest
+ * acceptance is what the next Run acts under while every earlier one stays in
+ * the ledger exactly as it was. This is the Profile's superseding acceptance
+ * from increment 8, one noun over.
+ *
+ * It exists because a Case acceptance can now carry a **publish grant**
+ * (ADR-0029 D-B), and a permission that can be given and never taken back is
+ * not a permission. Withdrawing one is accepting the Case again without
+ * `--may-publish`: a recorded fact rather than an edit.
+ *
+ * A **completed** Case is refused. Its Runs are done and its conditions are
+ * verified; re-authorising work on it would be authorising nothing.
+ */
 export function acceptCase(
   state: ProjectionState,
   context: EngineContext,
@@ -310,11 +327,12 @@ export function acceptCase(
   if (state.decisions.has(input.decision.decisionId)) return [];
   const caseState = state.cases.get(input.caseId);
   if (!caseState) throw new UsageError(`Unknown Case: ${input.caseId}`, 'other');
-  if (caseState.acceptance !== 'proposed') {
+  if (caseState.lifecycle !== 'open') {
     throw new TransitionRejectedError(
-      `Case ${input.caseId} is already accepted and cannot be accepted again.`,
+      `Case ${input.caseId} is completed, so there is nothing left to authorise. A new goal is a ` +
+        'new Case.',
       'other',
-      { acceptance: caseState.acceptance },
+      { acceptance: caseState.acceptance, lifecycle: caseState.lifecycle },
     );
   }
   return [

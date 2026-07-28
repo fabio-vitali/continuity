@@ -199,7 +199,11 @@ describe('property: no illegal transition is accepted from any reachable state',
           seen.push(event.type);
         }
 
-        // A Project Profile is accepted at most once: rescans and diffs are deferred.
+        // Both acceptances can be superseded — a Profile's since increment 8, a
+        // Case's since increment 21 — but neither can be re-recorded under the
+        // same Decision id, which is what the driver attempts. One apiece is
+        // therefore the ceiling here, and it is the idempotency guard being
+        // asserted rather than a ban on superseding.
         expect(seen.filter((type) => type === 'profile.accepted').length).toBeLessThanOrEqual(1);
         expect(seen.filter((type) => type === 'case.accepted').length).toBeLessThanOrEqual(1);
       }),

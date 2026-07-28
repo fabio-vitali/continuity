@@ -375,6 +375,57 @@ export interface TrackerObservationPort {
 }
 
 /**
+ * Where a candidate branch and its pull request would go (ADR-0029 D-D).
+ *
+ * It is **resolved, never declared**: it comes from the consumer repository's
+ * own remote and from the branch its HEAD is on, read read-only. No Profile
+ * field, no Procedure field, and no flag can move any of it, which is what makes
+ * "the publish step declares nothing" true rather than merely stated.
+ *
+ * The remote URL itself is deliberately absent. A git remote URL can carry
+ * userinfo, so it stays inside the adapter that read it and reaches no domain
+ * type, no record, and no message.
+ */
+export interface PublicationTarget {
+  readonly provider: 'github';
+  /** `<owner>/<repo>`, derived from the remote. Mutable display, never an identity. */
+  readonly container: string;
+  /** The host a push would reach. Every surface that shows the grant names it. */
+  readonly host: string;
+  /**
+   * The branch the consumer repository's HEAD is on — the base a candidate
+   * targets. `null` on a detached HEAD, which the preflight refuses by name:
+   * opening a candidate against anything but the branch the work was based on
+   * would silently retarget the change.
+   */
+  readonly baseBranch: string | null;
+}
+
+/**
+ * What Continuity may do at a provider (ADR-0029 D-D, D-G).
+ *
+ * The port is where "may not merge" stops being a promise in prose. It declares
+ * **exactly two operations that change anything at the provider** — create the
+ * candidate ref, and open the pull request — beside reads that change nothing.
+ * There is no merge, no close, no delete, no comment, no review, no label, and
+ * nowhere for one to be added; a boundary guard refuses one in any tracked
+ * source.
+ *
+ * The credential is never here. It is read in a composition root at the moment
+ * of use, handed to the adapter as an opaque value, and placed only in a request
+ * header.
+ */
+export interface PublicationPort {
+  /** Read: where a candidate would go, from the consumer repository's own remote. */
+  resolveTarget(): Promise<PublicationTarget>;
+  /**
+   * Read: refuse now, by name, if the credential the pull request needs is
+   * absent. It reports presence and never the value.
+   */
+  assertPublishCredential(): void;
+}
+
+/**
  * The consumer answers file, as text. Reading serves every replay channel;
  * writing exists for exactly one command — `continuity agent submit` — which
  * writes the Case-bound `submissions` section on behalf of an external coding
@@ -554,6 +605,12 @@ export interface ApplicationPorts {
   readonly sourceRevision: SourceRevisionPort;
   /** The one tracker a poll may read. Present always; it refuses when it has no credential. */
   readonly tracker: TrackerObservationPort;
+  /**
+   * Where a granted publish step may act. Present always; every refusal it owes
+   * — no remote, an inadmissible one, no credential — is named rather than
+   * expressed as a missing port.
+   */
+  readonly publication: PublicationPort;
   /**
    * Where the application reports something it did that the operator did not
    * ask for and should still know about — the same channel the ledger and the

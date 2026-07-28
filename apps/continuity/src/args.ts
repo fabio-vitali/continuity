@@ -57,7 +57,17 @@ export type Command =
           readonly params: Readonly<Record<string, string>>;
         }
     ))
-  | { readonly kind: 'case-accept'; readonly caseId: string; readonly reason: string }
+  | {
+      readonly kind: 'case-accept';
+      readonly caseId: string;
+      readonly reason: string;
+      /**
+       * The publish grant, and the only way one can exist: a second entry in the
+       * Decision's `scope`, naming the repository's own remote. No default, no
+       * inference, no promotion (ADR-0029 D-B).
+       */
+      readonly mayPublish: boolean;
+    }
   | { readonly kind: 'procedure-accept'; readonly path: string; readonly reason: string }
   | { readonly kind: 'brief-accept'; readonly path: string; readonly reason: string }
   | {
@@ -172,7 +182,7 @@ class FlagBag {
   }
 }
 
-const BOOLEAN_FLAGS = new Set(['accept', 'help', 'version', 'overwrite']);
+const BOOLEAN_FLAGS = new Set(['accept', 'help', 'version', 'overwrite', 'may-publish']);
 
 function splitFlag(token: string): [string, string | undefined] {
   const equals = token.indexOf('=');
@@ -310,11 +320,16 @@ export function parseArguments(
         };
       }
       if (second === 'accept') {
-        bag.rejectUnknown([...GLOBAL_FLAGS, 'reason']);
+        bag.rejectUnknown([...GLOBAL_FLAGS, 'reason', 'may-publish']);
         if (!third) throw new UsageError('Usage: continuity case accept <case-id> --reason <code>');
         return {
           options: globals(),
-          command: { kind: 'case-accept', caseId: third, reason: bag.required('reason') },
+          command: {
+            kind: 'case-accept',
+            caseId: third,
+            reason: bag.required('reason'),
+            mayPublish: bag.has('may-publish'),
+          },
         };
       }
       throw new UsageError('Usage: continuity case <open|accept> …');

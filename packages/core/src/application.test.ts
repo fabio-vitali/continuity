@@ -1,11 +1,12 @@
 import type { Case, Decision, DomainEvent, PendingEvent } from '@continuity/contracts/runtime';
-import { validateRecord } from '@continuity/contracts/runtime';
+import { toRecord, validateRecord } from '@continuity/contracts/runtime';
 import { describe, expect, it } from 'vitest';
 
 import { inferenceBrief, submitAgentAnswer } from './application/agent.js';
 import { acceptProjectBrief } from './application/briefs.js';
 import { acceptCaseCommand, openCaseCommand, openCaseFromProposal } from './application/cases.js';
 import { acceptProfileProposal, previewProfile, proposeProfile } from './application/onboarding.js';
+import { readState } from './application/context.js';
 import {
   acceptProjectProcedure,
   assertWorkerRefsBound,
@@ -31,6 +32,7 @@ import type {
   ModelInvocationPort,
 } from './ports.js';
 import { project } from './projection.js';
+import { publishGrantSentence, readPublishGrant } from './publication.js';
 import {
   AGENT_PROCEDURE,
   BoundsHonouringScanner,
@@ -56,6 +58,7 @@ import {
   StubCommandRunner,
   StubDefinitions,
   StubModelInvocation,
+  StubPublication,
   StubScanner,
   StubWorkspace,
   TEST_ENVELOPE,
@@ -1557,6 +1560,147 @@ describe('usage failures', () => {
         params: { wrong_key: TEST_NAME },
       }),
     ).rejects.toThrow(/params for official.declared-test-passes/);
+  });
+});
+
+/**
+ * The publish grant (ADR-0029 D-B). It is a second entry in the Decision's
+ * existing `scope` array — no new field, no new schema, no envelope move — and
+ * it enters only by a human typing `--may-publish`.
+ */
+describe('the grant: a Case acceptance that names an effect it authorises', () => {
+  const walkToOpenedCase = async (ports: ApplicationPorts) => {
+    const submitted = await submitSignal(ports, TEST_ENVELOPE, { envelope: SIGNAL_ENVELOPE });
+    if (submitted.outcome !== 'accepted') throw new Error('expected an accepted Signal');
+    return openCaseCommand(ports, TEST_ENVELOPE, {
+      fromSignalId: submitted.signal.signalId,
+      title: 'Verify the declared outbox test',
+      intendedOutcome: 'The declared outbox test passes with Proof.',
+      conditionStatement: `The declared test "${TEST_NAME}" passes.`,
+      checkId: CHECK_ID,
+      checkVersion: '1.0.0',
+      params: { test_name: TEST_NAME },
+    });
+  };
+
+  it('records no grant unless a human asked for one', async () => {
+    const ports = await acceptedProject();
+    const opened = await walkToOpenedCase(ports);
+    const accepted = await acceptCaseCommand(ports, TEST_ENVELOPE, {
+      caseId: opened.case.caseId,
+      reasonCode: 'outcome-agreed',
+    });
+
+    expect(accepted.decision.scope).toEqual([`case:${opened.case.caseId}`]);
+    expect(readPublishGrant(accepted.decision)).toBeNull();
+    expect(accepted.grant).toBeUndefined();
+    expect(accepted.decision.summary).not.toContain('publish');
+  });
+
+  it('adds one scope entry, and says in the summary what it permits', async () => {
+    const ports = await acceptedProject({
+      publication: new StubPublication({
+        target: { container: 'octo/tiny-orders', host: 'github.com' },
+      }),
+    });
+    const opened = await walkToOpenedCase(ports);
+    const accepted = await acceptCaseCommand(ports, TEST_ENVELOPE, {
+      caseId: opened.case.caseId,
+      reasonCode: 'outcome-agreed',
+      mayPublish: true,
+    });
+
+    expect(accepted.decision.scope).toEqual([
+      `case:${opened.case.caseId}`,
+      'publish:github:octo/tiny-orders',
+    ]);
+    expect(readPublishGrant(accepted.decision)).toEqual({
+      provider: 'github',
+      container: 'octo/tiny-orders',
+      entry: 'publish:github:octo/tiny-orders',
+    });
+    expect(accepted.decision.summary).toContain(
+      publishGrantSentence('github.com', 'octo/tiny-orders'),
+    );
+    // The recorded Decision is still schema-valid: `scope` has been a non-empty
+    // array of strings since increment 1, so nothing here is a schema change.
+    expect(validateRecord('decision.schema.json', toRecord(accepted.decision)).valid).toBe(true);
+  });
+
+  /**
+   * A grant names **where**, and the where is resolved from the repository
+   * rather than typed. A repository that cannot say where refuses having
+   * recorded nothing at all — not a half-written acceptance.
+   */
+  it('refuses a grant it cannot resolve, and records nothing', async () => {
+    const ports = await acceptedProject({
+      publication: new StubPublication({ refuseTarget: 'This repository has no `origin` remote.' }),
+    });
+    const opened = await walkToOpenedCase(ports);
+    const before = (await ports.ledger.read()).length;
+
+    await expect(
+      acceptCaseCommand(ports, TEST_ENVELOPE, {
+        caseId: opened.case.caseId,
+        reasonCode: 'outcome-agreed',
+        mayPublish: true,
+      }),
+    ).rejects.toThrow(/no `origin` remote/);
+    expect((await ports.ledger.read()).length).toBe(before);
+    expect((await readState(ports)).cases.get(opened.case.caseId)?.acceptance).toBe('proposed');
+  });
+
+  /**
+   * The honest edge, pinned rather than left to be discovered: the permission
+   * belongs to the Case, and a later acceptance supersedes an earlier one
+   * because `run start` reads the last Decision.
+   */
+  it('withdraws a grant by accepting again, which is a recorded fact and not an edit', async () => {
+    const ports = await acceptedProject({ publication: new StubPublication() });
+    const opened = await walkToOpenedCase(ports);
+    const granted = await acceptCaseCommand(ports, TEST_ENVELOPE, {
+      caseId: opened.case.caseId,
+      reasonCode: 'outcome-agreed',
+      mayPublish: true,
+    });
+    // A second acceptance needs a fresh idempotency key: the same one re-mints
+    // the same Decision id and lands on the engine's existing-state guard.
+    const withdrawn = await acceptCaseCommand(
+      ports,
+      { ...TEST_ENVELOPE, idempotencyKey: 'idem-000000000002' },
+      { caseId: opened.case.caseId, reasonCode: 'scope-confirmed' },
+    );
+
+    const state = await readState(ports);
+    const decisionIds = state.cases.get(opened.case.caseId)?.decisionIds ?? [];
+    expect(decisionIds.at(-1)).toBe(withdrawn.decision.decisionId);
+    expect(readPublishGrant(withdrawn.decision)).toBeNull();
+    // The earlier grant is still in the ledger, unrewritten: what changed is
+    // which Decision the next Run acts under.
+    expect(readPublishGrant(granted.decision)).not.toBeNull();
+    expect(state.decisions.get(granted.decision.decisionId)?.scope).toContain(
+      'publish:github:octo/tiny-orders',
+    );
+  });
+
+  it('shows the grant, and its standing, on `inspect case`', async () => {
+    const ports = await acceptedProject({ publication: new StubPublication() });
+    const opened = await walkToOpenedCase(ports);
+    await acceptCaseCommand(ports, TEST_ENVELOPE, {
+      caseId: opened.case.caseId,
+      reasonCode: 'outcome-agreed',
+      mayPublish: true,
+    });
+
+    const inspected = (await inspectCase(ports, opened.case.caseId)) as Record<string, unknown>;
+    expect(inspected['publish_grant']).toMatchObject({
+      provider: 'github',
+      container: 'octo/tiny-orders',
+      scope_entry: 'publish:github:octo/tiny-orders',
+    });
+    expect(String((inspected['publish_grant'] as Record<string, unknown>)['permits'])).toContain(
+      'it may not merge',
+    );
   });
 });
 

@@ -5,6 +5,7 @@ import { caseAttention } from '../engine.js';
 import { UsageError } from '../errors.js';
 import type { ApplicationPorts } from '../ports.js';
 import type { CaseState, ProjectionState, RunState } from '../projection.js';
+import { readPublishGrant } from '../publication.js';
 import { readState, requireAcceptedProfile } from './context.js';
 
 /**
@@ -191,6 +192,14 @@ export async function inspectCase(ports: ApplicationPorts, caseId: string) {
     ).values(),
   ];
 
+  // What the latest acceptance permits, in the words it was granted with
+  // (ADR-0029 D-B). `run start` reads `decisionIds.at(-1)`, so the same
+  // acceptance the runner would act under is the one shown here — a superseded
+  // grant is visible in the ledger and is not what binds.
+  const authorizing = entry.decisionIds.at(-1);
+  const authorizingDecision = authorizing ? state.decisions.get(authorizing) : undefined;
+  const grant = authorizingDecision ? readPublishGrant(authorizingDecision) : null;
+
   // Two facts, rendered as two. `attention` is derived from the latest Run and
   // is deliberately not a third state: it is a reason, and it names the Run it
   // came from so a reader can go and look (ADR-0024 D-C).
@@ -205,6 +214,21 @@ export async function inspectCase(ports: ApplicationPorts, caseId: string) {
     decision_ids: entry.decisionIds,
     completion: entry.completion ? toRecord<Record<string, unknown>>(entry.completion) : null,
     attention: attention ? toRecord<Record<string, unknown>>(attention) : null,
+    publish_grant:
+      grant === null
+        ? null
+        : {
+            decision_id: authorizing,
+            provider: grant.provider,
+            container: grant.container,
+            scope_entry: grant.entry,
+            permits:
+              'A Run of this Case may publish a candidate branch and open a pull request; it may ' +
+              'not merge.',
+            standing:
+              'The permission belongs to the Case, not to one Run, and is withdrawn by accepting ' +
+              'the Case again without --may-publish.',
+          },
     procedures,
     agent_answers: agentAnswers,
   };

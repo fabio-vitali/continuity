@@ -109,6 +109,16 @@ export {
 } from './errors.js';
 export { assertModeSupported, assertProcedureAllowed, SUPPORTED_MODES } from './policy.js';
 export {
+  publishGrantSentence,
+  publishScopeEntry,
+  PUBLISH_GRANT_LIMIT_NOTE,
+  PUBLISH_GRANT_STANDING_NOTE,
+  PUBLISH_PROVIDER,
+  PUBLISH_SCOPE_PREFIX,
+  readPublishGrant,
+  type PublishGrant,
+} from './publication.js';
+export {
   boundScriptName,
   describeBoundChanges,
   diffProfile,
@@ -150,6 +160,8 @@ export type {
   ProfileStorePort,
   ProjectScannerPort,
   ProjectScanOptions,
+  PublicationPort,
+  PublicationTarget,
   ResolvedBrief,
   ResolvedDefinition,
   ReviewedCommandBounds,

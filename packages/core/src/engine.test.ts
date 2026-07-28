@@ -211,8 +211,55 @@ describe('Case Engine transitions', () => {
     ).toThrow(/has not been accepted/);
   });
 
-  it('refuses to accept a Case twice', () => {
+  /**
+   * A second acceptance of an open Case is a **supersession**, not a rewrite:
+   * it appends, and `run start` reads the last Decision (ADR-0029 D-B). It
+   * exists because an acceptance can now carry a publish grant, and a permission
+   * that can be given and never taken back is not a permission.
+   */
+  it('accepts an open Case again, superseding the earlier Decision without rewriting it', () => {
+    const withSecondAcceptance = applied((state) =>
+      acceptCase(state, CONTEXT, {
+        caseId: CASE.caseId,
+        decision: { ...CASE_DECISION, decisionId: 'dec-000000000009' },
+      }),
+    );
+    const after = stateAfter(
+      withProfile,
+      withSignal,
+      withCase,
+      withAcceptedCase,
+      withSecondAcceptance,
+    );
+    expect(after.cases.get(CASE.caseId)?.decisionIds).toEqual([
+      CASE_DECISION.decisionId,
+      'dec-000000000009',
+    ]);
+    // The earlier Decision is still there, exactly as it was.
+    expect(after.decisions.get(CASE_DECISION.decisionId)).toEqual(CASE_DECISION);
+  });
+
+  it('records the same acceptance Decision only once', () => {
     const state = stateAfter(withProfile, withSignal, withCase, withAcceptedCase);
+    expect(acceptCase(state, CONTEXT, { caseId: CASE.caseId, decision: CASE_DECISION })).toEqual(
+      [],
+    );
+  });
+
+  it('refuses to accept a completed Case: there is nothing left to authorise', () => {
+    const withCompletedRun = applied((state) =>
+      completeRun(state, CONTEXT, { runId: RUN.runId, durationMs: 1 }),
+    );
+    const state = stateAfter(
+      withProfile,
+      withSignal,
+      withCase,
+      withAcceptedCase,
+      withRun,
+      withPassingCheck,
+      withCompletedRun,
+    );
+    expect(state.cases.get(CASE.caseId)?.lifecycle).toBe('completed');
     expect(() =>
       acceptCase(state, CONTEXT, {
         caseId: CASE.caseId,

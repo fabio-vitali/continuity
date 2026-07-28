@@ -54,6 +54,8 @@ import type {
   ProfileStorePort,
   ProjectScannerPort,
   ProjectScanOptions,
+  PublicationPort,
+  PublicationTarget,
   ResolvedBrief,
   SourceObservation,
   SpanHandle,
@@ -756,6 +758,38 @@ export class StubTracker implements TrackerObservationPort {
   }
 }
 
+/**
+ * A publication target that resolves, with no credential unless a test asks for
+ * one. The default refuses the pull-request credential, so a test that means to
+ * publish has to say so — the same discipline {@link StubTracker} follows.
+ */
+export class StubPublication implements PublicationPort {
+  constructor(
+    private readonly options: {
+      readonly target?: Partial<PublicationTarget>;
+      /** A refusal to raise instead of resolving, for the preflight tests. */
+      readonly refuseTarget?: string;
+      readonly credential?: boolean;
+    } = {},
+  ) {}
+
+  async resolveTarget(): Promise<PublicationTarget> {
+    if (this.options.refuseTarget) throw new UsageError(this.options.refuseTarget);
+    return {
+      provider: 'github',
+      container: 'octo/tiny-orders',
+      host: 'github.com',
+      baseBranch: 'main',
+      ...this.options.target,
+    };
+  }
+
+  assertPublishCredential(): void {
+    if (this.options.credential !== false) return;
+    throw new UsageError('Opening a pull request needs the owner’s credential, and none is set.');
+  }
+}
+
 export interface TestPortsOverrides {
   readonly ids?: IdGenerator;
   readonly ledger?: LedgerPort;
@@ -771,6 +805,7 @@ export interface TestPortsOverrides {
   readonly submissions?: AnswerSubmissionStorePort;
   readonly telemetry?: TelemetryPort;
   readonly tracker?: TrackerObservationPort;
+  readonly publication?: PublicationPort;
 }
 
 export function createTestPorts(overrides: TestPortsOverrides = {}): ApplicationPorts {
@@ -798,6 +833,7 @@ export function createTestPorts(overrides: TestPortsOverrides = {}): Application
     sourceRevision: { read: async () => ({ head: 'f'.repeat(40), dirty: false }) },
     submissions: overrides.submissions ?? new InMemorySubmissionStore(),
     tracker: overrides.tracker ?? new StubTracker(),
+    publication: overrides.publication ?? new StubPublication(),
   };
 }
 

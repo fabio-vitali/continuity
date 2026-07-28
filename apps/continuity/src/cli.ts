@@ -21,6 +21,10 @@ import {
   openCaseFromProposal,
   pollTracker,
   previewProfile,
+  publishGrantSentence,
+  publishScopeEntry,
+  PUBLISH_GRANT_LIMIT_NOTE,
+  PUBLISH_GRANT_STANDING_NOTE,
   startRunCommand,
   submitAgentAnswer,
   submitSignal,
@@ -97,6 +101,14 @@ const HELP = `continuity ${CONTINUITY_VERSION} — observe mode
                        --condition <text> --check <id@version> [--param key=value]
                                                    the single-condition flag form
   continuity case accept <case-id> --reason <code> record the human-floor Decision that authorises work
+       [--may-publish]                             also grant this Case's Runs the effect, in words: a
+                                                   Run may publish a candidate branch to this
+                                                   repository's own remote and open a pull request
+                                                   there; it may not merge. The grant is a second entry
+                                                   in the Decision's scope, resolved from your \`origin\`
+                                                   remote — never typed, never inferred, never a default.
+                                                   It belongs to the Case: accept again without the flag
+                                                   to withdraw it, which is recorded, not edited
   continuity procedure accept <path> --reason <code>
                                                    review and accept one of your own Procedure
                                                    definitions, pinning the bytes you read
@@ -488,16 +500,50 @@ async function dispatch(
       const accepted = await acceptCaseCommand(ports, envelope, {
         caseId: command.caseId,
         reasonCode: command.reason,
+        mayPublish: command.mayPublish,
       });
+      // The grant is shown in words at the moment it is recorded, and again
+      // before every Run that may act on it. Both halves of the honesty are
+      // printed with it: what the permission covers, and what Continuity cannot
+      // see about the credential behind it (ADR-0029 D-B, D-G).
+      const grantLines =
+        accepted.grant === undefined
+          ? ''
+          : `\n${publishGrantSentence(accepted.grant.host, accepted.grant.container)}\n` +
+            `${PUBLISH_GRANT_STANDING_NOTE}\n${PUBLISH_GRANT_LIMIT_NOTE}`;
       emit(
         {
           case: toRecord(accepted.case),
           decision: toRecord(accepted.decision),
           already_accepted: accepted.alreadyAccepted,
+          ...(accepted.supersedesDecisionId === undefined
+            ? {}
+            : { supersedes_decision_id: accepted.supersedesDecisionId }),
+          ...(accepted.grant === undefined
+            ? {}
+            : {
+                publish_grant: {
+                  provider: accepted.grant.provider,
+                  container: accepted.grant.container,
+                  host: accepted.grant.host,
+                  scope_entry: publishScopeEntry(accepted.grant.container),
+                },
+              }),
         },
         accepted.alreadyAccepted
           ? `Case ${accepted.case.caseId} was already accepted; nothing changed.`
-          : `Case ${accepted.case.caseId} is ready. Decision ${accepted.decision.decisionId} recorded.`,
+          : (accepted.supersedesDecisionId === undefined
+              ? `Case ${accepted.case.caseId} is ready. Decision ` +
+                `${accepted.decision.decisionId} recorded.`
+              : `Case ${accepted.case.caseId} is ready. Decision ` +
+                `${accepted.decision.decisionId} recorded, superseding ` +
+                `${accepted.supersedesDecisionId}.\n` +
+                `The earlier acceptance stays in the ledger exactly as it was; what changed is\n` +
+                `which Decision the next Run acts under.` +
+                (accepted.grant === undefined
+                  ? '\nThis acceptance grants no publish permission, so a Run of this Case ' +
+                    'publishes nothing.'
+                  : '')) + grantLines,
       );
       return 0;
     }

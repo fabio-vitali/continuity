@@ -108,7 +108,92 @@ Nothing is removed from the deferral ledger, and nothing is added to it.
 
 ### D-B. The authority: the grant rides the Decision's existing `scope`
 
-_Recorded at checkpoint 2._
+The Decision already carries the field this needs, and has since increment 1.
+`decision.schema.json` declares `scope` as a non-empty array of strings, and §3
+defines a Decision as _"a recorded approval by the owner, **naming exactly what
+it approves**"_. A grant is therefore **a second entry in `scope`** — not a new
+field, not a new schema, not a sentence somebody has to read:
+
+```json
+"scope": ["case:case-c9a5fc710a53", "publish:github:fabio-vitali/nestfolio"]
+```
+
+- **It is structural, not narrated.** The runner reads the array. A Run whose
+  Procedure declares a publish step and whose authorizing Decision carries no
+  `publish:` entry refuses before anything runs (D-H). The sentence printed
+  beside it is for the human; the array is what binds.
+- **It enters only by a human typing it**: `continuity case accept <case-id>
+--reason <code> --may-publish`. There is no default, no inference, no
+  promotion, and no policy that can produce one.
+- **It names where.** The container comes from the consumer repository's own
+  `origin`, resolved through `PublicationPort.resolveTarget()` at acceptance
+  time — a permission the approver could mistype is not one they reviewed. The
+  resolution happens **outside the write session**, so every refusal it owes
+  leaves the ledger untouched (a test asserts the event count does not move and
+  the Case is still `proposed`).
+- **An unreadable entry is not a permission.** `readPublishGrant` returns `null`
+  for `publish:`, `publish:github`, `publish:github:`, `publish::…` and any
+  provider that is not `github`. A malformed approval reads as absent rather
+  than as "publish anywhere".
+- **The words are shown.** One sentence, written once in
+  `packages/core/src/publication.ts` and used verbatim in three places: the
+  `case accept --may-publish` output, the Decision's own `summary`, and
+  `inspect case`. It is _"A Run of this Case may publish a candidate branch to
+  &lt;host&gt;/&lt;owner&gt;/&lt;repo&gt; and open a pull request there; it may not merge."_
+  A test asserts it contains none of the words the wording guard forbids.
+- **The host is named, and is not part of the grant.** The sentence names the
+  host a push would reach; the scope entry names the provider and the container
+  only. A remote that moves between its ssh and https forms is the same
+  repository, and over-constraining the entry would make a reviewed permission
+  break for a reason the approver never saw.
+
+**The honest edge, stated rather than discovered: a grant is not consumed by
+use.** The authorizing Decision belongs to the Case, so one grant permits every
+subsequent Run of that Case to publish, each with its own candidate branch,
+until a later acceptance withdraws it. That is increment 13's authority model
+unchanged; a single-use grant would be a consumption record, which is the effect
+lifecycle this increment cuts. Both surfaces that show a grant say so.
+
+**Deferral entry 3 is not fired, and this is not that day.** Entry 3's trigger is
+_"the day re-deriving **what the approver saw** is ambiguous or wrong"_ — the
+Decision carrying its own **digest set**. That question is about the _content_
+that was reviewed, and it is unchanged: the Profile, the Procedure and the Brief
+are still pinned by digest at load, and drift is still refused at each. What this
+increment adds is a different fact — _what the approval permits_ — and it lands
+in the field built to hold it, with no schema change and no envelope move. Said
+here explicitly, because a session that skipped the question would look identical
+to one that answered it.
+
+#### The finding: the withdrawal path did not exist
+
+The design brief asserted that "a grant can be added or withdrawn by accepting
+again … No new mechanism". **That was false against the shipped engine.**
+`acceptCase` refused outright:
+
+> Case case-000000000004 is already accepted and cannot be accepted again.
+
+So a granted permission could have been given and never taken back, which is not
+a permission. The mechanism was built, in the smallest form that makes the
+brief's own claim true, and it is the Profile's superseding acceptance from
+increment 8 moved one noun over:
+
+- `acceptCase` now permits a further acceptance of a Case **whose lifecycle is
+  still open**, appending a further `decision.recorded` and `case.accepted`.
+  Nothing is rewritten, and the earlier Decision stands in the ledger with its
+  grant intact — a test asserts exactly that;
+- a **completed** Case is refused, with a new message: its conditions are
+  verified, so re-authorising work on it would be authorising nothing;
+- `run start` already read `caseState.decisionIds.at(-1)`, so the runner needed
+  no change at all: the latest acceptance is what binds;
+- the surface says what happened — `superseding <decision-id>`, that the earlier
+  acceptance stays exactly as it was, and, when the new acceptance carries no
+  grant, that a Run of this Case now publishes nothing.
+
+The engine test that pinned the old rule was replaced by three: the supersession,
+the idempotent no-op when the same Decision id arrives twice, and the completed-Case
+refusal. The property test's `case.accepted` ≤ 1 assertion is unchanged and its
+comment now says what it actually asserts — the driver reuses one Decision id, so
+it is the idempotency guard being checked, not a ban on superseding.
 
 ### D-C. The publish step: declared in a reviewed Procedure, and naming nothing
 

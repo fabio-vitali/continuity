@@ -1940,3 +1940,260 @@ describe('the front door refuses before it reads', () => {
     expect(stderr()).toContain('Nothing was read');
   });
 });
+
+/**
+ * The grant, through the public surface (ADR-0029 D-B). It is a second entry in
+ * the Decision's existing `scope`, it names a container resolved from the
+ * repository's own remote, and it enters only when a human types the flag.
+ */
+describe('case accept --may-publish: the authority, in the Decision that already exists', () => {
+  const git = async (...args: string[]) => {
+    const { spawnSync } = await import('node:child_process');
+    const result = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+    if (result.status !== 0) throw new Error(`git ${args.join(' ')}: ${result.stderr}`);
+  };
+
+  it('names the flag in the help text, with what it grants and what it refuses', async () => {
+    await cli(['--help']);
+    expect(stdout()).toContain('[--may-publish]');
+    expect(stdout()).toContain('it may not merge');
+    expect(stdout()).toContain('never typed, never inferred, never a default');
+  });
+
+  it('records no grant when the flag is absent', async () => {
+    const { caseId } = await walkToAcceptedCase('grantless');
+    await cli(['inspect', 'case', caseId]);
+    const inspected = JSON.parse(stdout()) as { publish_grant: unknown };
+    expect(inspected.publish_grant).toBeNull();
+  });
+
+  it('refuses a grant in a repository with no origin, and records nothing', async () => {
+    await cli([
+      'init',
+      '--accept',
+      '--reason',
+      'reviewed-and-accepted',
+      '--idempotency-key',
+      'n-1',
+    ]);
+    await cli(['signal', 'submit', '-', '--format', 'json', '--idempotency-key', 'n-2']);
+    const signalId = JSON.parse(stdout()).signal.signal_id as string;
+    await cli([
+      'case',
+      'open',
+      '--from-signal',
+      signalId,
+      '--title',
+      'Verify the outbox dispatches once',
+      '--outcome',
+      'The declared outbox assertion passes with Proof.',
+      '--condition',
+      `The declared test "${TEST_NAME}" passes.`,
+      '--check',
+      'official.declared-test-passes@1.0.0',
+      '--param',
+      `test_name=${TEST_NAME}`,
+      '--format',
+      'json',
+      '--idempotency-key',
+      'n-3',
+    ]);
+    const caseId = JSON.parse(stdout()).case.case_id as string;
+
+    const before = ledgerEvents(
+      await readFile(join(root, '.continuity', 'ledger', 'events.jsonl'), 'utf8'),
+    ).length;
+    const code = await cli([
+      'case',
+      'accept',
+      caseId,
+      '--reason',
+      'outcome-agreed',
+      '--may-publish',
+      '--idempotency-key',
+      'n-4',
+    ]);
+    expect(code).toBe(2);
+    expect(stderr()).toContain('no `origin` remote');
+    const after = ledgerEvents(
+      await readFile(join(root, '.continuity', 'ledger', 'events.jsonl'), 'utf8'),
+    );
+    expect(after.length).toBe(before);
+    expect(after.some((event) => String(event.type) === 'case.accepted')).toBe(false);
+  });
+
+  it('resolves the container from the remote, and says in words what it permits', async () => {
+    await git('init', '--initial-branch=main');
+    await git('remote', 'add', 'origin', 'https://github.com/octo/tiny-orders.git');
+    await git(
+      '-c',
+      'user.email=a@b.invalid',
+      '-c',
+      'user.name=Test',
+      'commit',
+      '--allow-empty',
+      '-m',
+      'first',
+    );
+
+    await cli([
+      'init',
+      '--accept',
+      '--reason',
+      'reviewed-and-accepted',
+      '--idempotency-key',
+      'g-1',
+    ]);
+    await cli(['signal', 'submit', '-', '--format', 'json', '--idempotency-key', 'g-2']);
+    const signalId = JSON.parse(stdout()).signal.signal_id as string;
+    await cli([
+      'case',
+      'open',
+      '--from-signal',
+      signalId,
+      '--title',
+      'Verify the outbox dispatches once',
+      '--outcome',
+      'The declared outbox assertion passes with Proof.',
+      '--condition',
+      `The declared test "${TEST_NAME}" passes.`,
+      '--check',
+      'official.declared-test-passes@1.0.0',
+      '--param',
+      `test_name=${TEST_NAME}`,
+      '--format',
+      'json',
+      '--idempotency-key',
+      'g-3',
+    ]);
+    const caseId = JSON.parse(stdout()).case.case_id as string;
+
+    const code = await cli([
+      'case',
+      'accept',
+      caseId,
+      '--reason',
+      'outcome-agreed',
+      '--may-publish',
+      '--idempotency-key',
+      'g-4',
+    ]);
+    expect(code).toBe(0);
+    expect(stdout()).toContain(
+      'A Run of this Case may publish a candidate branch to github.com/octo/tiny-orders and open ' +
+        'a pull request there; it may not merge.',
+    );
+    expect(stdout()).toContain('This permission belongs to the Case, not to one Run');
+    expect(stdout()).toContain('Continuity cannot see what your credential can do');
+
+    // The array is what binds; the sentence is for the human.
+    await cli(['inspect', 'case', caseId]);
+    const inspected = JSON.parse(stdout()) as {
+      publish_grant: { container: string; scope_entry: string; permits: string } | null;
+    };
+    expect(inspected.publish_grant).toMatchObject({
+      container: 'octo/tiny-orders',
+      scope_entry: 'publish:github:octo/tiny-orders',
+    });
+    expect(inspected.publish_grant?.permits).toContain('it may not merge');
+  });
+
+  it('withdraws the grant by accepting again, which supersedes and does not rewrite', async () => {
+    await git('init', '--initial-branch=main');
+    await git('remote', 'add', 'origin', 'git@github.com:octo/tiny-orders.git');
+    await git(
+      '-c',
+      'user.email=a@b.invalid',
+      '-c',
+      'user.name=Test',
+      'commit',
+      '--allow-empty',
+      '-m',
+      'first',
+    );
+
+    await cli([
+      'init',
+      '--accept',
+      '--reason',
+      'reviewed-and-accepted',
+      '--idempotency-key',
+      'w-1',
+    ]);
+    await cli(['signal', 'submit', '-', '--format', 'json', '--idempotency-key', 'w-2']);
+    const signalId = JSON.parse(stdout()).signal.signal_id as string;
+    await cli([
+      'case',
+      'open',
+      '--from-signal',
+      signalId,
+      '--title',
+      'Verify the outbox dispatches once',
+      '--outcome',
+      'The declared outbox assertion passes with Proof.',
+      '--condition',
+      `The declared test "${TEST_NAME}" passes.`,
+      '--check',
+      'official.declared-test-passes@1.0.0',
+      '--param',
+      `test_name=${TEST_NAME}`,
+      '--format',
+      'json',
+      '--idempotency-key',
+      'w-3',
+    ]);
+    const caseId = JSON.parse(stdout()).case.case_id as string;
+
+    await cli([
+      'case',
+      'accept',
+      caseId,
+      '--reason',
+      'outcome-agreed',
+      '--may-publish',
+      '--format',
+      'json',
+      '--idempotency-key',
+      'w-4',
+    ]);
+    const granted = JSON.parse(stdout()) as { decision: { decision_id: string } };
+
+    const code = await cli([
+      'case',
+      'accept',
+      caseId,
+      '--reason',
+      'scope-confirmed',
+      '--format',
+      'json',
+      '--idempotency-key',
+      'w-5',
+    ]);
+    expect(code).toBe(0);
+    const withdrawn = JSON.parse(stdout()) as {
+      decision: { decision_id: string; scope: string[] };
+      supersedes_decision_id: string;
+      publish_grant?: unknown;
+    };
+    expect(withdrawn.supersedes_decision_id).toBe(granted.decision.decision_id);
+    expect(withdrawn.decision.scope).toEqual([`case:${caseId}`]);
+    expect(withdrawn.publish_grant).toBeUndefined();
+
+    // The earlier acceptance is still in the ledger, exactly as it was.
+    const events = ledgerEvents(
+      await readFile(join(root, '.continuity', 'ledger', 'events.jsonl'), 'utf8'),
+    );
+    const granting = events.find(
+      (event) =>
+        String(event.type) === 'decision.recorded' &&
+        event.data.decision.decision_id === granted.decision.decision_id,
+    );
+    expect(granting.data.decision.scope).toEqual([
+      `case:${caseId}`,
+      'publish:github:octo/tiny-orders',
+    ]);
+    // What binds is the latest: `inspect case` reports no grant now.
+    await cli(['inspect', 'case', caseId]);
+    expect((JSON.parse(stdout()) as { publish_grant: unknown }).publish_grant).toBeNull();
+  });
+});

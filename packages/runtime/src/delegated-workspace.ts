@@ -1,4 +1,3 @@
-import { spawn } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -11,6 +10,8 @@ import {
   type SourceObservation,
   type WorkspaceDiff,
 } from '@continuity/core';
+
+import { runGit, type GitOutcome } from './git.js';
 
 /**
  * The delegated workspace: a standalone `git clone` of the consumer repository
@@ -49,12 +50,6 @@ const DEFAULT_MAX_PATHS = 50;
 
 /** The directory whose change during a Run is Continuity's own, not the worker's. */
 const RECORD_DIR = '.continuity/';
-
-interface GitOutcome {
-  readonly ok: boolean;
-  readonly stdout: string;
-  readonly stderr: string;
-}
 
 export class GitCloneWorkspace implements DelegatedWorkspacePort {
   readonly #root: string;
@@ -216,40 +211,12 @@ export class GitCloneWorkspace implements DelegatedWorkspacePort {
     await writeFile(resolve(path), patch, { encoding: 'utf8', flag: 'wx' });
   }
 
+  /**
+   * Read-only where it matters, argv verbatim, no shell — the same rules the
+   * declared command executor works under, and the same credential-stripped
+   * environment every git child in this product gets (ADR-0029 D-D).
+   */
   #git(cwd: string, args: readonly string[]): Promise<GitOutcome> {
-    return new Promise((resolve) => {
-      const child = spawn('git', [...args], {
-        cwd,
-        // Read-only where it matters, argv verbatim, no shell — the same rules
-        // the declared command executor works under.
-        shell: false,
-        stdio: ['ignore', 'pipe', 'pipe'],
-      });
-      let stdout = '';
-      let stderr = '';
-      let settled = false;
-      const settle = (outcome: GitOutcome) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        resolve(outcome);
-      };
-      const timer = setTimeout(() => {
-        child.kill('SIGKILL');
-        settle({ ok: false, stdout: '', stderr: 'git did not answer within its bound' });
-      }, this.#timeoutMs);
-      timer.unref?.();
-
-      child.stdout.setEncoding('utf8');
-      child.stdout.on('data', (chunk: string) => {
-        stdout += chunk;
-      });
-      child.stderr.setEncoding('utf8');
-      child.stderr.on('data', (chunk: string) => {
-        if (stderr.length < 4096) stderr += chunk;
-      });
-      child.on('error', (error) => settle({ ok: false, stdout: '', stderr: error.message }));
-      child.on('close', (code) => settle({ ok: code === 0, stdout, stderr }));
-    });
+    return runGit({ cwd, args, timeoutMs: this.#timeoutMs });
   }
 }

@@ -14,6 +14,7 @@ import {
   ChildProcessCommandRunner,
   GitCloneWorkspace,
   GitHubIssuesSource,
+  GitHubPublicationSource,
   GitSourceRevisionReader,
   OfficialCheckEvaluators,
   OfficialDefinitionSource,
@@ -132,6 +133,16 @@ export function compose(options: CompositionOptions): Composition {
   const trackerToken = options.env['CONTINUITY_GITHUB_TOKEN'] ?? options.env['GITHUB_TOKEN'] ?? '';
   const trackerApiBase = options.env['CONTINUITY_GITHUB_API_BASE'];
 
+  // The publish credential is a **second variable for a second power** (ADR-0029
+  // D-G), and there is deliberately no fallback. `GITHUB_TOKEN` is not accepted
+  // here at all: inside a CI runner that name is an ambient write token, which
+  // is exactly the configuration in which a fallback would let an unattended
+  // process publish. `CONTINUITY_GITHUB_TOKEN` is not accepted either — one
+  // variable for both powers would hand the read-only poll a credential that can
+  // write, inverting least privilege in the one place this product controls it.
+  // Absence is a refusal, named at preflight before a worker spends a minute.
+  const publishToken = options.env['CONTINUITY_GITHUB_PUBLISH_TOKEN'] ?? '';
+
   const ports: ApplicationPorts = {
     clock,
     ids,
@@ -157,6 +168,15 @@ export function compose(options: CompositionOptions): Composition {
     // write method anywhere in the port or the adapter.
     tracker: new GitHubIssuesSource({
       token: trackerToken,
+      ...(trackerApiBase === undefined ? {} : { apiBase: trackerApiBase }),
+    }),
+    // The one place this product may change anything at a provider: exactly two
+    // operations that write — create the candidate ref, open the pull request —
+    // beside reads that change nothing. There is no merge, no close, no delete,
+    // and no comment anywhere in the port or the adapter.
+    publication: new GitHubPublicationSource({
+      root: options.projectRoot,
+      token: publishToken,
       ...(trackerApiBase === undefined ? {} : { apiBase: trackerApiBase }),
     }),
     ...(options.warn ? { warn: options.warn } : {}),

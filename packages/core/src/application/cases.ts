@@ -9,7 +9,8 @@ import {
 
 import { acceptCase, openCase } from '../engine.js';
 import { UsageError } from '../errors.js';
-import type { ApplicationPorts } from '../ports.js';
+import type { ApplicationPorts, PublicationTarget } from '../ports.js';
+import { publishGrantSentence, publishScopeEntry } from '../publication.js';
 import {
   assertDecisionReasonCode,
   requireAcceptedProfile,
@@ -194,16 +195,52 @@ export interface AcceptCaseResult {
   readonly case: Case;
   readonly decision: Decision;
   readonly alreadyAccepted: boolean;
+  /**
+   * Where this acceptance permits a candidate to be published, when `--may-publish`
+   * asked for it. Absent means no grant, which is the ordinary case and is not an
+   * error: a Case whose Procedure never publishes needs none (ADR-0029 D-B).
+   */
+  readonly grant?: PublicationTarget;
+  /**
+   * The acceptance this one supersedes, when the Case had already been accepted.
+   * Present is how a withdrawal reads: the earlier Decision stands in the ledger,
+   * and the next Run acts under this one.
+   */
+  readonly supersedesDecisionId?: string;
 }
 
-/** `continuity case accept` — the human-floor Decision that authorises work on a Case. */
+/**
+ * `continuity case accept` — the human-floor Decision that authorises work on a
+ * Case, and the one place a publish grant can enter.
+ *
+ * `--may-publish` adds a **second entry to the Decision's existing `scope`
+ * array**, `publish:github:<owner>/<repo>`, resolved from the consumer
+ * repository's own remote (ADR-0029 D-B). There is no new field and no new
+ * schema: §3 already defines a Decision as an approval naming exactly what it
+ * approves, and the array is where that name goes. The runner reads the array;
+ * the sentence printed beside it is for the human.
+ *
+ * The target is resolved **before the write session**, so a grant that cannot be
+ * resolved refuses having recorded nothing at all.
+ */
 export async function acceptCaseCommand(
   ports: ApplicationPorts,
   envelope: CommandEnvelope,
-  input: { readonly caseId: string; readonly reasonCode: string },
+  input: {
+    readonly caseId: string;
+    readonly reasonCode: string;
+    /** A human typed `--may-publish`. There is no other way for a grant to exist. */
+    readonly mayPublish?: boolean;
+  },
 ): Promise<AcceptCaseResult> {
   const reasonCode = assertDecisionReasonCode(input.reasonCode);
   await requireAcceptedProfile(ports);
+
+  // A grant names where, and the where comes from the repository rather than
+  // from an argument: a permission the approver could mistype is not one they
+  // reviewed. Resolved here, outside the lock and before any write, so every
+  // refusal it owes leaves the ledger untouched.
+  const grant = input.mayPublish === true ? await ports.publication.resolveTarget() : null;
 
   return withWriteSession(ports, envelope, 'continuity.case.accept', undefined, async (session) => {
     const caseState = session.state.cases.get(input.caseId);
@@ -215,19 +252,31 @@ export async function acceptCaseCommand(
       return { case: caseState.record, decision: recorded, alreadyAccepted: true };
     }
 
+    // The acceptance this one replaces, if any. `run start` reads the last
+    // Decision, so a second acceptance is how a grant is withdrawn — the earlier
+    // one stays in the ledger, unrewritten.
+    const superseded =
+      caseState.acceptance === 'accepted' ? caseState.decisionIds.at(-1) : undefined;
+
     const at = session.context.at;
+    const grantSentence = grant === null ? null : publishGrantSentence(grant.host, grant.container);
     const decision: Decision = {
       decisionId,
       kind: 'case-acceptance',
       status: 'approved',
       target: { type: 'case', id: input.caseId },
       basis: { id: 'human-review', version: '1.0.0' },
-      scope: [`case:${input.caseId}`],
+      scope: [
+        `case:${input.caseId}`,
+        ...(grant === null ? [] : [publishScopeEntry(grant.container)]),
+      ],
       requestedBy: envelope.actor,
       requestedAt: at,
       actor: envelope.actor,
       decidedAt: at,
-      summary: `Accept Case ${input.caseId}: ${caseState.record.title}.`,
+      summary:
+        `Accept Case ${input.caseId}: ${caseState.record.title}.` +
+        (grantSentence === null ? '' : ` ${grantSentence}`),
       reasonCode,
     };
 
@@ -238,6 +287,12 @@ export async function acceptCaseCommand(
       'continuity.case.id': input.caseId,
       'continuity.decision.id': decisionId,
     });
-    return { case: caseState.record, decision, alreadyAccepted: false };
+    return {
+      case: caseState.record,
+      decision,
+      alreadyAccepted: false,
+      ...(grant === null ? {} : { grant }),
+      ...(superseded === undefined ? {} : { supersedesDecisionId: superseded }),
+    };
   });
 }
