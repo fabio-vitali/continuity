@@ -55,7 +55,53 @@ and recorded here. Sections are filled in as each checkpoint lands.
 
 ### D-A. What increment 22 takes, and what it cuts
 
-_Recorded at checkpoint 8._
+**Taken:** C3 in its correct form — the writer lock held per transition, and a
+Run's liveness carried by a lock of its own (D-B); the interruption rule's new
+premise, explicit where it used to be implicit (D-C); one Run at a time,
+preserved and moved off the writer lock (D-D); the freshness rule for what a Run
+reads between transitions, and one trace across it (D-E); the premise test,
+replaced and inverted, shown failing first (D-F); the honest answer to "on a
+timer" — no new product surface (D-G); the one bound automation makes necessary —
+a grant authorizes at most one published candidate (D-H); consumer scenario **p**
+and demo scenario **R** (D-L, D-M); and the documents (D-R).
+
+**Cut, each with its reason:**
+
+- **a resident process / daemon** (D-I) — §6 calls it "packaging, not
+  architecture", and packaging with no operational need is scaffolding;
+- **detached execution and `--detach`** — nothing needs it once the lock is free,
+  and detachment is the only thing that would force a _persisted_ pid, which is
+  the weak evidence ADR-0023 D-C correctly refused;
+- **`run cancel`, cancellation states, a cancellation channel** — entry 2's
+  machinery half. Nothing here needs to stop a Run that somebody else started;
+  killing the process is what a person does, and the record now reads that
+  honestly;
+- **leases** — a lease is a lock with an expiry, and an expiry is a guess about
+  how long work should take. Nothing here needs to reclaim a lock from a process
+  that is still alive; `kill(pid, 0)` answers the only question asked;
+- **fences** — a fencing token exists to stop a stale worker finishing after its
+  claim was replaced. No claim is ever replaced here: one Run at a time, and a
+  Run that loses its lock is a Run whose process is gone;
+- **queues** — a queue exists to hold work that cannot start yet. Nothing is
+  held: a second Run refuses at exit 3 and the caller decides whether to come
+  back;
+- **heartbeats** — a heartbeat exists to detect a holder that stopped without
+  releasing. The OS already answers that on one machine, without a protocol;
+- **any scheduler surface**: no `continuity schedule`, no `--once`, no
+  `--interval`, no installed crontab or launchd plist, no file the product writes
+  outside `.continuity/`;
+- **any chooser**: nothing selects a Case, a Procedure, or a Signal to act on.
+  That is policy-based auto-run, which invariant 4 defers explicitly;
+- **a fifteenth guard** (D-N), **Run resume**, **multi-writer concurrency**, a
+  second seam, any ledger conversion, any schema or envelope move, any new noun,
+  event, reason code, run state, Check, executor, or CLI verb;
+- **`unknown`, `inconclusive`, `needs_reconciliation`** — §8's deletion list is
+  **not** re-admitted (D-C);
+- **the arc proof's publish branch and the opt-in runner's publish grant**
+  (D-O) — stays filed;
+- **a real act of any kind**, and **any act in Nestfolio** (D-P).
+
+Nothing was removed from the deferral ledger and nothing was added to it.
 
 ### D-B. C3, as it actually is: the writer lock per transition, and a lock the Run holds
 
@@ -339,15 +385,49 @@ than leaving it to be discovered.
 
 ### D-I. No resident process
 
-_Recorded at checkpoint 8._
+**Cut.** §6 itself calls a daemon "packaging, not architecture". Over cron and
+launchd it buys sub-minute latency, which nothing needs, and it costs a
+supervision story, a log lifecycle, and — the deciding reason — **a process that
+holds standing authority to act**, which is precisely the ambient authority D-J
+has to answer for. When something needs it, it is a scheduler around the short
+commands this increment leaves behind, which is exactly what §6 promises and
+exactly what C3 makes possible. Entry 2's machinery half keeps its own observed
+trigger, untouched.
 
 ### D-J. Ambient authority, answered rather than dodged
 
-_Recorded at checkpoint 8._
+The challenge: §6 refuses a standing Profile-level permission to mutate, and a
+timer is a standing permission to act. **The honest answer is that it is not
+different in kind, which is why D-H exists.** Two things are true and both belong
+here:
+
+- **Where the standing permission lives matters, but not enough on its own.** A
+  Profile-level mutate permission would be _the product_ granting itself standing
+  authority inside its own reviewed configuration. A crontab is the operator's OS
+  granting the operator's own binary a schedule — Continuity never installs it,
+  reads it, or knows it exists, exactly as `cron` running `npm test` is not a
+  permission `npm` holds. That distinction is real, and by itself it is a dodge.
+- **What makes it not a dodge is that the bound is inside the product.** A timer
+  confers no Continuity authority: what a Run may do is still exactly what a
+  reviewed Procedure declares and what a recorded Decision grants, and the one
+  irreversible thing — publication — is now **spent by one use**. The schedule can
+  be as aggressive as the operator likes; the number of pull requests it can open
+  per human act is one.
 
 ### D-K. The noun budget: none added
 
-_Recorded at checkpoint 8._
+§3 stays at **eight nouns plus the Brief**, and step 4 added **nothing** — not a
+scheduler, a job, a schedule, a lease, or a run marker. The run lock is a
+**mechanism**, in the same class as the writer lock, the ledger and the
+projection, kept behind progressive disclosure and named in §4.2 rather than §3.
+Grant consumption is a **derived fact** over events the ledger already carried:
+`publishedCandidateUnder` reads publish steps that already existed and computes
+an answer. The timer is not in the product at all.
+
+It is a checkable claim, and it checks: this increment added no schema, no event
+type, no record type, no field on any record, no reason code, no run state, no
+Check, no executor, no CLI verb and no exit code. §6's noun-budget paragraph now
+says so.
 
 ### D-L. The proof in the chain: consumer scenario p
 
@@ -451,15 +531,65 @@ increment went near it. Guards run: **fourteen**, all passing.
 
 ### D-O. The unrepaired limit stays filed
 
-_Recorded at checkpoint 8._
+Increment 21 cut the optional item: the opt-in real-consumer runner does not know
+about the publish grant, and the arc proof has no publish branch, so the one line
+that would publish for real is covered by nothing. **It stays filed**, for two
+reasons: the product path is proven end to end by consumer scenario o, so a sixth
+arc-proof branch would duplicate it rather than break its symmetry; and the
+rehearsal is a rehearsal for an act Fabio has never authorized.
+
+C3 changes the runner's core path, so **`pnpm test:runner-arc` was re-run and
+stays green at five branches, 50/50 assertions** — that green run is this
+increment's coverage of the runner, and it is enough. The item is carried into
+`inc23-design.md` as a named candidate.
 
 ### D-P. No real act, and Nestfolio untouched
 
-_Recorded at checkpoint 8._
+**No real act at all**, for the second increment running. Nothing was pushed,
+tagged, or opened as a pull request or an issue, here or anywhere. `test:live`,
+`test:real-consumer` and `poll:real-tracker` were **not run**. No timer was
+installed on any machine — no crontab entry, no launchd plist, by this session or
+by the product.
+
+**Nestfolio: no act of any kind** — no commit, no file written, no acceptance, no
+ledger capture. Read-only evidence, standing at **nine unpushed commits with a
+clean tree**, HEAD `f952ac39`, exactly where increment 19 left it. There is
+nothing this increment could have done there that would not have been preparing
+for an act it may not perform.
 
 ### D-Q. Self-hosting: eleven facts, and this increment's own Case
 
-_Recorded at checkpoint 8._
+**Eleven, no twelfth, with the reason said**: C3 changes when a lock is held, not
+what any record contains, so this repository's own records are unchanged by it —
+which is the point of a format-free correction, and decoration is not a fact. The
+count is not a score: 13, 15, 17, 18, 19, 20, 21 and now 22 declined one; 14
+earned one; 16 re-shaped one.
+
+**This repository's increment-22 Case:** committed proposal
+`.continuity/cases/increment-22.case.json`, the same **eleven** conditions,
+opened with `case open --from` (invoked once), accepted with the human-floor
+Decision **and without any grant** — `scope` is exactly
+`["case:case-332e87dc0a9a"]` — and run on the already-accepted
+`project.increment-is-complete@1.0.0`, bytes and digest untouched. **Eleven of
+eleven passed with Proof**, the Run (`run-4f869d80aa45`) recorded
+`verification: passed`, and the Case completed. The ADR number derived as
+increment + 8 → **30**; no constant in `tools/self-host/` changed.
+
+**The Run is also this increment's own evidence, in the record.** It took
+**fourteen write sessions** where increment 21's equivalent took one — one for
+`run.started`, one per recorded step, one for the ending transition — and every
+event it appended carries the same trace id, `b883b671db41…`. The ledger went
+from 519 events across 442 transition lines to **549 across 458**. A second
+`run start` on the completed Case refused at exit 2 and appended nothing, which
+is the ordinary reason a scheduled line stops doing anything.
+
+**Fact eleven is untouched:** no ledger was converted, no shape frozen, and the
+one seam stays the only one.
+
+**No version moved anywhere.** Envelope **0.7.0**, procedure-definition
+**0.4.0**, run-explanation **0.3.0**, the semantic convention **0.3.0** — all
+four asserted together in one test, so an increment that changes no contract can
+prove it rather than assert it.
 
 ### D-R. The documents this increment corrects
 
@@ -694,8 +824,98 @@ the pull request all ran with `writerLockHeld: true`.
 
 ## Consequences
 
-_Recorded at checkpoint 8._
+**What the product can now do that it could not.** Two Continuity commands can be
+in flight at once and both be right. A poll, a Signal, a Case acceptance, a
+listing — anything short — runs while a Run executes, and the Run is not
+disturbed by it. That is the whole of what an unattended caller needed, and it is
+the only behaviour a user can see change.
+
+**What it deliberately still cannot do.** Run two Runs at once. Schedule
+anything. Choose a Case, a Procedure or a Signal to act on. Detach. Resume an
+interrupted Run. Cancel a running one from another process. Install any file
+outside `.continuity/`. Publish more than one candidate per human act.
+
+**The costs, stated rather than discovered:**
+
+- **A reclaimed pid can be reused.** A crashed Run whose pid is later handed to
+  an unrelated process stays honestly `pending` until something sweeps it. That
+  is the exposure the writer lock has always had, now visible in a second place,
+  and it is a stated trade rather than a solved problem.
+- **A sweep may be late.** While a Run executes, a previously crashed Run is not
+  recorded as interrupted, because the rule asks "is any Run live" rather than
+  "is this one". Late, never wrong — and `run start` sweeps before it takes its
+  own lock, so the case that matters heals in one command.
+- **The ledger is replayed once per transition** instead of once per Run. This
+  increment's own self-hosting Run replayed fourteen times where it used to
+  replay once. §7 **entry 18** is the named trigger if that ever becomes
+  noticeable.
+- **A Run that loses the writer-lock race mid-flight fails closed at exit 3.**
+  There is no retry and no queue: the Run is left `pending`, the next command
+  records it interrupted, and the Case stays open. Honest, and a real cost — a
+  worker's minutes can be thrown away by a millisecond of contention.
+- **A timer's Runs are bounded by the operator's line; only its publications are
+  bounded by the product.** A schedule may start the same Run again and again
+  while its Case stays open, paying a worker each time. Continuity records every
+  attempt and rate-limits none of them.
+- **`.continuity/lock/` outlives the command that created it**, empty and
+  ignored. Removing it on release would race a process about to create a lock
+  inside it.
+
+**What this increment does not prove.** **No timer has ever run.** The proof is
+concurrency, not wall-clock scheduling, and no cron entry or launchd plist was
+installed anywhere, by this session or by the product. It has never published to
+a real provider. It does not prove the pid probe under pid reuse. And a Run whose
+process is killed while it holds the run lock is still recorded as interrupted by
+a **bystander** command, not by anything watching it — nothing watches.
+
+**No unattended consumer exists.** Every Signal and every Run in every ledger was
+started by a human at a keyboard, every commit in every tree was made by a human
+hand, and nothing has been pushed anywhere.
 
 ## Deviations from the handoff
 
-_Recorded at checkpoint 8._
+Mechanical, each with its reason. No design-level conflict arose.
+
+1. **The falsifiability patch was unnecessary, and what replaced it is
+   stronger.** D-F asks that the new pin be proven falsifiable by temporarily
+   patching `startRunCommand` back to one write session. The pre-C3 code **was**
+   that patch: the replacement test was written first and run against increment
+   21's shipped `startRunCommand`, which is exactly the shape the patch would have
+   restored. Running the final pin against the real prior behaviour is better
+   evidence than running it against a reconstruction of it, and there was no patch
+   to revert. Recorded in D-F and in the red-first record.
+2. **The run lock is acquired inside the write session that appends
+   `run.started`**, rather than between two sessions as D-C's trace writes it.
+   The brief's ordering leaves a real race: a bystander reclaiming a stale run
+   lock holds the writer lock while it does so, and an acquisition outside the
+   writer lock could interleave with that reclamation and lose its fresh lock
+   file. Acquiring inside the session serializes every read and write of the
+   run-lock file behind the writer lock. The ordering the requirement is actually
+   about is preserved exactly: sweep, then acquire, then append.
+3. **The publish grant is re-derived from a fresh lockless replay immediately
+   before the act**, rather than "in the session that records the publish step".
+   Holding the writer lock across the check cannot make it fresher — an
+   acceptance can land one microsecond after the lock is released — and holding
+   it across the _act_ is precisely what this increment forbids. What the
+   requirement is for, that the grant is re-derived at the moment of acting
+   rather than trusted from what `run.started` saw, is satisfied exactly.
+   Recorded in D-E.
+4. **`LockPort` gained one method, `reclaimIfStale`.** D-C requires a bystander to
+   reclaim a stale run lock without taking it, and `acquire` is the only other
+   way to remove one. It is not a new mechanism: it is the stale-reclaim
+   behaviour `acquire` already had, reachable without claiming.
+5. **`SpanHandle` gained `traceparent`.** D-E's "one trace across the Run"
+   requires each per-transition session to open its span as a child of the Run's,
+   and `withWriteSession` already accepted a `parentTraceparent` it had no way to
+   be given. The test double now mints a fresh trace id per root span, which is
+   what makes the assertion an assertion rather than a tautology.
+6. **The CLI test that plants a writer lock moved with the lock**, and gained two
+   siblings for the transitional edge (a live pre-C3 lock file, and a stale one).
+   A test that writes a lock at a literal path has to follow the path.
+7. **Demo scenario Q's closing paragraph was corrected**, against D-M's
+   "byte-untouched", because checkpoint 4 made it false. The wording guard is
+   binding everywhere, and a paragraph the increment made untrue is corrected
+   rather than preserved. Recorded in D-M.
+8. **Three self-hosting test headers were corrected** for the same reason: they
+   justified a real rule with a deadlock that stopped existing at checkpoint 2.
+   The rule is unchanged; its stated reason is now true.
