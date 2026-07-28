@@ -3370,7 +3370,7 @@ try {
   );
   say(
     wrap(
-      'Scenario Q is the last piece, and the first time Continuity itself changed anything ' +
+      'Scenario Q is where Continuity first changed anything ' +
         'outside its own record. After the checks a person declared had passed, it pushed the ' +
         'branch and opened the pull request — the runner doing it, never the agent, and only ' +
         'because that same person had written the permission down before anything ran, in the ' +
@@ -3378,6 +3378,20 @@ try {
         'close, comment on, or delete anything: there is no code in it that could, and a guard ' +
         'refuses one being written. Nobody read the change, and the pull request says so in its ' +
         'own first line. Whether it lands is a person\u2019s to decide, and it always will be.',
+      '   ',
+    ),
+  );
+  say(
+    wrap(
+      'Scenario R is the last piece, and it is the one with the least in it on purpose. ' +
+        'Continuity does not schedule anything, does not run in the background, and does not ' +
+        'pick work to do. What it now does is get out of the way: a run no longer holds the ' +
+        'whole project while it works, so a command asked for beside it is answered instead of ' +
+        'turned away. One run at a time still refuses, a run whose process dies is still ' +
+        'recorded honestly, and the one permission that reaches outside this machine is spent ' +
+        'by a single use \u2014 so a line in your crontab can fire as often as you like, and ' +
+        'Continuity will still publish once per thing you agreed to. The timer is yours, in ' +
+        'your own operating system. Continuity does not install it and does not know it exists.',
       '   ',
     ),
   );

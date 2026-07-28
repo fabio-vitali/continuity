@@ -507,12 +507,14 @@ narratable, so it narrates the five things that are:
    not read it, and does not know it exists**, and the four exit codes a script
    reads.
 
-**A–Q are byte-untouched with one exception, and it is the exception D-H
-created.** Demo Q's closing paragraph said the permission "belongs to the Case
-rather than to this one run: every later run of it may publish too". That became
-false at checkpoint 4, and the wording guard is binding everywhere: a paragraph
-the increment made untrue is corrected, not preserved. The only other lines that
-moved in the demo are the ending count and one import.
+**A–Q are byte-untouched with two exceptions, and both are sentences this
+increment made false.** Demo Q's closing paragraph said the permission "belongs
+to the Case rather than to this one run: every later run of it may publish too",
+which stopped being true at checkpoint 4; and the demo's own epilogue said
+"Scenario Q is the last piece", which stopped being true when R was added. The
+wording guard is binding everywhere: a sentence the increment made untrue is
+corrected, not preserved. The only other lines that moved in the demo are the
+ending count, one import, and R's own epilogue paragraph.
 
 ### D-N. The guard surface: fourteen, unchanged, with the reason
 
