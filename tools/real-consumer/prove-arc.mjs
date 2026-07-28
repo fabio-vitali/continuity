@@ -25,16 +25,31 @@
 //   4. an honest non-verified verdict with the machinery holding, **exit 2** —
 //      a branch no recorded act has ever exercised.
 //
-// WHAT A TWIN CANNOT PROVE, stated here because this is where a reader meets
-// the claim (the six limits, ADR-0026 D-B):
+// **A fifth invocation, against a SECOND and differently shaped twin**
+// (increment 19, ADR-0027 D-F): a consumer whose committed declaration is a
+// **delegation** Procedure, at two paths the runner is TOLD rather than ones it
+// assumed. A delegation consumer is a different repository, not a later state
+// of the first one, which is why it gets its own source and its own fresh
+// ledger. It proves the widening end to end: the declaration paths, the
+// delegation readout, the boundary readout, the one new machinery rule (every
+// command step after a delegation step ran in the delegated workspace), the
+// per-assertion verdicts, and the observed diff handed to the file the operator
+// named. Its worker is the same labelled deterministic stand-in consumer
+// scenario m declares: a real detached process that really edits code, and no
+// model anywhere.
 //
-//   1. the real consumer's committed bytes — this twin is not them;
+// WHAT A TWIN CANNOT PROVE, stated here because this is where a reader meets
+// the claim (the six limits, ADR-0026 D-B; limit 4 narrowed by ADR-0027 D-F):
+//
+//   1. the real consumer's committed bytes — neither twin is them;
 //   2. that the real repository was left untouched — only a real act says
 //      that about a real repository;
 //   3. the real machine at the moment of the act — its git, its node, its
 //      PATH, its clock;
-//   4. any consumer shaped differently from the two hard-coded declaration
-//      paths the runner reads;
+//   4. **narrowed, not retired**: the proof now covers two consumer shapes at
+//      declaration paths the operator names, so a consumer shaped differently
+//      from the runner's defaults is covered. What remains uncovered is a
+//      consumer whose declaration the operator cannot name at all;
 //   5. a history a human committed over months, rather than one built in a
 //      temporary directory seconds ago;
 //   6. and the sharpest: the twin is built by the **same repository** that
@@ -49,26 +64,38 @@
 // own chain script, `pnpm test:runner-arc`, which `pnpm verify` runs after
 // `pnpm test:consumer`. It spends nothing and invokes no model.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
+  ACCEPTANCE_FILES,
   appendOnlyContinuation,
   breakTwinSuite,
+  buildDelegationSource,
   buildTwinSource,
   commit,
   commitTwinAcceptance,
   commitTwinRunHistory,
   declareTwinTapVariant,
+  DELEGATION_BRIEF_ID,
+  DELEGATION_BRIEF_PATH,
+  DELEGATION_BRIEF_VERSION,
+  DELEGATION_PROCEDURE,
+  DELEGATION_PROCEDURE_REF,
+  DELEGATION_TAP_SCRIPT,
+  DELEGATION_TEST_NAMES,
+  DELEGATION_WORKER_SCRIPT,
   digestTree,
   disposeConsumer,
   headRevision,
   installSidecar,
   ledgerEvents,
+  mustRun,
   packArtifact,
   porcelain,
+  prepareTrackedBytesCopy,
   projectProcedurePath,
   TWIN_TAP_PROCEDURE,
   TWIN_TAP_PROPOSAL,
@@ -81,9 +108,11 @@ const repositoryRoot = dirname(dirname(dirname(fileURLToPath(import.meta.url))))
 const runner = join(repositoryRoot, 'tools', 'real-consumer', 'run-real-consumer.mjs');
 
 /**
- * The two committed declaration paths the runner reads and never writes. They
- * are hard-coded there (ADR-0020 D-A/D-B; widening them is filed for increment
- * 19), so the twin must carry exactly these names for the runner to reach it.
+ * The two committed declaration paths the runner reads and never writes, in the
+ * shape it uses when the operator names nothing (ADR-0020 D-A/D-B; the
+ * environment overrides them since ADR-0027 D-B). Branches 1–4 exercise exactly
+ * these DEFAULTS, so the twin carries these names; branch 5 exercises the
+ * override, at two paths that are deliberately neither of them.
  */
 const RUNNER_PROCEDURE_PATH =
   '.continuity/procedures/project.verify-declared-level1-tests.1.0.0.procedure.json';
@@ -109,10 +138,11 @@ function check(description, condition, detail = '') {
  * Spawn the runner as its own process, with the gate variables blanked first
  * so the proof holds on a machine where an operator exported them. Nothing
  * about the runner is imported, stubbed, or monkey-patched: this is the file
- * `pnpm test:real-consumer` runs, taking its source root from the environment
+ * `pnpm test:real-consumer` runs, taking its source root — and, since increment
+ * 19, its two declaration paths and its diff capture — from the environment
  * exactly as it does on the real path.
  */
-function invokeRunner({ sourceRepo, capturePath }) {
+function invokeRunner({ sourceRepo, capturePath, procedurePath, proposalPath, diffCapturePath }) {
   const started = Date.now();
   const result = spawnSync('node', [runner], {
     cwd: repositoryRoot,
@@ -123,6 +153,9 @@ function invokeRunner({ sourceRepo, capturePath }) {
       CONTINUITY_REAL_CONSUMER: '1',
       CONTINUITY_REAL_CONSUMER_ROOT: sourceRepo,
       CONTINUITY_REAL_CONSUMER_LEDGER_CAPTURE: capturePath ?? '',
+      CONTINUITY_REAL_CONSUMER_PROCEDURE_PATH: procedurePath ?? '',
+      CONTINUITY_REAL_CONSUMER_PROPOSAL_PATH: proposalPath ?? '',
+      CONTINUITY_REAL_CONSUMER_DIFF_CAPTURE: diffCapturePath ?? '',
     },
   });
   return {
@@ -160,13 +193,14 @@ function prose(result) {
 
 // ------------------------------------------------------------- the twin --
 
-console.log("Continuity — the opt-in runner's full arc, against a hermetic twin\n");
+console.log("Continuity — the opt-in runner's full arc, against hermetic twins\n");
 console.log(
-  '  The runner is spawned unmodified, four times, against one twin. A twin cannot\n' +
-    "  prove the real consumer's bytes, the real repository left untouched, the real\n" +
-    '  machine, a differently shaped consumer, a months-long history — nor that the\n' +
-    '  twin and the runner, built by one repository, share no blind spot. Recorded\n' +
-    '  acts do not retire.\n',
+  '  The runner is spawned unmodified, four times against one twin and once against\n' +
+    "  a delegation-shaped second one. A twin cannot prove the real consumer's bytes,\n" +
+    '  the real repository left untouched, the real machine, a months-long history —\n' +
+    '  nor that the twin and the runner, built by one repository, share no blind spot.\n' +
+    '  Two shapes now, at paths the operator names; what stays uncovered is a consumer\n' +
+    '  whose declaration nobody can name. Recorded acts do not retire.\n',
 );
 
 const wallClockStarted = Date.now();
@@ -175,6 +209,8 @@ const { tarball, packDir, version } = packArtifact();
 console.log(`Packed continuity@${version} — one artefact, reused by this proof's own setup.\n`);
 const sidecarInstall = installSidecar(tarball);
 const source = buildTwinSource('arc-source', { plantForeignIgnoreFile: false });
+/** The second twin, built inside the try so its disposal is the same `finally`. */
+let delegationSource = null;
 
 try {
   // ── The twin's standing state, both halves, by the project's own hand.
@@ -184,7 +220,7 @@ try {
   const proposalPath = writeCaseProposal(source, TWIN_TAP_PROPOSAL, RUNNER_PROPOSAL_FILE);
   commit(source, 'commit the per-assertion level-1 Procedure and definition of done');
   check(
-    'the twin carries the declaration at the two paths the runner reads',
+    'the twin carries the declaration at the two default paths, the ones branches 1–4 use',
     projectProcedurePath(TWIN_TAP_PROCEDURE) === RUNNER_PROCEDURE_PATH &&
       proposalPath === join('.continuity', 'cases', RUNNER_PROPOSAL_FILE),
     `${projectProcedurePath(TWIN_TAP_PROCEDURE)} / ${proposalPath}`,
@@ -410,8 +446,208 @@ try {
     ) === 7,
     spawnSync('git', ['log', '--oneline'], { cwd: source, encoding: 'utf8' }).stdout,
   );
+
+  // ── 5. A second twin, shaped differently: the delegation Procedure a
+  //    consumer committed, at two declaration paths the runner is TOLD.
+  console.log('\n── 5. A delegation-shaped consumer, at paths the runner was told, exit 0');
+  delegationSource = buildDelegationSource('arc-delegation');
+
+  // The twin-owner's own hand names its definition of done for delegated work,
+  // so BOTH declaration paths differ from the runner's defaults. If the runner
+  // ignored either variable it would stop at the fourth refusal mode instead of
+  // running — which is exactly the wall increment 17's real act hit.
+  const delegationProposalPath = join('.continuity', 'cases', 'delegated-level1.case.json');
+  mustRun(
+    'git',
+    ['mv', join('.continuity', 'cases', RUNNER_PROPOSAL_FILE), delegationProposalPath],
+    { cwd: delegationSource },
+  );
+  commit(delegationSource, 'name the definition of done for delegated work');
+  const delegationProcedurePath = projectProcedurePath(DELEGATION_PROCEDURE);
+  check(
+    'the delegation twin carries its declaration at neither default path',
+    delegationProcedurePath !== RUNNER_PROCEDURE_PATH &&
+      delegationProposalPath !== join('.continuity', 'cases', RUNNER_PROPOSAL_FILE),
+    `${delegationProcedurePath} / ${delegationProposalPath}`,
+  );
+
+  // Its acceptance, committed by its own hand from bytes the product wrote in a
+  // disposable capture copy — the increment-13 shape, and the same four
+  // accepted artifacts the real consumer carries: the Profile binding the
+  // declared worker with reviewed bounds, the Brief, the Procedure, and (per
+  // run, below) the Case Decision.
+  const captureCopy = prepareTrackedBytesCopy(delegationSource, 'arc-delegation-capture');
+  const captureCli = sidecarInstall.cliFor(captureCopy);
+  const delegationAccepted = captureCli([
+    'init',
+    '--accept',
+    '--reason',
+    'reviewed-and-accepted',
+    '--test-script',
+    DELEGATION_TAP_SCRIPT,
+    '--bind-command',
+    DELEGATION_WORKER_SCRIPT,
+    '--command-timeout',
+    `${DELEGATION_WORKER_SCRIPT}=900000`,
+    '--command-output-bytes',
+    `${DELEGATION_WORKER_SCRIPT}=4194304`,
+    '--command-env',
+    `${DELEGATION_WORKER_SCRIPT}=PATH,HOME,LANG,USER`,
+  ]);
+  const briefAccepted = captureCli([
+    'brief',
+    'accept',
+    DELEGATION_BRIEF_PATH,
+    '--reason',
+    'reviewed-and-accepted',
+    '--format',
+    'json',
+  ]);
+  const delegationProcedureAccepted = captureCli([
+    'procedure',
+    'accept',
+    delegationProcedurePath,
+    '--reason',
+    'reviewed-and-accepted',
+  ]);
+  const acceptanceBytes = Object.fromEntries(
+    ACCEPTANCE_FILES.map((file) => [
+      file,
+      readFileSync(join(captureCopy, '.continuity', file), 'utf8'),
+    ]),
+  );
+  disposeConsumer(captureCopy);
+  for (const [file, bytes] of Object.entries(acceptanceBytes)) {
+    const target = join(delegationSource, '.continuity', file);
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, bytes, 'utf8');
+  }
+  commit(delegationSource, 'adopt the continuity acceptance: the worker binding, the Brief, both');
+  check(
+    'the delegation twin carries its acceptance, committed by its own hand',
+    delegationAccepted.status === 0 &&
+      briefAccepted.status === 0 &&
+      delegationProcedureAccepted.status === 0,
+    `${delegationAccepted.stderr}${briefAccepted.stderr}${delegationProcedureAccepted.stderr}`,
+  );
+  const briefDigest = briefAccepted.status === 0 ? JSON.parse(briefAccepted.stdout).digest : '';
+  const delegationHeadBefore = headRevision(delegationSource);
+  const delegationDigestBefore = digestTree(delegationSource);
+
+  const diffCapturePath = join(scratch, 'delegated-observed.patch');
+  const fifth = invokeRunner({
+    sourceRepo: delegationSource,
+    procedurePath: delegationProcedurePath,
+    proposalPath: delegationProposalPath,
+    diffCapturePath,
+  });
+  console.log(`  the runner exited ${fifth.status} in ${(fifth.durationMs / 1000).toFixed(1)} s`);
+  check(
+    'the runner exits 0: the machinery held and the delegated Case is verified',
+    fifth.status === 0,
+    quote(fifth),
+  );
+  check(
+    'it reached the declaration it was TOLD, not one it assumed',
+    prose(fifth).includes(`read at ${delegationProcedurePath}`) &&
+      prose(fifth).includes(DELEGATION_PROCEDURE_REF),
+    quote(fifth),
+  );
+  check(
+    'it narrates the declared steps in the Procedure’s own order, delegation first',
+    /1\. delegation —[\s\S]*2\. command —[\s\S]*3\. check —/.test(fifth.stdout),
+    quote(fifth),
+  );
+  check(
+    'the delegation readout names the worker binding the consumer declared',
+    prose(fifth).includes(`the bound command "${DELEGATION_WORKER_SCRIPT}" the consumer itself`) &&
+      prose(fifth).includes('Continuity named no agent, no vendor, and no model'),
+    quote(fifth),
+  );
+  check(
+    'the Brief is named and pinned by the digest its acceptance recorded',
+    briefDigest.length > 0 &&
+      prose(fifth).includes(
+        `${DELEGATION_BRIEF_ID}@${DELEGATION_BRIEF_VERSION}, the exact bytes a human accepted, ` +
+          `pinned by ${briefDigest}`,
+      ),
+    `${briefDigest} — ${quote(fifth)}`,
+  );
+  check(
+    'the workspace is named with its isolation label in plain words, and no claim of confinement',
+    prose(fifth).includes('workspace: standalone-clone, from') &&
+      prose(fifth).includes(
+        'workspace isolation, not a security boundary: the worker ran under your own OS user ' +
+          'and nothing confined it',
+      ) &&
+      !/is sandboxed|is confined|environment is restricted/.test(prose(fifth)),
+    quote(fifth),
+  );
+  check(
+    'the exit is reported as an observation that decided nothing',
+    prose(fifth).includes('the exit is an observation and decided nothing'),
+    quote(fifth),
+  );
+  check(
+    'Continuity’s own observed diff is reported as the runner’s, and the worker was not asked',
+    prose(fifth).includes('Continuity’s own observed diff (producer runner): 1 file(s), +1 -1') &&
+      prose(fifth).includes('changed paths: level-1/facts.mjs') &&
+      prose(fifth).includes('the worker was never asked what it changed'),
+    quote(fifth),
+  );
+  check(
+    'the boundary readout appears with its .continuity/ exclusion and its verdict',
+    prose(fifth).includes('boundary (producer runner, excludes ".continuity/"') &&
+      prose(fifth).includes('unchanged: true'),
+    quote(fifth),
+  );
+  check(
+    'it states both observers and over-claims neither',
+    prose(fifth).includes('Two observers, at two radii, and neither of them is a boundary') &&
+      prose(fifth).includes(
+        'Neither of them sees a write a worker makes and then reverts inside its own lifetime',
+      ),
+    quote(fifth),
+  );
+  check(
+    'the declared suite ran in the delegated workspace — the one new machinery rule',
+    fifth.stdout.includes('the declared suite ran in: delegated-workspace') &&
+      prose(fifth).includes('exited 0, in the delegated workspace'),
+    quote(fifth),
+  );
+  check(
+    'the Check judged each declared assertion on its own name, all passing',
+    DELEGATION_TEST_NAMES.every((name) => fifth.stdout.includes(`✓ ${name}`)) &&
+      prose(fifth).includes('Execution succeeded; verification passed.'),
+    quote(fifth),
+  );
+  check(
+    'the observed diff was handed to the file the operator named',
+    existsSync(diffCapturePath) &&
+      readFileSync(diffCapturePath, 'utf8').includes('level-1/facts.mjs') &&
+      prose(fifth).includes(`written by the Run to: ${diffCapturePath}`),
+    quote(fifth),
+  );
+  check(
+    'nothing was applied: the twin still carries the number the worker fixed in the clone',
+    readFileSync(join(delegationSource, 'level-1', 'facts.mjs'), 'utf8').includes('facts: 3'),
+  );
+  check(
+    'the delegation twin is byte-identical afterwards, and every commit in it was the owner’s',
+    digestTree(delegationSource) === delegationDigestBefore &&
+      headRevision(delegationSource) === delegationHeadBefore &&
+      porcelain(delegationSource, { expand: true }).length === 0 &&
+      Number(
+        spawnSync('git', ['rev-list', '--count', 'HEAD'], {
+          cwd: delegationSource,
+          encoding: 'utf8',
+        }).stdout,
+      ) === 3,
+    porcelain(delegationSource, { expand: true }).join(', '),
+  );
 } finally {
   disposeConsumer(source);
+  if (delegationSource) disposeConsumer(delegationSource);
   sidecarInstall.dispose();
   disposeConsumer(packDir);
   rmSync(scratch, { recursive: true, force: true });
@@ -427,7 +663,8 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(
-  '\nThe arc held in all four branches, including the honest non-verified verdict at exit 2,\n' +
-    'which no recorded act has ever taken. Against a twin — never against the real\n' +
-    "consumer's bytes, the real machine, or a repository this one did not build.",
+  '\nThe arc held in all five branches: the honest non-verified verdict at exit 2, which no\n' +
+    'recorded act has ever taken, and a delegation-shaped consumer reached at declaration\n' +
+    'paths the runner was told. Against twins — never against the real consumer’s bytes, the\n' +
+    'real machine, or a repository this one did not build.',
 );
