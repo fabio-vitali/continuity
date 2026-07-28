@@ -30,6 +30,7 @@ import {
   DELEGATION_BRIEF_PATH,
   DELEGATION_PROCEDURE,
   DELEGATION_PROCEDURE_REF,
+  DELEGATION_PROPOSAL,
   DELEGATION_TAP_SCRIPT,
   DELEGATION_TEST_NAMES,
   DELEGATION_WORKER_SCRIPT,
@@ -46,6 +47,12 @@ import {
   PROJECT_AGENT_CASE,
   PROJECT_PROCEDURE,
   PROJECT_PROCEDURE_REF,
+  PUBLISH_CONTAINER,
+  PUBLISH_PROCEDURE,
+  PUBLISH_PROCEDURE_ID,
+  PUBLISH_PROCEDURE_REF,
+  PUBLISH_UNVERIFIABLE_PROPOSAL,
+  PUBLISH_UNVERIFIABLE_TEST,
   SIGNAL_ENVELOPE,
   TWIN_FOREIGN_FILES,
   TWIN_FOREIGN_GITIGNORE,
@@ -3369,6 +3376,450 @@ async function runFrontDoorScenario(tarball) {
   }
 }
 
+/**
+ * Scenario o: the candidate. The runner — never the agent — pushes the branch
+ * the declared Checks verified and opens the pull request, under a Decision a
+ * person recorded **before** the Run and which said so in words (ADR-0029 D-M).
+ *
+ * The provider is a **fixture on this machine**: one process serving git smart
+ * HTTP and the pulls endpoint on loopback, which is the shape a real provider
+ * has. Nothing here leaves the computer and nothing here is spent.
+ *
+ * What it proves is the whole of §6 step 3: the authority is structural, the
+ * preflight refuses before an agent spends a minute, what is published is what
+ * was verified, the read-back is the observation, and a failed effect never
+ * un-completes verified work.
+ */
+async function runCandidateScenario(tarball) {
+  console.log('\n── Scenario o: the candidate — the runner publishes what the Checks verified');
+  const source = buildDelegationSource('o');
+  const sidecarInstall = installSidecar(tarball);
+
+  // Assembled here so no tracked file carries a token-shaped literal, and long
+  // enough to look exactly like one to the guards and to the redaction layer.
+  const TOKEN = `${['github', 'pat', '11CANDIDATE'].join('_')}${'0123456789'.repeat(4)}`;
+  const provider = await startFixtureTracker({ container: PUBLISH_CONTAINER, page: [] });
+
+  const publishEnv = {
+    CONTINUITY_GITHUB_PUBLISH_TOKEN: TOKEN,
+    CONTINUITY_GITHUB_TOKEN: '',
+    GITHUB_TOKEN: '',
+    CONTINUITY_GITHUB_API_BASE: provider.apiBase,
+  };
+
+  try {
+    const { url: remoteUrl } = provider.createRepository(PUBLISH_CONTAINER);
+
+    // The project commits the Procedure that publishes, then a person — not
+    // Continuity — pushes the base branch the candidate will target.
+    const copy = prepareTrackedBytesCopy(source, 'o');
+    writeProjectProcedure(copy, PUBLISH_PROCEDURE);
+    commit(copy, 'commit the Procedure that delegates, verifies, and publishes');
+    mustRun('git', ['remote', 'add', 'origin', remoteUrl], { cwd: copy });
+    mustRun('git', ['push', '--quiet', 'origin', 'HEAD:refs/heads/main'], { cwd: copy });
+    check(
+      'the provider holds the base branch a person pushed, and nothing else',
+      JSON.stringify(provider.branches(PUBLISH_CONTAINER)) === JSON.stringify(['refs/heads/main']),
+      provider.branches(PUBLISH_CONTAINER).join(', '),
+    );
+
+    const cli = sidecarInstall.cliFor(copy);
+    const ledgerFile = join(copy, '.continuity', 'ledger', 'events.jsonl');
+    const events = () => ledgerEvents(readFileSync(ledgerFile, 'utf8'));
+    const publishSteps = () =>
+      events().filter(
+        (event) => event.type === 'run.step.completed' && event.data.executor === 'publish',
+      );
+
+    cli([
+      'init',
+      '--accept',
+      '--reason',
+      'reviewed-and-accepted',
+      '--test-script',
+      DELEGATION_TAP_SCRIPT,
+      '--bind-command',
+      DELEGATION_WORKER_SCRIPT,
+      '--command-timeout',
+      `${DELEGATION_WORKER_SCRIPT}=900000`,
+    ]);
+    cli(['brief', 'accept', DELEGATION_BRIEF_PATH, '--reason', 'reviewed-and-accepted']);
+    const acceptedProcedure = cli([
+      'procedure',
+      'accept',
+      projectProcedurePath(PUBLISH_PROCEDURE),
+      '--reason',
+      'reviewed-and-accepted',
+    ]);
+    check(
+      'a Procedure that publishes is accepted, declaring `mutating: true` because it does',
+      acceptedProcedure.status === 0,
+      acceptedProcedure.stderr,
+    );
+
+    const signalId = JSON.parse(
+      cli(['signal', 'submit', '-', '--format', 'json'], {
+        input: JSON.stringify(SIGNAL_ENVELOPE),
+      }).stdout,
+    ).signal.signal_id;
+    const openCase = (proposalPath) =>
+      JSON.parse(
+        cli(['case', 'open', '--from-signal', signalId, '--from', proposalPath, '--format', 'json'])
+          .stdout,
+      ).case.case_id;
+
+    // ── 1. Two independent human acts, and neither is sufficient.
+    const caseId = openCase('.continuity/cases/level1.case.json');
+    cli(['case', 'accept', caseId, '--reason', 'outcome-agreed']);
+
+    const beforeUngranted = events().length;
+    const ungranted = cli(
+      ['run', 'start', '--case', caseId, '--procedure', PUBLISH_PROCEDURE_REF],
+      {
+        env: publishEnv,
+      },
+    );
+    check(
+      'a Run whose Decision granted nothing refuses, and names how to grant it',
+      ungranted.status === 2 &&
+        ungranted.stderr.includes('does not permit it') &&
+        ungranted.stderr.includes('--may-publish'),
+      ungranted.stderr.trim(),
+    );
+    check(
+      'it refused before the worker ran: nothing was recorded, and the level-1 fact is untouched',
+      events().length === beforeUngranted &&
+        readFileSync(join(copy, 'level-1', 'facts.mjs'), 'utf8').includes('facts: 3'),
+      `${events().length - beforeUngranted} new events`,
+    );
+
+    // ── 2. The grant, in the Decision that already exists.
+    // The grant resolves the container from this repository's own remote, and
+    // the API base bounds which hosts a candidate may go to — so the acceptance
+    // needs the same environment the Run will use. Against the real provider
+    // neither variable is set and the defaults cover it.
+    const granted = cli(
+      [
+        'case',
+        'accept',
+        caseId,
+        '--reason',
+        'scope-confirmed',
+        '--may-publish',
+        '--format',
+        'json',
+      ],
+      { env: publishEnv },
+    );
+    check(
+      'the grant is recorded by accepting the Case again',
+      granted.status === 0,
+      granted.stderr,
+    );
+    const grantPayload = granted.status === 0 ? JSON.parse(granted.stdout) : { decision: {} };
+    check(
+      'it is one more entry in the scope the Decision already had',
+      JSON.stringify(grantPayload.decision?.scope) ===
+        JSON.stringify([`case:${caseId}`, `publish:github:${PUBLISH_CONTAINER}`]),
+      JSON.stringify(grantPayload.decision?.scope),
+    );
+
+    // ── 3. The rest of the preflight, each refusing before anything is spent.
+    const beforePreflight = events().length;
+    const noCredential = cli(
+      ['run', 'start', '--case', caseId, '--procedure', PUBLISH_PROCEDURE_REF],
+      { env: { ...publishEnv, CONTINUITY_GITHUB_PUBLISH_TOKEN: '' } },
+    );
+    check(
+      'no publish credential refuses, naming the variable and the least privilege',
+      noCredential.status === 2 &&
+        noCredential.stderr.includes('CONTINUITY_GITHUB_PUBLISH_TOKEN') &&
+        noCredential.stderr.includes('Pull requests: read and write') &&
+        noCredential.stderr.includes('GITHUB_TOKEN is not accepted here'),
+      noCredential.stderr.trim(),
+    );
+
+    mustRun(
+      'git',
+      ['remote', 'set-url', 'origin', remoteUrl.replace(PUBLISH_CONTAINER, 'octo/somewhere-else')],
+      {
+        cwd: copy,
+      },
+    );
+    const wrongContainer = cli(
+      ['run', 'start', '--case', caseId, '--procedure', PUBLISH_PROCEDURE_REF],
+      { env: publishEnv },
+    );
+    check(
+      'a grant is not portable to a repository the approver never saw',
+      wrongContainer.status === 2 &&
+        wrongContainer.stderr.includes('not portable to a repository the approver never saw'),
+      wrongContainer.stderr.trim(),
+    );
+    mustRun('git', ['remote', 'set-url', 'origin', remoteUrl], { cwd: copy });
+
+    mustRun('git', ['checkout', '--quiet', '--detach'], { cwd: copy });
+    const detached = cli(['run', 'start', '--case', caseId, '--procedure', PUBLISH_PROCEDURE_REF], {
+      env: publishEnv,
+    });
+    check(
+      'a detached HEAD refuses, because the base is the branch the work was based on',
+      detached.status === 2 && detached.stderr.includes('HEAD is detached'),
+      detached.stderr.trim(),
+    );
+    mustRun('git', ['checkout', '--quiet', 'main'], { cwd: copy });
+    check(
+      'every preflight refusal recorded nothing at all',
+      events().length === beforePreflight,
+      `${events().length - beforePreflight} new events`,
+    );
+
+    // ── 4. The happy arc.
+    const published = cli(
+      ['run', 'start', '--case', caseId, '--procedure', PUBLISH_PROCEDURE_REF, '--format', 'json'],
+      { env: publishEnv },
+    );
+    check('the granted Run verifies and exits 0', published.status === 0, published.stderr);
+    const result = published.status === 0 ? JSON.parse(published.stdout) : { steps: [] };
+    const facts = result.publication ?? {};
+    const candidateRef = facts.intent?.ref ?? '';
+    check(
+      'the candidate went to the reserved namespace, named by the Run and nothing else',
+      candidateRef === `refs/heads/continuity/candidate/${result.run?.run_id}`,
+      candidateRef,
+    );
+    check(
+      'the provider actually holds it, and the record cites what the provider answered',
+      provider.refSha(PUBLISH_CONTAINER, candidateRef) === facts.observed?.remote_ref_sha &&
+        facts.observed?.remote_ref_sha === facts.intent?.commit,
+      `${provider.refSha(PUBLISH_CONTAINER, candidateRef)} vs ${facts.observed?.remote_ref_sha}`,
+    );
+    check(
+      'what is published is what was verified: the tree carries the worker’s fix',
+      (provider.fileAt(PUBLISH_CONTAINER, candidateRef, 'level-1/facts.mjs') ?? '').includes(
+        'facts: 2',
+      ) && readFileSync(join(copy, 'level-1', 'facts.mjs'), 'utf8').includes('facts: 3'),
+      'the published tree differs from the consumer’s own, which is untouched',
+    );
+    const delegationStep = (result.steps ?? []).find((step) => step.executor === 'delegation');
+    check(
+      'the record binds the published commit to the diff the Checks read',
+      facts.intent?.diff_digest === delegationStep?.delegation_result?.diff?.patch?.digest,
+      `${facts.intent?.diff_digest} vs ${delegationStep?.delegation_result?.diff?.patch?.digest}`,
+    );
+    const opened = provider.pulls();
+    check(
+      'the pull request carried the head, the base and the Case’s own title',
+      opened.length === 1 &&
+        opened[0].body.head === `continuity/candidate/${result.run?.run_id}` &&
+        opened[0].body.base === 'main' &&
+        opened[0].body.title === DELEGATION_PROPOSAL.title,
+      JSON.stringify(opened[0]?.body ?? {}).slice(0, 200),
+    );
+    check(
+      'the pull request was opened, and the record says what the provider answered',
+      facts.observed?.pull_request?.number === 1 &&
+        facts.observed?.pull_request?.state === 'open' &&
+        facts.act?.pull_request?.status === 201,
+      JSON.stringify(facts.observed?.pull_request ?? {}),
+    );
+    check(
+      'the one step with an effect stops saying it has none, and is not reversible',
+      (result.steps ?? []).some(
+        (step) =>
+          step.executor === 'publish' &&
+          step.effects?.[0]?.type === 'external-publication' &&
+          step.effects[0].reversible === false,
+      ),
+      JSON.stringify((result.steps ?? []).find((step) => step.executor === 'publish')?.effects),
+    );
+    check(
+      'the publish step’s whole ledger footprint is one run.step.completed',
+      publishSteps().length === 1,
+      `${publishSteps().length} publish steps recorded`,
+    );
+
+    // ── 5. The credential, and the two powers named apart.
+    check(
+      'the credential arrived as a header, and nowhere else',
+      opened[0]?.authorization === `Bearer ${TOKEN}` &&
+        provider.requests().every((request) => !String(request.url ?? '').includes(TOKEN)),
+      String(opened[0]?.authorization ?? '').slice(0, 20),
+    );
+    check(
+      'the push carried no Continuity credential at all',
+      provider
+        .requests()
+        .filter((request) => request.git)
+        .every((request) => request.authorization === null),
+      provider
+        .requests()
+        .filter((request) => request.git)
+        .map((request) => String(request.authorization))
+        .join(', '),
+    );
+    check(
+      'the credential is in no file under .continuity/ and in no line of output',
+      !readFileSync(ledgerFile, 'utf8').includes(TOKEN) &&
+        !published.stdout.includes(TOKEN) &&
+        !published.stderr.includes(TOKEN) &&
+        !listFiles(join(copy, '.continuity')).some((file) =>
+          readFileSync(join(copy, '.continuity', file), 'utf8').includes(TOKEN),
+        ),
+    );
+
+    // ── 6. The pull request a stranger reads.
+    const body = opened[0]?.body?.body ?? '';
+    check(
+      'the pull request says plainly that no human has reviewed the change',
+      body.includes('**No human has reviewed this change.**') &&
+        body.includes('workspace isolation, not a security boundary') &&
+        body.includes('Continuity did not decide what done means'),
+      body.slice(0, 160),
+    );
+    check(
+      'it names each declared Check that passed, and the Brief and Procedure digests',
+      DELEGATION_TEST_NAMES.every((name) => body.includes(name)) &&
+        body.includes(DELEGATION_BRIEF_ID) &&
+        body.includes(PUBLISH_PROCEDURE_ID),
+      body.slice(0, 160),
+    );
+    check(
+      'nothing the worker printed reaches it, and it never reads as merged or approved',
+      !body.includes('I am not telling anyone what I did') &&
+        !/\bmerged\b|\bapproved\b|\bshipped\b|ready to merge|safe to merge/i.test(body),
+      body.slice(0, 160),
+    );
+
+    // ── 7. The gate at the moment of acting: the Checks decide, and nothing else.
+    const unverifiablePath = writeCaseProposal(
+      copy,
+      PUBLISH_UNVERIFIABLE_PROPOSAL,
+      'unverifiable.case.json',
+    );
+    const unverifiableCase = openCase(unverifiablePath);
+    cli(['case', 'accept', unverifiableCase, '--reason', 'outcome-agreed', '--may-publish'], {
+      env: publishEnv,
+    });
+    const pullsBefore = provider.pulls().length;
+    const branchesBefore = provider.branches(PUBLISH_CONTAINER).length;
+    const unverified = cli(
+      [
+        'run',
+        'start',
+        '--case',
+        unverifiableCase,
+        '--procedure',
+        PUBLISH_PROCEDURE_REF,
+        '--format',
+        'json',
+      ],
+      { env: publishEnv },
+    );
+    const unverifiedResult = unverified.stdout ? JSON.parse(unverified.stdout) : { steps: [] };
+    check(
+      'a Run whose declared Checks did not pass publishes nothing, and the provider heard nothing',
+      unverified.status === 1 &&
+        unverifiedResult.verification === 'failed' &&
+        provider.pulls().length === pullsBefore &&
+        provider.branches(PUBLISH_CONTAINER).length === branchesBefore,
+      `exit ${unverified.status}, verification ${unverifiedResult.verification}`,
+    );
+    check(
+      'the step says why it published nothing, and records no effect',
+      (unverifiedResult.steps ?? []).some(
+        (step) =>
+          step.executor === 'publish' &&
+          step.status === 'failed' &&
+          step.action.includes('completion conditions are not satisfied') &&
+          step.effects?.[0]?.type === 'none' &&
+          step.publication_result === undefined,
+      ),
+      JSON.stringify((unverifiedResult.steps ?? []).find((step) => step.executor === 'publish')),
+    );
+
+    // ── 8. The half-failure: the branch lands, the pull request does not, and
+    //      the Case still completes. Driven rather than forced — the base is a
+    //      branch this provider does not hold, which is what a real one refuses.
+    mustRun('git', ['checkout', '--quiet', '-b', 'a-base-the-provider-lacks'], { cwd: copy });
+    const halfCase = openCase('.continuity/cases/level1.case.json');
+    cli(['case', 'accept', halfCase, '--reason', 'outcome-agreed', '--may-publish'], {
+      env: publishEnv,
+    });
+    const half = cli(
+      [
+        'run',
+        'start',
+        '--case',
+        halfCase,
+        '--procedure',
+        PUBLISH_PROCEDURE_REF,
+        '--format',
+        'json',
+      ],
+      { env: publishEnv },
+    );
+    const halfResult = half.stdout ? JSON.parse(half.stdout) : {};
+    const halfFacts = halfResult.publication ?? {};
+    check(
+      'a Run that verified but could not publish still exits 0 — the recorded cost',
+      half.status === 0 && halfResult.verification === 'passed',
+      `exit ${half.status}, verification ${halfResult.verification}`,
+    );
+    check(
+      'the record says both facts: the branch is on the provider, the pull request is not',
+      halfFacts.observed?.remote_ref_sha !== null &&
+        halfFacts.observed?.pull_request === null &&
+        halfFacts.act?.pull_request?.status === 422,
+      JSON.stringify(halfFacts.observed ?? {}),
+    );
+    check(
+      'the Case completed anyway: a failed effect never un-completes verified work',
+      events().some((event) => event.type === 'case.completed' && event.data.case_id === halfCase),
+    );
+    const halfReadout = cli(['inspect', 'run', halfResult.run?.run_id ?? 'run-none']);
+    check(
+      'nothing was retried and nothing was rolled back: the branch is still there',
+      provider.refSha(PUBLISH_CONTAINER, halfFacts.intent?.ref) ===
+        halfFacts.observed?.remote_ref_sha && halfReadout.status === 0,
+      halfFacts.intent?.ref,
+    );
+
+    // ── 9. A second Run publishes a second branch and never touches the first.
+    const branches = provider.branches(PUBLISH_CONTAINER);
+    check(
+      'each Run got its own candidate branch, and the first is unchanged',
+      branches.filter((ref) => ref.startsWith('refs/heads/continuity/candidate/')).length === 2 &&
+        provider.refSha(PUBLISH_CONTAINER, candidateRef) === facts.observed?.remote_ref_sha,
+      branches.join(', '),
+    );
+    check(
+      'the provider holds nothing Continuity did not create in its own namespace',
+      branches.every(
+        (ref) => ref === 'refs/heads/main' || ref.startsWith('refs/heads/continuity/candidate/'),
+      ),
+      branches.join(', '),
+    );
+
+    // ── 10. Observe: the consumer's own tree, and its own refs, are untouched.
+    check(
+      'the consumer repository gained no ref, and its working tree is only .continuity/',
+      mustRun('git', ['for-each-ref', '--format=%(refname)', 'refs/heads/'], { cwd: copy })
+        .stdout.split('\n')
+        .filter(Boolean)
+        .every(
+          (ref) => ref === 'refs/heads/main' || ref === 'refs/heads/a-base-the-provider-lacks',
+        ) && porcelain(copy, { expand: true }).every((path) => path.startsWith('.continuity')),
+      porcelain(copy, { expand: true }).join(', '),
+    );
+    disposeConsumer(copy);
+  } finally {
+    provider.stop();
+    sidecarInstall.dispose();
+    disposeConsumer(source);
+  }
+}
+
 async function main() {
   console.log('Continuity — isolated consumer test (ADR-0006)\n');
 
@@ -3394,6 +3845,7 @@ async function main() {
     runDelegatedRunScenario(tarball);
     runEscapingWorkerScenario(tarball);
     await runFrontDoorScenario(tarball);
+    await runCandidateScenario(tarball);
   } finally {
     rmSync(packDir, { recursive: true, force: true });
   }

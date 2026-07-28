@@ -197,7 +197,39 @@ it is the idempotency guard being checked, not a ban on superseding.
 
 ### D-C. The publish step: declared in a reviewed Procedure, and naming nothing
 
-_Recorded at checkpoint 3._
+A fifth executor value, `publish`, and a `publish_step` in
+`procedure-definition.schema.json`'s `oneOf`. The step carries **`step_id`,
+`title`, `executor` and nothing else** — a closed shape.
+
+That is the decision, not an omission: every input the effect needs is computed
+from the Run, the Case, the Decision and the repository. A contracts test offers
+a publish step carrying `remote`, `ref`, `branch`, `base`, `pull_request_title`,
+`body`, `force`, `draft` and `container`, and asserts each is refused. `title` is
+deliberately not on that list and could not be: it is the step's own human label,
+exactly as on every other step, and what a publish step may not carry is a _pull
+request_ title — for which it has nowhere to put one.
+
+Three rules, in `assertPublishStepRules`, enforced at `procedure accept` **and
+again at Run time** (a later Profile or a hand-edited file can move), and applied
+to product-shipped Procedures too because the Run-time call sees those as well:
+
+1. **A publish step requires a delegation step earlier in the same Procedure.**
+   There is nothing else a candidate could be made of.
+2. **A publish step is the last step.** "After verification" is not a comment: a
+   step after it would run with an effect already applied.
+3. **At most one publish step per Procedure.** Two would be two effects with one
+   grant.
+
+Both existing worker rules stand untouched.
+
+**Why a Procedure step and not a `run start` flag.** What was reviewed is what
+runs. A publish step is in the digest-pinned Procedure a human accepted, so the
+recipe says what the Run will do; a flag would put the effect outside everything
+the review covers. **Two independent human acts are therefore required and
+neither is sufficient**: a human accepted a Procedure that publishes, and a human
+granted this Case's Decision the permission. Consumer scenario o exercises
+exactly that — a Run with the Procedure and no grant refuses before the worker
+runs.
 
 ### D-D. Where the push comes from, and where it goes
 
@@ -205,39 +237,300 @@ _Recorded at checkpoint 4._
 
 ### D-E. What is published is what was verified
 
-_Recorded at checkpoint 4._
+**The candidate commit is created in the delegation step, at the moment the diff
+is observed** — the first of the two admissible options, and it is chosen because
+it makes the property _structural_ rather than checked.
+
+The hazard is real: the diff is observed immediately after the worker exits, and
+the declared suite then runs **in the same clone** and can write into it.
+Committing at the moment of observation means the published tree **is** the tree
+the declared commands were executed against, by construction. The alternative —
+re-deriving the diff at publish time and refusing on mismatch — is a comparison
+that can be got wrong, and it converts a common benign case (a suite that writes
+a non-ignored file) into a refusal rather than into an impossibility.
+
+`DelegatedWorkspacePort.commitObserved` is called **only when the Procedure
+declares a publish step**, so a plain delegated run's record does not grow a
+commit nobody asked for. The record binds the two by digest: `intent.commit` and
+`intent.diff_digest`, the second being the same evidence reference the delegation
+step recorded, so a reader can ask "was what you pushed what your Checks read?"
+and answer it from the record alone. Consumer scenario o asserts the binding and,
+separately, that the published tree carries the worker's fix while the consumer's
+own file does not.
+
+**One consequence, stated rather than discovered.** Because the commit is
+authored before the Checks run, its message cannot name them — it names the
+Case, the Run, the Brief digest, the worker binding and the base revision, which
+is exactly what is true at that moment. What the Checks said belongs to the pull
+request body, written afterwards, and that is where D-K puts it.
+
+**An empty diff publishes nothing.** A worker that changed nothing produces no
+candidate; the step records that in its `action`, carries no `publication_result`
+and no effect, and the Run completes normally.
 
 ### D-F. The effect's three facts
 
-_Recorded at checkpoint 4._
+**One closed object on the publish step's own `run.step.completed` event**,
+beside `delegation_result`:
+
+- **`intent`** — the Decision id and the grant entry it relies on, the provider,
+  the container, the host, the ref it will create, the base branch, the digest of
+  the diff it publishes, and the commit;
+- **`act`** — the push (host, refspec, whether git reported success, duration,
+  a bounded sanitized detail) and the pull-request request (method, host, status,
+  duration, detail). No credential anywhere, at any depth;
+- **`observed`** — the sha the remote reports at the ref, read with `ls-remote`
+  **after** the push, and the pull request's number, url and state from the
+  provider's own response body, structurally discarded to those three fields.
+
+`git push` exiting 0 is a claim; `ls-remote` is the observation. That is
+invariant 3 applied to this product's first external write, and it is why the
+third fact exists at all. Consumer scenario o drives the case where they
+disagree.
+
+**Why not three events, and where the outbox went.** An outbox exists to make the
+intent durable before the act. Here it already is, before the Run started and
+without one line of machinery: the reviewed Procedure declares the step, the
+Decision records the grant, `run.started` records the Run id — and the ref name
+is a pure function of the Run id. A crash between the push and the record leaves
+the ledger already saying _what this Run was authorized to do and under what
+name_. **The marker a recovery would search for is the branch name, and the
+ledger already contains it.** No outbox, no dispatch state, no reconciliation,
+and the crash window is named rather than hidden.
+
+The `effects` array gains **one** enum value, `external-publication`, so the one
+step that has an effect stops saying `type: "none"` — and it records
+`reversible: false`, the first in this product's history, because Continuity does
+not delete a branch it published.
+
+All three additions are purely additive and reachable from
+`envelope_run_step_completed`, whose `schema_version` is version-ranged, so by
+ADR-0025's rule the envelope moves and nothing freezes:
+**`CURRENT_EVENT_SCHEMA_VERSION` becomes 0.7.0**, decided by the same test
+ADR-0028 D-D used. **Procedure-definition stays 0.4.0** (the `delegation`
+precedent: a value no earlier writer existed to write), **run-explanation stays
+0.3.0** (its `executor` and its `effects[].type` are free strings, and the publish
+step speaks through `action` and `bounded_output` exactly as the delegation step
+does), and **the semantic convention stays 0.3.0**. All three are pinned by a
+test, so moving one later is a decision rather than a side effect.
+
+**No new noun, no new Decision kind, no new Check, no new run state, and no new
+reason code** — a publish failure does not fail the Run, so it needs none. No
+ledger is converted; the one seam stays the only one.
 
 ### D-G. The credential: two powers, two variables
 
-_Recorded at checkpoint 4._
+**The push carries no Continuity credential at all.** Git authenticates the way
+the operator already pushes. `git.ts` strips every credential Continuity itself
+reads from **every** git child's environment, so the push structurally cannot use
+the pull request's credential, and sets `GIT_TERMINAL_PROMPT=0` so a missing
+credential **fails closed instead of hanging a Run on a prompt**. The operator's
+own `GITHUB_TOKEN` is deliberately left alone: git's credential helper is theirs,
+some helpers read it, and removing it would break a working push setup to defend
+a boundary Continuity does not own. A unit test asserts both halves, and consumer
+scenario o asserts that every git request the fixture received carried no
+authorization header at all.
+
+**The pull request reads `CONTINUITY_GITHUB_PUBLISH_TOKEN`, and nothing else.**
+No `GITHUB_TOKEN` fallback — inside GitHub Actions that name is an ambient write
+token, the exact configuration in which a fallback would let an unattended
+process publish. No `CONTINUITY_GITHUB_TOKEN` either: one variable for both
+powers would hand the read-only poll a credential that can write. Two variables
+mean an operator can give the poll a read-only token and the publish a scoped
+one. It is read in the composition root only, at the moment of use, and placed
+only in the request's Authorization header.
+
+The refusal names the least privilege in the provider's own vocabulary: a
+fine-grained token scoped to that one repository, with **Pull requests: read and
+write**, and nothing else — and it says the token never needs write access to
+contents, because Continuity hands git no credential at all.
+
+**The honest limit.** Continuity **cannot see what a credential can do** and never
+claims to. The Decision's sentence is a statement about **what Continuity will
+do**, and the product makes it structurally true: the publication port declares
+exactly two operations that change anything at the provider, beside reads that
+change nothing, and guard 14 keeps a third from being written. That is said in
+§9 as a trade, and printed beside every grant.
 
 ### D-H. Everything knowable is checked before the worker runs
 
-_Recorded at checkpoint 3._
+At `run start`, inside the write session but **before `run.started` and before
+the first step executes**, when the Procedure has a publish step:
+
+1. the authorizing Decision carries a `publish:` grant;
+2. the consumer repository's remote resolves, is admissible, and yields the
+   container **the grant names**;
+3. HEAD is on a branch, and that branch is the base;
+4. `CONTINUITY_GITHUB_PUBLISH_TOKEN` is present;
+5. the remote is reachable read-only and **the candidate ref does not already
+   exist there** — one bounded `ls-remote`, which also proves git can reach and
+   authenticate before anything is spent.
+
+Every one refuses by name, records nothing, and exits **2**. Consumer scenario o
+asserts all five and that the ledger did not move across any of them.
+
+**Step 5 makes a network call inside the writer lock.** Said plainly in the code
+rather than left to be discovered: it is bounded and short, and deferral entry
+2's observed trigger ("a user blocked by the lock during a real run") is
+unchanged by it. In the chain it is loopback.
+
+**And the gate at the moment of acting:** the publish step acts **if and only
+if** every completion condition of the Case is satisfied by this Run's Check
+results — `assessCompletion`, the same function `completeRun` uses, called at the
+step's own moment. Not "the commands exited 0" and not "no step failed". If it is
+not satisfied the step publishes nothing, records that in its `action`, carries
+no `publication_result` and no effect, and the Run continues to its ordinary
+unverified ending.
 
 ### D-I. What refuses, what fails, and what happens when half of it works
 
-_Recorded at checkpoint 3._
+**A failed publish never fails the Run and never blocks completion.** It follows
+from invariant 6: if every declared Check passed with Proof, the Case is
+complete, and an effect that could not be applied must not un-complete verified
+work. So the publish step records `status: failed` with its three facts, the Run
+completes, the Case completes, and the readout says in the loudest terms it has
+that the candidate was not published and why, in the provider's own words.
 
-### D-J. `mutating` becomes a derived fact
+**The exit contract 0/1/2 is not reopened.** A Run that verified but could not
+publish exits **0**, because the exit codes answer "did the work verify". That is
+a real cost, recorded here in these words. The mitigation is that `--format json`
+carries the publish result, so a program that cares can branch on a fact rather
+than on a code. Consumer scenario o asserts the exit code and the payload
+together.
 
-_Recorded at checkpoint 3._
+**Push succeeded, pull request failed.** The record says exactly that: the branch
+is on the provider, the pull request is not. The readout names the branch and
+hands the operator the **compare URL** so they can open it themselves — built
+with the scheme the host implies, so the link is real against the provider and
+against a loopback fixture alike. Nothing is retried, nothing is rolled back, and
+**Continuity never deletes a branch it published**.
+
+**Pushed, then the process died.** The ledger already names the Run and therefore
+the ref (D-F). That is the whole of recovery, and it is not reconciliation.
+
+**A second attempt is a new Run**, with a new candidate branch; the earlier
+branch stays where it is, which scenario o asserts.
+
+**Refusals, by name** (all exit 2, all record nothing): the five of D-H; a
+publish step in a Procedure with no delegation step; a publish step that is not
+last; two publish steps; a `mutating` flag that disagrees with the step; and the
+standing structural one — **there is no merge, no close, no comment, no delete,
+and no force**.
+
+### D-J. `mutating` becomes a derived fact, and observe mode's promise is restated
+
+A publish Run **is** mutating on ADR-0025 D-L's own definition, and calling it
+`false` would be precisely the evasion that definition refused. So:
+
+- **`mutating` is a biconditional the validator enforces**: a Procedure declares
+  `true` **if and only if** it has a publish step. Both disagreements refuse by
+  name, at acceptance and at load. The flag stops being a free-text claim;
+- **the mode gate learns one exception, and only one**: in observe mode a
+  `mutating` Procedure may run when its only declared mutation is the publish
+  step **and** the authorizing Decision carries the grant. Everything else
+  `mutating: true` could mean stays refused, with `mode-forbids-mutation`
+  unchanged — a test drives a mutating Procedure with no publish step and a
+  standing grant, and it is still refused;
+- **no mode is added, renamed, or implemented**, and **no mutation-approval gate
+  is added**. The approval is the per-run Decision that already exists, with one
+  more entry in the field it already has.
+
+**ADR-0025 D-L is superseded in exactly one clause and nowhere else:** "project
+Procedures still may not declare `true`" becomes "may declare `true` only by
+declaring a publish step". Its **definition** of `mutating` is untouched and is
+what this rests on, and its counterpart rule — that every surface showing a
+delegation step keeps the isolation label — is untouched too.
+
+**Observe mode's promise, restated:** Continuity writes nothing outside its own
+record and its own temporary workspace, **except** a candidate branch and a pull
+request, in a Run whose Procedure declares that step and whose authorizing
+Decision granted it in words. The consumer test's outside-in assertion stays true
+for every scenario that does not publish, and scenario o is where the exception
+is exercised and bounded — it asserts that the consumer repository gained no ref
+and that its working tree holds only `.continuity/` paths.
 
 ### D-K. The pull request's text is Continuity's own record, rendered
 
-_Recorded at checkpoint 6._
+`packages/core/src/publication-text.ts` holds every word Continuity publishes.
+The **title** is the Case's own title. The **body** names the Case, the Run, the
+Procedure and its digest, the Brief and its digest, the worker binding, the
+source revision, the base branch, the authorising Decision and its scope entry,
+the observed diff's shape and paths, and **each declared Check that passed, by
+name**. It closes with what it is not: that **no human has reviewed this change**,
+that the agent ran under workspace isolation and not a security boundary, that
+Continuity did not decide what done means, and that Continuity cannot merge,
+close, comment on, or delete anything.
+
+**Nothing a worker or a model wrote appears in it.** Consumer scenario o makes
+the stand-in worker print an instruction and asserts the body does not contain
+it, and asserts the body never reads as merged, approved, shipped, or ready.
+
+**It is not opened as a draft**: a draft is a provider feature with uneven
+availability, and the honesty belongs in the body, which is always there.
+
+**One deviation from the brief, recorded rather than quietly dropped.** D-B asks
+that every Run that may publish print the grant's words "before it does
+anything". `run start` is a synchronous command that produces no output until it
+ends, so there is no channel on which to print before the work: adding one would
+be progressive output, which this increment does not build. What ships instead is
+that the sentence is shown at **acceptance** — which _is_ before any Run — in
+`inspect case`, and again in the Run's own readout beside what it did. A test and
+the demo assert both.
 
 ### D-L. The guard surface
 
 _Recorded at checkpoint 7._
 
-### D-M. The proof in the chain
+### D-M. The proof in the chain: the loopback provider, scenario o, demo Q
 
-_Recorded at checkpoint 5._
+Hermetic, `$0`, no model, **zero external network requests**.
+
+**One fake provider on loopback, serving all three halves — because that is what
+GitHub is.** `tools/harness/fixture-tracker-server.mjs` gained git smart HTTP, by
+spawning `git http-backend` as a CGI against a bare repository the parent creates
+with `http.receivepack` enabled and `GIT_HTTP_EXPORT_ALL` set, and
+`POST /repos/{owner}/{repo}/pulls`, which records the request body where the
+parent can read it. The tracker's own behaviour is byte-compatible: the two new
+routes are matched **before** the forced-answer mechanism, which scenario n's
+paths never reach.
+
+The fixture refuses a pull request whose base it does not hold, exactly as a real
+provider does. That turns "the base branch does not exist on the remote" into
+something a scenario **drives** rather than forces — and it is what scenario o's
+half-failure is built on.
+
+The setup part that is easy to miss: the bare repository must already contain the
+**base branch**, pushed there by a person with plain git before the scenario
+runs, and the fixture project's `origin` must be the loopback URL rather than a
+path. Scenario o asserts that starting state before anything else.
+
+**Consumer scenario o — the candidate.** Packed CLI, black box, 34 assertions;
+scenarios **a–n** byte-untouched. It proves: the grantless Run refuses **before
+the worker runs**, asserted by the level-1 fact being untouched and the ledger
+not moving; each other preflight refusal by name, with the ledger unchanged; the
+happy arc, with the branch on the provider at
+`refs/heads/continuity/candidate/run-…` and **its tree carrying the worker's fix
+while the consumer's own file does not**; the record's digest binding between the
+published commit and the diff the Checks read; the pull request's head, base and
+title; the credential arriving as a **header** and in no file, no output and no
+URL, and **the push carrying no Continuity credential at all**; a Run whose
+Checks fail publishing nothing with the provider hearing nothing; the
+half-failure, with both facts recorded, the Case still completing, and the branch
+still there; a second Run publishing a **second** branch and never touching the
+first; the pull-request body's wording; and the publish step's ledger footprint
+being exactly one `run.step.completed`.
+
+**Demo scenario Q — the loop closes.** Endings go from **sixteen to seventeen**.
+It reads every fact from the ledger rather than from the words the command
+printed, which is the point of the product. Its closing paragraphs carry the
+honest halves: nothing was merged, nobody reviewed the change, the isolation is a
+label, Continuity did not decide what done means, and the permission belongs to
+the Case rather than to that one Run. Scenarios **a–n** and demos **A–P** are
+byte-untouched; the only shared line that moved is the ending count.
+
+**One new sentence about the chain, said out loud:** `pnpm verify` now performs a
+real `git push` — to loopback — and still makes **zero** external network
+requests.
 
 ### D-N. No real act
 

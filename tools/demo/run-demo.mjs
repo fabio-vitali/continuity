@@ -35,6 +35,9 @@ import {
   PROJECT_AGENT_CASE,
   PROJECT_PROCEDURE,
   PROJECT_PROCEDURE_REF,
+  PUBLISH_CONTAINER,
+  PUBLISH_PROCEDURE,
+  PUBLISH_PROCEDURE_REF,
   SIGNAL_ENVELOPE,
   TEST_NAME,
   TRACKER_CASE_PROPOSAL,
@@ -83,6 +86,7 @@ import {
   writeProjectProcedure,
 } from '../harness/consumer-harness.mjs';
 import {
+  FIXTURE_PROVIDER_LABEL,
   FIXTURE_TRACKER_LABEL,
   fixtureIssue,
   startFixtureTracker,
@@ -2581,6 +2585,261 @@ async function playScenarioP(tarball) {
 }
 
 /**
+ * Scenario Q: the loop closes (ADR-0029 D-M). The last thing the product
+ * sentence was missing: after the declared Checks verify a delegated change,
+ * the **runner — never the agent** — pushes the candidate branch and opens the
+ * pull request, under a permission a person recorded before the Run.
+ *
+ * The provider is a **fixture on this machine**, labelled as one in the
+ * narration: one process serving git and the pull-request endpoint on loopback,
+ * which is the shape a real one has. Nothing left the computer.
+ */
+async function playScenarioQ(tarball) {
+  const source = buildDelegationSource('demo-q');
+  const sidecarInstall = installSidecar(tarball);
+  const TOKEN = `${['github', 'pat', '11DEMOPUB'].join('_')}${'0123456789'.repeat(4)}`;
+  const provider = await startFixtureTracker({ container: PUBLISH_CONTAINER, page: [] });
+  const publishEnv = {
+    CONTINUITY_GITHUB_PUBLISH_TOKEN: TOKEN,
+    CONTINUITY_GITHUB_TOKEN: '',
+    GITHUB_TOKEN: '',
+    CONTINUITY_GITHUB_API_BASE: provider.apiBase,
+  };
+
+  try {
+    const { url: remoteUrl } = provider.createRepository(PUBLISH_CONTAINER);
+    const copy = prepareTrackedBytesCopy(source, 'demo-q');
+    writeProjectProcedure(copy, PUBLISH_PROCEDURE);
+    commit(copy, 'commit the Procedure that delegates, verifies, and publishes');
+    mustRun('git', ['remote', 'add', 'origin', remoteUrl], { cwd: copy });
+    mustRun('git', ['push', '--quiet', 'origin', 'HEAD:refs/heads/main'], { cwd: copy });
+
+    const cli = sidecarInstall.cliFor(copy);
+    cli([
+      'init',
+      '--accept',
+      '--reason',
+      'reviewed-and-accepted',
+      '--test-script',
+      DELEGATION_TAP_SCRIPT,
+      '--bind-command',
+      DELEGATION_WORKER_SCRIPT,
+      '--command-timeout',
+      `${DELEGATION_WORKER_SCRIPT}=900000`,
+    ]);
+    cli(['brief', 'accept', DELEGATION_BRIEF_PATH, '--reason', 'reviewed-and-accepted']);
+    cli([
+      'procedure',
+      'accept',
+      projectProcedurePath(PUBLISH_PROCEDURE),
+      '--reason',
+      'reviewed-and-accepted',
+    ]);
+
+    // The tracker coordinated the ask, exactly as scenario P showed.
+    const signalId = JSON.parse(
+      cli(['signal', 'submit', '-', '--format', 'json'], {
+        input: JSON.stringify(SIGNAL_ENVELOPE),
+      }).stdout,
+    ).signal.signal_id;
+    const caseId = JSON.parse(
+      cli([
+        'case',
+        'open',
+        '--from-signal',
+        signalId,
+        '--from',
+        '.continuity/cases/level1.case.json',
+        '--format',
+        'json',
+      ]).stdout,
+    ).case.case_id;
+
+    // The permission, in words, before anything runs.
+    const granted = cli(['case', 'accept', caseId, '--reason', 'outcome-agreed', '--may-publish'], {
+      env: publishEnv,
+    });
+    // One Run, in the form a person actually reads — and every fact below comes
+    // from the record it wrote, not from the words it printed.
+    const readout = cli(['run', 'start', '--case', caseId, '--procedure', PUBLISH_PROCEDURE_REF], {
+      env: publishEnv,
+    });
+    const events = ledgerEvents(
+      readFileSync(join(copy, '.continuity', 'ledger', 'events.jsonl'), 'utf8'),
+    );
+    const facts =
+      events.find(
+        (event) => event.type === 'run.step.completed' && event.data.executor === 'publish',
+      )?.data?.publication_result ?? {};
+    const runId = events.find((event) => event.type === 'run.started')?.data?.run?.run_id;
+    const verification = events.find((event) => event.type === 'run.completed')?.data?.verification;
+    const checks = events
+      .filter((event) => event.type === 'check.evaluated')
+      .map((event) => event.data.result);
+    const pull = provider.pulls()[0]?.body ?? {};
+    const branches = provider.branches(PUBLISH_CONTAINER);
+
+    say();
+    say('── Scenario Q — the loop closes: a candidate branch, and a pull request');
+    say();
+    say(
+      wrap(
+        'Every scenario so far ended with a person having to carry the result out of the room by ' +
+          'hand. This is the last piece: after the checks a person declared have passed, ' +
+          'Continuity pushes the branch and opens the pull request itself.',
+        '  ',
+      ),
+    );
+    say();
+    say(
+      wrap(
+        `The provider below is ${FIXTURE_PROVIDER_LABEL} — not GitHub, not the internet: one small ` +
+          'server on this computer that speaks git and answers the pull-request endpoint, the ' +
+          'way a real one does. Nothing here left the machine, and nothing was spent.',
+        '  ',
+      ),
+    );
+    say();
+    say('  Before anything ran, a person said this, and Continuity wrote it down:');
+    for (const line of granted.stdout.split('\n')) {
+      if (line.trim()) say(`    ${line}`);
+    }
+    say();
+    say(
+      wrap(
+        'That is the whole safeguard, and it is deliberately old rather than new. It is the same ' +
+          'approval that has authorised every run since increment 13, with one more line in it ' +
+          'naming what it permits. A push that inherited its permission from "the checks passed" ' +
+          'would be success granting authority, which is the one thing this product exists to ' +
+          'refuse.',
+        '  ',
+      ),
+    );
+    say();
+    say('  Then one run, and this is what happened, in order:');
+    say('    a tracker coordinated an ask, and a person wrote what done means;');
+    say('    an agent nobody at Continuity chose did the work in a clone;');
+    say(
+      `    Continuity looked at the clone itself and saw what changed, then committed exactly ` +
+        'that;',
+    );
+    say(
+      `    the project's own declared suite ran there, and ${checks.filter((entry) => entry.status === 'passed').length} of ` +
+        `${checks.length} declared assertions passed;`,
+    );
+    say('    and only then, the runner — never the agent — published:');
+    say(`      it pushed ${facts.intent?.ref}`);
+    say(
+      `      to ${facts.intent?.host}/${facts.intent?.container}, against ${facts.intent?.base_branch};`,
+    );
+    say(
+      `      the provider says it holds ${String(facts.observed?.remote_ref_sha).slice(0, 12)}… at that branch —`,
+    );
+    say('        read back afterwards, because a push exiting 0 is only a claim;');
+    say(
+      `      and it opened pull request #${facts.observed?.pull_request?.number}, which the provider reports as ` +
+        `"${facts.observed?.pull_request?.state}".`,
+    );
+    say();
+    say('  What the pull request says to whoever opens it:');
+    for (const bullet of String(pull.body ?? '')
+      .split('\n## ')
+      .find((section) => section.startsWith('What this is not'))
+      ?.split('\n- ')
+      .slice(1) ?? []) {
+      say(wrap(bullet.replace(/\n\s+/g, ' ').trim(), '    '));
+      say();
+    }
+    say();
+    say(
+      wrap(
+        'Continuity wrote every word of that from its own record. Nothing the agent wrote is in ' +
+          'it, and nothing a model said is in it. It names the checks that passed, and it says ' +
+          'plainly that nobody has read the change.',
+        '    ',
+      ),
+    );
+    say();
+    say('  And what it did not do, which is most of the point:');
+    say('    it did not merge, and it cannot — there is no code in it that could;');
+    say('    it did not close, comment, label, or delete anything;');
+    say(`    it left the project's own repository exactly as it found it;`);
+    say(
+      '    and it published one branch in one reserved place, never forced, never anywhere else.',
+    );
+    say(
+      `    The provider now holds ${branches.length} branches: the one a person pushed, and the one this run made.`,
+    );
+    say();
+    say(
+      wrap(
+        'That is the product sentence, true from end to end for the first time. A tracker ' +
+          'coordinated what somebody wanted. A person wrote what done means, accepted it, and ' +
+          'authorised both the work and the publication — in words, before anything ran. An ' +
+          'agent did the work. The checks that person declared decided it. And a human will ' +
+          'merge it, or not.',
+        '  ',
+      ),
+    );
+    say();
+    say(
+      wrap(
+        'The honest halves belong with it. **Nothing was merged, and nobody reviewed this ' +
+          'change.** The clone the agent worked in is workspace isolation and not a security ' +
+          'boundary — it ran as you, under your own user, and nothing confined it. Continuity ' +
+          'did not decide what done means and never will. And the permission it acted on belongs ' +
+          'to the Case rather than to this one run: every later run of it may publish too, until ' +
+          'the person accepts the Case again without that flag.',
+        '  ',
+      ),
+    );
+
+    expect(
+      'scenario Q verifies the delegated work before publishing anything',
+      verification === 'passed',
+    );
+    expect(
+      'scenario Q publishes into the reserved candidate namespace, and the provider holds it',
+      facts.intent?.ref === `refs/heads/continuity/candidate/${runId}` &&
+        provider.refSha(PUBLISH_CONTAINER, facts.intent.ref) === facts.observed?.remote_ref_sha,
+    );
+    expect(
+      'scenario Q publishes the tree the checks read, not the project’s own',
+      (provider.fileAt(PUBLISH_CONTAINER, facts.intent?.ref, 'level-1/facts.mjs') ?? '').includes(
+        'facts: 2',
+      ) && readFileSync(join(copy, 'level-1', 'facts.mjs'), 'utf8').includes('facts: 3'),
+    );
+    expect(
+      'scenario Q opens the pull request, and reads the provider’s own answer back',
+      facts.observed?.pull_request?.number === 1 && facts.act?.pull_request?.status === 201,
+    );
+    expect(
+      'scenario Q says in words what it was permitted, before it acted',
+      granted.stdout.includes('it may not merge') && readout.stdout.includes('Nothing was merged.'),
+    );
+    expect(
+      'scenario Q’s pull request never reads as reviewed, approved, or merged',
+      String(pull.body ?? '').includes('**No human has reviewed this change.**') &&
+        !/\bapproved\b|\bshipped\b|ready to merge/i.test(String(pull.body ?? '')),
+    );
+    expect(
+      'scenario Q keeps the credential out of every file and every line of output',
+      !readout.stdout.includes(TOKEN) &&
+        !readFileSync(join(copy, '.continuity', 'ledger', 'events.jsonl'), 'utf8').includes(TOKEN),
+    );
+    expect(
+      'scenario Q writes nothing outside .continuity/ in the project’s own tree',
+      porcelain(copy, { expand: true }).every((path) => path.startsWith('.continuity')),
+    );
+    disposeConsumer(copy);
+  } finally {
+    provider.stop();
+    sidecarInstall.dispose();
+    disposeConsumer(source);
+  }
+}
+
+/**
  * Continuity watching Continuity: the packed binary, pointed at this
  * repository itself — its own consumer since increment 2 — renders the first
  * real rescan. It reads and writes nothing; the stability half of invariant 8
@@ -2655,10 +2914,11 @@ try {
   playScenarioN(tarball);
   playScenarioO(tarball);
   await playScenarioP(tarball);
+  await playScenarioQ(tarball);
   playSelfRescan(tarball);
 
   say();
-  say('── All sixteen endings wrote nothing outside .continuity/.');
+  say('── All seventeen endings wrote nothing outside .continuity/.');
   say(
     wrap(
       'A command that exits successfully is not a finished job, and neither is a confident ' +
@@ -2825,6 +3085,19 @@ try {
         '**Continuity did not write the definition of done, and it never will.** Reading an ' +
         'ask is not deciding what finished means, and it can only ever read — a poll opens ' +
         'nothing, accepts nothing, and authorises nothing.',
+      '   ',
+    ),
+  );
+  say(
+    wrap(
+      'Scenario Q is the last piece, and the first time Continuity itself changed anything ' +
+        'outside its own record. After the checks a person declared had passed, it pushed the ' +
+        'branch and opened the pull request — the runner doing it, never the agent, and only ' +
+        'because that same person had written the permission down before anything ran, in the ' +
+        'approval that already authorised the work. Nothing was merged. Continuity cannot merge, ' +
+        'close, comment on, or delete anything: there is no code in it that could, and a guard ' +
+        'refuses one being written. Nobody read the change, and the pull request says so in its ' +
+        'own first line. Whether it lands is a person\u2019s to decide, and it always will be.',
       '   ',
     ),
   );

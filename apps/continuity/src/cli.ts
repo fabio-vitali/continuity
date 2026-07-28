@@ -744,6 +744,12 @@ async function dispatch(
           ...(result.diffCapturedTo === undefined
             ? {}
             : { diff_captured_to: result.diffCapturedTo }),
+          // What the granted publish step did, so a program can branch on a
+          // fact rather than on an exit code: a Run that verified but could not
+          // publish exits 0, and this is where it says so (ADR-0029 D-I).
+          ...(result.publication === undefined
+            ? {}
+            : { publication: toRecord(result.publication) }),
         },
         renderRunOutcome(result, options.verbosity),
       );

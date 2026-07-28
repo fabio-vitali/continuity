@@ -1320,6 +1320,71 @@ export const DELEGATION_PROPOSAL = {
   })),
 };
 
+// ------------------------------------------------- the candidate (inc 21) --
+
+/**
+ * The container the fixture provider serves for a published candidate
+ * (ADR-0029 D-M). It is the twin project's own name at a fake owner, so nothing
+ * about it could be mistaken for a real repository.
+ */
+export const PUBLISH_CONTAINER = 'octo/delegation-twin';
+
+export const PUBLISH_PROCEDURE_ID = 'project.delegate-verify-publish';
+export const PUBLISH_PROCEDURE_VERSION = '1.0.0';
+export const PUBLISH_PROCEDURE_REF = `${PUBLISH_PROCEDURE_ID}@${PUBLISH_PROCEDURE_VERSION}`;
+
+/**
+ * §6 step 3's own Procedure, in the one shape the rules admit: delegate, run the
+ * bound suite, judge each declared assertion, and — last, and only there —
+ * publish. It declares `mutating: true` because it publishes, which is now a
+ * biconditional the validator enforces rather than a claim (ADR-0029 D-J).
+ */
+export const PUBLISH_PROCEDURE = {
+  schema_version: '0.4.0',
+  procedure_id: PUBLISH_PROCEDURE_ID,
+  version: PUBLISH_PROCEDURE_VERSION,
+  title: 'Delegate the level-1 fix, verify it, and publish the candidate',
+  provenance: 'project',
+  mutating: true,
+  steps: [
+    ...DELEGATION_PROCEDURE.steps,
+    {
+      step_id: 'publish-the-candidate',
+      title: 'Publish the candidate branch and open the pull request',
+      executor: 'publish',
+    },
+  ],
+};
+
+/** An assertion the twin's declared suite does not publish, and never will. */
+export const PUBLISH_UNVERIFIABLE_TEST = 'an assertion this suite never publishes';
+
+/**
+ * A definition of done this project cannot satisfy. It exists to drive the gate
+ * at the moment of acting: the publish step acts if and only if every completion
+ * condition is satisfied by this Run's Check results, so a Case whose declared
+ * assertion the suite never publishes must reach the provider with nothing.
+ */
+export const PUBLISH_UNVERIFIABLE_PROPOSAL = {
+  title: 'A definition of done the declared suite cannot satisfy',
+  intended_outcome:
+    'An assertion that does not exist passes with Proof. It cannot, which is the point: the ' +
+    'publish step must act on the declared Checks’ verdict and on nothing else.',
+  completion_conditions: [
+    {
+      condition_id: 'declared-test',
+      statement: `The declared test "${PUBLISH_UNVERIFIABLE_TEST}" passes.`,
+      checks: [
+        {
+          check_id: 'official.declared-test-passes',
+          version: '1.0.0',
+          params: { test_name: PUBLISH_UNVERIFIABLE_TEST },
+        },
+      ],
+    },
+  ],
+};
+
 /** Write a Brief into a project, the way a person would commit one. */
 export function writeProjectBrief(project, text = DELEGATION_BRIEF) {
   const file = join(project, DELEGATION_BRIEF_PATH);

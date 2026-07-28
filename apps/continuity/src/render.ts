@@ -8,7 +8,7 @@ import type {
   PollTrackerResult,
   StartRunResult,
 } from '@continuity/core';
-import { describeBoundChanges } from '@continuity/core';
+import { describeBoundChanges, publishGrantSentence } from '@continuity/core';
 import { RECORDED_MODEL_ID } from '@continuity/runtime';
 
 /**
@@ -24,6 +24,19 @@ const ORDER: readonly PresentationVerbosity[] = ['quiet', 'normal', 'detailed', 
 
 export function atLeast(actual: PresentationVerbosity, minimum: PresentationVerbosity): boolean {
   return ORDER.indexOf(actual) >= ORDER.indexOf(minimum);
+}
+
+/** Loopback, in the forms the publication adapter admits. */
+const LOOPBACK_HOST = /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/;
+
+/**
+ * Where a human opens the candidate themselves when the pull request did not
+ * (ADR-0029 D-I). The scheme follows the host so the link is real in both the
+ * cases this product can meet: the provider, and a fixture on loopback.
+ */
+function compareUrl(host: string, container: string, base: string, branch: string): string {
+  const scheme = LOOPBACK_HOST.test(host) ? 'http' : 'https';
+  return `${scheme}://${host}/${container}/compare/${base}...${branch}?expand=1`;
 }
 
 export function table(rows: readonly (readonly string[])[]): string {
@@ -342,6 +355,65 @@ export function renderRunOutcome(result: StartRunResult, verbosity: Presentation
       );
     }
   }
+  // A publish step is named at every verbosity above `quiet`, and when a half of
+  // it did not land it is the loudest thing this readout says (ADR-0029 D-I).
+  // Three facts, in order: what was authorized, what was attempted, and what the
+  // provider **answered** — never what git's exit code claimed.
+  for (const step of result.steps) {
+    if (step.executor !== 'publish') continue;
+    const facts = step.publicationResult;
+    if (!facts) {
+      lines.push(`  Step ${step.stepId} published nothing. ${step.action}`);
+      continue;
+    }
+    const branch = facts.intent.ref.replace(/^refs\/heads\//, '');
+    const where = `${facts.intent.host}/${facts.intent.container}`;
+    lines.push(
+      `  Step ${step.stepId} acted on the permission this Case's Decision recorded before the Run:`,
+      `    ${publishGrantSentence(facts.intent.host, facts.intent.container)}`,
+      `    Decision ${facts.intent.decisionId}, scope entry ${facts.intent.grant}. It still`,
+      '      stands: every later Run of this Case may publish too, until you accept the Case',
+      '      again without --may-publish.',
+    );
+    if (facts.observed.remoteRefSha === null) {
+      lines.push(
+        `    NOTHING WAS PUBLISHED. The push of ${facts.intent.ref} to ${where} did not land` +
+          `${facts.act.push.detail ? `: ${facts.act.push.detail}` : '.'}`,
+        '      The remote reports no such ref. A push exiting 0 is a claim; the read-back is the',
+        '        observation, and it is what this says. Nothing was retried.',
+      );
+    } else {
+      lines.push(
+        `    Pushed ${facts.intent.ref} to ${where}, from the commit made when the diff was`,
+        `      observed (${facts.intent.commit}) — so what is on the provider is the tree the`,
+        `      declared Checks read (${facts.intent.diffDigest}).`,
+        `    The remote reports ${facts.observed.remoteRefSha} at that ref, read back rather than`,
+        '      inferred.',
+      );
+      if (facts.observed.pullRequest) {
+        lines.push(
+          `    Opened pull request #${facts.observed.pullRequest.number} against ` +
+            `${facts.intent.baseBranch} — ${facts.observed.pullRequest.url}`,
+        );
+      } else {
+        lines.push(
+          '    THE PULL REQUEST WAS NOT OPENED' +
+            (facts.act.pullRequest.status === undefined
+              ? '.'
+              : ` (HTTP ${facts.act.pullRequest.status}` +
+                `${facts.act.pullRequest.detail ? `: ${facts.act.pullRequest.detail}` : ''}).`),
+          '      The branch is on the provider and the pull request is not. Nothing was retried,',
+          '        nothing was rolled back, and Continuity never deletes a branch it published.',
+          `      Open it yourself: ${compareUrl(facts.intent.host, facts.intent.container, facts.intent.baseBranch, branch)}`,
+        );
+      }
+    }
+    lines.push(
+      '    Nothing was merged. Continuity cannot merge, close, comment on, or delete anything,',
+      '      and whether this lands is yours to decide.',
+    );
+  }
+
   if (result.diffCapturedTo !== undefined) {
     lines.push(
       `  The observed diff was written to ${result.diffCapturedTo}, before the clone was`,
