@@ -1,6 +1,8 @@
 # ADR-0028: The Front Door — GitHub Intake, Polling Only
 
-- Status: **Proposed** (2026-07-28, awaiting the increment-20 completion report)
+- Status: **Accepted** (2026-07-28; the owner approved the increment-20 closing
+  report, and the increment-21 session recorded the status at its first
+  checkpoint)
 - Date: 2026-07-28
 - Scope: increment 20 — **§6 step 2**, in the minimal form the core spec
   describes. A `continuity poll <owner>/<repo>` command reads a tracker's open

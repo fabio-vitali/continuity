@@ -235,205 +235,232 @@ recommended next operation.
 
 ---
 
-## Current phase: Runtime increment 20 — the front door
+## Current phase: Runtime increment 21 — the candidate branch and the pull request
 
 **Replaced wholesale when a human opens the next phase.**
 
-Increment 19 is complete on its branch and ADR-0027 is Accepted. Increment 20 is
-**§6 step 2 — `continuity poll` — in the minimal form the core spec describes**,
-decided by the increment-20 design session (design outcomes in
-`~/continuity-handoffs/inc20-implement.md`, recorded in ADR-0028).
+Increment 20 is complete on its branch and ADR-0028 is Accepted. Increment 21 is
+**§6 step 3 — minimal external effects — in the minimal form the core spec
+describes**, decided by the increment-21 design session (design outcomes in
+`~/continuity-handoffs/inc21-implement.md`, recorded in ADR-0029).
 
-A `continuity poll <owner>/<repo>` command reads a tracker's open issues by
-immutable node id, records each as a Signal through the same Signal Gateway
-`continuity signal submit` uses, and deterministically proposes — propose-only,
-exactly as invariant 2 requires. **This is the product's front door:** the
-sentence "trackers coordinate what teams want to do" is empty until Continuity
-can see a tracker. No webhook, inbox, or cursor machinery (entry 8 stands); a
-poll is a command a human types.
+After verification the **runner — never the agent — pushes the candidate branch
+and opens the pull request**, under the **same per-run Decision that authorized
+the Run**, which said so in words before anything ran: _may publish a candidate
+branch and open a pull request; may not merge_. **The merge stays human, on the
+provider, always.** This is the product's first external write in twenty-one
+increments.
 
-**The invariant statement:** this increment exercises **invariant 2** — Signals
-may be captured, validated, deduplicated, correlated and proposed
-**automatically**, and never gain mutation authority — and it is the first
-increment in which the word "automatically" is true of anything: until now every
-Signal in every ledger was typed by a human at a keyboard. Invariant 3's
-deduplication is exercised across polls of the same tracker. Invariants 4 and 6
-are untouched by the poll itself and are still exercised, unchanged, by the
-demo's closing arc. **Invariant 8 is not touched at all: the scanner's proposal
-is byte-identical to what it produces today.**
+**The invariant statement:** this increment exercises **invariant 4** — a
+mutating Run requires human confirmation by default — **for the first time in
+this product's history**. For twenty increments no Run has been mutating;
+`mutating: true` was refused outright because there was no gate to confirm it at.
+Now one Run in one shape is mutating, its confirmation is the per-run Decision
+**recorded before the Run and naming the effect in words**, and **no
+mutation-approval gate is added** — the standing prohibition on one is untouched,
+because a gate after the fact is exactly what §6 refuses. **Invariant 6** is
+exercised as the effect's precondition: the publish acts on the declared Checks'
+verdict and on nothing else. Invariants 1, 2, 3, 5, 7 and 8 are untouched.
+
+**The capability is built; it is not used.** Teaching the product to push a
+branch and open a pull request is authorized. That is not authorization for a
+session to push, tag, or open anything anywhere. This increment performs **no
+real act at all**.
 
 ### Authorized in this phase
 
-The design outcomes D-A through D-P, resolved in
-`~/continuity-handoffs/inc20-implement.md` and recorded in ADR-0028:
+The design outcomes D-A through D-Q, resolved in
+`~/continuity-handoffs/inc21-implement.md` and recorded in ADR-0029:
 
-- **D-A, what is taken and what is cut**: taken are the tracker observation port
-  and one named GitHub adapter (D-C), the immutable `external_ref` on the Signal
-  record (D-D), the `continuity poll` command with its deterministic
-  propose-only correlation (D-B, D-E), the credential rules and the guard
-  surface that enforces them (D-G, D-H), the fake-tracker hermetic proof —
-  consumer scenario **n** and demo scenario **P** (D-K) — and one authorized
-  real poll against a real GitHub repository (D-L). Cut, each with its reason
-  recorded: a tracker connection in the accepted Profile (the container is an
-  **argument the human names**, and a Profile field would turn this repository's
-  own self-hosting fact 10 red), a cursor/high-water mark/inbox/delivery
-  receipt/webhook (entry 8 stands), pagination beyond one bounded page,
-  `role`/`connection_id`/`account_or_site_id`/`observed_revision` from the
-  catalog's `ExternalWorkItemRef`, an external reference on a Case, closed
-  issues and comments and labels and assignees and milestones and Projects, and
-  Jira or any second provider. Nothing is removed from the deferral ledger and
-  nothing is added to it;
-- **D-B, the command**: `continuity poll <owner>/<repo>`, one positional
-  argument in the provider's own name shape, no flags beyond the globals. It
-  requires an accepted Profile, makes **one bounded read of the provider before
-  any write lock is taken**, submits each observed issue through **`submitSignal`
-  — the same Signal Gateway `continuity signal submit` uses**, renders the
-  deterministic correlation, and exits 0 including when the tracker had zero
-  open issues. **A poll is not atomic, and that is the decision**: each Signal is
-  its own transition, and a re-poll is idempotent by fingerprint. Order is
-  ascending immutable-id order. **Propose-only is structural, not policed**: the
-  poll's implementation has no access to `openCaseCommand`, `acceptCaseCommand`,
-  or `startRunCommand`, and a test asserts that a poll's entire ledger footprint
-  is signal events and nothing else;
-- **D-C, the port and the one named adapter**: a tracker observation port in
-  `packages/core/src/ports.ts` with one method, and one adapter in
-  `packages/runtime/src/github-issues-source.ts` built to
-  `anthropic-messages-source.ts`'s pattern — REST not GraphQL, pull requests
-  filtered out and named, one bounded page with a named body cap and a request
-  timeout, no retries and no backoff, structural discard with the issue body
-  leaving only as a digest, an opaque credential, sanitized bounded titles, and
-  injected-`fetchImpl` unit tests. **The API base comes from the environment**
-  (`CONTINUITY_GITHUB_API_BASE`), bounded to `https://` or loopback `http://`,
-  and the readout **always names the host it reached**;
-- **D-D, the immutable external reference**: `signal-record.schema.json` gains
-  one optional, closed `external_ref` object, defined once in
-  `common.schema.json#/$defs` and `$ref`d from both the record and the ingress
-  envelope's `data`. The change is **purely additive**, so under ADR-0025's own
-  rule nothing freezes and the ranges widen: `CURRENT_EVENT_SCHEMA_VERSION`
-  becomes **0.6.0**. Procedure-definition stays **0.4.0**, run-explanation stays
-  **0.3.0**, the semantic convention stays **0.3.0**. No new noun, no new event
-  type, no new Decision kind, no new Check, no new executor, no new run state;
-- **D-E, the fingerprint and the correlation**: the fingerprint is
-  `github:issue:<node_id>` — the immutable node id alone, deliberately without
-  the mutable container. **An edited issue is the same ask**, so a later poll
-  records `signal.deduplicated` and makes no second proposal; the poll compares
-  the freshly observed content digest with the one the remembered Signal recorded
-  and says which it is, without saying what changed. The correlation proposes a
-  `case open --from-signal … --from …` line for an uncited Signal, names the Case
-  for exactly one, and reports ambiguity for more than one — never resolving it.
-  **The poll has no privileged ingress**: `--format json` carries the envelope
-  that was submitted, and scenario n pipes one back into `continuity signal
-submit -`;
-- **D-F, the scanner is untouched**: no tracker field enters
-  `ProjectProfileProposal`, `ProjectProfile`, `profile-diff`, or the scanner's
-  discovery. A default scan's output does not move by one byte;
-- **D-G, where the credential lives**: Continuity **stores** no credential ever;
-  it is read from the environment **at the moment of use, in the composition root
-  only** — `CONTINUITY_GITHUB_TOKEN`, then `GITHUB_TOKEN`. Absence is a refusal,
-  not an anonymous read. The record says nothing about authentication. The
-  refusal names the least privilege the command needs. §4.6's clause "never
-  enter … any agent's environment" becomes a rule a consumer cannot break by
-  review;
-- **D-H, the guard surface**: guard 8 learns the provider's token shapes; guard 9
-  goes from **one** allowed file to **two**, each named; guard 11 covers both
-  credential variables; and a **new guard** plus a **product refusal** in
-  `#reviewedEnvAllowlist` keep a credential variable out of every reviewed
-  environment list;
-- **D-I, the poll's refusals, by name**: no credential; a container that is not
-  `<owner>/<repo>`; an API base that is neither `https://` nor loopback
-  `http://`; a non-2xx provider answer; a body that is not the required shape or
-  exceeds its cap; no accepted Profile. And the standing one, structural rather
-  than checked: **the poll opens, accepts, and authorizes nothing**;
-- **D-J, what the readout says**: the host reached and the container read with
-  the credential sentence; the page's counts including pull requests skipped and
-  **whether more exist**; per issue the mutable display key, the immutable id, the
-  **observed** title, the url, the outcome; then the correlation; then the closing
-  sentence that nothing was opened, accepted, or authorized. **It may never read
-  as** "the issue is tracked", "the Case is linked", "this is now scope", or
-  "verified";
-- **D-K, the proof in the chain**: a bounded loopback HTTP fixture tracker in
-  `tools/`, consumer scenario **n**, and demo scenario **P**. `pnpm verify` now
-  makes real HTTP requests **to loopback only** and still makes **zero** external
-  requests. Scenarios **a–m** and demos **A–O** stay **byte-untouched**;
-- **D-L, the one authorized real act**: one real poll of a real GitHub
-  repository, **decided not asked**, performed **once** after the whole hermetic
-  chain is green, in a fresh temporary project the script creates and destroys —
-  **no consumer repository is involved at all**. Opt-in and env-gated
-  (`CONTINUITY_REAL_TRACKER=1`), home `tools/real-consumer/`, not wired into
-  `pnpm verify`. **Nothing is written to GitHub**: one bounded authenticated
-  `GET`, and no issue, comment, label, or any other artifact is created;
-- **D-M, a defect the real act surfaces is in scope**: fixed **red-first**, with
-  the failure's own words in ADR-0028, kept a **repair** and never a new
-  capability, with the full hermetic chain re-run afterwards;
-- **D-N, Nestfolio: no act at all**, for the second increment running. It is
-  read-only evidence and stays at **nine unpushed commits with a clean tree**;
-- **D-O, self-hosting**: **eleven** facts, no twelfth, with the reason said. This
-  repository's increment-20 Case: committed proposal
-  `.continuity/cases/increment-20.case.json`, the same eleven conditions, opened
-  with `case open --from`, accepted with the human-floor Decision, and run on the
-  already-accepted `project.increment-is-complete@1.0.0` — bytes and digest
-  untouched. The ADR number derives as increment + 8 → **28**. **Fact eleven is
-  untouched**: no ledger is converted and the one seam stays the only one;
-- **D-P, the documents this increment corrects**: core spec §4.6, §4.7, §6, §7
-  entry 7's row and §9; the CLI help text; and the README's new "connect your
-  tracker" section — the consumer's own onboarding, and the first product surface
-  a third party reads;
-- **ADR-0028**, marking **ADR-0027 Accepted**, and
-  `~/continuity-handoffs/inc21-design.md`;
+- **D-A, what is taken and what is cut**: taken are the publish grant on the
+  per-run Decision and the surfaces that show it (D-B), one `publish` step
+  declared in a reviewed Procedure (D-C), the push from Continuity's own clone
+  to the consumer's own remote (D-D), the guarantee that what is published is
+  what was verified (D-E), the effect's three facts on the record (D-F), the
+  second credential and the two powers named apart (D-G), the whole preflight
+  before the worker runs (D-H), the refusals and the half-failure answer (D-I),
+  `mutating` as a derived fact (D-J), the system-authored pull-request text
+  (D-K), the guard surface (D-L), and the loopback provider with consumer
+  scenario **o** and demo scenario **Q** (D-M). Cut, each with its reason
+  recorded: the whole Effect Broker apparatus (outbox, dispatch claim, fencing
+  token, delivery-attempt table, reconciliation, capability grants, an effect
+  lifecycle enum, revocation, expiry — entry 6's machinery half keeps its own
+  observed trigger); merge of any kind; `needs_reconciliation`/`unknown`/
+  `inconclusive`; any retry of an effect; a `continuity publish` command, a
+  publication id, query or lifecycle; any configurability of the effect; a
+  tracker write-back; a second provider; the enforced sandbox; C3; any widening
+  of the poll; a real act; and any act in Nestfolio. Nothing is removed from the
+  deferral ledger and nothing is added to it;
+- **D-B, the authority**: the grant rides the Decision's existing `scope` array
+  as a second entry, `publish:github:<owner>/<repo>`. No new field, no new
+  schema, no envelope move. It enters only by a human typing `continuity case
+accept <case-id> --reason <code> --may-publish`; it names **where**, resolved
+  from the consumer repository's own remote through a port; the runner reads the
+  array, so a publish step with no grant **refuses before anything runs**; the
+  words are printed at acceptance and again before every Run that may publish;
+  and a later acceptance supersedes an earlier one, so a grant can be withdrawn
+  by recording a fact rather than editing one. **Deferral entry 3 is not fired**:
+  its trigger is about re-deriving _what the approver saw_, and that is unchanged;
+- **D-C, the publish step**: a fifth executor value, `publish`, and a closed
+  `publish_step` carrying **`step_id`, `title`, `executor` and nothing else** —
+  every input is computed. It requires a delegation step earlier in the same
+  Procedure, it must be the last step, and there may be at most one, enforced at
+  `procedure accept` **and again at Run time**. Two independent human acts are
+  required and neither is sufficient: a human accepted a Procedure that
+  publishes, and a human granted this Case's Decision the permission;
+- **D-D, where the push comes from and goes**: from the delegated clone before
+  disposal, to the **consumer repository's own remote** — never to the clone's
+  `origin`, which is the operator's own repository. The remote is resolved by
+  one bounded read-only git command through a port, at acceptance and again at
+  preflight. The ref is computed and reserved:
+  `refs/heads/continuity/candidate/<run_id>`, unique per Run by construction.
+  **Never force, never `--all`, never `--tags`.** The base is the branch the
+  consumer repository's HEAD is on, read read-only and not configurable.
+  Continuity never authors a commit under the operator's name — the candidate
+  commit uses the clone's own `.invalid` identity. **The working-tree rule is
+  untouched**: what changes is §4.6's "the product performs no external writes",
+  which is precisely what §6 step 3 is;
+- **D-E, what is published is what was verified**: the published tree is bound
+  by digest to the diff the declared Checks ran against, proven rather than
+  asserted. An empty diff publishes nothing and the Run completes normally;
+- **D-F, the effect's three facts**: **one closed object on the publish step's
+  `run.step.completed` event**, beside `delegation_result` — `intent` (what was
+  authorized and resolved), `act` (what was attempted and how each half ended),
+  `observed` (what the provider **answered**, read back with `ls-remote` and
+  from the provider's own response body, structurally discarded). `git push`
+  exiting 0 is a claim; `ls-remote` is the observation — invariant 3 applied to
+  this product's first external write. The vestigial `effects` array gains one
+  enum value. All additive, so by ADR-0025's rule nothing freezes and the ranges
+  widen: **`CURRENT_EVENT_SCHEMA_VERSION` becomes 0.7.0**. Procedure-definition
+  stays **0.4.0**, run-explanation stays **0.3.0**, the semantic convention
+  stays **0.3.0**, each stated in a test. **No new noun, no new Decision kind,
+  no new Check, no new run state, no new reason code, no ledger conversion**;
+- **D-G, the credential**: the push carries **no Continuity credential at all**
+  — git authenticates the way the operator already pushes, with
+  `GIT_TERMINAL_PROMPT=0` so a missing credential fails closed instead of
+  hanging. The pull request reads **`CONTINUITY_GITHUB_PUBLISH_TOKEN` and
+  nothing else**: no `GITHUB_TOKEN` fallback (inside GitHub Actions that is an
+  ambient write token), and no `CONTINUITY_GITHUB_TOKEN` either, so the
+  read-only poll and the write path can hold different credentials. Read in the
+  composition root only, at the moment of use, and placed only in the request's
+  Authorization header. The publication port declares **exactly two operations
+  that change anything at the provider**;
+- **D-H, the preflight**: before the first step executes, a Run whose Procedure
+  publishes checks the grant, the resolved container against the granted one,
+  that HEAD is on a branch, that the publish credential is present, and that the
+  candidate ref does not already exist on the remote. Every one refuses by name,
+  records nothing, and exits **2**. And the gate at the moment of acting: the
+  step publishes **if and only if** every completion condition of the Case is
+  satisfied by this Run's Check results — the same question `completeRun` asks;
+- **D-I, refusals and the half-failure**: a failed publish **never fails the Run
+  and never blocks completion** — an effect that could not be applied must not
+  un-complete verified work. The step records `status: failed` with its three
+  facts, the readout says loudly that nothing was published and why, and **the
+  exit contract 0/1/2 is not reopened**: a Run that verified but could not
+  publish exits **0**, a recorded cost. Push succeeded but pull request failed
+  is recorded as exactly that, with the compare URL handed over; nothing is
+  retried, nothing is rolled back, and **Continuity never deletes a branch it
+  published**. A second attempt is a **new Run**;
+- **D-J, `mutating` becomes a derived fact**: a Procedure declares
+  `mutating: true` **if and only if** it has a publish step, enforced at
+  acceptance and at load. Observe mode learns **one** exception — a `mutating`
+  Procedure may run when its only declared mutation is the publish step and the
+  authorizing Decision carries the grant — and `mode-forbids-mutation` is
+  otherwise unchanged. **No mode is added, renamed, or implemented**, and **no
+  mutation-approval gate is added**. ADR-0025 D-L is superseded in exactly one
+  clause;
+- **D-K, the pull request's text**: system-authored from the record, naming the
+  Case, the Run, the Procedure and Brief digests, the worker binding, the source
+  revision, the diff's shape, and each declared Check that passed. It says
+  plainly that **no human has reviewed this change**, that the isolation is a
+  label, and that Continuity did not decide what done means. **Nothing a worker
+  or a model wrote appears in it.** Not opened as a draft: the honesty belongs
+  in the body, which is always there;
+- **D-L, the guard surface**: guards go from **thirteen to fourteen**. Guard 9
+  prints **3** allowed live files; guard 11 gains a third needle; guard 12 and
+  the product's own `#reviewedEnvAllowlist` refusal learn the new variable name;
+  and **guard 14 is new — the product cannot merge, close, delete, or comment**,
+  and carries no force-push flag or `+`-prefixed refspec. Each new or changed
+  guard behaviour is shown failing. **Guard 1 stays at zero exceptions**;
+- **D-M, the proof in the chain**: one fake provider on loopback serving both
+  halves — git smart HTTP via `git http-backend`, and
+  `POST /repos/{owner}/{repo}/pulls` — consumer scenario **o** and demo scenario
+  **Q**, seventeen endings. Scenarios **a–n** and demos **A–P** stay
+  **byte-untouched**. `pnpm verify` still makes **zero external network
+  requests**, loopback only — now including a `git push` to loopback;
+- **D-N, no real act**: the hermetic proof is the whole of it, and the closing
+  report says so plainly. Publishing for real needs Fabio's word, every time;
+- **D-O, Nestfolio: no act at all**, for the third increment running. Read-only
+  evidence, **nine unpushed commits with a clean tree**;
+- **D-P, self-hosting**: **eleven** facts, no twelfth, with the reason said —
+  this repository publishes nothing. This repository's increment-21 Case:
+  committed proposal `.continuity/cases/increment-21.case.json`, the same eleven
+  conditions, opened with `case open --from`, accepted with the human-floor
+  Decision **and without any grant**, and run on the already-accepted
+  `project.increment-is-complete@1.0.0` — bytes and digest untouched. The ADR
+  number derives as increment + 8 → **29**. **Fact eleven is untouched**;
+- **D-Q, the documents this increment corrects**: core spec §4.1, §4.3, §4.6,
+  §6, §7 entry 6's row and §9; the architecture document and the rest of
+  `docs/product/`; the CLI help text; and the README's new "Publish a candidate"
+  section;
+- **ADR-0029**, marking **ADR-0028 Accepted**, and
+  `~/continuity-handoffs/inc22-design.md`;
 - local commits on the increment branch, one per green checkpoint.
 
 ### Not authorized in this phase
 
-- **no push, tag, pull request, issue, or comment** — anywhere, in this
-  repository, in Nestfolio, or on any external service — without Fabio's explicit
-  request. **Creating a GitHub issue, comment, or any other outward-facing
-  artifact counts as publishing and is not performed by this increment**;
-- **no act of any kind in Nestfolio** (D-N): no commit, no file written, no
-  acceptance, no ledger capture. It is read-only evidence for this increment;
-- **no §6 step 3 or step 4 mechanism.** No branch, no push, no pull request, no
-  Effect Broker, no outbox, no reconciliation, no capability grants, no outbound
-  projection, no comment written back to any tracker; no daemon, timer, cron,
-  launchd, scheduler, or unattended entry point. **A poll is a command a human
-  types**;
-- **no webhook, inbox, delivery receipt, or cursor machinery** — entry 8 stands
-  with its own observed trigger; **no pagination beyond one bounded page**, which
-  the readout names rather than hiding;
-- **no Case opened, accepted, or authorized without a human**, and no Run started
-  by a poll. Correlation **proposes**;
-- **no tracker connection in the accepted Profile**, no `connection_id`, no
-  credential store, no `login` command, and no container encoded in any file
-  here;
+- **no push, tag, pull request, issue, or comment against any real service** —
+  here, in Nestfolio, or anywhere — without Fabio's explicit request. The
+  capability is built; **it is not used**;
+- **no act of any kind in Nestfolio**: no commit, no file written, no
+  acceptance, no ledger capture;
+- **no merge, close, delete, comment, review, label, assignee, status, or
+  check-run write**, ever, by any surface. Structural, and guarded;
+- **no force push, no push outside `refs/heads/continuity/candidate/`, no
+  `--all`, no `--tags`, no push to the clone's `origin`**;
+- **no Effect Broker apparatus**: no outbox, dispatch claim, fencing token,
+  delivery-attempt record, reconciliation, capability grant, effect lifecycle
+  enum, revocation, or expiry;
+- **no `needs_reconciliation`, `unknown`, or `inconclusive`** — §8's deletion
+  list is not re-admitted;
+- **no automatic retry of an effect**, no rollback, and no cleanup of anything
+  published;
+- **no new noun**, no `continuity publish` command, no publication id, query or
+  lifecycle;
+- **no configurable effect**: no Profile field, no Procedure field, no flag that
+  moves the remote, the ref, the base, the title, or the body;
+- **no tracker write-back and no outbound projection** (entry 8 stands with its
+  own observed trigger);
+- **no second provider**, no CI request, no deployment;
+- **no new mode**, no `guide`, no `execute`, no policy-based auto-run, and **no
+  mutation-approval gate**;
 - **no C3**: no lock release between transitions, no liveness marker, lease,
   fence, queue, heartbeat, or cancellation channel; no `run cancel`. Increment
-  15's lock-premise test stays **green and untouched, byte for byte**. C3 lands
-  in §6 step 4;
-- **no enforced sandbox** (entry 5). Its trigger can fire on evidence and has
-  not;
+  15's lock-premise test stays **green and untouched, byte for byte**;
+- **no enforced sandbox** (entry 5), and no change to the boundary observation,
+  its `.continuity/` exclusion, or its failure behaviour;
 - **no worker catalog, worker profile, model selection, or per-run agent
   choice.** Continuity never names a coding agent, vendor, or model;
 - **no ceiling moves**, and no reviewed bound widened in reaction to anything;
-- **no applying a diff, ever, by any product surface. No mutation of any working
-  tree by Continuity**, and nothing written to any external service;
+- **no applying a diff to any working tree, ever.** `--diff-out` is unchanged;
 - **no second seam, no ledger conversion, no v1 read path, no cryptographic
   chaining or signing, no rewriting of accepted history in any form**;
-- **no `rejected`, `cancelled`, `unknown`, or `inconclusive`**; no widening or
-  removal of the frozen `agent` alias; no reopening of the exit contract (0/1/2)
-  or the declared boundary (TAP only);
-- **no new Check** — the count stays three. No new executor. No new noun;
-- **no change to the opt-in real-consumer runner, its seven refusal modes, or the
-  five-branch arc proof**;
+- **no reopening of the exit contract (0/1/2)** or the declared boundary (TAP
+  only); **no widening or removal of the frozen `agent` alias**;
+- **no new Check** — the count stays three. **No new executor beyond `publish`**;
+- **no change to `continuity poll`**, its adapter, its fingerprint, its
+  correlation, or its credential resolution;
 - **no new allowlist entry in guard 1, ever** — it stays at **zero exceptions**;
 - **no Run resume**, no SQLite read model, no OTLP export, no
   MCP/HTTP/SSE/Studio-on-runtime, no Context Packs, Recipes, or Areas, no
   feedback Signal emission, no promotion or learning, no multi-writer
   concurrency, no monetary figure on any product surface;
-- **no model invoked by Continuity and nothing spent by Continuity.** The one
-  authorized real act is a bounded authenticated `GET`;
+- **no model invoked by Continuity and nothing spent by Continuity**;
 - **nothing else from the deferral ledger**, and nothing removed from it;
-- **the wording guard is binding everywhere**, the poll's readout included: no
-  surface may read as "the issue is tracked", "the Case is linked", "this is now
-  scope", "verified", or anything that presents an external mutable field as
-  accepted scope.
+- **the wording guard is binding everywhere**, the pull-request body most of
+  all: no surface may read as "merged", "reviewed", "approved", "shipped",
+  "ready", "safe", or "Continuity verified this change" beyond exactly what the
+  Checks said.
 
 ### Expected verification set for a complete checkpoint
 
@@ -447,51 +474,50 @@ submit -`;
 7. `pnpm test:tap` — **eleven** facts throughout
 8. `pnpm build`
 9. `pnpm test:e2e`
-10. `pnpm test:consumer` — scenarios a–**n**; a–m **byte-untouched**
-11. `pnpm test:runner-arc` — **five** branches, **untouched**
-12. `pnpm guards` — guard 1 still at **zero** exceptions; guard 9 now names
-    **two** allowed files; the new guard passes
-13. `pnpm demo` — scenarios A–**P**, A–O **byte-untouched**, each ending as
+10. `pnpm test:consumer` — scenarios a–**o**; a–n **byte-untouched**
+11. `pnpm test:runner-arc` — five branches, or six if the optional arc-proof
+    publish branch landed
+12. `pnpm guards` — guard 1 at **zero** exceptions; guard 9 now prints **3**;
+    guard 14 passes and was shown to fail
+13. `pnpm demo` — scenarios A–**Q**, A–P **byte-untouched**, each ending as
     narrated
 14. report the exact commands and results, plus `git status --short`, the branch,
     that nothing was pushed, tagged, or opened as a pull request or an issue
     anywhere, and Nestfolio's exact state and commit count
 
-Steps 2–13 are `pnpm verify`. It is hermetic in the sense that matters: **zero
-external network requests**, loopback only. `test:live` is **not run**.
-`test:real-consumer` is **not run**. The real tracker act stays opt-in and
-env-gated and is run **exactly once**, under D-L, after the whole chain is green.
+Steps 2–13 are `pnpm verify`. It stays hermetic in the sense that matters:
+**zero external network requests**, loopback only — now including a `git push`
+to loopback, which is a new sentence and is said out loud. `test:live` is **not
+run**. `test:real-consumer` is **not run**. `poll:real-tracker` is **not run**.
 
 ### Invariants this increment exercises, and what it does not
 
 State this plainly in every report.
 
-**Exercised:** invariant 2 — Signals may be captured, deduplicated, correlated
-and proposed automatically and never gain authority — **for the first time from
-an external source**, on the hermetic path and once on the real one. Invariant
-3's deduplication across polls of the same tracker. Invariants 4 and 6,
-unchanged, in the demo's closing arc.
+**Exercised:** invariant 4 — a mutating Run requires human confirmation by
+default — **for the first time**, with the confirmation recorded **before** the
+Run and naming the effect in words, and **no gate added**. Invariant 6 as the
+effect's precondition: the publish acts on the declared Checks' verdict and on
+nothing else. Invariants 1, 2, 3, 5, 7 and 8 are untouched.
 
 **Not demonstrated:** the feedback loop and its guards (invariant 7), Run resume,
 semantic scan suggestions, Context Packs or Areas, escalation, retry, promotion
 or learning, HTTP/SSE/MCP/Studio-on-runtime, the SQLite read model, OTLP export,
 or multi-writer concurrency. The grounding Check still verifies quotation only.
 
-**What this increment specifically does not prove.** It does not prove Continuity
-can act on a tracker: it reads, and step 3 owns writing. It does not author a
-definition of done and never will. It does not follow a second page, see a
-closed issue, notice a deletion, or tell you what an edit changed. Its opt-in
-real act is one poll, one provider, one container, and is not covered by the arc
-proof. And the fake tracker is built by the same repository that builds the
-adapter — the arc proof's sharpest standing limit, in a new place.
+**What this increment specifically does not prove.** It has never published to a
+real provider: one fixture, on loopback, built by the same repository that builds
+the adapter. It does not prove a real provider accepts what it sends, nor that a
+real credential has the power the refusal describes. It does not merge and never
+will. It does not clean up after itself. And a Run that verified but could not
+publish exits 0.
 
 **No unattended consumer exists:** every Signal and every Run in every ledger was
-started by a human at a keyboard, and every commit in every tree was made by a
-human hand. **A poll is a command a human typed**, and what it produced was an
-ask with no authority.
+started by a human at a keyboard, every commit in every tree was made by a human
+hand, and **nothing has been pushed anywhere**.
 
 ### Recommended next operation
 
 When this increment is complete and Fabio has approved its closing report, the
-next operation is the increment-21 design session, started with
-`Run ~/continuity-handoffs/inc21-design.md`.
+next operation is the increment-22 design session, started with
+`Run ~/continuity-handoffs/inc22-design.md`.
