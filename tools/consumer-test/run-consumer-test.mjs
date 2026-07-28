@@ -13,6 +13,7 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -109,6 +110,9 @@ import {
   writeProjectProcedure,
 } from '../harness/consumer-harness.mjs';
 import { fixtureIssue, startFixtureTracker } from '../harness/fixture-tracker.mjs';
+// The wording rules live in one module, and the assertion over rendered output
+// reads them from it rather than keeping a second copy (ADR-0031 D-G).
+import { FORBIDDEN_CLAIMS } from '../../packages/contracts/src/runtime/studio-wording.ts';
 
 const KEEP = process.env['CONTINUITY_KEEP_FIXTURE'] === '1';
 
@@ -4119,6 +4123,261 @@ async function runConcurrentOperationScenario(tarball) {
   }
 }
 
+/**
+ * Scenario q — **the second reader**.
+ *
+ * `continuity studio` writes one self-contained page of this project's own
+ * records and nothing else. It is a file, not a server; it decides nothing; and
+ * the line it prints for a pending judgment is a line that works.
+ *
+ * Everything here is asserted at the packed CLI in a temporary project, black
+ * box, exactly as every scenario before it (ADR-0031 D-M).
+ */
+async function runSecondReaderScenario(tarball) {
+  console.log('\n── Scenario q: the second reader — a page the product writes');
+  const consumer = prepareConsumer('q-second-reader', null);
+
+  // The rendezvous lives outside the consumer, exactly as scenario p's does.
+  const rendezvous = mkdtempSync(join(tmpdir(), 'continuity-rendezvous-'));
+  const running = join(rendezvous, 'running');
+  const release = join(rendezvous, 'release');
+  const releaseNow = () => writeFileSync(release, 'go', 'utf8');
+
+  mkdirSync(join(consumer, 'tools'), { recursive: true });
+  writeFileSync(
+    join(consumer, 'tools', 'slow-suite.mjs'),
+    rendezvousSuiteScript(rendezvous),
+    'utf8',
+  );
+  const manifest = JSON.parse(readFileSync(join(consumer, 'package.json'), 'utf8'));
+  manifest.scripts.test = 'node tools/slow-suite.mjs';
+  writeFileSync(join(consumer, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+
+  gitInit(consumer, 'tiny-orders fixture, with a suite that takes its time');
+  const cli = installPackedArtifact(consumer, tarball);
+  const cliBin = join(consumer, 'node_modules', '.bin', 'continuity');
+
+  // A credential in the environment, assembled from fragments so no tracked
+  // file carries a credential-shaped string. Nothing in this scenario polls: the
+  // question is whether a value that is merely *present* can reach the page.
+  const TOKEN = `${['github', 'pat', '11FIXTURE'].join('_')}${'0123456789'.repeat(4)}`;
+  const withToken = { CONTINUITY_GITHUB_TOKEN: TOKEN, GITHUB_TOKEN: TOKEN };
+
+  const page = join(consumer, '.continuity', 'diagnostics', 'studio.html');
+  const gitignore = join(consumer, '.continuity', '.gitignore');
+  const continuityFiles = () => listFiles(join(consumer, '.continuity')).sort();
+
+  try {
+    // ── 10. The refusal, first, on a project with no `.continuity/` at all.
+    const refused = cli(['studio']);
+    check(
+      'a project with no .continuity/ is refused at exit 2, and told what to run first',
+      refused.status === 2 &&
+        /no reviewed Project Profile/.test(refused.stderr) &&
+        /continuity init/.test(refused.stderr),
+      `exit ${refused.status}: ${refused.stderr}`,
+    );
+    check(
+      'and the refusal wrote nothing: there is still no .continuity/ directory',
+      !existsSync(join(consumer, '.continuity')),
+    );
+
+    cli(['init', '--accept', '--reason', 'reviewed-and-accepted']);
+    const signalId = JSON.parse(
+      cli(['signal', 'submit', '-', '--format', 'json'], {
+        input: JSON.stringify(SIGNAL_ENVELOPE),
+      }).stdout,
+    ).signal.signal_id;
+    const caseId = JSON.parse(
+      cli([
+        'case',
+        'open',
+        '--from-signal',
+        signalId,
+        '--title',
+        CASE.title,
+        '--outcome',
+        CASE.outcome,
+        '--condition',
+        CASE.condition,
+        '--check',
+        CASE.check,
+        ...CASE.params.flatMap((param) => ['--param', param]),
+        '--format',
+        'json',
+      ]).stdout,
+    ).case.case_id;
+
+    const gitignoreBefore = readFileSync(gitignore, 'utf8');
+    const filesBefore = continuityFiles();
+
+    // ── 1. One file, at the default path, and nothing else changed.
+    const wrote = cli(['studio'], { env: withToken });
+    check(
+      '`continuity studio` succeeds and prints the absolute path it wrote',
+      wrote.status === 0 &&
+        existsSync(page) &&
+        realpathSync(wrote.stdout.split('\n')[0]) === realpathSync(page),
+      `exit ${wrote.status}: ${wrote.stdout}${wrote.stderr}`,
+    );
+    check(
+      'it says what the file is, and that re-running is the only refresh',
+      /snapshot of this project's record/.test(wrote.stdout) &&
+        /run this command again to refresh it/.test(wrote.stdout) &&
+        /a file, not a server/.test(wrote.stdout),
+      wrote.stdout,
+    );
+    const appeared = continuityFiles().filter((path) => !filesBefore.includes(path));
+    check(
+      'exactly one file appeared under .continuity/, and it is the page',
+      appeared.length === 1 && appeared[0] === 'diagnostics/studio.html',
+      appeared.join(', '),
+    );
+    check(
+      'the frozen .continuity/.gitignore is byte-identical',
+      readFileSync(gitignore, 'utf8') === gitignoreBefore,
+    );
+    check(
+      'the page appears in no `git status`, because diagnostics/ was already ignored',
+      porcelain(consumer, { expand: true }).every((path) => !path.includes('diagnostics')),
+      porcelain(consumer, { expand: true }).join(', '),
+    );
+
+    const html = readFileSync(page, 'utf8');
+
+    // ── 2. It is self-contained: nothing a browser could go and fetch.
+    check(
+      'the page references nothing outside itself — no script, stylesheet, or image source',
+      !html.includes('<script src=') &&
+        !html.includes('src="/assets/') &&
+        !html.includes('href="/assets/') &&
+        !html.includes('<link rel=') &&
+        !/<img[^>]+src="(?!data:)/.test(html),
+    );
+    check(
+      'and it cannot become a client of anything: no fetch, no XHR, no websocket',
+      !html.includes('fetch(') &&
+        !html.includes('XMLHttpRequest') &&
+        !html.includes('WebSocket') &&
+        !html.includes('EventSource'),
+    );
+
+    // ── 3. It names this project's real ids — the ones the CLI reports.
+    const listed = {
+      signals: JSON.parse(cli(['list', 'signals', '--format', 'json']).stdout),
+      cases: JSON.parse(cli(['list', 'cases', '--format', 'json']).stdout),
+    };
+    check(
+      'it names this project’s real Signal and Case ids, the same ones `list` reports',
+      listed.signals.every((signal) => html.includes(signal.signal_id)) &&
+        listed.cases.every((entry) => html.includes(entry.case_id)),
+      `${listed.signals.length} signals, ${listed.cases.length} cases`,
+    );
+
+    // ── 4 and 5. No credential, and no absolute machine path.
+    const json = cli(['studio', '--format', 'json'], { env: withToken });
+    check(
+      'the credential in the environment appears nowhere in the page or the snapshot',
+      !html.includes(TOKEN) && !json.stdout.includes(TOKEN),
+    );
+    check(
+      'no absolute machine path reaches the page or the snapshot',
+      !html.includes(consumer) && !json.stdout.includes(consumer),
+    );
+
+    // ── 6. `--format json` prints the snapshot and writes no file.
+    rmSync(page, { force: true });
+    const jsonOnly = cli(['studio', '--format', 'json']);
+    check(
+      '`--format json` emits the snapshot and writes no file',
+      jsonOnly.status === 0 &&
+        JSON.parse(jsonOnly.stdout).snapshot.refresh_command === 'continuity studio' &&
+        !existsSync(page),
+      `exit ${jsonOnly.status}`,
+    );
+    cli(['studio']);
+
+    // ── 8. No form, and none of rule 11's forbidden claims.
+    check(
+      'the page contains no <form>, and nothing that could record anything',
+      !html.includes('<form'),
+    );
+    const claimed = FORBIDDEN_CLAIMS.filter((claim) =>
+      html.toLowerCase().includes(claim.phrase),
+    ).map((claim) => claim.phrase);
+    check(
+      'the page makes none of the forbidden claims of the wording rules',
+      claimed.length === 0,
+      claimed.join(', '),
+    );
+
+    // ── 9. The printed command line works. The Case above was never accepted,
+    //    so the page prints the line that would accept it — and it is marked
+    //    complete, which is a claim that it reproduces every input it needs.
+    const snapshot = JSON.parse(readFileSync(page, 'utf8').match(SNAPSHOT_PAYLOAD)[1]);
+    const pending = snapshot.cases.find((entry) => entry.case_id === caseId);
+    check(
+      'the page prints the line that would record the judgment this Case awaits',
+      pending?.next_command?.complete === true &&
+        pending.next_command.command === `continuity case accept ${caseId} --reason outcome-agreed`,
+      JSON.stringify(pending?.next_command ?? null),
+    );
+    const typed = cli(pending.next_command.command.split(' ').slice(1));
+    check(
+      'and typing it verbatim does exactly what the page said it would',
+      typed.status === 0 &&
+        JSON.parse(cli(['inspect', 'case', caseId, '--format', 'json']).stdout).acceptance ===
+          'accepted',
+      `exit ${typed.status}: ${typed.stderr}`,
+    );
+
+    // ── 7. It succeeds while a Run executes. Since C3 a short read command is
+    //    not turned away, and this is the second surface being exactly that.
+    const started = startAndDoNotWait(
+      cliBin,
+      ['run', 'start', '--case', caseId, '--procedure', CASE.procedure],
+      { cwd: consumer },
+    );
+    await waitForFile(running, { what: 'the declared suite to announce it had started' });
+    const during = cli(['studio']);
+    check(
+      '`continuity studio` succeeds while a Run executes, at exit 0',
+      during.status === 0,
+      `exit ${during.status}: ${during.stderr}`,
+    );
+    check(
+      'and the executing Run was not recorded as interrupted by the page beside it',
+      !ledgerEvents(
+        readFileSync(join(consumer, '.continuity', 'ledger', 'events.jsonl'), 'utf8'),
+      ).some((event) => event.type === 'run.interrupted'),
+    );
+    releaseNow();
+    const finished = await started.settled;
+    check(
+      'the Run finished normally with the reader beside it',
+      finished.status === 0,
+      `exit ${finished.status}: ${finished.stderr}`,
+    );
+
+    // The tree still holds nothing but `.continuity/`, and the page is ignored.
+    check(
+      'the consumer’s tree still holds nothing but .continuity/, and no page inside it',
+      porcelain(consumer, { expand: true }).every(
+        (path) => path.startsWith('.continuity') && !path.includes('diagnostics'),
+      ),
+      porcelain(consumer, { expand: true }).join(', '),
+    );
+  } finally {
+    releaseNow();
+    rmSync(rendezvous, { recursive: true, force: true });
+    disposeConsumer(consumer);
+  }
+}
+
+/** The one `application/json` element the page carries its snapshot in. */
+const SNAPSHOT_PAYLOAD =
+  /<script type="application\/json" id="continuity-snapshot">([\s\S]*?)<\/script>/;
+
 async function main() {
   console.log('Continuity — isolated consumer test (ADR-0006)\n');
 
@@ -4146,6 +4405,7 @@ async function main() {
     await runFrontDoorScenario(tarball);
     await runCandidateScenario(tarball);
     await runConcurrentOperationScenario(tarball);
+    await runSecondReaderScenario(tarball);
   } finally {
     rmSync(packDir, { recursive: true, force: true });
   }
