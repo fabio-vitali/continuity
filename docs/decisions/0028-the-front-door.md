@@ -648,15 +648,87 @@ exception, and none ever has.
 
 ### D-N. Nestfolio: no act at all, for the second increment running
 
-_Recorded at checkpoint 8._
+In this phase Nestfolio is **read-only evidence**: no file written, nothing
+committed, no acceptance, no ledger capture, and it was not even read. It stands
+at **nine unpushed commits with a clean tree**, exactly where increment 19 left
+it.
+
+D-A's cut of the Profile-declared connection is what keeps that true. A tracker
+field in `ProjectProfileProposal` would have put a discovered value into
+Nestfolio's next rescan, and its accepted Profile would have had to be
+superseded before its next real run — for a field it does not use.
+
+The real act deliberately involved **no consumer at all** (D-L), which is the
+other half of the same decision: what was under test is the adapter against the
+real provider, and a consumer would have added nothing to that and risk to the
+rest.
 
 ### D-O. Self-hosting: eleven facts, and this increment's own Case
 
-_Recorded at checkpoint 8._
+**Eleven, no twelfth, with the reason said.** This increment writes no new
+committed record in this repository beyond its own Case and ledger lines: the
+real act's record evaporated with its temporary project, and nothing here
+changes what this repository's own `.continuity/` holds. The candidate twelfth
+("every committed Brief still hashes to the digest its acceptance recorded") is
+still earned the day this repository delegates on itself. Guard 8's, 12's and
+13's coverage is already inside fact 6 ("the boundary guards pass"). The count
+is not a score: 13 and 15 declined one, 14 earned one, 16 re-shaped one, 17, 18,
+19 and 20 declined one.
+
+**This repository's increment-20 Case:** committed proposal
+`.continuity/cases/increment-20.case.json`, the same **eleven** conditions,
+opened with `case open --from` (invoked once), accepted with the human-floor
+Decision, and run on the already-accepted
+`project.increment-is-complete@1.0.0` — **bytes and digest untouched**. The ADR
+number derives as increment + 8 → **28**; no constant in `tools/self-host/`
+changed.
+
+`run-c9dd063a6d4e` verified **eleven of eleven**, each Check reading its own
+named assertion with its own Proof, and completed the Case.
+
+**Fact eleven is untouched**: no ledger was converted, no shape frozen, and the
+one seam stays the only one — the envelope's move to 0.6.0 was purely additive,
+so every committed line stayed byte-identical and stayed valid. The ledger now
+holds **489 events**.
 
 ### D-P. The documents this increment corrects
 
-_Recorded at checkpoint 8._
+All status and scope corrections, not re-readings:
+
+- **§4.6** — the credential rule arrived at **step 2**, not step 3. "Continuity
+  holds no credential at all today" is replaced by what is true: it **stores**
+  none and reads one from the environment at the moment of use, in a composition
+  root only — now **enforced** by the product's own refusal and by guards 11 and
+  12 rather than described.
+- **§4.7** — "Signals without trackers" became "Signals, with one tracker": a
+  poll exists and what it does and does not do is stated, a Signal is still an
+  ask, and there is still no webhook, inbox, delivery receipt, cursor, second
+  page, or timer.
+- **§6** — the header note now says Flow 1 is **half built**, and "no line has
+  been built toward any of them" is accurate for **steps 3 and 4 only**. Step 2's
+  bullet gained "landed in increment 20 (ADR-0028)" with what makes it
+  propose-only.
+- **§7** — the header records that entry 4 landed in increment 17 and entry 7 in
+  increment 20, and **entry 7's row** reads `Fired 2026-07-28; landed in
+increment 20 (ADR-0028)`, naming what arrived with it and what stayed cut.
+  **No trigger's wording moved, nothing left the ledger**, and entry 8 keeps its
+  own observed trigger.
+- **§9** — two trades added: the tracker credential is read at the moment of use
+  and stored nowhere, so the honest protections are a bounded scheme and a
+  printed host rather than a boundary; and a credential in a plaintext file
+  inside the operator's own repository root is reachable by a delegated worker
+  walking back through the clone's `origin` — §9's existing admission with a
+  shorter path than it had before step 1 shipped.
+- **The CLI help text**, where it enumerates commands: `continuity poll` with
+  the token, the least privilege, and the sentence that it opens nothing.
+- **The README gains "Connect your tracker"** — the consumer's own onboarding,
+  and the first product surface a third party reads. One command; the token in
+  one line; the minimum privilege in the provider's own vocabulary; where to keep
+  it, listed without ranking a platform, with the sentence that Continuity stores
+  none of it; the delegated-worker caution; and the limit that matters most,
+  said plainly.
+- `docs/product/` and `docs/architecture/` were checked for any remaining
+  sentence claiming Continuity cannot see a tracker. There is none.
 
 ## Mechanical deviations from the implementation handoff
 
@@ -723,12 +795,117 @@ exceptions.
 
 ## Consequences
 
-_Recorded at checkpoint 8._
+### Positive
+
+- **The product sentence is true end to end for the first time.** "Trackers
+  coordinate what teams want to do" was empty for nineteen increments. A tracker
+  now coordinates an ask, Continuity records it, a person decides what done
+  means and authorises the work, and the declared Checks verify it — demo
+  scenario P walks exactly that.
+- **Invariant 2's word "automatically" became true of something, and its second
+  half became structural.** Signals are now captured, deduplicated, correlated
+  and proposed automatically from an external source — and the module that does
+  it cannot reach anything that opens, accepts, or starts. Two independent
+  proofs: guard 13 over the imports, and a ledger-footprint test over the record.
+- **One ingress, provably.** A polled envelope is an envelope a human could have
+  typed, and both the domain tests and consumer scenario n resubmit one by hand
+  and watch it deduplicate. There is no second gateway to keep honest.
+- **The credential rule is enforced rather than promised.** §4.6's clause "never
+  enter … any agent's environment" is now a refusal a consumer meets at `init`,
+  because a command's environment is built from the reviewed allowlist and the
+  allowlist is the only door.
+- **The redaction layer got a genuine repair** it needed on the shipped path,
+  found by a test rather than by an incident.
+- **Guards went from eleven to thirteen**, and guard 9 now computes and prints
+  its own count, so a third network reach cannot arrive quietly.
+- **The chain grew 38 assertions (367 → 405) and a sixteenth demo ending**,
+  while a–m and A–O stayed byte-untouched.
+
+### Costs and risks
+
+- **`pnpm verify` now makes real HTTP requests to loopback.** Zero external
+  requests, and the chain still runs on a machine with no network — but the
+  claim "hermetic" now means "loopback only" rather than "no sockets", and that
+  had to be said out loud rather than left to be discovered.
+- **The fake tracker is built by the same repository that builds the adapter.**
+  This is the arc proof's sharpest standing limit, in a new place. The one real
+  poll narrows it a little and does not remove it.
+- **The real act is thin.** One provider, one container, zero open issues. It
+  proves authentication and the empty-result path and nothing about reading an
+  actual issue, and it is not covered by the arc proof.
+- **`GITHUB_TOKEN` is accepted as a fallback.** A read-only command run by a
+  human at a container they named makes an ambiently present token benign; a
+  credential that can write is a different question, and step 3 must decide it
+  again.
+- **A poll is not atomic.** Each Signal is its own transition. The cost is one
+  ledger replay per issue, bounded by the page bound — stated rather than hidden.
+- **One bounded page only.** A repository with more than a hundred open issues
+  is read partially, and the readout says so. Following pages is entry 8's.
+- **The domain gained an input the surface computes** (the committed Case
+  proposals). Small, and named, but it is a coupling that did not exist before.
 
 ## What this increment does not demonstrate
 
-_Recorded at checkpoint 8._
+**Exercised:** invariant 2 — Signals may be captured, deduplicated, correlated
+and proposed automatically and never gain authority — **for the first time from
+an external source**, on the hermetic path and once on the real one. Invariant
+3's deduplication across polls of the same tracker, and across an edit.
+Invariants 4 and 6, unchanged, in the demo's closing arc and in this repository's
+own increment-20 Case.
+
+**Not demonstrated:** the feedback loop and its guards (invariant 7), Run resume,
+semantic scan suggestions, Context Packs or Areas, escalation, retry, promotion
+or learning, HTTP/SSE/MCP/Studio-on-runtime, the SQLite read model, OTLP export,
+or multi-writer concurrency. The grounding Check still verifies quotation only.
+
+**What this increment specifically does not prove.** It does not prove Continuity
+can act on a tracker: it reads, and step 3 owns writing. It does not author a
+definition of done and never will. It does not follow a second page, see a closed
+issue, notice a deletion, or tell you what an edit changed. Its opt-in real act
+is one poll, one provider, one container, and is not covered by the arc proof.
+And the fake tracker is built by the same repository that builds the adapter.
+
+**No unattended consumer exists:** every Signal and every Run in every ledger was
+started by a human at a keyboard, and every commit in every tree was made by a
+human hand. **A poll is a command a human typed**, and what it produced was an
+ask with no authority.
+
+**Continuity invoked no model and spent nothing.** The one real act was one
+bounded authenticated `GET`.
 
 ## The increment-21 candidates
 
-_Recorded at checkpoint 8._
+1. **§6 step 3 — minimal external effects** (§7 entry 6, fired), and the next
+   step in the standing build order: the runner — never the agent — pushes the
+   candidate branch and opens the pull request under the **same per-run Decision
+   that authorized the run**, which says so in words before the run. The merge
+   stays human.
+
+2. **The credential question step 3 must decide again, which this increment
+   files as the sharper version of one already asked.** Step 2 needs a
+   credential that can only **read issues**; step 3 needs one that can **write a
+   branch and open a pull request**. Those are two different powers, and step 3
+   therefore has to decide whether they are **two credentials** — and if they
+   are, whether the product **names which one it is using for what**, because
+   the per-run Decision has to say in words what the push is authorized to do,
+   and "the token could also close your issues" would make that sentence false.
+   D-G's read-versus-write filing is the other half of this. **Nothing of it was
+   built here:** step 2's credential is read-only and one variable, and that is
+   the whole of it.
+
+3. **A real issue on the real path.** The one real poll exercised the
+   empty-result branch because both containers the owner has are empty. One open
+   issue in one of his own repositories would make the next real act read a real
+   node id, a real title, and the pull-request filter on the real path. Creating
+   one is **publishing**, so it is his to do, not a session's.
+
+4. **The model adapter has no request timeout**, and the tracker adapter does.
+   Filed as an observation here rather than fixed: it is a one-line asymmetry on
+   a path that has never hung, and it belongs to whichever increment next opens
+   that file.
+
+5. **A tracker container in accepted configuration** — cut here with its reason
+   (D-A), and filed with **§6 step 4**: a timer needs a stable container, and
+   that is the increment that will want it, along with the
+   container-to-credential mapping D-G deliberately left in the operator's
+   shell.
