@@ -328,7 +328,45 @@ both readings. Scenario **q** grew from 21 to **26** assertions and the suite fr
 
 ### D-J. The record's own weight — cut again, with a number
 
-_Filled in at checkpoint 5._
+ADR-0031 measured `continuity studio --format json` at **2.24 s** against
+**0.21 s** for `continuity list runs`, on 549 events, because the snapshot
+replays the ledger once per Signal, Case and Run — sixty-eight replays where
+`list` performs two.
+
+**Cut again, and this time with the number it would take.** There is no
+user-visible harm: a read command a person runs deliberately, at two and a half
+seconds, is inside what anyone accepts, and building the SQLite projection now
+would be exactly the speculative work §2 refuses.
+
+**The number recorded for the next session, and now in §7 entry 18's own row:**
+entry 18 fires when **any command a person runs in an ordinary loop exceeds five
+seconds** on this repository's real history, or when **`studio` exceeds ten**.
+Below that, the trigger has not fired.
+
+Re-measured at the end of this increment, on the same machine and in the same
+way, so the series has two points rather than one.
+
+### Measured baselines, two points
+
+Measured on this repository at the packed bundle, three runs each, warm.
+
+| What                                 | Increment 23 (549 events) | Increment 24 (579 events) |
+| ------------------------------------ | ------------------------- | ------------------------- |
+| `continuity list runs --format json` | **0.21 s**                | **0.21 s**                |
+| `continuity studio --format json`    | **2.24 s**                | **2.47 s**                |
+
+Increment 24's corpus: **579 events across 475 transition lines**, 23 Signals, 24
+Cases, 23 Runs — seventy replays where `list` performs two. The generated page is
+**726 KiB** from a **218 KiB** template.
+
+**The reading.** `list` did not move at all: its cost is two replays, and thirty
+more events is nothing against that. `studio` moved **+0.23 s for +30 events and
++2 records**, which is the shape the ADR-0031 measurement predicted — the cost
+scales with the **number of records**, not with the size of the ledger, because
+each record buys a whole replay. Extrapolating that slope, `studio` reaches the
+ten-second threshold somewhere around a hundred Runs on a comparable history.
+That is a real horizon rather than a feeling, it is several increments away, and
+**the trigger has not fired.**
 
 ### D-K. The Studio write path — the trigger has FIRED, and it is increment 25
 
@@ -459,7 +497,34 @@ status or check-run write in any tracked source) stands and is not touched.
 
 ### D-N. The proof set
 
-_Filled in at checkpoint 5._
+**No new consumer scenario and no new demo scenario**, each cut with its reason:
+
+- **no scenario r**: this increment adds no product surface. The publish path at
+  the packed CLI is scenario **o**, already green, and the only product change is
+  D-I's query, which scenario **q** already reaches. Scenarios stay **a–q**, with
+  **a–p byte-untouched** and **q** grown from 21 to 26 assertions (483 in total);
+- **no demo T**: demo **Q** already narrates a publish in plain words at the
+  packed CLI. What is new here lives in the opt-in runner, which by design has
+  never had a demo scenario, and in one real act, which a demo cannot reproduce.
+  **A–S are byte-untouched** and the count stays at **nineteen** endings. Demo S
+  and scenario q were checked specifically for the accepted-Brief gap sentence
+  ADR-0031 deviation 5 put on the page: **neither quoted it**, so neither became
+  false. The sentence lived in the view's own documentation, on the page, and in
+  `docs/product/review-guide.md`, and all three are corrected.
+
+**What carries the proof:** the arc proof's sixth branch, red first (D-E); the
+dress rehearsal against a loopback provider (D-F); the free refusal on the real
+path (D-G act one); and the act itself (D-G act two).
+
+**Hermeticity is unchanged: `pnpm verify` makes zero external network requests,
+loopback only.** Every act that reaches `api.github.com` is outside `verify`,
+deliberate, and recorded.
+
+`pnpm test:real-consumer` and `pnpm test:live` were **not run**, and this says so
+rather than leaving it unexplained: the arc proof is the runner's chain coverage —
+and this increment's own contribution to it is a branch proving that runner must
+never publish — while this increment's real acts are worth more than a repetition
+of increment 19's.
 
 ### D-O. Self-hosting: eleven facts, and this increment's own Case
 
