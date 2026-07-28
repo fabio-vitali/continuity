@@ -193,65 +193,6 @@ it — the same mechanism the sidecar install exists for. No path into either
 repository is encoded in any file in this repository; both are named in the
 environment at the moment of use.
 
-### D-F. The dress rehearsal, before anything real
-
-**Nestfolio's own committed publishing Procedure was run end to end against the
-loopback provider, from a disposable full `git clone` with all 4,193 commits of
-real history, before any command reached `api.github.com`.**
-
-Consumer scenario o and demo Q already prove a Procedure **of this shape**
-publishes. This proves that **this** Procedure, with this Brief, this Case
-proposal and these Checks, publishes — which is a different claim, and the one
-that mattered while the next run was still irreversible.
-
-**It found a real thing on the first attempt, which is the whole reason for
-doing it.** `case accept --may-publish` **resolves the publish target at
-acceptance time** — the container comes from the consumer's own `origin` through
-the publication port, so the approver reviews a permission that was resolved
-rather than typed — and it therefore reads the same provider configuration the
-Run will. Against a loopback fixture, accepting without
-`CONTINUITY_GITHUB_API_BASE` in the environment refuses by name:
-
-```text
-This repository's `origin` remote points at 127.0.0.1:56568, and this version
-publishes only to api.github.com or github.com. Pushing a branch to one provider
-and opening a pull request at another is not one effect, so it is refused rather
-than split. Nothing was published.
-```
-
-That is the product being right, and the rehearsal being useful: **an operator
-who configures the provider for the Run but not for the acceptance gets a refusal
-at the acceptance rather than a surprise later.** On the real path it does not
-arise — the default is `github.com` and Nestfolio's `origin` is `github.com` — so
-this is a rehearsal-only wrinkle, recorded because a session that hit it and said
-nothing would have hidden a real property of the grant.
-
-**With the acceptance configured, the whole arc held.** Both halves ran:
-
-- **the grantless Run refused before the worker ran**, naming the missing grant
-  and printing the `case accept … --may-publish` line, with the ledger not moving
-  by a single event;
-- **the granted Run exited 0 in 146.4 s**: execution succeeded, verification
-  passed, seventeen recorded steps (one delegation, one command, fourteen Check
-  records for the one declared check step, one publish), **14 of 14** declared
-  conditions passed by name.
-
-The real Claude Code worker Nestfolio declares — `claude -p --permission-mode
-acceptEdits --model sonnet`, billed to Fabio's Max subscription — did the work in
-a standalone clone and changed **one file, +16 −0**,
-`continuity/level-1/src/core.mjs`, exactly what the Brief asked. The candidate
-`refs/heads/continuity/candidate/run-fb0a44555369` was pushed at commit
-`8d0a41be`, the provider confirmed that sha at that ref, and the pull request came
-back `201` as number 1, state `open`. The published tree carried the worker's
-change while Nestfolio's own file did not.
-
-**And Nestfolio was untouched throughout**: HEAD unchanged, working tree exactly
-as it was, and **no `continuity/` ref anywhere in it** — the candidate went to the
-provider and never into the repository it was cloned from.
-
-The rehearsal is a **one-off act recorded here**, not a new chain script and not a
-new opt-in runner. Nothing of it is committed to this repository.
-
 ### D-D. The proving harness refuses to be the thing that publishes
 
 **`tools/real-consumer/run-real-consumer.mjs` refuses a declared `publish` step,
@@ -372,7 +313,62 @@ changes nothing.
 
 ### D-F. The dress rehearsal, before anything real
 
-_Filled in at checkpoint 6._
+**Nestfolio's own committed publishing Procedure was run end to end against the
+loopback provider, from a disposable full `git clone` with all 4,193 commits of
+real history, before any command reached `api.github.com`.**
+
+Consumer scenario o and demo Q already prove a Procedure **of this shape**
+publishes. This proves that **this** Procedure, with this Brief, this Case
+proposal and these Checks, publishes — which is a different claim, and the one
+that mattered while the next run was still irreversible.
+
+**It found a real thing on the first attempt, which is the whole reason for
+doing it.** `case accept --may-publish` **resolves the publish target at
+acceptance time** — the container comes from the consumer's own `origin` through
+the publication port, so the approver reviews a permission that was resolved
+rather than typed — and it therefore reads the same provider configuration the
+Run will. Against a loopback fixture, accepting without
+`CONTINUITY_GITHUB_API_BASE` in the environment refuses by name:
+
+```text
+This repository's `origin` remote points at 127.0.0.1:56568, and this version
+publishes only to api.github.com or github.com. Pushing a branch to one provider
+and opening a pull request at another is not one effect, so it is refused rather
+than split. Nothing was published.
+```
+
+That is the product being right, and the rehearsal being useful: **an operator
+who configures the provider for the Run but not for the acceptance gets a refusal
+at the acceptance rather than a surprise later.** On the real path it does not
+arise — the default is `github.com` and Nestfolio's `origin` is `github.com` — so
+this is a rehearsal-only wrinkle, recorded because a session that hit it and said
+nothing would have hidden a real property of the grant.
+
+**With the acceptance configured, the whole arc held.** Both halves ran:
+
+- **the grantless Run refused before the worker ran**, naming the missing grant
+  and printing the `case accept … --may-publish` line, with the ledger not moving
+  by a single event;
+- **the granted Run exited 0 in 146.4 s**: execution succeeded, verification
+  passed, seventeen recorded steps (one delegation, one command, fourteen Check
+  records for the one declared check step, one publish), **14 of 14** declared
+  conditions passed by name.
+
+The real Claude Code worker Nestfolio declares — `claude -p --permission-mode
+acceptEdits --model sonnet`, billed to Fabio's Max subscription — did the work in
+a standalone clone and changed **one file, +16 −0**,
+`continuity/level-1/src/core.mjs`, exactly what the Brief asked. The candidate
+`refs/heads/continuity/candidate/run-fb0a44555369` was pushed at commit
+`8d0a41be`, the provider confirmed that sha at that ref, and the pull request came
+back `201` as number 1, state `open`. The published tree carried the worker's
+change while Nestfolio's own file did not.
+
+**And Nestfolio was untouched throughout**: HEAD unchanged, working tree exactly
+as it was, and **no `continuity/` ref anywhere in it** — the candidate went to the
+provider and never into the repository it was cloned from.
+
+The rehearsal is a **one-off act recorded here**, not a new chain script and not a
+new opt-in runner. Nothing of it is committed to this repository.
 
 ### D-G. The real path, in two acts
 
@@ -783,11 +779,105 @@ of increment 19's.
 
 ### D-O. Self-hosting: eleven facts, and this increment's own Case
 
-_Filled in at checkpoint 9._
+**Eleven, no twelfth, with the reason said**: a real publish against a foreign
+consumer is not a fact about **this** repository's own records. A self-hosting
+fact asserting that something happened in Nestfolio would be a test of the
+product wearing a self-hosting fact's clothes. The count is not a score: 13, 15,
+17, 18, 19, 20, 21, 22, 23 and now 24 declined one; 14 earned one; 16 re-shaped
+one; 21 sharpened one.
+
+**Fact eleven is untouched**: no ledger was converted, no shape frozen, and the
+one seam stays the only one — every change here is additive.
+
+**This repository's increment-24 Case:** committed proposal
+`.continuity/cases/increment-24.case.json` with **eleven** conditions, opened
+with `case open --from` from Signal `sig-1c7e42e05c56`, accepted with the
+human-floor Decision `dec-064c35ea192b` **and without any grant** — `publish_grant`
+reads `null`, because **this repository publishes nothing** — and run on the
+already-accepted `project.increment-is-complete@1.0.0` with its bytes and digest
+untouched. `run-09580ba85936`, **eleven of eleven passed with Proof**, the Case
+complete. The ADR number derives as increment + 8 → **32**; no constant in
+`tools/self-host/` changed.
 
 ### D-P. What is carried forward, and must not be silently lost
 
-_Filled in at checkpoint 9._
+Each is filed with a trigger:
+
+- **the Studio write path and entry 11** — **no longer carried, because the
+  trigger fired** (D-K). It is increment 25's subject and
+  `~/continuity-handoffs/inc25-design.md` is its brief;
+- **the Attention listing as a destination** (ADR-0031 D-J), trigger: the first
+  time the operator cannot find what needs judgment from the Cases and Runs
+  views. §8's seventeen-kind taxonomy stays deleted. Worth re-examining in
+  increment 25, because a Studio that acts is the first increment in which it
+  could earn itself;
+- **the snapshot DTO's schema trigger** (ADR-0031 D-E), trigger: a second
+  consumer outside this repository reading it. D-I added a field to it and does
+  **not** change this — the DTO still has one consumer, shipping in the same
+  binary. A local API serving the snapshot over a socket may be that second
+  consumer, which increment 25 must decide;
+- **the ledger replay baseline** (D-J), now with **two** measurements and a
+  stated threshold in §7 entry 18's own row: five seconds for an ordinary-loop
+  command, ten for `studio`;
+- **the two §16.2 rows** (D-L item 4), both re-read here and both still standing,
+  each with its reason;
+- **reading a real issue** (D-H), trigger: **a container with an open issue**.
+  This increment's poll found none, so it did not close it;
+- **the feedback loop** (D-L item 2), newly filed as §7 entry 19, trigger: the
+  first time a Run's own outcome must re-enter the Inbox without a human
+  retyping it;
+- **Run resume** (D-L item 3), recorded as a discrepancy between the operating
+  contract's durable invariant list and the product, **for Fabio to settle**;
+- **the publish authorization is spent.** It covered one act, once, and that act
+  has been performed. It does not carry forward to increment 25 or to any other
+  session.
+
+## Consequences
+
+**What is now true that was not.** Continuity has published. On
+2026-07-28 it pushed `refs/heads/continuity/candidate/run-fe8ec336d26a` to
+`github.com/fabio-vitali/nestfolio` and opened pull request **#41** there, itself,
+from inside a Run, under a Decision a person recorded before the Run and which
+named the effect in words. The product's own sentence — a tracker coordinates an
+ask, Continuity records the acceptance, the authorization, the run and the
+verification, and a human merges the candidate — is **true outside a laboratory,
+once**. The first irreversible effect in this product's history is on the record,
+labelled `reversible: false`.
+
+**What is now true about the development harness.** The opt-in real-consumer
+runner has an **eighth refusal mode** and can never be the thing that publishes,
+under any setting. The arc proof holds **six** branches and **58** assertions. The
+Studio's Project view lists accepted Briefs, and the page states no gap it does
+not have.
+
+**What did not change.** No noun, event, record, Decision kind, Check, run state,
+reason code, executor, exit code or CLI verb. No schema, envelope or contract
+version: envelope **0.7.0**, procedure-definition **0.4.0**, run-explanation
+**0.3.0**, semantic convention **0.3.0**. Guards stay at **fifteen**, guard 1 at
+**zero exceptions**, guard 9's allowlist at **three**, guard 14 untouched. The
+`.gitignore` Continuity writes is byte-unchanged. Scenarios **a–p** and demos
+**A–S** are byte-untouched. **Nothing was pushed, tagged or opened in this
+repository.**
+
+**What this increment specifically does not prove.**
+
+- **A pull request is not a merge.** What exists on the provider is a candidate a
+  human may merge or close. Continuity records neither and can do neither. The
+  loop's last link is, and stays, a person's.
+- **No human review is recorded.** Nothing about pull request #41 says anyone
+  read it, and the body says so itself.
+- **The feedback loop does not close.** Continuity's own pull request will not be
+  observed by the next poll, because the poll skips pull requests by design
+  (D-L, §7 entry 19).
+- **One real act is one real act.** It proves this machine, this credential, this
+  clock, this provider, on this day — nothing about a second consumer, a second
+  machine, or a failure mode that did not happen. In particular the half-failure
+  path (push succeeds, pull request refused) was proven only against a fixture.
+- **Continuity still has never read a real issue.** The poll found none, twice
+  now.
+- **A person who will not operate a CLI still cannot operate Continuity.** Entry
+  12's first clause is still unsatisfied; increment 25 is what closes it.
+- **No unattended consumer exists.** No timer has ever run, on any machine.
 
 ## Mechanical deviations from the handoff
 
@@ -801,11 +891,30 @@ change.
    requires the tree to be clean, and reverting it would make Nx prompt again.
    The operating contract's rule is to preserve unrelated user-owned changes, and
    committing it preserves it.
-
-## Consequences
-
-_Filled in at checkpoint 9._
+2. **Less of Nestfolio's authorized scope was used than D-C allowed.** The
+   handoff authorized a new Brief and a new Case proposal there; neither was
+   written, because Nestfolio already carries both and both were accepted by
+   Fabio's own hand in increment 19. Recorded in D-C with the reasoning: the
+   authorized scope is a maximum, not a quota, and using less of it makes the
+   acceptances behind the real publish his rather than this session's.
+3. **The eighth refusal mode is pinned in two places, not one.** D-E asked for
+   the arc proof's sixth branch. It also landed in
+   `tools/real-consumer/refusal.test.ts`, where the other seven modes live, as
+   two further tests — one for the refusal's words and one asserting it is
+   unconditional. The arc proof is the end-to-end proof against a real twin; the
+   unit tests are where a reader looks for the family.
+4. **Checkpoints 7 and 8 landed in one commit.** They are two acts against the
+   same Case, minutes apart, and committing between them would have left a
+   committed state in which a Case had been accepted for publication and the act
+   was neither performed nor refused. The two acts are recorded separately in
+   D-G.
 
 ## Measured baselines
 
-_Filled in at checkpoint 5._
+See D-J. Two points now exist rather than one, both measured on this repository
+at the packed bundle, three runs each, warm:
+
+| What                                 | Increment 23 (549 events) | Increment 24 (579 events) |
+| ------------------------------------ | ------------------------- | ------------------------- |
+| `continuity list runs --format json` | **0.21 s**                | **0.21 s**                |
+| `continuity studio --format json`    | **2.24 s**                | **2.47 s**                |
