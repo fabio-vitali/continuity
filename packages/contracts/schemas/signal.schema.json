@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://continuity.local/schemas/signal.schema.json",
   "title": "Continuity Signal",
-  "description": "Review-draft CloudEvents 1.0-compatible Signal envelope for Stage 0.",
+  "description": "Review-draft CloudEvents 1.0-compatible Signal envelope for Stage 0. This is the only ingress: `continuity poll` submits exactly this shape through exactly the same gateway `continuity signal submit` uses, so a polled Signal is an envelope a human could have typed, and a poll has no privileged path (ADR-0028 D-E).",
   "type": "object",
   "required": [
     "specversion",
@@ -38,7 +38,8 @@
         "summary": { "type": "string", "minLength": 1 },
         "fingerprint": { "type": "string", "minLength": 1 },
         "mutation_authority": { "const": false },
-        "evidence_refs": { "type": "array", "items": { "type": "string" } }
+        "evidence_refs": { "type": "array", "items": { "type": "string" } },
+        "external_ref": { "$ref": "./common.schema.json#/$defs/external_ref" }
       },
       "additionalProperties": true
     }

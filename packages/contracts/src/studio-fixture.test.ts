@@ -370,8 +370,15 @@ describe('Studio fixture contract', () => {
     const schema = JSON.parse(
       readFileSync(new URL('../schemas/signal.schema.json', import.meta.url), 'utf8'),
     );
+    // The envelope references the shared definitions since 0.6.0: its `data`
+    // may carry the external reference a poll observed (ADR-0028 D-D), defined
+    // once in `common` and shared with the accepted record.
+    const common = JSON.parse(
+      readFileSync(new URL('../schemas/common.schema.json', import.meta.url), 'utf8'),
+    );
     const ajv = new Ajv2020({ strict: true });
     addFormats(ajv);
+    ajv.addSchema(common);
     const validate = ajv.compile(schema);
 
     for (const signal of studioFixture.signals) {

@@ -4,10 +4,10 @@
 /* eslint-disable @typescript-eslint/no-empty-object-type */
 
 /**
- * One accepted domain event. The ledger persists one transition per line — the complete list of envelopes one append accepted — and `seq` is assigned by the ledger and is monotonic across transitions (ADR-0024 D-B). The vocabulary is scoped by version: an event validates against the shape its own epoch wrote, so historical events stay valid forever without the current vocabulary having to admit retired names. The rule that decides whether a shape is frozen or widened (ADR-0025): a change that retires or alters an existing field freezes the old shape as its own `-through-<version>` schema; a purely additive change widens the current shape's version range instead, because nothing becomes unreadable and nothing retired becomes writable. 0.5.0 is additive throughout — `brief.accepted`, the `delegation` executor, and the fields a delegated run records.
+ * One accepted domain event. The ledger persists one transition per line — the complete list of envelopes one append accepted — and `seq` is assigned by the ledger and is monotonic across transitions (ADR-0024 D-B). The vocabulary is scoped by version: an event validates against the shape its own epoch wrote, so historical events stay valid forever without the current vocabulary having to admit retired names. The rule that decides whether a shape is frozen or widened (ADR-0025): a change that retires or alters an existing field freezes the old shape as its own `-through-<version>` schema; a purely additive change widens the current shape's version range instead, because nothing becomes unreadable and nothing retired becomes writable. 0.5.0 is additive throughout — `brief.accepted`, the `delegation` executor, and the fields a delegated run records. 0.6.0 is additive too, and is one field: the optional `external_ref` a polled Signal carries (ADR-0028 D-D). By the rule above it moves the version because `envelope_signal_captured` is version-ranged and reaches it; because nothing is retired or altered, no shape freezes and every writable range simply widens.
  */
 export type EventEnvelope = {
-  schema_version: '0.1.0' | '0.2.0' | '0.3.0' | '0.4.0' | '0.5.0';
+  schema_version: '0.1.0' | '0.2.0' | '0.3.0' | '0.4.0' | '0.5.0' | '0.6.0';
   seq: number;
   event_id: string;
   at: string;
@@ -179,7 +179,7 @@ export interface ProfileAcceptedDataThrough03 {
   supersedes_profile_id?: string;
 }
 export interface EnvelopeProfileAccepted {
-  schema_version: '0.4.0' | '0.5.0';
+  schema_version: '0.4.0' | '0.5.0' | '0.6.0';
   type: 'profile.accepted';
   data: ProfileAcceptedData;
 }
@@ -311,7 +311,7 @@ export interface SignalAcceptedData {
   signal: SignalRecord;
 }
 /**
- * An accepted Signal. It carries bounded facts and a digest of its envelope; it never carries mutation authority.
+ * An accepted Signal. It carries bounded facts and a digest of its envelope; it never carries mutation authority. Since 0.6.0 it may also carry the immutable external reference a poll observed (ADR-0028 D-D) — optional, because a Signal a human typed has no origin outside this machine, and because every Signal written before polling existed is exactly this shape without it.
  */
 export interface SignalRecord {
   signal_id: string;
@@ -331,9 +331,39 @@ export interface SignalRecord {
   causation_id: string;
   trace_id: string;
   evidence_refs: string[];
+  external_ref?: ExternalRef;
+}
+/**
+ * Where an observed Signal came from, in a provider's own terms (ADR-0028 D-D). It is an origin and nothing else: it confers no authority, names no Case, and is never accepted scope. Two of its fields are immutable and two are not, and the difference is the whole point — `item_id` is the provider's own immutable object identity and is what a fingerprint is built from, while `container` and `display_key` are mutable display values a rename or a renumber may change. Every field is required and the object is closed, so what the catalog defers (a connection identity, a tenant, a role vocabulary, a provider revision token) has nowhere to land.
+ */
+export interface ExternalRef {
+  /**
+   * One value. A second provider is an explicit later decision, never an accident.
+   */
+  provider: 'github';
+  /**
+   * The repository the human named, as `<owner>/<repo>`. Display, and mutable: a rename changes it and changes nothing else.
+   */
+  container: string;
+  /**
+   * The provider's immutable node id. This is the identity: the fingerprint is built from it alone, so an edit, a rename, or a renumber is still the same ask.
+   */
+  item_id: string;
+  /**
+   * The issue number as a string. Mutable and labelled as such on every surface that shows it.
+   */
+  display_key: string;
+  /**
+   * Display and navigation only. Nothing resolves it, and nothing reads it back.
+   */
+  url: string;
+  /**
+   * A digest over the material fields the provider reported (title and body), canonically joined. It makes a content change detectable without the content ever being stored: the body never leaves the adapter, and the tracker owns the current text.
+   */
+  observed_content_digest: string;
 }
 export interface EnvelopeSignalCaptured {
-  schema_version: '0.4.0' | '0.5.0';
+  schema_version: '0.4.0' | '0.5.0' | '0.6.0';
   type: 'signal.captured';
   data: SignalCapturedData;
 }
@@ -437,7 +467,7 @@ export interface CaseThrough03 {
   acceptance_decision_id?: string;
 }
 export interface EnvelopeCaseOpened {
-  schema_version: '0.4.0' | '0.5.0';
+  schema_version: '0.4.0' | '0.5.0' | '0.6.0';
   type: 'case.opened';
   data: CaseOpenedData;
 }
@@ -577,7 +607,7 @@ export interface RunThrough03 {
   causation_id: string;
 }
 export interface EnvelopeRunStarted {
-  schema_version: '0.4.0' | '0.5.0';
+  schema_version: '0.4.0' | '0.5.0' | '0.6.0';
   type: 'run.started';
   data: RunStartedData;
 }
@@ -774,7 +804,7 @@ export interface AgentAnswer {
     | [string, string, string, string, string];
 }
 export interface EnvelopeRunStepCompleted {
-  schema_version: '0.4.0' | '0.5.0';
+  schema_version: '0.4.0' | '0.5.0' | '0.6.0';
   type: 'run.step.completed';
   data: RunStepCompletedData;
 }
@@ -960,7 +990,7 @@ export interface RunCompletedDataThrough03 {
   checks_passed: boolean;
 }
 export interface EnvelopeRunCompleted {
-  schema_version: '0.4.0' | '0.5.0';
+  schema_version: '0.4.0' | '0.5.0' | '0.6.0';
   type: 'run.completed';
   data: RunCompletedData;
 }

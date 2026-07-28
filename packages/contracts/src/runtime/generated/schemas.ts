@@ -361,6 +361,56 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
         },
         additionalProperties: false,
       },
+      external_ref: {
+        description:
+          "Where an observed Signal came from, in a provider's own terms (ADR-0028 D-D). It is an origin and nothing else: it confers no authority, names no Case, and is never accepted scope. Two of its fields are immutable and two are not, and the difference is the whole point — `item_id` is the provider's own immutable object identity and is what a fingerprint is built from, while `container` and `display_key` are mutable display values a rename or a renumber may change. Every field is required and the object is closed, so what the catalog defers (a connection identity, a tenant, a role vocabulary, a provider revision token) has nowhere to land.",
+        type: 'object',
+        required: [
+          'provider',
+          'container',
+          'item_id',
+          'display_key',
+          'url',
+          'observed_content_digest',
+        ],
+        properties: {
+          provider: {
+            description:
+              'One value. A second provider is an explicit later decision, never an accident.',
+            enum: ['github'],
+          },
+          container: {
+            description:
+              'The repository the human named, as `<owner>/<repo>`. Display, and mutable: a rename changes it and changes nothing else.',
+            type: 'string',
+            minLength: 1,
+          },
+          item_id: {
+            description:
+              "The provider's immutable node id. This is the identity: the fingerprint is built from it alone, so an edit, a rename, or a renumber is still the same ask.",
+            type: 'string',
+            minLength: 1,
+          },
+          display_key: {
+            description:
+              'The issue number as a string. Mutable and labelled as such on every surface that shows it.',
+            type: 'string',
+            minLength: 1,
+          },
+          url: {
+            description:
+              'Display and navigation only. Nothing resolves it, and nothing reads it back.',
+            type: 'string',
+            minLength: 1,
+          },
+          observed_content_digest: {
+            description:
+              'A digest over the material fields the provider reported (title and body), canonically joined. It makes a content change detectable without the content ever being stored: the body never leaves the adapter, and the tracker owns the current text.',
+            $ref: '#/$defs/sha256_digest',
+          },
+        },
+        additionalProperties: false,
+      },
       capture_policy: { enum: ['minimal', 'standard', 'diagnostic'] },
       project_mode: { enum: ['observe', 'guide', 'execute'] },
     },
@@ -623,7 +673,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
     $id: 'https://continuity.local/schemas/event-envelope.schema.json',
     title: 'EventEnvelope',
     description:
-      "One accepted domain event. The ledger persists one transition per line — the complete list of envelopes one append accepted — and `seq` is assigned by the ledger and is monotonic across transitions (ADR-0024 D-B). The vocabulary is scoped by version: an event validates against the shape its own epoch wrote, so historical events stay valid forever without the current vocabulary having to admit retired names. The rule that decides whether a shape is frozen or widened (ADR-0025): a change that retires or alters an existing field freezes the old shape as its own `-through-<version>` schema; a purely additive change widens the current shape's version range instead, because nothing becomes unreadable and nothing retired becomes writable. 0.5.0 is additive throughout — `brief.accepted`, the `delegation` executor, and the fields a delegated run records.",
+      "One accepted domain event. The ledger persists one transition per line — the complete list of envelopes one append accepted — and `seq` is assigned by the ledger and is monotonic across transitions (ADR-0024 D-B). The vocabulary is scoped by version: an event validates against the shape its own epoch wrote, so historical events stay valid forever without the current vocabulary having to admit retired names. The rule that decides whether a shape is frozen or widened (ADR-0025): a change that retires or alters an existing field freezes the old shape as its own `-through-<version>` schema; a purely additive change widens the current shape's version range instead, because nothing becomes unreadable and nothing retired becomes writable. 0.5.0 is additive throughout — `brief.accepted`, the `delegation` executor, and the fields a delegated run records. 0.6.0 is additive too, and is one field: the optional `external_ref` a polled Signal carries (ADR-0028 D-D). By the rule above it moves the version because `envelope_signal_captured` is version-ranged and reaches it; because nothing is retired or altered, no shape freezes and every writable range simply widens.",
     type: 'object',
     required: [
       'schema_version',
@@ -638,7 +688,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       'data',
     ],
     properties: {
-      schema_version: { enum: ['0.1.0', '0.2.0', '0.3.0', '0.4.0', '0.5.0'] },
+      schema_version: { enum: ['0.1.0', '0.2.0', '0.3.0', '0.4.0', '0.5.0', '0.6.0'] },
       seq: { type: 'integer', minimum: 1 },
       event_id: { $ref: './common.schema.json#/$defs/entity_id' },
       at: { $ref: './common.schema.json#/$defs/iso_date_time' },
@@ -715,7 +765,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       envelope_profile_accepted: {
         type: 'object',
         properties: {
-          schema_version: { enum: ['0.4.0', '0.5.0'] },
+          schema_version: { enum: ['0.4.0', '0.5.0', '0.6.0'] },
           type: { const: 'profile.accepted' },
           data: { $ref: './event-profile-accepted.schema.json' },
         },
@@ -749,7 +799,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       envelope_signal_captured: {
         type: 'object',
         properties: {
-          schema_version: { enum: ['0.4.0', '0.5.0'] },
+          schema_version: { enum: ['0.4.0', '0.5.0', '0.6.0'] },
           type: { const: 'signal.captured' },
           data: { $ref: './event-signal-captured.schema.json' },
         },
@@ -775,7 +825,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       envelope_case_opened: {
         type: 'object',
         properties: {
-          schema_version: { enum: ['0.4.0', '0.5.0'] },
+          schema_version: { enum: ['0.4.0', '0.5.0', '0.6.0'] },
           type: { const: 'case.opened' },
           data: { $ref: './event-case-opened.schema.json' },
         },
@@ -801,7 +851,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       envelope_run_started: {
         type: 'object',
         properties: {
-          schema_version: { enum: ['0.4.0', '0.5.0'] },
+          schema_version: { enum: ['0.4.0', '0.5.0', '0.6.0'] },
           type: { const: 'run.started' },
           data: { $ref: './event-run-started.schema.json' },
         },
@@ -819,7 +869,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       envelope_run_step_completed: {
         type: 'object',
         properties: {
-          schema_version: { enum: ['0.4.0', '0.5.0'] },
+          schema_version: { enum: ['0.4.0', '0.5.0', '0.6.0'] },
           type: { const: 'run.step.completed' },
           data: { $ref: './event-run-step-completed.schema.json' },
         },
@@ -845,7 +895,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       envelope_run_completed: {
         type: 'object',
         properties: {
-          schema_version: { enum: ['0.4.0', '0.5.0'] },
+          schema_version: { enum: ['0.4.0', '0.5.0', '0.6.0'] },
           type: { const: 'run.completed' },
           data: { $ref: './event-run-completed.schema.json' },
         },
@@ -2459,7 +2509,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
     $id: 'https://continuity.local/schemas/signal-record.schema.json',
     title: 'SignalRecord',
     description:
-      'An accepted Signal. It carries bounded facts and a digest of its envelope; it never carries mutation authority.',
+      'An accepted Signal. It carries bounded facts and a digest of its envelope; it never carries mutation authority. Since 0.6.0 it may also carry the immutable external reference a poll observed (ADR-0028 D-D) — optional, because a Signal a human typed has no origin outside this machine, and because every Signal written before polling existed is exactly this shape without it.',
     type: 'object',
     required: [
       'signal_id',
@@ -2496,6 +2546,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       causation_id: { $ref: './common.schema.json#/$defs/correlation_id' },
       trace_id: { $ref: './common.schema.json#/$defs/trace_id' },
       evidence_refs: { type: 'array', items: { type: 'string' } },
+      external_ref: { $ref: './common.schema.json#/$defs/external_ref' },
     },
     additionalProperties: false,
   },
@@ -2503,7 +2554,8 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
     $schema: 'https://json-schema.org/draft/2020-12/schema',
     $id: 'https://continuity.local/schemas/signal.schema.json',
     title: 'Continuity Signal',
-    description: 'Review-draft CloudEvents 1.0-compatible Signal envelope for Stage 0.',
+    description:
+      'Review-draft CloudEvents 1.0-compatible Signal envelope for Stage 0. This is the only ingress: `continuity poll` submits exactly this shape through exactly the same gateway `continuity signal submit` uses, so a polled Signal is an envelope a human could have typed, and a poll has no privileged path (ADR-0028 D-E).',
     type: 'object',
     required: [
       'specversion',
@@ -2540,6 +2592,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
           fingerprint: { type: 'string', minLength: 1 },
           mutation_authority: { const: false },
           evidence_refs: { type: 'array', items: { type: 'string' } },
+          external_ref: { $ref: './common.schema.json#/$defs/external_ref' },
         },
         additionalProperties: true,
       },

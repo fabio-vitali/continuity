@@ -84,7 +84,59 @@ _Recorded at checkpoint 3._
 
 ### D-D. The immutable external reference, and the version it moves
 
-_Recorded at checkpoint 2._
+`signal-record.schema.json` gains **one optional, closed** object,
+`external_ref`, defined once in `common.schema.json#/$defs` and `$ref`d from
+both the accepted record and the ingress envelope's `data`:
+
+| field                     | meaning                                                              |
+| ------------------------- | -------------------------------------------------------------------- |
+| `provider`                | enum, one value: `github`                                            |
+| `container`               | the `<owner>/<repo>` the human named — **display, mutable**          |
+| `item_id`                 | the **immutable provider node id** — the identity                    |
+| `display_key`             | the issue number as a string — **mutable, labelled**                 |
+| `url`                     | display and navigation only                                          |
+| `observed_content_digest` | sha256 over the material fields (title and body), canonically joined |
+
+Every field is **required** and the object is **closed**, which is what turns
+D-A's cuts into facts rather than conventions: `role`, `connection_id`,
+`account_or_site_id` and `observed_revision` have nowhere to land, and neither
+does the issue body. A test walks all four and asserts each is refused.
+
+**The version moved, under ADR-0025's own rule, applied as a test rather than
+by guesswork.** The rule: the envelope version moves if and only if an addition
+changes the admissible content of a shape whose `schema_version` is
+version-ranged in the `oneOf`. The test computes which version-ranged branches
+reach `common.schema.json#/$defs/external_ref` and finds **two**, of which only
+one decides anything:
+
+- `envelope_signal_captured` — a **current** shape, the one a poll writes. The
+  rule fires here, so `CURRENT_EVENT_SCHEMA_VERSION` becomes **0.6.0**;
+- `envelope_signal_accepted_through_0_3` — the frozen branch of the **retired**
+  `signal.accepted` type, which happens to reference the same shared
+  `SignalRecord`. No current-version envelope admits that type at all, so
+  nothing can write an external reference through it. The test asserts that
+  too, so the reasoning is checked rather than argued.
+
+Because the change is **purely additive** — one optional field, nothing retired
+or altered — **nothing froze**. No new `-through-<version>` schema was written;
+the six still-writable version ranges simply widened to admit `0.6.0`, the six
+frozen `-through-0-3` branches were untouched, and the branch count stayed at
+twenty-two. A `signal.captured` with no external reference — every one written
+in nineteen increments — is still valid at 0.4.0, 0.5.0 and 0.6.0.
+
+**Procedure-definition stays 0.4.0, run-explanation stays 0.3.0, and the
+semantic convention stays 0.3.0**: a poll adds no Procedure step, no explanation
+field, and no span attribute — the existing signal attributes are what it sets.
+A test states the first two so that moving one later is a decision rather than a
+side effect.
+
+**The Signal carries the reference; nothing else does.** No new noun (the nouns
+stay at eight plus the Brief), no new event type, no new Decision kind, no new
+Check, no new executor, no new run state.
+
+**No ledger is converted and the one seam stays the only one.** Additive
+widening means every committed line stays byte-identical and stays valid;
+increment 16's conversion remains the only seam this project has ever made.
 
 ### D-E. The fingerprint, the edit, and the correlation
 

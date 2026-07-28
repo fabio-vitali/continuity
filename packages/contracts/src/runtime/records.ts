@@ -270,19 +270,21 @@ export type DomainEventType = DomainEventPayload['type'];
  * wrote stay `0.3.0`, the lines increment 16 wrote stay `0.4.0` — the version
  * that split the Case's and the Run's fused enums, named the Run's source
  * revision, and spoke `signal.captured` and `inference` — and every event
- * written from increment 17 onwards declares `0.5.0`, the version that speaks
- * `brief.accepted` and `delegation`. Nothing already written is rewritten or
- * re-validated against a narrower contract (ADR-0011 D6, ADR-0024 D-A): the
- * envelope scopes each shape to the versions that wrote it, so retired
- * vocabulary stays readable without staying writable. 0.5.0 is **additive
- * only**, so it widens the current shapes' version range rather than freezing
- * them (ADR-0025): nothing became unreadable, and nothing retired became
- * writable.
+ * written by increments 17–19 declares `0.5.0`, the version that speaks
+ * `brief.accepted` and `delegation` — and every event written from increment 20
+ * onwards declares `0.6.0`, the version at which a Signal may carry the
+ * immutable external reference a poll observed. Nothing already written is
+ * rewritten or re-validated against a narrower contract (ADR-0011 D6, ADR-0024
+ * D-A): the envelope scopes each shape to the versions that wrote it, so retired
+ * vocabulary stays readable without staying writable. 0.5.0 and 0.6.0 are both
+ * **additive only**, so each widened the current shapes' version range rather
+ * than freezing them (ADR-0025, ADR-0028): nothing became unreadable, and
+ * nothing retired became writable.
  */
 export type EventSchemaVersion = EventEnvelopeJson['schema_version'];
 
 /** The version every newly written event declares. */
-export const CURRENT_EVENT_SCHEMA_VERSION = '0.5.0' satisfies EventSchemaVersion;
+export const CURRENT_EVENT_SCHEMA_VERSION = '0.6.0' satisfies EventSchemaVersion;
 
 /** Envelope fields the ledger assigns, separated from the caller-supplied ones. */
 export interface EventEnvelopeHeader {

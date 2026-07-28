@@ -1161,7 +1161,7 @@ describe('the three planes stay separate', () => {
     // and the answer's own content address is compared rather than elided.
     expect(ledgers[0]).toContain('"executor":"inference"');
     expect(ledgers[0]).toContain('"kind":"agent-answer"');
-    expect(ledgers[0]).toContain('"schema_version":"0.5.0"');
+    expect(ledgers[0]).toContain('"schema_version":"0.6.0"');
     expect(new Set(ledgers.map(withoutExecutionTiming)).size).toBe(1);
   }, 120000);
 

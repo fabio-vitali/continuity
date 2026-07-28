@@ -99,6 +99,49 @@
       },
       "additionalProperties": false
     },
+    "external_ref": {
+      "description": "Where an observed Signal came from, in a provider's own terms (ADR-0028 D-D). It is an origin and nothing else: it confers no authority, names no Case, and is never accepted scope. Two of its fields are immutable and two are not, and the difference is the whole point — `item_id` is the provider's own immutable object identity and is what a fingerprint is built from, while `container` and `display_key` are mutable display values a rename or a renumber may change. Every field is required and the object is closed, so what the catalog defers (a connection identity, a tenant, a role vocabulary, a provider revision token) has nowhere to land.",
+      "type": "object",
+      "required": [
+        "provider",
+        "container",
+        "item_id",
+        "display_key",
+        "url",
+        "observed_content_digest"
+      ],
+      "properties": {
+        "provider": {
+          "description": "One value. A second provider is an explicit later decision, never an accident.",
+          "enum": ["github"]
+        },
+        "container": {
+          "description": "The repository the human named, as `<owner>/<repo>`. Display, and mutable: a rename changes it and changes nothing else.",
+          "type": "string",
+          "minLength": 1
+        },
+        "item_id": {
+          "description": "The provider's immutable node id. This is the identity: the fingerprint is built from it alone, so an edit, a rename, or a renumber is still the same ask.",
+          "type": "string",
+          "minLength": 1
+        },
+        "display_key": {
+          "description": "The issue number as a string. Mutable and labelled as such on every surface that shows it.",
+          "type": "string",
+          "minLength": 1
+        },
+        "url": {
+          "description": "Display and navigation only. Nothing resolves it, and nothing reads it back.",
+          "type": "string",
+          "minLength": 1
+        },
+        "observed_content_digest": {
+          "description": "A digest over the material fields the provider reported (title and body), canonically joined. It makes a content change detectable without the content ever being stored: the body never leaves the adapter, and the tracker owns the current text.",
+          "$ref": "#/$defs/sha256_digest"
+        }
+      },
+      "additionalProperties": false
+    },
     "capture_policy": {
       "enum": ["minimal", "standard", "diagnostic"]
     },

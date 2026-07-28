@@ -98,7 +98,7 @@ describe('canonical schemas', () => {
 
   it('scopes retired and current vocabulary to the versions that wrote it', () => {
     const versionsAdmitting = (type: string) =>
-      ['0.1.0', '0.2.0', '0.3.0', '0.4.0', '0.5.0'].filter(
+      ['0.1.0', '0.2.0', '0.3.0', '0.4.0', '0.5.0', '0.6.0'].filter(
         (schemaVersion) =>
           validateRecord('event-envelope.schema.json', {
             schema_version: schemaVersion,
@@ -116,7 +116,107 @@ describe('canonical schemas', () => {
     // The rename is a version boundary, not a widening: neither name is valid
     // in the other's epoch, so no ledger can carry both spellings at once.
     expect(versionsAdmitting('signal.accepted')).toEqual(['0.1.0', '0.2.0', '0.3.0']);
-    expect(versionsAdmitting('signal.captured')).toEqual(['0.4.0', '0.5.0']);
+    expect(versionsAdmitting('signal.captured')).toEqual(['0.4.0', '0.5.0', '0.6.0']);
+  });
+});
+
+/**
+ * The external reference a poll observes (ADR-0028 D-D). One optional, closed
+ * object, defined once in `common.schema.json#/$defs` and referenced from both
+ * the accepted record and the ingress envelope's `data`, so the envelope a poll
+ * submits is exactly an envelope a human could have typed.
+ */
+describe('the external reference a poll records', () => {
+  const externalRef = {
+    provider: 'github',
+    container: 'octo/tiny-orders',
+    item_id: 'I_kwDOAbCdEf4AbCdE',
+    display_key: '41',
+    url: 'https://github.com/octo/tiny-orders/issues/41',
+    observed_content_digest: `sha256:${'e'.repeat(64)}`,
+  };
+  const record = { ...SIGNAL_DATA.signal, external_ref: externalRef };
+
+  it('is optional on a Signal record, and absent on every record written before it existed', () => {
+    expect(validateRecord('signal-record.schema.json', SIGNAL_DATA.signal).valid).toBe(true);
+    expect(validateRecord('signal-record.schema.json', record)).toEqual({ valid: true });
+  });
+
+  it('is closed: nothing the catalog defers can be smuggled into it', () => {
+    // `role`, `connection_id`, `account_or_site_id` and `observed_revision` are
+    // cut (ADR-0028 D-A). A closed object is what makes that a fact rather than
+    // a convention: there is no field for one to land in.
+    for (const extra of [
+      { role: 'origin' },
+      { connection_id: 'conn-1' },
+      { account_or_site_id: 'acct-1' },
+      { observed_revision: '3' },
+      { body: 'free text has nowhere to go' },
+      { title: 'the observed title lives in summary, once' },
+    ]) {
+      expect(
+        validateRecord('signal-record.schema.json', {
+          ...record,
+          external_ref: { ...externalRef, ...extra },
+        }).valid,
+        JSON.stringify(extra),
+      ).toBe(false);
+    }
+  });
+
+  it('requires every field it declares, and admits exactly one provider', () => {
+    for (const missing of Object.keys(externalRef)) {
+      const partial = Object.fromEntries(
+        Object.entries(externalRef).filter(([key]) => key !== missing),
+      );
+      expect(
+        validateRecord('signal-record.schema.json', { ...record, external_ref: partial }).valid,
+        missing,
+      ).toBe(false);
+    }
+    // A second provider is an explicit later decision, never an accident.
+    expect(
+      validateRecord('signal-record.schema.json', {
+        ...record,
+        external_ref: { ...externalRef, provider: 'jira' },
+      }).valid,
+    ).toBe(false);
+  });
+
+  it('is the same definition on the ingress envelope, so a poll has no privileged path', () => {
+    const envelope = {
+      specversion: '1.0',
+      id: 'gh:I_kwDOAbCdEf4AbCdE',
+      source: 'https://github.com/octo/tiny-orders',
+      type: 'tracker.issue-observed',
+      time: '2026-07-28T10:00:00.000Z',
+      subject: 'octo/tiny-orders#41',
+      datacontenttype: 'application/json',
+      correlationid: 'corr-1',
+      causationid: 'corr-1',
+      traceparent: '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01',
+      data: {
+        summary: 'The outbox dispatch behaviour needs a verified Case.',
+        fingerprint: 'github:issue:I_kwDOAbCdEf4AbCdE',
+        mutation_authority: false,
+        evidence_refs: [],
+        external_ref: externalRef,
+      },
+    };
+    expect(validateRecord('signal.schema.json', envelope)).toEqual({ valid: true });
+    expect(
+      validateRecord('signal.schema.json', {
+        ...envelope,
+        data: { ...envelope.data, external_ref: { ...externalRef, role: 'origin' } },
+      }).valid,
+    ).toBe(false);
+    // A Signal never gains authority, whatever it observed.
+    expect(
+      validateRecord('signal.schema.json', {
+        ...envelope,
+        data: { ...envelope.data, mutation_authority: true },
+      }).valid,
+    ).toBe(false);
   });
 });
 
@@ -150,11 +250,12 @@ describe('additive versioning over immutable instances', () => {
     expect(validateRecord('event-envelope.schema.json', envelopeFor('0.3.0')).valid).toBe(true);
     expect(validateRecord('event-envelope.schema.json', envelopeFor('0.4.0')).valid).toBe(true);
     expect(validateRecord('event-envelope.schema.json', envelopeFor('0.5.0')).valid).toBe(true);
-    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.5.0');
+    expect(validateRecord('event-envelope.schema.json', envelopeFor('0.6.0')).valid).toBe(true);
+    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.6.0');
   });
 
   it('refuses a version it has never written', () => {
-    expect(validateRecord('event-envelope.schema.json', envelopeFor('0.6.0')).valid).toBe(false);
+    expect(validateRecord('event-envelope.schema.json', envelopeFor('0.7.0')).valid).toBe(false);
   });
 
   /**
@@ -254,7 +355,132 @@ describe('additive versioning over immutable instances', () => {
         },
       }),
     ).toEqual({ valid: true });
-    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.5.0');
+    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.6.0');
+  });
+
+  /**
+   * The same rule, applied to this increment's own addition (ADR-0028 D-D).
+   * `external_ref` is reachable from `envelope_signal_captured`, whose
+   * `schema_version` **is** version-ranged — so the rule says the envelope
+   * version moves, and it moved. The addition is purely additive, so nothing
+   * froze: the ranges widened instead, and every 0.4.0 and 0.5.0 event stays
+   * valid and stays exactly what it was.
+   */
+  it('decides the envelope version by the rule, for the external reference', () => {
+    const envelope = canonicalSchemas['event-envelope.schema.json'] as {
+      oneOf: { $ref: string }[];
+      $defs: Record<string, Record<string, unknown>>;
+    };
+
+    /** Every `$ref` a document reaches, across files, transitively. */
+    const reaches = (start: unknown, seenFiles = new Set<string>()): Set<string> => {
+      const refs = new Set<string>();
+      const walk = (node: unknown): void => {
+        if (Array.isArray(node)) {
+          for (const item of node) walk(item);
+          return;
+        }
+        if (node === null || typeof node !== 'object') return;
+        for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
+          if (key === '$ref' && typeof value === 'string') {
+            refs.add(value);
+            const file = value.replace(/^\.\//, '').split('#')[0];
+            if (file && file.endsWith('.schema.json') && !seenFiles.has(file)) {
+              seenFiles.add(file);
+              for (const nested of reaches(canonicalSchemas[file], seenFiles)) refs.add(nested);
+            }
+            continue;
+          }
+          walk(value);
+        }
+      };
+      walk(start);
+      return refs;
+    };
+
+    const versionRangedReachingExternalRef: string[] = [];
+    for (const branch of envelope.oneOf) {
+      const name = branch.$ref.replace('#/$defs/', '');
+      const shape = envelope.$defs[name];
+      if (shape === undefined) throw new Error(`the oneOf names a missing $def: ${name}`);
+      const properties = shape['properties'] as Record<string, unknown> | undefined;
+      if (properties?.['schema_version'] === undefined) continue;
+      if (
+        [...reaches(shape)].some((ref) => ref.endsWith('common.schema.json#/$defs/external_ref'))
+      ) {
+        versionRangedReachingExternalRef.push(name);
+      }
+    }
+
+    // Two, and only one of them decides anything. `envelope_signal_captured`
+    // is a **current** shape — it is what a poll writes — so the rule fires and
+    // the version moves. `envelope_signal_accepted_through_0_3` is the frozen
+    // branch of a **retired** type that happens to reference the same shared
+    // `SignalRecord`; no current-version envelope admits `signal.accepted` at
+    // all, so nothing can write an external reference through it, and its
+    // presence here changes no decision.
+    expect(versionRangedReachingExternalRef).toEqual([
+      'envelope_signal_accepted_through_0_3',
+      'envelope_signal_captured',
+    ]);
+    expect(
+      validateRecord('event-envelope.schema.json', {
+        ...envelopeFor(CURRENT_EVENT_SCHEMA_VERSION),
+        type: 'signal.accepted',
+        data: SIGNAL_DATA,
+      }).valid,
+    ).toBe(false);
+
+    const captured = (schemaVersion: string) => ({
+      ...envelopeFor(schemaVersion),
+      type: 'signal.captured',
+      data: {
+        signal: {
+          ...SIGNAL_DATA.signal,
+          fingerprint: 'github:issue:I_kwDOAbCdEf4AbCdE',
+          external_ref: {
+            provider: 'github',
+            container: 'octo/tiny-orders',
+            item_id: 'I_kwDOAbCdEf4AbCdE',
+            display_key: '41',
+            url: 'https://github.com/octo/tiny-orders/issues/41',
+            observed_content_digest: `sha256:${'e'.repeat(64)}`,
+          },
+        },
+      },
+    });
+    expect(validateRecord('event-envelope.schema.json', captured('0.6.0'))).toEqual({
+      valid: true,
+    });
+    // Widening, not freezing: a `signal.captured` with no external reference —
+    // every one written before this increment — is still valid at every version
+    // that has written the shape.
+    for (const schemaVersion of ['0.4.0', '0.5.0', '0.6.0']) {
+      expect(
+        validateRecord('event-envelope.schema.json', {
+          ...envelopeFor(schemaVersion),
+          type: 'signal.captured',
+          data: SIGNAL_DATA,
+        }).valid,
+        schemaVersion,
+      ).toBe(true);
+    }
+  });
+
+  /**
+   * Three versions this increment deliberately does **not** move (ADR-0028
+   * D-D): a poll adds no Procedure step, no explanation field, and no span
+   * attribute. Stated as a check so that moving one becomes a decision rather
+   * than a side effect.
+   */
+  it('moves the envelope version and nothing else', () => {
+    expect(validateRecord('procedure-definition.schema.json', procedureFor('0.5.0')).valid).toBe(
+      false,
+    );
+    expect(
+      (canonicalSchemas['run-explanation.schema.json'] as { properties: Record<string, unknown> })
+        .properties['schema_version'],
+    ).toMatchObject({ const: '0.3.0' });
   });
 
   it('validates the acceptance of a consumer-owned Brief, and refuses a product one', () => {
