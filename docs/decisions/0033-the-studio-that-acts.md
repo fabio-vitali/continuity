@@ -548,9 +548,77 @@ accessible name on the control that names the act, an error associated with its
 field and announced, focus reachable after a refusal, no dialog and no modal. The
 end-to-end suite chooses the reason with the keyboard. The trigger has not fired.
 
-### D-Q. Self-hosting: eleven facts, and the first Decision this repository records from a browser
+### D-Q. Self-hosting: eleven facts, and the first Decision this repository recorded from a browser
 
-_Filled in at checkpoint 11._
+**Eleven, no twelfth, with the reason said**: a second transport for the same
+queries produces no new fact about this repository's own records, and a fact
+asserting that a page rendered a control would be a test of the product wearing a
+self-hosting fact's clothes. **Fact eleven is untouched**: no ledger was
+converted, no shape frozen, and the one seam stays the only one. The count is not
+a score: 13, 15, 17, 18, 19, 20, 21, 22, 23, 24 and now 25 declined one; 14 earned
+one; 16 re-shaped one; 21 sharpened one.
+
+**This repository's increment-25 Case**: committed proposal
+`.continuity/cases/increment-25.case.json` with **eleven** conditions, opened with
+`case open --from` from Signal `sig-a7c0e939e089` as `case-22003a7b3ff7`.
+
+**And its acceptance was performed from the served page, by hand — this
+increment's one real act, done deliberately, once, after the whole chain was
+green.** Recorded verbatim:
+
+- **the server**: `continuity studio --serve --actor human:fabio`, against this
+  repository, bound at `127.0.0.1:58704`, printing one link carrying a 64-hex
+  one-time key. Its banner stated the one act it could record, the acts it could
+  not, and that **2 things await a person** in this record;
+- **the browser**: a real Chrome tab, opening the printed link once. The bootstrap
+  answered **303** and the address bar was left at `http://127.0.0.1:58704/` — the
+  key was spent and gone from the URL;
+- **the page**: rendered from a freshly built snapshot at **611 recorded
+  transitions**, with the Case's eleven completion conditions **open on the
+  screen** above the control and the Case id reproduced verbatim beside it. **No
+  control existed**: the page read _"Choose a reason above. Until you do there is
+  no control here, because recording a Decision without naming why is not
+  something this product does."_;
+- **the choice**: `outcome-agreed`, clicked deliberately — the same reason code
+  every increment's own Case has used since increment 19 — after which the control
+  appeared reading exactly **"Record this Decision"**;
+- **the act**: one click. The request carried the **session cookie** the bootstrap
+  set and the **CSRF field** the page held, and it was answered **303 to `/`**;
+- **what it recorded**: Decision **`dec-972534bf1421`**, kind `case-acceptance`,
+  status `approved`, target `case-22003a7b3ff7`, basis `human-review@1.0.0`,
+  **`scope: ["case:case-22003a7b3ff7"]`**, actor and requested_by
+  **`human:fabio`**, reason `outcome-agreed`, at `2026-07-29T11:24:21.775Z`,
+  followed by `case.accepted`. **Two events, 1,207 bytes, and the committed prefix
+  untouched.** **`publish_grant` reads null — there is no scope entry but the
+  Case, because this repository publishes nothing and because the browser could
+  not have granted one if it tried;**
+- **what the terminal said**, one line, on the operator's own console:
+
+  ```text
+  Recorded Decision dec-972534bf1421 — Case case-22003a7b3ff7 accepted, reason
+  outcome-agreed, actor human:fabio. No effect outside this machine was
+  authorised, and none can be from here.
+  ```
+
+- **the receipt was the record, not a message**: after the redirect the masthead
+  read **613 recorded transitions**, the Case read `acceptance: accepted`,
+  `lifecycle: open`, and its Decisions count had gone from 0 to 1;
+- **and rule 14 was the next thing on the screen**: the Run start rendered as a
+  printed template — `continuity run start --case case-22003a7b3ff7 --procedure
+<id@version>` — carrying both notes, with no control anywhere near it;
+- **the shutdown**: `SIGINT`, exit **0**, _"Stopped serving. Nothing was written,
+  and nothing is listening."_ `git status --short` showed exactly one modified
+  file, `.continuity/ledger/events.jsonl` — **the served surface wrote no file at
+  all.**
+
+**Then the Run was started at a terminal, which is this increment's own honest
+limit demonstrated on its own record.** `run-ff4f356bb3b6`, exit **0**, **eleven of
+eleven declared Checks passed with Proof**, and the Case is complete. A person
+gave the judgment from a browser; a person started the work at a terminal. That is
+half a door, and the record now says so in its own events.
+
+**The ADR number derives as increment + 8 → 33.** No constant in
+`tools/self-host/` changed.
 
 ### D-R. The measurement, entry 18, and what is carried forward
 
