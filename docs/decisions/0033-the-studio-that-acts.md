@@ -686,3 +686,113 @@ increments away. **The number to watch is now the served one.**
   increment sharpens why it matters: the page now has a control, and a control
   labelled "resume" would be a lie about a mechanism that does not exist. It offers
   a fresh attempt as a printed line, exactly as it did before.
+
+## Mechanical deviations from the handoff
+
+Recorded per the operating contract. Each is mechanical; none is a design-level
+change.
+
+1. **`Referrer-Policy` is `same-origin`, not `no-referrer`.** D-D asked for
+   `no-referrer` so the bootstrap token could not leak into a referrer. A real
+   browser refused the increment's own act on the first try, and the reason is in
+   the Fetch standard: the `Origin` header of a **non-CORS** request is derived
+   from the referrer policy, and under `no-referrer` it is serialized as `null` —
+   so this page's own form post arrived with `Origin: null` and the exact-`Origin`
+   refusal fired on the one request it exists to admit. `same-origin` keeps the
+   token out of every referrer that could **leave** this origin, which is the
+   property the design wanted, and keeps the real `Origin` on a request this page
+   made, which is the property the refusal needs. Nothing on the page can reach
+   another origin in any case: `default-src 'none'` and `connect-src 'none'` see
+   to that. **Found by the served-mode end-to-end suite, not by a unit test**,
+   which is exactly why D-P asked for a real browser.
+2. **The surface mode and the CSRF token travel in their own inlined element**,
+   `#continuity-surface`, rather than as fields on the snapshot — which D-O
+   permitted but did not require. Two reasons, and the second is worth more: the
+   CSRF value can never reach a payload `--format json` prints, and the **snapshot
+   stays byte-identical in both modes**, so "one payload, two renderings" is still
+   literally true now that one of the renderings can act. The **derived
+   awaiting-count and the `act` field are in the snapshot**, where D-O put them,
+   because they are facts about the record rather than about the transport.
+3. **The served module's import allowlist gained `assertDecisionReasonCode`**,
+   beyond D-J's list of "`acceptCaseCommand`, `buildStudioSnapshot`, the error
+   types, and the read queries". The server calls the product's own validator
+   before the application command so that it can **associate the error with the
+   field that carried it** — an accessibility requirement of D-P item 5 — and the
+   application command calls it again as its first act, so the path is not
+   bypassed. Inferring the field from a message substring was the alternative, and
+   it is the kind of parse this repository refuses elsewhere.
+4. **The stylesheet became a CSS file the document carries**, replacing the
+   string a script injected. A hash-based `style-src` cannot admit a `<style>`
+   element created at runtime, because there is nothing to hash at assembly time.
+   Vite emits one asset, the build inlines it into the template as a single
+   `<style>`, and the page is now styled **before any script runs** — on both
+   surfaces. Found by driving the real server by hand before the E2E existed.
+5. **Checkpoints 2 and 3 landed in one commit**, marked `wip:`. A server module
+   that exists makes guard 9 red until guard 9 is changed, so committing between
+   them would have left the branch red — which the loop forbids.
+6. **A second acceptance from the browser is refused rather than superseding.**
+   D-H noted that "the application command's existing behaviour covers a repeat".
+   It would not have: each request mints a fresh idempotency key, so a second post
+   would mint a **new** Decision id and **supersede** the first — which is how a
+   grant is withdrawn, and an act D-F cuts. D-E's re-derivation bound is stricter
+   and governs: a Case already accepted is not awaiting an acceptance, so the
+   request is refused with the product's own sentence and nothing is recorded.
+   **The naive server did supersede**, and that is one of the fifteen reds.
+7. **The socket round trip is proven at the packed CLI and in a browser, not in a
+   unit test beside the module.** Guard 9's outbound-call allowlist is three named
+   live adapters and D-A forbids a fourth, so a test under `apps/` may not make
+   the request. Consumer scenario `r` and the served-mode E2E own it; the unit
+   tests assert what needs no request — where it binds, what it prints, and that
+   it writes nothing.
+8. **Wording rule 7 was edited**, which no increment had done before. It ended
+   _"because it has no controls at all"_, and that stopped being true. Rules are
+   corrected the same way documents are: replaced with what is true instead, never
+   deleted. It now says the acts it names are **absent from the product** rather
+   than merely unoffered, which is the stronger claim and the one guard 14 holds.
+
+## Consequences
+
+**What is now true that was not.** This project's record has a **second writer**.
+On 2026-07-29 a person opened a one-time link, read a Case's eleven completion
+conditions on the screen, chose a reason from four with none pre-selected, and
+pressed a control reading "Record this Decision" — and Decision
+`dec-972534bf1421` entered this repository's own ledger, through the same
+application command `continuity case accept` calls, from a browser. **Invariant
+4's floor now has two surfaces standing at it, and the floor did not move.**
+
+**What is now true about the boundary.** Guard 9 has narrowed for the first time
+since it was written: `node:http` has an allowlist of exactly one file, under
+`apps/continuity/src/`, and `node:https`, `node:net` and the outbound-call
+allowlist are unchanged. A **sixteenth** guard holds the served surface's own
+boundary in two clauses, both shown biting before being trusted. Guard 15's claim
+about the browser bundle is **stronger** than it was, not weaker: the write path
+is a native form post, so the bundle still calls nothing.
+
+**What did not change.** No noun, event, record, Decision kind, Check, run state,
+reason code, executor, exit code or CLI verb. No new application command and no
+new application query. No schema, envelope or contract version: envelope
+**0.7.0**, procedure-definition **0.4.0**, run-explanation **0.3.0**, semantic
+convention **0.3.0**. Guard 1 stays at **zero exceptions**; guards 14 and 15 are
+untouched. The `.gitignore` Continuity writes is byte-unchanged, and served mode
+writes no file at all. Consumer scenarios **a–q** and demo scenarios **A–R** are
+byte-untouched. **Nothing was pushed, tagged, opened or created anywhere**, and
+**Nestfolio was not touched**: it stands exactly where increment 24 left it,
+HEAD `b369a4b3`, working tree clean, one unpushed local commit.
+
+**What this increment specifically does not prove.**
+
+- **A session is not an identity.** The machinery stops a web page the operator
+  visits from being a confused deputy, and nothing more. Anything already running
+  as the operator has the cookie, can read the page, and could always read the
+  ledger. **The OS user boundary is still the security model**, and no document
+  here says otherwise.
+- **A person who will not operate a CLI still cannot operate Continuity.** They
+  can give the judgment; they cannot start the work. §7 entry 12's first clause is
+  satisfied **in part**, and the part it is not satisfied in is named in its own
+  row.
+- **No Run has ever been started from a browser, and none can be.** **No
+  permission to publish has ever been granted from one, and none can be.**
+- **One browser, one operator, one process.** A second browser needs a restart.
+  Nothing here was tested against two people, two machines, or a browser that is
+  not Chromium.
+- **No unattended consumer exists, and no timer has ever run.**
