@@ -333,6 +333,56 @@ const RESUME_PLAN_FORBIDDEN_NEEDLES = [
   { needle: ['', 'models'].join('.'), label: 'names the model port' },
 ];
 
+/**
+ * **Guard 18: a Check about a delegated change never reads the worker's account
+ * of it** (ADR-0035 D-J).
+ *
+ * Modelled on guard 16's and guard 17's two-clause shape, over the module that
+ * evaluates the scope Check. What it holds is ADR-0025 D-E's claim — the
+ * worker's account of its own work is recorded and never believed — extended to
+ * the one place it was never tested. Until this increment nothing in the product
+ * *could* believe it, because no Check read a delegated step at all. This is the
+ * first Check that judges a delegated worker, and the guard is what keeps
+ * "judged by the runner's observation" structural rather than careful.
+ *
+ * What it rules out, in order of how badly it would bite:
+ *
+ * - **nothing the worker said.** Its standard output, its standard error, and
+ *   any answer an agent step recorded. A verdict that read one would be a
+ *   verdict the subject wrote;
+ * - **no filesystem and no path.** A module that cannot name `node:fs` or
+ *   `node:path` cannot open the clone and look, so "it judges the recorded list"
+ *   is a property rather than a habit;
+ * - **no port surface at all.** No command runner, no publication port, no model
+ *   port, no workspace. It is handed a request and returns a verdict.
+ */
+const CHANGE_SCOPE_MODULE = join('packages', 'runtime', 'src', 'change-scope-check.ts');
+
+/** Every module the evaluator may import, and nothing else. */
+const CHANGE_SCOPE_ALLOWED_IMPORTS = ['@continuity/core'];
+
+/**
+ * What its source may never name. Assembled from fragments, exactly as guards 8,
+ * 11, 12, 14, 16 and 17 assemble theirs, so this file does not match its own
+ * guard.
+ */
+const CHANGE_SCOPE_FORBIDDEN_NEEDLES = [
+  { needle: ['worker', 'stdout'].join('-'), label: "names the worker's own output" },
+  { needle: ['worker', 'stderr'].join('-'), label: "names the worker's own error stream" },
+  { needle: ['worker', 'Stdout'].join(''), label: "names the worker's own output" },
+  { needle: ['worker', 'Stderr'].join(''), label: "names the worker's own error stream" },
+  { needle: ['agent', 'result'].join('_'), label: "names an agent step's recorded result" },
+  { needle: ['agent', 'Answer'].join(''), label: "names an agent step's answer" },
+  { needle: ['node', 'fs'].join(':'), label: 'names the filesystem' },
+  { needle: ['node', 'path'].join(':'), label: 'names path resolution' },
+  { needle: ['Application', 'Ports'].join(''), label: 'names the port surface' },
+  { needle: ['ports', ''].join('.'), label: 'reaches a port' },
+  { needle: ['', 'workspace'].join('.'), label: 'names a workspace' },
+  { needle: ['', 'commands'].join('.'), label: 'names a command runner' },
+  { needle: ['', 'publication'].join('.'), label: 'names the publication port' },
+  { needle: ['', 'models'].join('.'), label: 'names the model port' },
+];
+
 let failures = 0;
 
 function guard(description, problems) {
@@ -807,6 +857,29 @@ guard(
         ...RESUME_PLAN_FORBIDDEN_NEEDLES.filter((entry) =>
           resumePlanSource.includes(entry.needle),
         ).map((entry) => `${RESUME_PLAN_MODULE} ${entry.label}`),
+      ],
+);
+
+// 18. A Check about a delegated change never reads the worker's account of it.
+//     Two clauses, exactly as guards 16 and 17 have: a short import allowlist,
+//     and a source that names none of the ways a verdict could come from the
+//     subject of that verdict. It is what makes "judged from the runner's own
+//     observation" a property of the code rather than a sentence in an ADR
+//     (ADR-0035 D-J).
+const changeScopeSource = existsSync(join(workspaceRoot, CHANGE_SCOPE_MODULE))
+  ? readFileSync(join(workspaceRoot, CHANGE_SCOPE_MODULE), 'utf8')
+  : null;
+guard(
+  "a Check about a delegated change never reads the worker's account of it",
+  changeScopeSource === null
+    ? [`${CHANGE_SCOPE_MODULE} is missing, so this guard is guarding nothing`]
+    : [
+        ...importedModules(changeScopeSource)
+          .filter((module) => !CHANGE_SCOPE_ALLOWED_IMPORTS.includes(module))
+          .map((module) => `${CHANGE_SCOPE_MODULE} imports ${module}`),
+        ...CHANGE_SCOPE_FORBIDDEN_NEEDLES.filter((entry) =>
+          changeScopeSource.includes(entry.needle),
+        ).map((entry) => `${CHANGE_SCOPE_MODULE} ${entry.label}`),
       ],
 );
 
