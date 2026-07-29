@@ -240,224 +240,261 @@ recommended next operation.
 
 ---
 
-## Current phase: Runtime increment 27 — verifying that the change was made
+## Current phase: Runtime increment 28 — what a person is asked to review
 
 **Replaced wholesale when a human opens the next phase.**
 
-Increment 26 is complete on its branch and ADR-0034 is Accepted. This increment
+Increment 27 is complete on its branch and ADR-0035 records it. This increment
 is **not** a build-order step: build-order step 8 — resuming a delegated Run —
-stays queued and this increment records **why it is blocked** rather than
-building it (see "Build-order step 8" below). The design outcomes are in
-`~/continuity-handoffs/inc27-implement.md` and are recorded in ADR-0035.
+stays **blocked** by name, its wording untouched. The design outcomes are in
+`~/continuity-handoffs/inc28-implement.md` and are recorded in ADR-0036.
 
 **The honest sentence for the whole increment**, said up front and repeated in
 the closing report:
 
-> **Continuity has never verified that anything was done.** Every Case it has
-> completed was already satisfied before its Run started, and the one real change
-> it ever published was judged by a suite the Brief required the change **not**
-> to affect — a suite the worker could have edited, in a clone it can write
-> anywhere in, with nothing reading the answer. This increment gives a Case a way
-> to state a condition about **the change itself** — the first Check that reads
-> what the delegated worker actually changed, judged from the runner's own
-> observation and never from the worker's account of its own work — and then uses
-> it to answer one of the two real asks that have been sitting in Nestfolio's
-> Inbox since the poll read them, end to end, from tracker issue to pull request,
-> under a completion condition that **was failing when the Case opened**.
+> **Continuity's pull request tells a reviewer one thing and shows them
+> another.** The body Continuity wrote for pull request #44 says _"1 file, +3
+> −0"_. The page it is printed on says **6 files changed**, across **3 commits**.
+> Both numbers are correct and they measure different things: the scope Check
+> bounds what the delegated **worker** changed inside Continuity's own clone,
+> measured against the revision that clone was made from; a pull request is a
+> diff against whatever the **provider's base branch** holds. They are the same
+> object only when the base branch already contains that revision — and **using
+> Continuity is what makes them differ**, because every Signal recorded, every
+> Brief, Procedure and Case accepted and every Run captured is a commit in the
+> consumer's own tree, and pushing `main` is the one thing this product refuses
+> to do for you. The gap does not shrink with time; it grows with use. This
+> increment makes the product say, at the moment it publishes and on the page it
+> publishes to, **how much of what a person is being asked to review was
+> actually verified** — and it makes the branch it publishes carry exactly one
+> commit, so a worker's own account of its own work never travels to a provider
+> under Continuity's name.
 
 **And in the same breath, every time, because it is the honest half of the same
-fact:** the new Check reads **where** a change landed, never **what** it says. A
-worker that edits exactly the declared file with entirely the wrong content
-passes it. Substance still comes from a declared condition that could have
-failed, which is the human's to write; scope comes from the Check.
-
-**Three blind spots, named wherever the Check is named.** It cannot see a change
-to a **git-ignored** path — the diff is computed with `git add --all`, so a file
-the worker _created_ is visible but a path the repository ignores is not, and the
-`boundary` observation does not see it either because it compares the
-**consumer's** tree and not the clone's; inside the clone, a git-ignored change is
-seen by nothing. It sees at most **fifty** paths, and when the list was truncated
-it **fails** rather than passing on evidence it never read. And it says nothing
-about content.
+fact:** saying so verifies nothing new. The carried commits are still
+unverified, Continuity still does not read them, and it still publishes anyway.
+**This increment adds an observation, never an enforcement.** A reviewer who
+reads the sentence and merges the whole thing is doing exactly what they were
+doing before, with one fewer surprise. The only cure for the gap is the
+operator's own `git push` of their own base branch, which the product will not
+perform for them and now says so.
 
 ### Authorized in this phase
 
 The design outcomes D-A through D-Q, resolved in
-`~/continuity-handoffs/inc27-implement.md` and recorded in ADR-0035:
+`~/continuity-handoffs/inc28-implement.md` and recorded in ADR-0036:
 
-- **D-A, what is taken and what is cut.** Taken are the build-order finding
-  (D-B), the sentence this increment exists to make false (D-C), the Check
-  (D-D), its params and its shape (D-E), where it is refused (D-F), what makes
-  the demonstration honest (D-G), the real act (D-H), the Nestfolio scope (D-I),
-  an **eighteenth** guard (D-J), a **sixteenth** wording rule (D-K), the budgets
-  and the schema moves (D-L), the proof set (D-M), self-hosting (D-N), the
-  sentences that stop being true (D-O), invariant 7 brought one step closer and
-  still not demonstrated (D-P), and the trade §9 gains (D-Q). **Cut, each with
-  the kind of cut it is:** build-order step 8 (**not taken and not dropped** —
-  recorded as blocked, its wording untouched); a Check that reads the **content**
-  of a change (**refused, no trigger**); requiring a scope condition on every
-  publishing Procedure (**refused, no trigger**); a mechanism that notices a
-  completion condition which could not have failed (**refused, no trigger, no
-  ledger row** — named as a trade in §9 and nowhere else); splitting the Check in
-  two (**refused as a shape** — one closed param object, two reason codes); a
-  glob or pattern language in the params (**refused as a shape** — path
-  **prefixes** only); verifying anything outside the clone (**untouched** — that
-  is the `boundary` observation ADR-0025 D-F already records); making a delegated
-  worker's tree durable in any form (**refused**, and it is the whole of D-B);
-  invariant 7 and §7 entry 19 (**not taken** — its trigger has not fired and it
-  is **not owner-fireable**); rescan's change half on a real consumer
-  (**deliberately avoided**, so invariant 8 stays whole for a later increment); a
-  timer, unattended operation, a daemon, a scheduler surface, a chooser
-  (**untouched**, entry 2); resume of any kind (**untouched**); reaping a killed
-  Run's orphaned command process group and the publish window §4.3 does not close
-  (**both untouched, both still named**). **Nothing is removed from the deferral
-  ledger, no trigger's wording is rewritten, and §7 gains no entry**;
-- **D-B, build-order step 8 is recorded as blocked, not built.** A later step of
-  a delegated Run needs the tree the worker produced, and there are exactly three
-  places it could come from: the observed **patch** (an `evidence-reference`,
-  refused permanently by ADR-0034 D-A cut 3 and held by guard 17); the **clone**
-  kept and found again (`mkdtemp`, never persisted, destroyed with the Run);
-  and a **durable git object** written into the consumer's own repository —
-  the only source that would be product truth, and refused in the publication
-  port's own words. **So step 8 is blocked on a decision Continuity has not
-  taken, not on effort.** The finding is appended under step 8 in
-  `docs/engineering/development-loop.md` § 3 and recorded in ADR-0035. **Step 8
-  is not reworded, not deleted, and not moved.** The consequence, stated
-  plainly: a delegated Run is **redone**, not continued, until one of those two
-  refusals is reconsidered;
-- **D-C, the sentence this increment exists to make false.** For a delegated Run,
-  invariant 6's sentence — "Completion follows declared Checks and Proof, not
-  command success alone" — is true of the letter and hollow in the part that
-  matters. The declared suite runs **in the worker's own tree**; nothing reads
-  whether the worker used its write access to that tree; and the conditions of
-  the one Case that ever published **could not have failed**;
-- **D-D, the Check: `official.change-matches-declared-scope@1.0.0`**, provenance
-  `product`, `evidence_source` **`preceding-delegation-diff`** — a **third**
-  value in the Check-definition enum. It reads the `changed_paths` the **nearest
-  preceding `delegation` step** recorded, whose `producer` is `runner`; it cites
-  the diff's own `workspace-diff` evidence reference as Proof and **never reads
-  it to decide**; and it **never reads `worker-stdout`, `worker-stderr`, or
-  anything the worker said about its own work** — guard 18 holds that. Two reason
-  codes, because they are two different facts: **`change-missing`** (a declared
-  path that had to change did not) and **`change-out-of-scope`** (a path changed
-  that no declared entry admits — the code that fires when a worker edits the
-  suite that judges it). A **truncated** change list fails with
-  `change-out-of-scope`;
-- **D-E, prefixes, not globs; one Check, not two.** `params_schema` is closed:
-  **`must_change`** (each entry must match at least one changed path) and
-  **`may_change`** (admitted, not required), at least one non-empty. An entry
-  ending in `/` matches any path under it; an entry not ending in `/` matches
-  that exact path. **No globs, no wildcards, no regex, no negation** — these
-  params are reviewed by a human, and a pattern language is a language somebody
-  has to learn before they can review what they are approving. The second list is
-  an **allow-list** and not a deny-list, for the reason guards 9, 16 and 17 take
-  the same shape: **a list refusing by default cannot admit something by
-  omission**;
-- **D-F, where it is refused: at acceptance, not at run time.** A `check` step
-  naming a Check whose `evidence_source` is `preceding-delegation-diff`, in a
-  Procedure with **no `delegation` step before it**, is refused when the Procedure
-  is accepted, by name, in the shape `assertPublishStepRules` already takes. The
-  run-time path stays honest anyway and a unit test says the situation is
-  unreachable through the public surface;
-- **D-G, what makes the demonstration honest.** The Case this increment opens
-  carries at least one completion condition that **was failing at the moment it
-  opened** — a declared TAP assertion, written into Nestfolio's existing declared
-  suite, red when the Case opens — plus the scope condition, whose `may_change`
-  names **not** the test file. A worker that makes the suite pass by editing the
-  suite fails with `change-out-of-scope`, and because the publish step is gated on
-  `assessCompletion`, **it publishes nothing**. The worker **may** read the
-  failing test and **may not** change it;
-- **D-H, the real act: one ask, one Case, one pull request.** A read-only tracker
-  poll to re-read the issue, then one Case opened from a real tracker Signal, one
-  `case accept --may-publish`, one Run through the consumer's own declared coding
-  agent, one candidate branch under the `continuity/` namespace and one pull
-  request on `fabio-vitali/nestfolio`. **No issue is created.** The completion
-  conditions may **not** be weakened to manufacture a pass and the Brief may not
-  be rewritten after seeing what the worker did; **one** re-run is permitted and
-  needs a **new** `case accept --may-publish`; after two, the failure **is** the
-  increment's result;
-- **D-I, the Nestfolio scope, named exactly:** one declared TAP assertion added
-  to the suite the Profile already binds; one Brief accepted; one Procedure
-  accepted — `[delegation → command → check → check → publish]`, `mutating:
-true`, publish last; one Case proposal, one Case, one Decision with the publish
-  grant, one Run; and local commits in Nestfolio's own tree for those. **No
-  declared fact and no command binding moves** — a rescan must propose **no
-  change** — so invariant 8's change half stays whole for a later increment.
-  Nothing else in Nestfolio is touched; nothing is pushed to its `main` and
-  nothing is tagged;
-- **D-J, guard 18**: a Check about a delegated change never reads the worker's
-  account of it. Two clauses over the module that evaluates the scope Check, on
-  guard 16's and guard 17's shape: a short **import allowlist**, and a source
-  that names **no** `worker-stdout`, **no** `worker-stderr`, **no**
-  `agent_result`, **no** filesystem, **no** path, **no** port surface, **no**
-  command runner, **no** publication port and **no** model port. **Guards go to
-  eighteen**, guard 1 stays at **zero exceptions**, and guards 9, 14, 15, 16 and
-  17 are untouched and none is weakened;
-- **D-K, wording rule 16**: a scope Check says **where** a change landed, and
-  never that the ask was answered. **Fifteen become sixteen**; no rule is
-  deleted, and a rule needing a clause to stay true is amended in place;
-- **D-L, the budgets and the schema moves.** **Official Checks 3 → 4**, **reason
-  codes 24 → 26**, **boundary guards 17 → 18**, **wording rules 15 → 16**.
-  Check-definition schema **0.2.0 → 0.3.0** and semantic convention **0.3.0 →
-  0.4.0**, both purely additive. **The event envelope does not move**, and that
-  is decided by applying ADR-0025's documented rule as a check rather than
-  arguing it: no **current** version-ranged envelope branch reaches
-  `reason_code`, so nothing a version bump governs widens — which is also what
-  the two previous reason-code additions did (ADR-0035 deviation 1). **No new
-  noun, event type, record, Decision kind, run state, executor, exit code, CLI
-  verb, application command or application query**;
-- **D-M, the proof set**: consumer scenario **t** at the packed CLI with a
-  stand-in worker, asserting the pass, the out-of-scope failure with **nothing
-  published**, `change-missing`, the truncation rule, the acceptance-time
-  refusal, and **the Check's own blindness** — wrong content passes, a
-  git-ignored file passes — each with a sentence saying so; `pnpm
-test:runner-arc` at **seven** branches; demo scenario **V** and a
-  **twenty-second** ending; unit tests in `packages/runtime` and
-  `packages/contracts`, at least one written **red first**; `pnpm guards` at
-  **eighteen**; `pnpm test:tap` at **eleven** facts; both E2E suites. Scenarios
-  a–s and demo scenarios A–U stay **byte-untouched**;
+- **D-A, what is taken and what is cut.** Taken are the finding stated exactly
+  (D-B), the answer and the three refusals (D-C), what is observed and recorded
+  (D-D), the candidate branch reduced to one commit (D-E), where it is said
+  (D-F), what else the pull request says (D-G), a **seventeenth** wording rule
+  with rule 3 amended in place (D-H), the budgets and the two schema moves (D-I),
+  the real act on issue #43 (D-J), the Nestfolio scope (D-K), the fifty-path
+  ceiling named and not moved (D-L), the proof set (D-M), self-hosting (D-N), the
+  sentences that stop being true (D-O), what stays queued (D-P), and the trades
+  §9 gains (D-Q). **Cut, each with the kind of cut it is:** refusing to publish
+  when the base branch does not contain the base revision (**refused, no
+  trigger** — it would fire on the product's own normal operation); a fifth
+  official Check about the candidate (**refused, no trigger** — a Check reads
+  recorded evidence and decides a Case's completion, and the relationship between
+  two git revisions is not something anybody declares as done); rebuilding the
+  candidate on the provider's base branch (**refused permanently, no trigger** —
+  a cleaner diff bought with an unverified tree is the wrong trade); saying
+  anything about whether the base branch has moved on since (**cut as a shape** —
+  that is wording rule 3's territory); naming the carried commits' subjects in
+  the pull-request body (**cut** — `publication-text.ts` is system-authored from
+  the record, and a commit subject is the operator's prose); raising the
+  fifty-path observation cap (**refused, no trigger** — D-L); a nineteenth
+  boundary guard (**not taken, and the reason is recorded** — the claim at risk
+  is unchanged and guard 14 already holds it); build-order step 8 (**not taken
+  and not dropped** — still blocked, its wording untouched); invariant 7 and §7
+  entry 19 (**not taken, and not fired**); rescan's change half on a real
+  consumer (**deliberately avoided**, for the third time, and `inc29-design.md`
+  opens with it); a timer, unattended operation, a daemon, a scheduler surface, a
+  chooser (**untouched**, entry 2); resume of any kind (**untouched**); any
+  Studio control (**untouched** — Studio gains rendering and no control).
+  **Nothing is removed from the deferral ledger, no trigger's wording is
+  rewritten, and §7 gains no entry**;
+- **D-B, the finding, stated exactly.** Let `B` be the Run's recorded
+  `delegation.workspace.baseRevision` and `R` the sha the provider reports at the
+  base branch **at the moment of publishing**. Continuity states three things and
+  no fourth: the candidate is built on `B`; the base branch held `R` when the
+  candidate was pushed; and `R` **does** or **does not** contain `B` — and when
+  it does not, **N** commits already in the repository travel with the candidate
+  and **no Check judged any of them**. When `R` is not an object the repository
+  holds, **`N` is unknowable and the product says so instead of guessing.** What
+  it must **not** say is what a provider's page will show: measured on #44,
+  advancing the base branch changed what a live comparison reported and did
+  **not** change what the pull request showed, because a pull request pins its
+  own comparison point. Modelling a provider's rendering rules is claiming more
+  than was observed;
+- **D-C, the answer: observe it, and say so.** Continuity reads one more thing,
+  records what it read, and says it in words on every surface that shows a
+  published candidate. It refuses nothing, retargets nothing, and rewrites
+  nothing. The readout names the one thing a person can do about it — pushing
+  their own base branch before starting the Run — phrased as what they may do and
+  never as a refusal or an instruction;
+- **D-D, what is observed and recorded.** **One additional provider read**: the
+  sha the provider reports at the base branch the target already resolved, on the
+  same port, **and the port's write surface does not move — exactly two
+  operations still change anything at a provider.** The read is bounded at its
+  only entry point by an assertion admitting exactly the `refs/heads/` form of
+  the `baseBranch` the passed `PublicationTarget` itself resolved, refusing
+  anything else by name, and `pushCandidate` keeps the strict candidate-only
+  assertion it has. **One bounded read-only local git question**, answered in the
+  **consumer repository** and never in the clone: does `R` contain `B`, and if
+  not, how many commits does `B` have that `R` does not. What is recorded, on the
+  publish step's existing `publication_result` under `observed`: the base
+  branch's sha as the provider reported it or `null`; whether it contains the
+  base revision, `true`, `false` or `null`; and the count of carried commits, a
+  number, `0`, or `null` when unknown. **The derived sentence is never
+  recorded** — the record carries the facts and every surface derives the
+  sentence. **No new noun, no new event type, no new record, no new Decision
+  kind, no new run state, no new executor, no new exit code, no new CLI verb, no
+  new application command and no new application query**;
+- **D-E, the candidate branch becomes one commit on the verified base.** The
+  candidate commit is built with the observed index tree and `base_revision` as
+  its **only** parent, always, whatever the worker did to the clone's HEAD. The
+  published branch then carries **exactly one commit that its base revision does
+  not**, by construction, and "what is published is what was verified" becomes
+  true of the branch's **history** and not only of its tip tree. ADR-0029 D-E is
+  **strengthened, never weakened**. What is lost is named rather than hidden: a
+  worker's own commit messages never reach the provider. Nothing about what
+  changed is lost — only the worker's narration of it;
+- **D-F, where it is said.** Four surfaces, all fed from the same recorded facts:
+  the **pull-request body**; the **three publish rows**, where the provider's
+  base sha joins the **observed** row and the derived sentence is **a note**
+  beside the existing confirmation, merge and review notes — **not a fourth
+  row**, because rule 6 says three rows and it stays three; **Studio**, which
+  renders `step.publish` and therefore inherits both, with no new control and no
+  new act; and the **CLI run explanation**, which is the same query;
+- **D-G, what else the pull request says.** Four changes and no more: _"What
+  changed, as Continuity observed it"_ names its tree and its measuring stick,
+  names the count of carried commits, says **no Check here judged them**, and
+  ends with the limit — how the provider displays this page is its own business,
+  and it may list more files than the ones named above; **the Checks' blind spots
+  travel**, quoted from each Check definition's own `description`, sourced and
+  never composed; **one clause about the clone**, saying it carries the committed
+  content of that revision and that nothing untracked or ignored could reach it;
+  and **one line saying the branch carries exactly one commit**. **Everything
+  else in that body stays** — the "What this is not" section is not a footer to
+  be trimmed;
+- **D-H, wording rule 17, and rule 3 amended in place.** **Sixteen become
+  seventeen**, and no rule is deleted: a published candidate says how much of what
+  it carries was verified, and **never predicts what a provider will show**. Rule
+  3 gains one clause so it stays true: naming what a published diff **contains**
+  is a statement about what a reader is being shown, never a claim that a
+  verification has gone stale. **Rule 11's phrase list gains four**: `up to
+date`, `out of date`, `needs rebase`, `in sync`. **Rules 2, 6, 7 and 16 were
+  re-read and need nothing**;
+- **D-I, the budgets and the two schema moves.** Nouns, event types, official
+  Checks, reason codes, executors, exit codes and **boundary guards (eighteen)**
+  are **unchanged**. **Wording rules 16 → 17.** Provider **write** operations
+  stay **two, and every report says so**; provider **read** operations **3 → 4**.
+  **Event envelope 0.8.0 → 0.9.0** and **run explanation 0.4.0 → 0.5.0**, both
+  purely additive, decided by applying ADR-0025's documented rule **as a check**
+  and recording what it said. The Check-definition schema, the semantic
+  convention and the Procedure definition do not move. No shape freezes, every
+  0.4.0–0.8.0 event stays valid, no ledger is rewritten, and self-hosting fact
+  eleven's seam count stays at **one**;
+- **D-J, the real act: issue #43, bounded.** One ask, one Case, one Run, one
+  candidate branch, one pull request. **No issue is created.**
+  `sig-60ff6f0ab714` / issue **#43** is a **multi-file** change, which tests
+  whether the prefix language stays readable when `must_change` carries several
+  entries. Two facts belong in the record because they are results: **the issue's
+  own enumeration is incomplete**, so a `must_change` written from its prose
+  would be wrong and a human has to look; and **the full ask does not fit the
+  mechanism**, because the docs sweep exceeds the fifty-path observation cap. So
+  the Case is **bounded**, and every report says which part of the ask it answers
+  and why. The substance condition **must be failing when the Case opens**; the
+  completion conditions may **not** be weakened to manufacture a pass and
+  `may_change` may not be widened after seeing the diff; **one** re-run is
+  permitted, for an operational failure only, and needs a **new** `case accept
+--may-publish`; after two, the failure **is** the result;
+- **D-K, the Nestfolio scope, named exactly:** one declared TAP assertion added
+  to `tests/continuity-level-1.test.mjs`, red when written; one Brief; **no new
+  Procedure** — `project.delegate-verify-scope-publish@1.0.0` is already accepted
+  and is reused, which is the point of pinning one; one Case proposal, one Case,
+  one Decision with the publish grant, one Run; local commits in Nestfolio's own
+  tree; **no declared fact and no command binding moves** — a rescan must propose
+  **no change**; and **nothing is pushed to Nestfolio's `main`, nothing is
+  tagged, no issue is created, and no pull request is merged, closed, commented
+  on or labelled**;
+- **D-L, fifty paths is a ceiling and it does not move.** A bigger number just
+  moves the wall; the declared params already scale by prefix and the observation
+  does not; and the honest fix is a way to report observed scope over prefixes
+  that nobody can yet describe. **§7 gains no entry, and no trigger fires** — it
+  is named as a trade in §9 and nowhere else;
+- **D-M, the proof set:** consumer scenario **u** at the packed CLI against the
+  fixture provider, in five parts — the base branch contains the base revision;
+  it is behind by N commits and **the candidate is still published**; its sha is
+  not an object the repository holds, so no number is printed; a stand-in worker
+  that makes its own commits, whose commits **do not reach the provider**; and
+  the base-ref read refusing any other ref by name. Assertions rise from **605**;
+  scenarios **a–t stay byte-untouched**. `pnpm test:runner-arc` stays at **seven**
+  branches and 65 assertions, and the reason is recorded: the arc has no
+  provider. **Demo scenario `W`**, endings to **twenty-three**; demo scenarios
+  **A–V stay byte-untouched**. Unit tests for the relation at every edge, the
+  candidate commit's parent, the ref assertion, the body's new sentences and the
+  publish rows. Contract tests for envelope 0.9.0 and run explanation 0.5.0 plus
+  the five-versions-together assertion. **`pnpm guards`** — eighteen, guard 1 at
+  zero exceptions, **guard 14 re-run and unweakened**. **`pnpm test:tap`** —
+  eleven facts. **`pnpm test:e2e`** — both suites, with the Studio rendering of
+  the new note asserted. And **the real act**, recorded verbatim, with the
+  provider's own `compare` output beside Continuity's readout;
 - **D-N, self-hosting: eleven facts, and no twelfth.** This repository's recipe
   is `project.increment-is-complete@1.0.0`, `[command → check]`, with **no
-  delegation step**, so the headline capability of this increment **cannot be
-  exercised on this repository** — and the product says so instead of inventing a
-  Procedure to make it look like it can. A twelfth fact would be vacuously true,
-  and an assertion that cannot bite is decoration;
+  delegation step and no publish step**, and this repository has never been
+  published and has no upstream. Nothing this increment builds can bite on this
+  repository's own ledger, and an assertion that cannot bite is decoration. **No
+  Procedure is invented to stage a success;**
 - **D-O, the sentences that stop being true**, each **replaced with what is true
-  instead** and none deleted: §6's closing sentence, §4.5's assurance paragraph,
-  §6 step 1 and §7 entry 4 on what the workspace diff is for, §4.6's "both
-  external writes were performed for real", and the development loop's step 8;
-- **D-P, invariant 7 is brought one step closer and is still not demonstrated.**
-  A human merging the pull request this increment opens is observed by
-  **nothing**: the poll skips every entry carrying `pull_request` by design.
-  Entry 19's wording is not touched and it is **not fired**;
-- **D-Q, §9 gains one trade**: Continuity verifies the conditions a human
-  declared and **cannot tell whether they could have failed** — narrowed where
-  the ask is a change, and nowhere else;
-- **ADR-0035**, marking **ADR-0034 Accepted**, and
-  `~/continuity-handoffs/inc28-design.md`;
+  instead** and none deleted: §4.6's count and day of the real publishes, and
+  what it gains about what is published versus what a provider shows; §6 step 3's
+  "what is published is what was verified, by construction"; §6's closing
+  paragraph; §4.5 and wording rule 3; a **dated appended note** under ADR-0032's
+  "After the report" item 2, which claimed something that did not hold and
+  structurally cannot — **ADR-0032 is not rewritten**; and §9's paragraphs;
+- **D-P, what stays queued:** build-order step 8, **blocked** and not merely
+  queued; invariant 7 / §7 entry 19, whose trigger has **not** fired and which is
+  **not owner-fireable**; invariant 8's change half on a real consumer, kept
+  whole on purpose for the third time; the timer and unattended operation; and
+  every Studio control beyond the one ADR-0033 landed;
+- **D-Q, §9 gains three trades**: a pull request is not the change that was
+  verified and Continuity can only say what it published; the gap grows with use;
+  and fifty paths is a ceiling on what a scope condition can bound;
+- **ADR-0036**, marking **ADR-0035 Accepted**, and
+  `~/continuity-handoffs/inc29-design.md`;
 - local commits on the increment branch, one per green checkpoint.
 
 ### Not authorized in this phase
 
-- **no external act beyond D-H's exact scope**: the read-only tracker poll, one
-  candidate branch under the `continuity/` namespace on
-  `fabio-vitali/nestfolio`, and one pull request. **No issue is created**, here or
-  anywhere;
+- **no external act beyond D-J's exact scope**: one candidate branch under the
+  `continuity/` namespace on `fabio-vitali/nestfolio`, and one pull request, plus
+  read-only reads of the tracker and of the provider's `compare`. **No issue is
+  created**, here or anywhere;
 - **no push of `main`** or any default or protected branch, anywhere; **no
   tagging**, anywhere; **no merge, close, delete, comment, review or label** —
   those are absent from the product and guard 14 keeps them so;
 - **nothing on any repository Fabio does not own**, and **this repository is not
   published**: its increment branch keeps no upstream and no tag at its head, and
   a self-hosting fact checks it;
-- **no act in Nestfolio beyond D-I's exact scope**, and **no change to any
+- **no act in Nestfolio beyond D-K's exact scope**, and **no change to any
   declared fact or command binding** — a rescan must propose no change;
-- **no weakening of a completion condition to make a real run pass**, and no
-  rewriting of the Brief after seeing what the worker did;
-- **no Check that reads the content of a change**, no glob or regex in a Check's
-  params, and no matching language of any kind;
-- **no Check that reads `worker-stdout`, `worker-stderr`, or anything the worker
-  said about its own work** — guard 18 is binding;
-- **no requirement that a publishing Procedure declare a scope condition**;
+- **no weakening of a completion condition to make a real run pass**, no widening
+  of `may_change` after seeing the observed diff, and no rewriting of the Brief
+  after seeing what the worker did;
+- **no refusal to publish on the base-branch relationship**, at preflight or
+  anywhere else, and **no rebasing, retargeting or rebuilding of a candidate**;
+- **no fifth official Check**, and no Check that reads the content of a change,
+  no glob or regex in a Check's params, and no matching language of any kind;
+- **no staleness claim, no mergeability read, and no comparison of a recorded
+  revision to a current tree** — wording rule 3 stands, with its new clause;
+- **no raising of the fifty-path cap**;
+- **no new noun, event type, record, Decision kind, run state, executor or exit
+  code**, and **no new CLI verb, application command or application query**;
+- **no third provider write operation.** The publication port keeps exactly two,
+  and guard 14 is re-run and not weakened;
 - **nothing admitted from the deferral ledger**, **nothing removed from it**, and
   **no trigger's wording rewritten**. §7 gains no entry. Invariant 7 is not built
   and entry 19 is not fired;
@@ -465,30 +502,30 @@ test:runner-arc` at **seven** branches; demo scenario **V** and a
   module, guard 17, or invariant 5's wording — which stands, with the word
   `resumable`;
 - **no reconstruction of a delegated workspace**, no kept clone, no ref written
-  into any consumer's repository, and **no promotion of an evidence payload to
-  product truth**;
-- **no new noun, event type, record, Decision kind, run state, executor or exit
-  code**, and **no new CLI verb, application command or application query**;
+  into any consumer's repository beyond the candidate namespace, and **no
+  promotion of an evidence payload to product truth**;
 - **no second seam, no ledger conversion, no rewriting of accepted history** —
-  every schema move is purely additive and nothing may freeze;
+  both schema moves are purely additive and nothing may freeze;
+- **no rewriting of ADR-0032.** Its "After the report" section is **appended
+  to**, and nothing in it is deleted or reworded;
 - **no reopening of the exit contract (0/1/2/3)** or the declared boundary (TAP
   only); no widening or removal of the frozen `agent` alias;
-- **no new allowlist entry in guard 1, ever**; guards 9, 14, 15, 16 and 17 are not
-  weakened;
+- **no new allowlist entry in guard 1, ever**; guards 9, 14, 15, 16, 17 and 18
+  are not weakened;
 - **no daemon, no detached process, no timer, no scheduler surface, no chooser**,
   and no policy-based auto-run. **No timer is installed on any machine;**
-- **no resume control and no Run started from a browser**; Studio gains no
-  control in this increment;
+- **no resume control and no Run started from a browser**; Studio gains rendering
+  and **no control**;
 - **no SQLite read model**, no Attention destination, no seventeen-kind taxonomy;
 - **no credential in any file, record, log, prompt, commit or chat message.** The
   publish token is read from the environment at the moment of use, in a
   composition root, and never printed;
-- **the wording guard is binding everywhere**: the sixteen rules in
+- **the wording guard is binding everywhere**: the seventeen rules in
   `packages/contracts/src/runtime/studio-wording.ts` apply to every pixel and
   every line this increment adds;
 - **no report presenting an invariant as exercised** because the code looks close
-  to it. Invariant 6 is exercised in a new form; the form it is **not** exercised
-  in — the content of a change — is named every time.
+  to it. What this increment adds is an **observation**; it verifies nothing new,
+  and every report says so in the same breath as the headline.
 
 ### Expected verification set for a complete checkpoint
 
@@ -501,10 +538,10 @@ test:runner-arc` at **seven** branches; demo scenario **V** and a
 7. `pnpm test:tap` — **eleven** facts throughout
 8. `pnpm build`
 9. `pnpm test:e2e` — both suites; the file-mode config still has **no `webServer`**
-10. `pnpm test:consumer` — scenarios a–**t**; **a–s byte-untouched**
-11. `pnpm test:runner-arc` — **seven** branches
+10. `pnpm test:consumer` — scenarios a–**u**; **a–t byte-untouched**
+11. `pnpm test:runner-arc` — **seven** branches, unchanged
 12. `pnpm guards` — **eighteen** guards, guard 1 at **zero** exceptions
-13. `pnpm demo` — scenarios A–**V**, **twenty-two** endings
+13. `pnpm demo` — scenarios A–**W**, **twenty-three** endings
 14. report the exact commands and results, plus `git status --short`, the branch,
     what was and was not pushed, and **Nestfolio's exact state and commit count**
 
@@ -512,29 +549,29 @@ Steps 2–13 are `pnpm verify`, and it stays hermetic in the sense that matters:
 **zero external network requests, loopback only.** **Verify by exit code, never
 by grepping output.**
 
-`poll:real-tracker` and the real run in D-H are the **only** things in this
-increment that reach an external service, they run **after** `pnpm verify` is
-green, and they are recorded verbatim. `test:live` and `test:real-consumer` are
-**not** run.
+The real act in D-J is the **only** thing in this increment that reaches an
+external service. It runs **after** `pnpm verify` is green and is recorded
+verbatim. `test:live` and `test:real-consumer` are **not** run. A read-only `gh`
+query to re-read issue #43 and to read the provider's `compare` output is
+permitted and is not an act.
 
 ### Invariants this increment exercises, and what it does not
 
 State this plainly in every report, and never report an invariant as demonstrated
 because the code looks close to it.
 
-**Exercised: invariant 6, in the form it has always claimed and never had for a
-delegated Run.** Completion follows a declared Check over Proof about the change
-itself, and a Case may now declare a condition a delegated worker cannot satisfy
-by leaving things alone or by editing what judges it. Say in the same breath that
-the Check reads **where**, never **what**.
+**Exercised: invariant 3, for the second time end to end.** A Signal captured
+from a real tracker by a real poll, correlated propose-only, carried to a Case by
+a human Decision, and never gaining authority anywhere along the way.
 
-**Exercised: invariant 3, for real and end to end for the first time.** A Signal
-captured from a real tracker by a real poll, correlated propose-only, carried to a
-Case by a human Decision, and never gaining authority anywhere along the way.
+**Exercised: invariant 6**, in the form increment 27 gave it, on a **multi-file**
+change: a scope condition whose `must_change` carries several entries, beside a
+substance condition that was **red when the Case opened**. Say in the same breath
+that the scope Check reads **where**, never **what**.
 
-**Exercised: invariant 4**, in its ordinary form — the Brief, the Procedure and
-the Case each accepted by a human at a terminal, and the publish grant entered
-only by `case accept --may-publish`.
+**Exercised: invariant 4**, in its ordinary form — the Brief and the Case
+accepted by a human at a terminal, the Procedure already accepted and reused, and
+the publish grant entered only by `case accept --may-publish`.
 
 **Exercised: invariants 1 and 2**, in their ordinary forms.
 
@@ -544,20 +581,20 @@ publishing Procedures still refuse by name.
 
 **Untouched and still never demonstrated: invariant 7.**
 
-**Untouched: invariant 8**, deliberately: D-I keeps the declaration from moving so
-that invariant 8's change half stays whole for a later increment.
+**Untouched: invariant 8**, deliberately, for the third time — and
+`inc29-design.md` opens with it.
 
 **Not demonstrated:** resumption of a delegated or publishing Run (build-order
-step 8, now blocked by name), the feedback loop and its guards, rescan's change
-half on a real consumer, semantic scan suggestions, Context Packs or Areas,
-escalation, retry, promotion or learning, MCP, the SQLite read model, OTLP export,
-multi-writer concurrency, cancellation or pause of any kind, and any unattended
-operation — **no timer has run on any machine**. The grounding Check still
-verifies quotation only. **No Run has ever been started from a browser, and none
-can be.**
+step 8, blocked by name), the feedback loop and its guards, rescan's change half
+on a real consumer, semantic scan suggestions, Context Packs or Areas,
+escalation, retry, promotion or learning, MCP, the SQLite read model, OTLP
+export, multi-writer concurrency, cancellation or pause of any kind, and any
+unattended operation — **no timer has run on any machine**. The grounding Check
+still verifies quotation only. **No Run has ever been started from a browser, and
+none can be.**
 
 ### Recommended next operation
 
 When this increment is complete and Fabio has approved its closing report, the
-next operation is the increment-28 design session, started with
-`Run ~/continuity-handoffs/inc28-design.md`.
+next operation is the increment-29 design session, started with
+`Run ~/continuity-handoffs/inc29-design.md`.
