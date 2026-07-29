@@ -25,6 +25,8 @@ import {
   AGENT_CASE,
   AGENT_OBJECTIVE,
   CASE,
+  DELEGATING_PROCEDURE,
+  DELEGATING_PROCEDURE_REF,
   DELEGATION_BRIEF_PATH,
   DELEGATION_PROCEDURE,
   DELEGATION_PROCEDURE_REF,
@@ -47,7 +49,10 @@ import {
   PUBLISH_CONTAINER,
   PUBLISH_PROCEDURE,
   PUBLISH_PROCEDURE_REF,
+  RESUMABLE_PROCEDURE,
+  RESUMABLE_PROCEDURE_REF,
   SIGNAL_ENVELOPE,
+  STAND_IN_BRIEF,
   TEST_NAME,
   TRACKER_CASE_PROPOSAL,
   TRACKER_CONTAINER,
@@ -87,6 +92,7 @@ import {
   prepareConsumer,
   prepareTrackedBytesCopy,
   projectProcedurePath,
+  rendezvousHoldScript,
   rendezvousSuiteScript,
   run,
   startAndDoNotWait,
@@ -95,6 +101,7 @@ import {
   workspaceRoot,
   writeCaseProposal,
   writeGateStub,
+  writeProjectBrief,
   writeProjectProcedure,
 } from '../harness/consumer-harness.mjs';
 import {
@@ -3763,6 +3770,323 @@ async function playScenarioT(tarball) {
 }
 
 /**
+ * Scenario U — the attempt that continues, and what it will not carry.
+ *
+ * Every scenario before this one started work from nothing. This one starts it
+ * from where a killed one stopped — and the interesting half is everything it
+ * refuses to carry across.
+ */
+async function playScenarioU(tarball) {
+  const consumer = prepareConsumer('demo-u', 'grounded-agent-answer');
+
+  const rendezvous = mkdtempSync(join(tmpdir(), 'continuity-demo-resume-'));
+  const running = join(rendezvous, 'running');
+  const release = join(rendezvous, 'release');
+
+  mkdirSync(join(consumer, 'tools'), { recursive: true });
+  writeFileSync(join(consumer, 'tools', 'hold.mjs'), rendezvousHoldScript(rendezvous), 'utf8');
+  writeFileSync(
+    join(consumer, 'tools', 'stand-in-worker.mjs'),
+    '// A STAND-IN FOR A CODING AGENT — fixture behaviour, labelled as such.\n' +
+      "process.stdin.resume();\nprocess.stdin.on('end', () => process.exit(0));\n",
+    'utf8',
+  );
+  const manifest = JSON.parse(readFileSync(join(consumer, 'package.json'), 'utf8'));
+  manifest.scripts.hold = 'node tools/hold.mjs';
+  manifest.scripts.worker = 'node tools/stand-in-worker.mjs';
+  writeFileSync(join(consumer, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+
+  writeProjectProcedure(consumer, RESUMABLE_PROCEDURE);
+  writeProjectProcedure(consumer, DELEGATING_PROCEDURE);
+  writeProjectBrief(consumer, STAND_IN_BRIEF);
+
+  gitInit(consumer, 'tiny-orders fixture, with a step that takes a while');
+  const cli = installPackedArtifact(consumer, tarball);
+  const cliBin = join(consumer, 'node_modules', '.bin', 'continuity');
+  const answersFile = join(consumer, '.continuity', 'recorded-answers.json');
+
+  try {
+    cli([
+      'init',
+      '--accept',
+      '--reason',
+      'reviewed-and-accepted',
+      '--bind-command',
+      'hold',
+      '--bind-command',
+      'worker',
+    ]);
+    for (const definition of [RESUMABLE_PROCEDURE, DELEGATING_PROCEDURE]) {
+      cli([
+        'procedure',
+        'accept',
+        projectProcedurePath(definition),
+        '--reason',
+        'reviewed-and-accepted',
+      ]);
+    }
+    cli(['brief', 'accept', DELEGATION_BRIEF_PATH, '--reason', 'reviewed-and-accepted']);
+
+    const signalId = JSON.parse(
+      cli(['signal', 'submit', '-', '--format', 'json'], {
+        input: JSON.stringify(SIGNAL_ENVELOPE),
+      }).stdout,
+    ).signal.signal_id;
+    const caseId = JSON.parse(
+      cli([
+        'case',
+        'open',
+        '--from-signal',
+        signalId,
+        '--title',
+        AGENT_CASE.title,
+        '--outcome',
+        AGENT_CASE.outcome,
+        '--condition',
+        AGENT_CASE.condition,
+        '--check',
+        AGENT_CASE.check,
+        '--format',
+        'json',
+      ]).stdout,
+    ).case.case_id;
+    cli(['case', 'accept', caseId, '--reason', 'outcome-agreed']);
+
+    say();
+    say('── Scenario U — the attempt that continues, and what it will not carry');
+    say();
+    say(
+      wrap(
+        'A fresh copy of the project, and a recipe with four steps: run the tests, ask which ' +
+          'assertions stand behind the outcome, check every name against the report, and then ' +
+          'run one more command that takes a while. Long jobs are ordinary; this one is just ' +
+          'predictable about when it is long.',
+        '  ',
+      ),
+    );
+    say();
+
+    // The Run that dies. Its process group is really killed, and the command it
+    // started survives it exactly as a real crash leaves one behind.
+    const doomed = startAndDoNotWait(
+      cliBin,
+      ['run', 'start', '--case', caseId, '--procedure', RESUMABLE_PROCEDURE_REF],
+      { cwd: consumer },
+    );
+    const deadline = Date.now() + 60_000;
+    while (!existsSync(running)) {
+      if (Date.now() > deadline) throw new Error('the holding step never announced itself');
+      await new Promise((settle) => setTimeout(settle, 25));
+    }
+    const holdPid = Number(readFileSync(running, 'utf8'));
+    doomed.kill('SIGKILL');
+    await doomed.settled;
+    try {
+      process.kill(holdPid, 'SIGKILL');
+    } catch {
+      // Already gone, which is what this wanted.
+    }
+    cli(['signal', 'submit', '-'], {
+      input: JSON.stringify({
+        ...SIGNAL_ENVELOPE,
+        id: 'SIG-2400',
+        data: { ...SIGNAL_ENVELOPE.data, fingerprint: 'tiny-orders:test.regressed:demo-u' },
+      }),
+    });
+
+    const killed = JSON.parse(cli(['list', 'runs', '--format', 'json']).stdout).find(
+      (entry) => entry.execution === 'interrupted',
+    );
+    const killedRun = JSON.parse(cli(['inspect', 'run', killed.run_id]).stdout);
+
+    say(
+      wrap(
+        'While the last step was running, the run was **killed** — not asked to stop, killed, ' +
+          'the way a closed laptop lid or a machine restart kills things. The next command ' +
+          'noticed and wrote down what happened:',
+        '  ',
+      ),
+    );
+    say();
+    say(`    run ${killed.run_id} — interrupted; ${killedRun.steps.length} steps recorded`);
+    say('    the tests ran, the question was answered, the check passed, the last step never ran');
+    say();
+    say(
+      wrap(
+        'Until now that was the end of it: the work was lost and the only thing on offer was ' +
+          'starting over. What is new is that Continuity can **continue** it — and almost all ' +
+          'of the design is about what it refuses to bring across.',
+        '  ',
+      ),
+    );
+    say();
+
+    // The control. With the answer's source gone, only the record can supply it.
+    rmSync(answersFile);
+    writeFileSync(release, 'go', 'utf8');
+    const fresh = cli(['run', 'start', '--case', caseId, '--procedure', RESUMABLE_PROCEDURE_REF]);
+
+    say(
+      wrap(
+        'To make the difference visible, the file the answer came from was deleted first. ' +
+          'Starting over now fails, and says why:',
+        '  ',
+      ),
+    );
+    say();
+    say(`    starting over → exit ${fresh.status}: the answer’s source is gone`);
+    say();
+
+    const resumed = cli(['run', 'start', '--resume', killed.run_id, '--verbosity', 'detailed']);
+    const resumedListing = JSON.parse(cli(['list', 'runs', '--format', 'json']).stdout).at(-1);
+    const resumedRun = JSON.parse(cli(['inspect', 'run', resumedListing.run_id]).stdout);
+    const replayed = resumedRun.steps.filter((step) => step.replayed_from !== undefined);
+    const reRun = resumedRun.steps.filter((step) => step.replayed_from === undefined);
+
+    say(wrap('Continuing it succeeds, on exactly the same project:', '  '));
+    say();
+    say(`    continuing → exit ${resumed.status}: the case is complete`);
+    say(
+      `    ${replayed.length} step carried from the killed run’s record; ` +
+        `${reRun.length} steps run again here`,
+    );
+    say();
+    say(
+      wrap(
+        'Those two numbers are the whole of it. **One thing was carried: the answer**, because ' +
+          'it is written down — whole, and in the record itself. **Everything else was done ' +
+          'again**: both commands were re-run and the check was re-evaluated, against the ' +
+          'report this run produced rather than the one the dead run saw.',
+        '  ',
+      ),
+    );
+    say();
+    say(
+      wrap(
+        'That is not thrift, it is honesty. A command’s output and a check’s verdict are ' +
+          '**observations**, and an observation carried across a gap becomes a claim about a ' +
+          'moment that has passed. So a carried answer is never a carried verdict: continuing a ' +
+          'run can end **worse** than starting over, and it can never end better than the ' +
+          'checks say.',
+        '  ',
+      ),
+    );
+    say();
+    say(
+      wrap(
+        'It is also a **new run**, not the old one reopened. It has its own number, its own ' +
+          'record, and it names the one it continues; the killed run stays exactly where it is, ' +
+          'still marked interrupted. Nothing in the record was rewritten, because nothing in ' +
+          'this product ever is.',
+        '  ',
+      ),
+    );
+    say();
+
+    // And the refusal, which is the other half of the story.
+    const delegatedCaseId = JSON.parse(
+      cli([
+        'case',
+        'open',
+        '--from-signal',
+        signalId,
+        '--title',
+        'Hand the work to a coding agent',
+        '--outcome',
+        CASE.outcome,
+        '--condition',
+        CASE.condition,
+        '--check',
+        CASE.check,
+        ...CASE.params.flatMap((param) => ['--param', param]),
+        '--format',
+        'json',
+      ]).stdout,
+    ).case.case_id;
+    cli(['case', 'accept', delegatedCaseId, '--reason', 'outcome-agreed']);
+    const delegatedRunId = JSON.parse(
+      cli([
+        'run',
+        'start',
+        '--case',
+        delegatedCaseId,
+        '--procedure',
+        DELEGATING_PROCEDURE_REF,
+        '--format',
+        'json',
+      ]).stdout,
+    ).run.run_id;
+    const refusedDelegation = cli(['run', 'start', '--resume', delegatedRunId]);
+
+    say(
+      wrap(
+        'And here is what it will not do. A recipe that hands work to a coding agent cannot be ' +
+          'continued at all, and Continuity says so by name rather than doing something ' +
+          'approximate:',
+        '  ',
+      ),
+    );
+    say();
+    for (const line of refusedDelegation.stderr.trim().split('\n')) say(`    ${line}`);
+    say();
+    say(
+      wrap(
+        'The agent worked in a throwaway copy of the project, and that copy was deleted when the ' +
+          'run ended. Nothing written down can rebuild it, so a "continuation" would have to do ' +
+          'the whole thing again — which is starting over under a nicer word. Publishing is ' +
+          'refused for a harder reason still: it is an effect on somebody else’s server, under a ' +
+          'permission a person gave once, and nothing in the record can say whether continuing ' +
+          'would spend it twice.',
+        '  ',
+      ),
+    );
+    say();
+    say(
+      wrap(
+        'Neither of those is offered as a button anywhere either. Continuing a run is work, and ' +
+          'this product’s pages record judgments rather than perform work — so the page prints ' +
+          'the line and says why it is a line.',
+        '  ',
+      ),
+    );
+
+    expect('scenario U really killed a run, and the record says interrupted', killed !== undefined);
+    expect(
+      'scenario U recorded three steps before the kill, and no verdict',
+      killedRun.steps.length === 3 && killedRun.verification === 'pending',
+    );
+    expect('scenario U fails when starting over without the answer’s source', fresh.status === 1);
+    expect('scenario U succeeds when continuing, on the same project', resumed.status === 0);
+    expect(
+      'scenario U carried exactly one step and re-ran the rest',
+      replayed.length === 1 && reRun.length === 3,
+    );
+    expect(
+      'scenario U names the run it continues, and is a new run',
+      resumedRun.resumes_run_id === killed.run_id && resumedRun.run_id !== killed.run_id,
+    );
+    expect(
+      'scenario U left the killed run exactly as it was',
+      JSON.parse(cli(['inspect', 'run', killed.run_id]).stdout).execution === 'interrupted',
+    );
+    expect(
+      'scenario U refuses to continue a run that handed work to an agent, by name',
+      refusedDelegation.status === 2 &&
+        refusedDelegation.stderr.includes('standalone clone') &&
+        refusedDelegation.stderr.includes('delegation step'),
+    );
+    expect(
+      'scenario U wrote nothing outside .continuity/',
+      porcelain(consumer, { expand: true }).every((path) => path.startsWith('.continuity')),
+    );
+  } finally {
+    writeFileSync(release, 'go', 'utf8');
+    rmSync(rendezvous, { recursive: true, force: true });
+    disposeConsumer(consumer);
+  }
+}
+
+/**
  * Continuity watching Continuity: the packed binary, pointed at this
  * repository itself — its own consumer since increment 2 — renders the first
  * real rescan. It reads and writes nothing; the stability half of invariant 8
@@ -3841,10 +4165,11 @@ try {
   await playScenarioR(tarball);
   await playScenarioS(tarball);
   await playScenarioT(tarball);
+  await playScenarioU(tarball);
   playSelfRescan(tarball);
 
   say();
-  say('── All twenty endings wrote nothing outside .continuity/.');
+  say('── All twenty-one endings wrote nothing outside .continuity/.');
   say(
     wrap(
       'A command that exits successfully is not a finished job, and neither is a confident ' +
@@ -4064,6 +4389,21 @@ try {
         'So the record has a second reader and a second writer — and somebody who will not use a ' +
         'command line can now give Continuity the judgment it asks them for, while still not ' +
         'being able to start the work. Half a door, and it is called half a door.',
+      '   ',
+    ),
+  );
+  say(
+    wrap(
+      'Scenario U is the newest, and it is about what happens when a run does not get to ' +
+        'finish. A run was really killed part-way through, and Continuity can now continue it ' +
+        'rather than only offer to start over. What it continues with is one thing: the answer ' +
+        'that was written down. Everything else is done again — every command re-run, every ' +
+        'check re-evaluated — because an output and a verdict are things somebody observed at a ' +
+        'moment, and a moment does not survive being carried. So continuing can end worse than ' +
+        'starting over, and never better than the checks say. And where it cannot be done at ' +
+        'all — a recipe that hands work to a coding agent, or one that publishes — it says so by ' +
+        'name and prints the line for starting over instead. That is the whole shape of it: a ' +
+        'small honest saving, and a long list of things it will not pretend to carry.',
       '   ',
     ),
   );
