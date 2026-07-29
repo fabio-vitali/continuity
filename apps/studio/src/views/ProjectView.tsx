@@ -104,6 +104,23 @@ export function ProjectView({ project, actorNote }: { project: StudioProject; ac
           The environment list names variables and never values. Continuity reads none of them,
           records none of them, and refuses to hand over a credential it reads itself.
         </Note>
+        {/*
+          Wording rule 18, on the one surface that cannot derive it (ADR-0037 D-E
+          item 3). This page renders the **accepted** Profile and never a diff, so
+          there is no diff consequence to compute — and `apps/studio/src` imports
+          only types from `@continuity/contracts`, which erase, so no core
+          function could reach the bundle without breaking guard 15. What the page
+          owes its reader is the register statement itself: which of the two
+          things above is a record and which is authority.
+        */}
+        <Note tight>
+          A deterministic fact and a bound command are different kinds of thing. A fact says what
+          this project’s declaration held when a person accepted it: a record of a moment. A binding
+          is what a Run executes, resolved <strong>by name</strong> when the Run starts — so what
+          one of those scripts does today is the project’s own, and Continuity never reads it.{' '}
+          <span className="mono">continuity init</span> re-reads the declaration and proposes what
+          moved; it is the only thing that ever looks.
+        </Note>
       </Panel>
 
       <Panel>

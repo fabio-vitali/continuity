@@ -187,6 +187,16 @@ test('the page decides nothing, and prints what a person would type', async ({ p
   expect(body.toLowerCase()).not.toContain('resume this run');
   expect(await page.locator('button, input[type=submit]').count()).toBe(0);
 
+  // Rule 18: the page separates the record from the authority, on a page
+  // generated from this repository's own `.continuity/` (ADR-0037 D-E item 3).
+  const projectRegion = page.getByRole('region', { name: 'Project' });
+  const registerNote = await projectRegion.textContent();
+  expect(registerNote).toContain('A deterministic fact and a bound command are different kinds');
+  expect(registerNote).toContain('a record of a moment');
+  expect(registerNote).toContain('it is the only thing that ever looks');
+  // And it never turns that into a staleness claim, on the real record.
+  expect(body).not.toMatch(/stale|no longer valid|out of date|needs a rescan/i);
+
   await capture(page, '04-studio-project.png', {
     of: page.getByRole('region', { name: 'Project' }),
   });

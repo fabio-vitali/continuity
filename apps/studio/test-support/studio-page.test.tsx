@@ -491,6 +491,43 @@ describe('rule 15 — a continuation says what it carried, and never reads as th
   });
 });
 
+/**
+ * **Rule 18** — a Profile review says which register moved, and what accepting it
+ * does (ADR-0037 D-E item 3).
+ *
+ * This page is the one surface that cannot derive the sentence: it renders the
+ * **accepted** Profile and never a diff, so there is no consequence to compute.
+ * What it owes its reader is the register statement itself — which of the two
+ * things it already shows is a record, and which is authority. It is a static
+ * note, and it stays one: `apps/studio/src` imports only types, so no core
+ * function could reach the bundle without breaking guard 15.
+ */
+describe('rule 18 — the page says which of the two things it shows is authority', () => {
+  it('separates the record from the authority, and says a binding is resolved by name', async () => {
+    const { text } = renderPage(await delegatedRunSnapshot());
+    const project = screen.getByRole('region', { name: 'Project' });
+    const note = within(project).getByText(/A deterministic fact and a bound command/);
+    expect(note).toBeTruthy();
+    expect(text()).toContain('a record of a moment');
+    expect(text()).toContain('what a Run executes, resolved');
+    expect(text()).toContain('what one of those scripts does today is the project’s own');
+    expect(text()).toContain('it is the only thing that ever looks');
+  });
+
+  it('never says the accepted Profile is stale, and offers no control that could act on it', async () => {
+    const { text } = renderPage(await delegatedRunSnapshot());
+    // Rule 11 over the whole page, re-run because this note is new text on it.
+    expect(findForbiddenClaims(text())).toEqual([]);
+    expect(/stale|no longer valid|no longer true|needs a rescan/i.test(text())).toBe(false);
+    // §7 entry 11's cut is unchanged: a Profile is accepted at a terminal. The
+    // page names `continuity init` as a line and offers nothing that could run it.
+    expect(text()).toContain('continuity init');
+    expect(
+      within(screen.getByRole('region', { name: 'Project' })).queryAllByRole('button'),
+    ).toEqual([]);
+  });
+});
+
 describe('the four views', () => {
   it('renders all four, each as a labelled region', async () => {
     renderPage(await delegatedRunSnapshot());
