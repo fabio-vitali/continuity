@@ -318,13 +318,9 @@ model is that a human declares what done means and Continuity verifies it; a
 session acting as Nestfolio's authorized contributor writing a failing test that
 states a real maintainer's real ask is that model, performed.
 
-### D-H. The real act
+### D-H and D-I. The real act, and the Nestfolio scope
 
-Recorded in "The real act" below, verbatim.
-
-### D-I. The Nestfolio scope
-
-Recorded in "The real act" below, with what actually moved.
+Recorded in "The real act" below, verbatim, with what actually moved.
 
 ### D-J. Guard 18 — a Check about a delegated change never reads the worker's account of it
 
@@ -662,7 +658,153 @@ mandatory on publishing Procedures; a new §7 entry. **None entered.**
 
 ## The real act
 
-_Recorded verbatim when it is performed._
+**Performed once, on 2026-07-29, after `pnpm verify` was green by exit code
+(`VERIFY EXIT CODE = 0`).** One ask, one Case, one Run, one candidate branch, one
+pull request. No issue was created.
+
+**1. The ask, re-read at the tracker.** `pnpm poll:real-tracker` against
+`fabio-vitali/nestfolio`, exit 0, 0.6 s: one bounded authenticated GET, 2 items,
+2 issues, 0 pull requests, more pages false. Both immutable ids reported as
+`remembered`. The poll ran in its own throwaway project, so nothing it recorded
+survives. The issue body was then read directly, and it asks for exactly one
+thing: `apps/e2e-feature-tests/project.json`'s `test-e2e-features` target has no
+`env` block, missing the `NODE_OPTIONS` convention that
+`.claude/skills/audit-e2e-test/SKILL.md` lists as a hard-fail check.
+
+**2. The choice.** `sig-a964be37c3e8` / issue **#42**, the default. Its ask meets
+D-H's criterion in both halves: it is expressible as a declared TAP assertion that
+fails before the Run, and its honest scope is one file a human can read at review.
+
+**3. What was staged in Nestfolio** (D-I's scope, exactly, and nothing else):
+
+- **one declared TAP assertion** added to `tests/continuity-level-1.test.mjs`, the
+  suite the Profile already binds: _"the e2e-feature-tests test target declares
+  the NODE_OPTIONS convention"_. **It was red when it was written** — `not ok 15`,
+  `# pass 14 # fail 1`;
+- **one Brief**, `project.fix-e2e-node-options@1.0.0`, 1027 bytes, pinned at
+  `sha256:9405ab17…`;
+- **one Procedure**, `project.delegate-verify-scope-publish@1.0.0`, pinned at
+  `sha256:57d03d9d…`, steps `[delegation → command → check(declared-test-passes) →
+check(change-matches-declared-scope) → publish]`, `mutating: true`;
+- **one Case proposal**, `.continuity/cases/issue-42.case.json`, two conditions;
+- **two local commits** in Nestfolio's own tree, `7458c23c` and `c54f2edf`.
+  Nestfolio went from 4196 to **4198** commits.
+
+**No declared fact and no command binding moved**, and the rescan afterwards says
+so in its own words: _"no change — a fresh deterministic scan proposes exactly the
+accepted content."_ Invariant 8's change half stays whole.
+
+**4. The human floor, three acceptances at a terminal.** The Brief
+(`dec-b95359a933f2`), the Procedure (`dec-4eebc5284149`), and the Case —
+`case-87e72f1735f2`, opened from `sig-a964be37c3e8`, accepted with
+`--may-publish` as `dec-dd62cb7fbbed`, whose readout named the effect in words
+before the Run: _"A Run of this Case may publish a candidate branch to
+github.com/fabio-vitali/nestfolio and open a pull request there; it may not
+merge."_
+
+**5. The Run.** `run-c1104274105a`, attempt 1, **exit code 0**, execution
+`succeeded`, verification `passed`, Case completed.
+
+The delegation step, `delegated-worker` = `claude -p --permission-mode
+acceptEdits --model sonnet` on Fabio's Max subscription, which is the route the
+development loop prefers:
+
+```text
+workspace      standalone-clone, workspace-isolation-not-a-security-boundary
+base_revision  7458c23c3beefe517b70b9c7ed313b4188910a44
+exit_code 0    signal null    timed_out false    duration 157564 ms
+diff (producer runner)  1 file changed, +3 -0, paths_truncated false
+                        changed_paths: ["apps/e2e-feature-tests/project.json"]
+patch evidence          workspace-diff  sha256:5fe47d14…  499 bytes
+boundary (producer runner, excludes ".continuity/")
+                        before HEAD 7458c23c, 0 changed paths
+                        after  HEAD 7458c23c, 0 changed paths
+                        unchanged: true
+```
+
+The two Check results, verbatim:
+
+```text
+official.declared-test-passes@1.0.0 -> passed / check-passed
+  condition: ["answers-issue-42"]
+  params:    {"test_name": "the e2e-feature-tests test target declares the
+              NODE_OPTIONS convention"}
+  proof:     ["command-stdout"]  producer runner
+  detail:    The assertion "…" reported "ok" with no directive.
+
+official.change-matches-declared-scope@1.0.0 -> passed / check-passed
+  condition: ["declared-scope"]
+  params:    {"must_change": ["apps/e2e-feature-tests/project.json"],
+              "may_change": []}
+  proof:     ["workspace-diff"]  producer runner
+  detail:    The runner observed 1 changed path in its own clone —
+             "apps/e2e-feature-tests/project.json". Every declared path changed
+             and nothing outside the declared scope did; the declared scope is
+             "apps/e2e-feature-tests/project.json" required to change, nothing
+             else admitted. This Check judged that recorded list and cites the
+             recorded patch as Proof without reading it: it judges where the
+             change landed, not what it says.
+```
+
+**The change itself**, which no Check read and which a human can:
+
+```diff
+         "command": "node tools/run-jest.mjs apps/e2e-feature-tests/jest.config.js --runInBand",
++        "env": {
++          "NODE_OPTIONS": "--experimental-vm-modules"
++        },
+         "color": true
+```
+
+**6. The three publish rows**, kept apart as rule 6 requires:
+
+```text
+intent    dec-dd62cb7fbbed, grant publish:github:fabio-vitali/nestfolio,
+          ref refs/heads/continuity/candidate/run-c1104274105a, base main,
+          diff sha256:5fe47d14…, commit 7954db17501de63c7fe1e1ed16ac0ac85cee9daf
+act       push     attempted, github.com, reported_success true, 1863 ms
+          pull req attempted, POST api.github.com, status 201, 1172 ms
+observed  remote_ref_sha 7954db17501de63c7fe1e1ed16ac0ac85cee9daf
+          pull request #44, https://github.com/fabio-vitali/nestfolio/pull/44,
+          state open
+```
+
+**7. What it cost.** One `claude -p --model sonnet` invocation of 157.6 s on the
+Max subscription, and no direct provider API call. Nothing else was spent: no
+model was invoked by Continuity itself at any point, here or in the chain.
+
+### The finding this act produced, and it is not decoration
+
+**The pull request shows six changed files. The Check judged one, and both are
+correct.** The scope Check bounds what the **worker** changed in the clone,
+measured against the clone's `base_revision`. A pull request is a diff against
+whatever the **provider's base branch** holds, and the two are the same only when
+the local base revision is what was pushed. Here they were not: Nestfolio's
+`origin/main` sits at `c18c6e2e`, two owner commits behind the local `HEAD` the
+clone was made from, so the candidate carries those two commits' files as well —
+the Brief, the Case, the Procedure, the test assertion, and the ledger the
+Signal-recording commit wrote.
+
+Nothing about this makes the Check wrong: it says where the delegated change
+landed, and the delegated change landed in one file. But it means **a reviewer
+opening the pull request sees more than the Check judged**, and no surface says
+so. That is a real gap between "what was verified" and "what a person is asked to
+review", it was invisible until an act produced it, and it is exactly the kind of
+gap this product exists to name rather than to leave for somebody to discover.
+**It is a candidate for increment 28** and it is not fixed here.
+
+### What this act proves, and what it does not
+
+**It proves** that one Case travelled from a real tracker issue to a real pull
+request on real inputs, under a completion condition that was **failing when the
+Case opened** — which no Case in this product's history had ever done. Both
+halves of §6's product sentence are now true of a single Case, not merely of the
+links.
+
+**It does not prove** anything about a second consumer, a second machine, or a
+second day; nor that the change is good, which is a human's judgment on a pull
+request nothing in this product can merge. **Invariant 7 is still not
+demonstrated**: when a human merges #44, nothing in the product will observe it.
 
 ## Consequences
 

@@ -903,8 +903,18 @@ of a single Case** (ADR-0035 D-O). Steps 1–4 landed one at a time and each was
 its own; until this increment no Case had ever travelled the whole way on real inputs. The
 publish of increment 24 answered a Signal a person had typed to give the product something
 to do, and whose ask its own Case did not address; the two Signals a real poll captured
-from a real tracker had no Case at all. Increment 27 set out to make it true of one Case,
-end to end, on a real ask; what actually happened is recorded below.
+from a real tracker had no Case at all. **It became true of one Case on 2026-07-29**
+(increment 27, ADR-0035): a real tracker Signal, a Case a human opened and granted, a
+delegated Run whose completion conditions included one that was **failing when the Case
+opened**, and pull request #44 the runner opened. One Case, one repository, one day — and
+a human has still not merged it, which is the last clause and stays exactly where it was.
+
+**One thing that act found, recorded because it is a real gap.** The scope Check bounds
+what the **worker** changed, measured against the clone's base revision; a pull request is
+a diff against whatever the **provider's base branch** holds. When the local base revision
+is ahead of the pushed branch — as it was here, by two of the owner's own commits — the
+candidate carries those commits' files too, so a reviewer opening the pull request sees
+more than any Check judged, and no surface says so.
 
 **And since increment 24 that sentence is true outside a laboratory, once** (ADR-0032).
 Every step above had only ever run against a fixture provider on the developer's own
