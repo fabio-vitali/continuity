@@ -353,9 +353,14 @@ is optional, and none may be folded into another.**
    at most two. If there is none, item 2 is the sentence "No questions", and
    the session is complete. Never ask for permission to spend, for a trigger
    already fired, or for a sequencing choice the session should have made.
-3. **One line to paste:** exactly `Run ~/continuity-handoffs/<next-file>.md`,
-   with a reminder that the same line is safe to paste again if the session
-   dies.
+3. **What the next session will do, then the one line to paste.** First, **one
+   or two short sentences** saying plainly what the next session is for — the
+   work it will do, in everyday words, not a title and not a file name. Then,
+   on its own line, exactly `Run ~/continuity-handoffs/<next-file>.md`, with a
+   reminder that the same line is safe to paste again if the session dies.
+   (Added 2026-07-29 at Fabio's request: he decides whether to start the next
+   session from that sentence, and a bare path does not tell him what he is
+   agreeing to.)
 4. **A bare model/effort line for the next session:** on a line of its own, with
    no explanation and no surrounding prose — **exactly one named model and
    exactly one named effort**.
