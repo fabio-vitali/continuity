@@ -38,9 +38,9 @@ function documentedAttributes(): { full: Set<string>; shorthand: Set<string> } {
   return { full, shorthand };
 }
 
-describe('continuity.semconv/0.2.0 allowlist', () => {
+describe('continuity.semconv/0.4.0 allowlist', () => {
   it('is versioned', () => {
-    expect(SEMCONV_VERSION).toBe('continuity.semconv/0.3.0');
+    expect(SEMCONV_VERSION).toBe('continuity.semconv/0.4.0');
   });
 
   it('matches the attributes documented in the target architecture', () => {

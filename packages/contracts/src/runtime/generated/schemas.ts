@@ -226,12 +226,16 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       'params_schema',
     ],
     properties: {
-      schema_version: { enum: ['0.1.0', '0.2.0'] },
+      schema_version: { enum: ['0.1.0', '0.2.0', '0.3.0'] },
       check_id: { $ref: './common.schema.json#/$defs/definition_id' },
       version: { $ref: './common.schema.json#/$defs/semantic_version' },
       title: { type: 'string', minLength: 1 },
       provenance: { enum: ['product', 'project'] },
-      evidence_source: { enum: ['preceding-command-stdout', 'preceding-agent-answer'] },
+      evidence_source: {
+        description:
+          'What the Check reads. `preceding-command-stdout` is a bounded report a declared command printed; `preceding-agent-answer` is a validated answer an inference step recorded; `preceding-delegation-diff` is the change list the nearest preceding delegation step recorded, computed by the runner with bounded read-only git commands after the worker exited — never anything the worker said about its own work. 0.3.0 adds the third value and nothing else (ADR-0035 D-D).',
+        enum: ['preceding-command-stdout', 'preceding-agent-answer', 'preceding-delegation-diff'],
+      },
       params_schema: { type: 'object' },
       description: {
         type: 'string',
@@ -335,6 +339,8 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
           'agent-answer-invalid',
           'model-mismatch',
           'workspace-boundary-crossed',
+          'change-missing',
+          'change-out-of-scope',
           'other',
         ],
       },

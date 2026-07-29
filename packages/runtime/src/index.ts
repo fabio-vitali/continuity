@@ -18,6 +18,10 @@ export {
   CatalogRoutedAnswerSource,
   type CatalogRoutedAnswerSourceOptions,
 } from './catalog-routed-source.js';
+export {
+  ChangeMatchesDeclaredScopeCheck,
+  CHANGE_MATCHES_DECLARED_SCOPE_ID,
+} from './change-scope-check.js';
 export { OfficialCheckEvaluators } from './check-evaluators.js';
 export {
   CitationsAreGroundedCheck,

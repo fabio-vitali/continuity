@@ -425,6 +425,29 @@ export const OFFICIAL_CHECK: CheckDefinition = {
   },
 };
 
+/**
+ * The scope Check, as the product ships it. `packages/core` may not import
+ * `packages/runtime`, so the identity, the evidence source and the params shape
+ * are restated here. The shipped definition file is the source of truth; this is
+ * a stand-in for the domain's own tests, exactly as {@link OFFICIAL_CHECK} is.
+ */
+export const SCOPE_CHECK: CheckDefinition = {
+  schemaVersion: '0.3.0',
+  checkId: 'official.change-matches-declared-scope',
+  version: '1.0.0',
+  title: 'The delegated change touched every declared path and nothing outside the declared scope',
+  provenance: 'product',
+  evidenceSource: 'preceding-delegation-diff',
+  paramsSchema: {
+    type: 'object',
+    properties: {
+      must_change: { type: 'array', items: { type: 'string', minLength: 1 } },
+      may_change: { type: 'array', items: { type: 'string', minLength: 1 } },
+    },
+    additionalProperties: false,
+  },
+};
+
 export const AGENT_PROCEDURE: ProcedureDefinition = {
   schemaVersion: '0.2.0',
   procedureId: 'official.name-verifying-tests',
@@ -542,11 +565,20 @@ export class InMemorySubmissionStore implements AnswerSubmissionStorePort {
 }
 
 export class StubDefinitions implements DefinitionSourcePort {
+  readonly #checks: readonly CheckDefinition[];
+
   constructor(
     private readonly procedure: ProcedureDefinition = OFFICIAL_PROCEDURE,
-    private readonly check: CheckDefinition = OFFICIAL_CHECK,
+    /**
+     * One Check, or several. A Procedure that evaluates two Checks needs both
+     * resolvable, and a double that could only hold one would make the scope
+     * Check untestable beside the declared-test Check it stands next to.
+     */
+    checks: CheckDefinition | readonly CheckDefinition[] = OFFICIAL_CHECK,
     private readonly catalog: ModelCatalog = MODEL_CATALOG,
-  ) {}
+  ) {
+    this.#checks = Array.isArray(checks) ? checks : [checks as CheckDefinition];
+  }
 
   async loadProcedure(id: string, version: string) {
     if (id !== this.procedure.procedureId || version !== this.procedure.version) {
@@ -555,10 +587,9 @@ export class StubDefinitions implements DefinitionSourcePort {
     return { definition: this.procedure, digest: `sha256:${'1'.repeat(64)}` };
   }
   async loadCheck(id: string, version: string) {
-    if (id !== this.check.checkId || version !== this.check.version) {
-      throw new UsageError(`Unknown Check: ${id}@${version}`);
-    }
-    return { definition: this.check, digest: `sha256:${'2'.repeat(64)}` };
+    const found = this.#checks.find((check) => check.checkId === id && check.version === version);
+    if (!found) throw new UsageError(`Unknown Check: ${id}@${version}`);
+    return { definition: found, digest: `sha256:${'2'.repeat(64)}` };
   }
   async loadModelCatalog() {
     return { definition: this.catalog, digest: `sha256:${'5'.repeat(64)}` };

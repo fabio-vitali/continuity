@@ -64,6 +64,8 @@
         "agent-answer-invalid",
         "model-mismatch",
         "workspace-boundary-crossed",
+        "change-missing",
+        "change-out-of-scope",
         "other"
       ]
     },

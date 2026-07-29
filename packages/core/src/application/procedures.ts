@@ -215,6 +215,76 @@ export function assertPublishStepRules(definition: ProcedureDefinition, conseque
   }
 }
 
+/**
+ * The evidence source a Check declares, for a Procedure's own check steps. It is
+ * a lookup rather than a resolved map so that the caller decides where the
+ * definitions come from; an id this build does not resolve is `undefined` and is
+ * left to the assertion that already refuses it by name.
+ */
+export type CheckEvidenceSourceLookup = (checkId: string, version: string) => string | undefined;
+
+/**
+ * A Check that judges a delegated change needs a delegated change to judge
+ * (ADR-0035 D-F).
+ *
+ * **Refused at acceptance, not at run time**, on exactly the reasoning the
+ * publish rules above follow: a Procedure is reviewed by a human and pinned by
+ * digest, a definition that cannot be evaluated is a defect in the thing being
+ * reviewed, and finding it three minutes into a delegated run costs a worker's
+ * minutes to learn something knowable from the file. Re-checked before a Run
+ * starts for the same reason every other definition rule is: a later Profile or
+ * a hand-edited file can move.
+ */
+export function assertDelegationEvidenceRules(
+  definition: ProcedureDefinition,
+  evidenceSourceOf: CheckEvidenceSourceLookup,
+  consequence: string,
+): void {
+  const identity = `${definition.procedureId}@${definition.version}`;
+  definition.steps.forEach((step, index) => {
+    if (step.executor !== 'check') return;
+    if (evidenceSourceOf(step.checkId, step.checkVersion) !== 'preceding-delegation-diff') return;
+    const delegatesBefore = definition.steps
+      .slice(0, index)
+      .some((earlier) => earlier.executor === 'delegation');
+    if (delegatesBefore) return;
+    throw new UsageError(
+      `${identity} step "${step.stepId}" evaluates ${step.checkId}@${step.checkVersion}, which ` +
+        `judges the change list a delegation step recorded, and no delegation step precedes it, ` +
+        `${consequence}. The Check reads what Continuity observed a delegated worker change in ` +
+        'its own clone; a Procedure that delegates nothing produces no such observation, so the ' +
+        'condition could never be evaluated. Declare a delegation step before it, or remove the ' +
+        'check step.',
+    );
+  });
+}
+
+/**
+ * Resolve every Check a Procedure's check steps name, and answer with the
+ * evidence source each declares. An id this build does not ship resolves to
+ * `undefined` rather than throwing here: the acceptance path already refuses an
+ * unknown Check by name, and a rule about evidence should not be the thing that
+ * reports a missing definition.
+ */
+export async function resolveCheckEvidenceSources(
+  ports: ApplicationPorts,
+  definition: ProcedureDefinition,
+): Promise<CheckEvidenceSourceLookup> {
+  const sources = new Map<string, string>();
+  for (const step of definition.steps) {
+    if (step.executor !== 'check') continue;
+    const key = `${step.checkId}@${step.checkVersion}`;
+    if (sources.has(key)) continue;
+    try {
+      const resolved = await ports.definitions.loadCheck(step.checkId, step.checkVersion);
+      sources.set(key, resolved.definition.evidenceSource);
+    } catch {
+      // Left unresolved on purpose. See the doc comment.
+    }
+  }
+  return (checkId, version) => sources.get(`${checkId}@${version}`);
+}
+
 export async function acceptProjectProcedure(
   ports: ApplicationPorts,
   envelope: CommandEnvelope,
@@ -228,6 +298,11 @@ export async function acceptProjectProcedure(
   assertCommandRefsBound(definition, profile.commands, 'so it was not accepted');
   assertWorkerRefsBound(definition, profile.commands, 'so it was not accepted');
   assertPublishStepRules(definition, 'so it was not accepted');
+  assertDelegationEvidenceRules(
+    definition,
+    await resolveCheckEvidenceSources(ports, definition),
+    'so it was not accepted',
+  );
 
   return withWriteSession(
     ports,

@@ -64,6 +64,7 @@ import {
 } from './context.js';
 import {
   assertCommandRefsBound,
+  assertDelegationEvidenceRules,
   assertPublishStepRules,
   assertWorkerRefsBound,
 } from './procedures.js';
@@ -582,6 +583,16 @@ export async function startRunCommand(
   }
 
   assertProcedureChecksAreDeclared(procedure.definition, checkDefinitions);
+  // The same rule the acceptance path applies, re-applied here for the same
+  // reason every other definition rule is (ADR-0035 D-F). It covers a
+  // product-shipped Procedure too, which the acceptance path never sees. The
+  // Case declares every Check the Procedure evaluates — the assertion above is
+  // what makes that true — so the resolved map is a complete lookup.
+  assertDelegationEvidenceRules(
+    procedure.definition,
+    (checkId, version) => checkDefinitions.get(`${checkId}@${version}`)?.definition.evidenceSource,
+    'so the Run cannot start',
+  );
 
   // What this attempt runs against, read where every other child process now
   // runs: outside the lock.
@@ -719,6 +730,19 @@ export async function startRunCommand(
       evidence: { stdout: EvidenceReference; stderr: EvidenceReference };
     } | null = null;
     let lastAgentAnswer: { answer: AgentAnswer; evidence: EvidenceReference } | null = null;
+    /**
+     * What the nearest preceding delegation step observed, for a scope Check to
+     * judge (ADR-0035 D-D). Two things are kept and they play different parts:
+     * the **change list**, which is what the Check decides from, and the
+     * **patch's evidence reference**, which is what the result cites as Proof
+     * and which nothing reads. Keeping them apart here is what keeps "cites"
+     * and "reads" apart in the code as well as in the ADR.
+     */
+    let lastDelegation: {
+      changedPaths: readonly string[];
+      pathsTruncated: boolean;
+      patch: EvidenceReference;
+    } | null = null;
     // Recorded steps are numbered by a running counter, not by the Procedure's
     // step position: a check step expands to one recorded step per completion
     // condition, and `recordStep` requires each index to be exactly the next in
@@ -943,6 +967,16 @@ export async function startRunCommand(
                 },
                 unchanged: boundaryHeld,
               },
+            };
+
+            // What a scope Check will judge, taken from the result that was just
+            // built rather than from the worker: `changedPaths` is the runner's
+            // own observation, and the patch reference is the artefact a person
+            // would open to check the Check.
+            lastDelegation = {
+              changedPaths: delegationResult.diff.changedPaths,
+              pathsTruncated: delegationResult.diff.pathsTruncated,
+              patch,
             };
 
             // The candidate commit is made **here**, at the moment the diff was
@@ -1449,18 +1483,37 @@ export async function startRunCommand(
               'other',
             );
           }
-          if (!lastCommandOutcome) {
+          const readsAgentAnswer = resolved.definition.evidenceSource === 'preceding-agent-answer';
+          // A scope Check reads a delegation step's recorded change list, so it
+          // is the one Check whose evidence is not a command's report. What it
+          // requires is stated by evidence source rather than assumed of every
+          // Check alike (ADR-0035 D-D).
+          const readsDelegationDiff =
+            resolved.definition.evidenceSource === 'preceding-delegation-diff';
+          if (!readsDelegationDiff && !lastCommandOutcome) {
             throw new UsageError(
               `Check ${resolved.definition.checkId} reads the preceding command's report, but ` +
                 `step "${step.stepId}" has no preceding command step.`,
               'other',
             );
           }
-          const readsAgentAnswer = resolved.definition.evidenceSource === 'preceding-agent-answer';
           if (readsAgentAnswer && !lastAgentAnswer) {
             throw new UsageError(
               `Check ${resolved.definition.checkId} reads the preceding agent step's answer, but ` +
                 `step "${step.stepId}" has no preceding agent step.`,
+              'other',
+            );
+          }
+          // Unreachable through the public surface: a Procedure declaring a
+          // scope Check with no delegation step before it is refused when the
+          // Procedure is accepted, and again before this Run started. It is kept
+          // honest anyway, because "should be unreachable" is not a verdict.
+          if (readsDelegationDiff && !lastDelegation) {
+            throw new UsageError(
+              `Check ${resolved.definition.checkId} judges the change list a delegation step ` +
+                `recorded, but step "${step.stepId}" has no preceding delegation step in this ` +
+                'Run. A Procedure that declares it must declare a delegation step before it, ' +
+                'which is refused when the Procedure is accepted.',
               'other',
             );
           }
@@ -1478,18 +1531,33 @@ export async function startRunCommand(
             const evaluation = await ports.checks.evaluate({
               definition: resolved.definition,
               params: target.params,
-              report: lastCommandOutcome.outcome.stdout,
-              reportTruncated: lastCommandOutcome.outcome.stdoutTruncated,
+              report: lastCommandOutcome?.outcome.stdout ?? '',
+              reportTruncated: lastCommandOutcome?.outcome.stdoutTruncated ?? false,
               // Which binding the preceding step ran, and how it exited — the
               // exit-code Check's whole evidence.
-              command: {
-                ref: lastCommandOutcome.ref,
-                exitCode: lastCommandOutcome.outcome.exitCode,
-              },
+              ...(lastCommandOutcome
+                ? {
+                    command: {
+                      ref: lastCommandOutcome.ref,
+                      exitCode: lastCommandOutcome.outcome.exitCode,
+                    },
+                  }
+                : {}),
               // Grounding is a comparison, so the evaluator receives the answer and
               // the report it was composed from.
               ...(readsAgentAnswer && lastAgentAnswer
                 ? { agentAnswer: lastAgentAnswer.answer }
+                : {}),
+              // The runner's own observation of its own clone, and only that: the
+              // patch reference is deliberately not handed over, so a Check
+              // structurally cannot decide from an evidence payload.
+              ...(readsDelegationDiff && lastDelegation
+                ? {
+                    delegationDiff: {
+                      changedPaths: lastDelegation.changedPaths,
+                      pathsTruncated: lastDelegation.pathsTruncated,
+                    },
+                  }
                 : {}),
             });
             const durationMs = Math.max(
@@ -1507,11 +1575,18 @@ export async function startRunCommand(
               completionConditionIds: [target.conditionId],
               params: target.params,
               // The stored answer joins the command's stdout as Proof, so what the
-              // Check compared is content-addressed on both sides.
-              proof:
-                readsAgentAnswer && lastAgentAnswer
-                  ? [lastCommandOutcome.evidence.stdout, lastAgentAnswer.evidence]
-                  : [lastCommandOutcome.evidence.stdout],
+              // Check compared is content-addressed on both sides. A scope Check
+              // cites the observed patch instead: the artefact a person would
+              // open to check the Check, cited by digest and read by nothing —
+              // if it has been pruned the citation dangles and the verdict is
+              // unchanged, because the verdict never read it.
+              proof: proofFor({
+                readsAgentAnswer,
+                readsDelegationDiff,
+                command: lastCommandOutcome,
+                answer: lastAgentAnswer,
+                delegation: lastDelegation,
+              }),
               durationMs,
               reasonCode: boundedReasonCode(evaluation.reasonCode),
               detail: evaluation.detail,
@@ -1613,6 +1688,29 @@ export async function startRunCommand(
     if (runLock.handle) await runLock.handle.release();
     runSpan.end();
   }
+}
+
+/**
+ * What one Check result cites as Proof: whatever this Check actually read, and
+ * nothing it did not.
+ *
+ * `proof` has `minItems: 1`, so every branch produces at least one reference.
+ * The scope Check's is the observed patch — cited, never read (ADR-0035 D-D).
+ */
+function proofFor(input: {
+  readsAgentAnswer: boolean;
+  readsDelegationDiff: boolean;
+  command: { evidence: { stdout: EvidenceReference } } | null;
+  answer: { evidence: EvidenceReference } | null;
+  delegation: { patch: EvidenceReference } | null;
+}): EvidenceReference[] {
+  if (input.readsDelegationDiff && input.delegation) return [input.delegation.patch];
+  // Unreachable: every other evidence source requires a preceding command step,
+  // which is asserted before the evaluation runs.
+  if (!input.command) throw new UsageError('A Check was evaluated with no evidence to cite.');
+  return input.readsAgentAnswer && input.answer
+    ? [input.command.evidence.stdout, input.answer.evidence]
+    : [input.command.evidence.stdout];
 }
 
 function assertProcedureChecksAreDeclared(

@@ -156,6 +156,8 @@ export interface Decision {
     | 'agent-answer-invalid'
     | 'model-mismatch'
     | 'workspace-boundary-crossed'
+    | 'change-missing'
+    | 'change-out-of-scope'
     | 'other';
 }
 export interface EnvelopeProfileAcceptedThrough_0_3 {
@@ -1083,6 +1085,8 @@ export interface CheckResult {
     | 'agent-answer-invalid'
     | 'model-mismatch'
     | 'workspace-boundary-crossed'
+    | 'change-missing'
+    | 'change-out-of-scope'
     | 'other';
   detail: string;
 }
@@ -1148,6 +1152,8 @@ export interface RunFailedData {
     | 'agent-answer-invalid'
     | 'model-mismatch'
     | 'workspace-boundary-crossed'
+    | 'change-missing'
+    | 'change-out-of-scope'
     | 'other';
   message: string;
   step_id?: string;
@@ -1211,6 +1217,8 @@ export interface CaseBlockedData {
     | 'agent-answer-invalid'
     | 'model-mismatch'
     | 'workspace-boundary-crossed'
+    | 'change-missing'
+    | 'change-out-of-scope'
     | 'other';
   summary: string;
 }
@@ -1357,12 +1365,16 @@ export interface ProfileDiff {
  * A versioned verification rule, immutable by id and version.
  */
 export interface CheckDefinition {
-  schema_version: '0.1.0' | '0.2.0';
+  schema_version: '0.1.0' | '0.2.0' | '0.3.0';
   check_id: string;
   version: string;
   title: string;
   provenance: 'product' | 'project';
-  evidence_source: 'preceding-command-stdout' | 'preceding-agent-answer';
+  /**
+   * What the Check reads. `preceding-command-stdout` is a bounded report a declared command printed; `preceding-agent-answer` is a validated answer an inference step recorded; `preceding-delegation-diff` is the change list the nearest preceding delegation step recorded, computed by the runner with bounded read-only git commands after the worker exited — never anything the worker said about its own work. 0.3.0 adds the third value and nothing else (ADR-0035 D-D).
+   */
+  evidence_source:
+    'preceding-command-stdout' | 'preceding-agent-answer' | 'preceding-delegation-diff';
   params_schema: {};
   /**
    * What the Check reads and what it does not — the honest limit, carried by the definition itself so every surface that shows the Check can quote it.

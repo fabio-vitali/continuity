@@ -565,6 +565,26 @@ export interface CheckEvaluationRequest {
    * answer was composed from; `evidence_source` names the primary subject.
    */
   readonly agentAnswer?: unknown;
+  /**
+   * What the nearest preceding `delegation` step recorded about the change,
+   * present only for a Check whose `evidence_source` is
+   * `preceding-delegation-diff` (ADR-0035 D-D).
+   *
+   * **Two fields, and they are the two the runner observed.** Continuity
+   * computed them itself, with bounded read-only git commands, after the worker
+   * exited; they are product truth on the step's own event. The worker's own
+   * account of its work is recorded beside them and reaches no Check — a
+   * boundary guard holds that, because until now nothing in the product *could*
+   * read it and so nothing ever had to be stopped from doing so.
+   *
+   * `pathsTruncated` is here rather than inferred from a count: a list cut short
+   * at the cap cannot rule out what it never contained, and a Check that could
+   * not tell the difference would pass on evidence nobody read.
+   */
+  readonly delegationDiff?: {
+    readonly changedPaths: readonly string[];
+    readonly pathsTruncated: boolean;
+  };
 }
 
 export interface CheckEvaluation {

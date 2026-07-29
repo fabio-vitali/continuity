@@ -1,0 +1,31 @@
+{
+  "schema_version": "0.3.0",
+  "check_id": "official.change-matches-declared-scope",
+  "version": "1.0.0",
+  "title": "The delegated change touched every declared path and nothing outside the declared scope",
+  "provenance": "product",
+  "evidence_source": "preceding-delegation-diff",
+  "description": "Reads the change list the nearest preceding delegation step recorded — Continuity's own observation of its own clone, computed with bounded read-only git commands after the worker exited, never anything the worker said about its own work. It passes when every entry of must_change matched at least one changed path and no changed path fell outside the union of must_change and may_change. Three limits, and they belong to the Check rather than to a reader's charity. First: it reads WHERE a change landed, never WHAT it says — a change that touches exactly the declared paths with entirely wrong content passes, and substance is judged by the other conditions a Case declares. Second: it cannot see a change to a path the repository ignores; the diff is computed with `git add --all`, so a file the worker created is visible, but an ignored path is invisible to it and invisible to the boundary observation too, which compares the consumer's tree and not the clone's. Third: it sees at most fifty paths, and when the recorded list says it was truncated the Check fails rather than passing on evidence nobody read. It cites the recorded patch as Proof and never reads it to decide.",
+  "params_schema": {
+    "type": "object",
+    "properties": {
+      "must_change": {
+        "type": "array",
+        "description": "Path prefixes that must each match at least one changed path. An entry ending in `/` matches any path under it; an entry without one matches that exact path. No globs, no wildcards, no regex, no negation: these params are reviewed by a human, and a pattern language is a language somebody has to learn before they can review what they are approving.",
+        "items": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "may_change": {
+        "type": "array",
+        "description": "Path prefixes admitted but not required, matched by the same rule. It is an allow-list and not a deny-list on purpose: what is not named is refused, so a path nobody thought of cannot be admitted by omission.",
+        "items": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "additionalProperties": false
+  }
+}

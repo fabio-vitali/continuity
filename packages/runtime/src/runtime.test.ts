@@ -167,7 +167,7 @@ describe('official.declared-test-passes@1.0.0', () => {
 describe('product-owned definitions', () => {
   const source = new OfficialDefinitionSource({ sha256 });
 
-  it('ships three Procedures, three Checks, and six catalogued models, validated at load', () => {
+  it('ships three Procedures, four Checks, and six catalogued models, validated at load', () => {
     expect(source.catalogue()).toEqual({
       procedures: [
         'official.verify-declared-test@1.0.0',
@@ -178,6 +178,9 @@ describe('product-owned definitions', () => {
         'official.declared-test-passes@1.0.0',
         'official.declared-command-succeeds@1.0.0',
         'official.citations-are-grounded@1.0.0',
+        // The fourth, and the first that judges a delegated change rather than
+        // a report or an answer (ADR-0035 D-D).
+        'official.change-matches-declared-scope@1.0.0',
       ],
       models: [
         'recorded.no-model-invoked',

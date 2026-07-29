@@ -6,6 +6,10 @@ import {
 } from '@continuity/core';
 
 import {
+  ChangeMatchesDeclaredScopeCheck,
+  CHANGE_MATCHES_DECLARED_SCOPE_ID,
+} from './change-scope-check.js';
+import {
   CitationsAreGroundedCheck,
   CITATIONS_ARE_GROUNDED_ID,
 } from './citations-are-grounded-check.js';
@@ -27,6 +31,7 @@ export class OfficialCheckEvaluators implements CheckEvaluatorPort {
     [DECLARED_TEST_PASSES_ID, new DeclaredTestPassesCheck()],
     [DECLARED_COMMAND_SUCCEEDS_ID, new DeclaredCommandSucceedsCheck()],
     [CITATIONS_ARE_GROUNDED_ID, new CitationsAreGroundedCheck()],
+    [CHANGE_MATCHES_DECLARED_SCOPE_ID, new ChangeMatchesDeclaredScopeCheck()],
   ]);
 
   async evaluate(request: CheckEvaluationRequest): Promise<CheckEvaluation> {

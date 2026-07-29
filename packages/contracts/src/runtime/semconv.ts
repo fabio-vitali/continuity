@@ -1,5 +1,5 @@
 /**
- * `continuity.semconv/0.2.0` — the allowlisted Continuity semantic convention.
+ * `continuity.semconv/0.4.0` — the allowlisted Continuity semantic convention.
  *
  * Derived from the review-draft table in `docs/architecture/target-architecture.md`
  * and enforced here rather than merely documented: {@link continuityAttributes}
@@ -8,10 +8,12 @@
  * they already describe a value; Continuity creates no aliases for them — which
  * is why the token-usage attributes carry OpenTelemetry's own `gen_ai.*` names
  * rather than a `continuity.*` synonym. 0.2.0 added those two keys and the
- * `model-mismatch` reason code; every 0.1.0 name is unchanged.
+ * `model-mismatch` reason code; 0.3.0 added `workspace-boundary-crossed`; 0.4.0
+ * adds the scope Check's two reason codes. Every earlier name is unchanged at
+ * every version — this convention has only ever grown.
  */
 
-export const SEMCONV_VERSION = 'continuity.semconv/0.3.0';
+export const SEMCONV_VERSION = 'continuity.semconv/0.4.0';
 
 /** Where an attribute may legitimately appear. */
 export type AttributeSurface = 'event' | 'span' | 'log' | 'metric';
@@ -62,6 +64,14 @@ export const REASON_CODE_VALUES = [
   // that was enforced: this product's whole claim is that there is no boundary
   // to violate, only an observation after the fact (ADR-0026 D-J).
   'workspace-boundary-crossed',
+  // The scope Check's two verdicts, and they are two different facts rather
+  // than one graded one (ADR-0035 D-D). `change-missing` says a declared path
+  // that had to change did not: the worker did not do part of the work.
+  // `change-out-of-scope` says a path changed that no declared entry admits:
+  // the worker did more than the work, and this is the code that fires when a
+  // worker edits the suite that judges it. One code would blur the two.
+  'change-missing',
+  'change-out-of-scope',
   'other',
 ] as const;
 

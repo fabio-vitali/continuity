@@ -647,7 +647,9 @@ describe('additive versioning over immutable instances', () => {
       (canonicalSchemas['run-explanation.schema.json'] as { properties: Record<string, unknown> })
         .properties['schema_version'],
     ).toMatchObject({ const: '0.4.0' });
-    expect(SEMCONV_VERSION).toBe('continuity.semconv/0.3.0');
+    // Increment 27 moves it to 0.4.0, and for a reason that has nothing to do
+    // with a publish step: two reason codes enter (ADR-0035 D-L).
+    expect(SEMCONV_VERSION).toBe('continuity.semconv/0.4.0');
   });
 
   /**
@@ -667,7 +669,7 @@ describe('additive versioning over immutable instances', () => {
    * no new Procedure field, and its identity is product truth, which telemetry
    * never carries.
    */
-  it('states the four contract versions together', () => {
+  it('states the five contract versions together', () => {
     expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.8.0');
     expect(
       (
@@ -680,7 +682,145 @@ describe('additive versioning over immutable instances', () => {
       (canonicalSchemas['run-explanation.schema.json'] as { properties: Record<string, unknown> })
         .properties['schema_version'],
     ).toMatchObject({ const: '0.4.0' });
-    expect(SEMCONV_VERSION).toBe('continuity.semconv/0.3.0');
+    expect(SEMCONV_VERSION).toBe('continuity.semconv/0.4.0');
+    expect(
+      (
+        canonicalSchemas['check-definition.schema.json'] as {
+          properties: { schema_version: { enum: string[] } };
+        }
+      ).properties.schema_version.enum.at(-1),
+    ).toBe('0.3.0');
+  });
+
+  /**
+   * The same rule, applied to increment 27's own additions — and this time it
+   * says **no** (ADR-0035 D-L, deviation 1).
+   *
+   * The design brief expected the envelope to move to 0.9.0 because two reason
+   * codes enter, and the brief's own instruction was to apply the rule as a
+   * check rather than argue it. Applied, it does not fire: `reason_code` is
+   * `$ref`'d from `common.schema.json`, and **no current version-ranged envelope
+   * branch reaches it.** The one branch that does — `case.blocked` — is frozen
+   * at 0.1.0–0.3.0 and is no longer emitted, so nothing a version bump governs
+   * widens, and a bump would be decoration: it would change what no validator
+   * decides. That is also exactly what the two previous reason-code additions
+   * did — `model-mismatch` and `workspace-boundary-crossed` each entered without
+   * touching the envelope.
+   *
+   * What **does** move is the Check-definition schema, and it moves for the
+   * ordinary reason: its own `evidence_source` enum widens, so its own
+   * `schema_version` gains a value. It is not an envelope shape and reaches no
+   * envelope branch, which is why the two moves are independent.
+   */
+  it('decides the envelope version by the rule, and for two reason codes the rule says no', () => {
+    const envelope = canonicalSchemas['event-envelope.schema.json'] as {
+      oneOf: { $ref: string }[];
+      $defs: Record<string, Record<string, unknown>>;
+    };
+    const common = canonicalSchemas['common.schema.json'] as {
+      $defs: { reason_code: { enum: string[] } };
+    };
+
+    // The addition itself: two values, and every earlier one still there.
+    expect(common.$defs.reason_code.enum).toContain('change-missing');
+    expect(common.$defs.reason_code.enum).toContain('change-out-of-scope');
+    for (const earlier of [
+      'check-passed',
+      'model-mismatch',
+      'workspace-boundary-crossed',
+      'other',
+    ]) {
+      expect(common.$defs.reason_code.enum, earlier).toContain(earlier);
+    }
+
+    /** Every `$ref` a branch reaches, across files, transitively. */
+    const reaches = (start: unknown, seenFiles = new Set<string>()): Set<string> => {
+      const refs = new Set<string>();
+      const walk = (node: unknown): void => {
+        if (Array.isArray(node)) {
+          for (const item of node) walk(item);
+          return;
+        }
+        if (node === null || typeof node !== 'object') return;
+        for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
+          if (key === '$ref' && typeof value === 'string') {
+            refs.add(value);
+            const file = value.replace(/^\.\//, '').split('#')[0];
+            if (file && file.endsWith('.schema.json') && !seenFiles.has(file)) {
+              seenFiles.add(file);
+              for (const nested of reaches(canonicalSchemas[file], seenFiles)) refs.add(nested);
+            }
+            continue;
+          }
+          walk(value);
+        }
+      };
+      walk(start);
+      return refs;
+    };
+
+    /** Which branches reach `reason_code`, and which of those are version-ranged. */
+    const carriers: { name: string; versions: string[] | null }[] = [];
+    for (const branch of envelope.oneOf) {
+      const name = branch.$ref.replace('#/$defs/', '');
+      const shape = envelope.$defs[name];
+      if (shape === undefined) throw new Error(`the oneOf names a missing $def: ${name}`);
+      if (![...reaches(shape)].some((ref) => ref.endsWith('#/$defs/reason_code'))) continue;
+      const schemaVersion = (shape['properties'] as Record<string, unknown> | undefined)?.[
+        'schema_version'
+      ] as { enum: string[] } | undefined;
+      carriers.push({ name, versions: schemaVersion ? schemaVersion.enum : null });
+    }
+
+    // Four branches reach it, and exactly one is version-ranged.
+    const ranged = carriers.filter((carrier) => carrier.versions !== null);
+    expect(ranged.map((carrier) => carrier.name)).toEqual(['envelope_case_blocked_through_0_3']);
+    // …and that one is a frozen shape whose range does not contain the current
+    // version, so widening `reason_code` widens nothing it governs.
+    expect(ranged[0]?.versions).not.toContain(CURRENT_EVENT_SCHEMA_VERSION);
+    expect(carriers.filter((carrier) => carrier.versions === null).length).toBeGreaterThan(0);
+
+    // So the envelope does not move, and every event stays exactly what it was.
+    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.8.0');
+
+    const failed = (reasonCode: string) => ({
+      ...envelopeFor(CURRENT_EVENT_SCHEMA_VERSION),
+      type: 'run.failed',
+      data: {
+        run_id: 'run-0123456789ab',
+        case_id: 'case-0123456789ab',
+        failed_at: '2026-07-29T10:00:00.000Z',
+        reason_code: reasonCode,
+        message: 'The delegated change fell outside the declared scope.',
+      },
+    });
+    expect(validateRecord('event-envelope.schema.json', failed('change-out-of-scope'))).toEqual({
+      valid: true,
+    });
+    expect(validateRecord('event-envelope.schema.json', failed('check-passed')).valid).toBe(true);
+    expect(validateRecord('event-envelope.schema.json', failed('invented-here')).valid).toBe(false);
+  });
+
+  /**
+   * The Check-definition schema's own move: one enum value, and one version
+   * (ADR-0035 D-D). A Check definition is a file a human reviews and a Run pins
+   * by digest; it is not an event, so its version moves on its own terms.
+   */
+  it('adds the third evidence source, and keeps both of the first two', () => {
+    const definition = canonicalSchemas['check-definition.schema.json'] as {
+      properties: {
+        schema_version: { enum: string[] };
+        evidence_source: { enum: string[]; description?: string };
+      };
+    };
+    expect(definition.properties.evidence_source.enum).toEqual([
+      'preceding-command-stdout',
+      'preceding-agent-answer',
+      'preceding-delegation-diff',
+    ]);
+    expect(definition.properties.schema_version.enum).toEqual(['0.1.0', '0.2.0', '0.3.0']);
+    // The enum says what it reads, so a reviewer never has to find the ADR.
+    expect(definition.properties.evidence_source.description).toContain('never anything the');
   });
 
   /**
