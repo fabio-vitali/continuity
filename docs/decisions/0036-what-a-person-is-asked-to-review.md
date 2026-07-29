@@ -660,7 +660,192 @@ with use**; and **fifty paths is a ceiling on what a scope condition can bound**
 
 ## The real act
 
-_To be recorded verbatim when it is performed._
+**Performed once, on 2026-07-29, after `pnpm verify` was green by exit code
+(`VERIFY EXIT CODE = 0`).** One ask, one Case, one Run, one candidate branch, one
+pull request. No issue was created.
+
+**1. The ask, and the two facts reading the repository produced.** `sig-60ff6f0ab714`
+/ issue **#43** — _"Rename `NESTFOLIO_INTEG_PREFIX` env var to `PREFIX`"_ — the
+last ask in Nestfolio's Inbox with no Case. Both facts the design predicted were
+confirmed by reading the repository rather than the prose, and both are results:
+
+- **the issue's own enumeration is incomplete.** It names four code refs. The
+  repository has **six** non-documentation files, and the two it does not name —
+  `.github/workflows/nestfolio-e2e.yml` and `.github/workflows/pr-deploy.yml` —
+  **set** the variable rather than reading it. That is the sharpest form of the
+  finding: a `must_change` written from the issue's prose would have renamed the
+  four readers and left CI exporting a name nothing reads, so every test would
+  have silently fallen back to the `'dev'` default, and only in CI. **The
+  product's own doctrine bit for the first time:** Continuity does not author a
+  definition of done from an issue's prose, and here prose alone would have
+  produced a wrong one;
+- **the full ask does not fit the mechanism.** The issue asks for the docs to be
+  swept in the same pull request, and **97** markdown files mention the variable.
+  ~103 paths exceeds the fifty-path observation cap, and the scope Check fails on
+  a truncated list by design (D-L). So the Case is **bounded**, its own intended
+  outcome says which part of the ask it answers and why, and every report says so.
+
+**2. What was staged in Nestfolio** (D-K's scope, and one deviation):
+
+- **one declared TAP assertion** added to `tests/continuity-level-1.test.mjs`, the
+  suite the Profile already binds: _"the integration prefix is read as PREFIX in
+  every code and configuration file"_. **It was red when it was written** —
+  `not ok 16`, `# pass 14 # fail 2`. It reads the six paths **by path**, and
+  assembles the old variable name from fragments, so it never scans its own
+  source;
+- **one Brief**, `project.rename-integ-prefix@1.0.0`, 2273 bytes, pinned at
+  `sha256:9eeb90c8…`, accepted as `dec-4b167f79a495`. It names the six paths, says
+  which two **set** rather than read and why that matters, and forbids `tests/`,
+  the documentation, and `.continuity/` by name;
+- **one Procedure version** — **deviation 4, and the design outcome it departs
+  from is D-K's "no new Procedure".** D-K said to reuse
+  `project.delegate-verify-scope-publish@1.0.0`, on the ground that a reviewed
+  Procedure serving a second Case is the point of pinning one. That is not
+  possible, and the reason is the product's own §6-step-1 design rather than an
+  oversight: a delegation step's `brief_ref` is **required and pinned by digest**
+  (ADR-0025), and 1.0.0 pins the Brief for issue #42's change. Reusing it verbatim
+  would have handed the worker instructions for the wrong work. So **1.1.0** was
+  accepted — byte-identical in shape, differing in exactly the one line that names
+  the Brief — as `dec-8e0385e19835`, pinned at `sha256:7ea373dc…`. What is reused
+  is the **shape** a human already reviewed, and what they re-read is the one line
+  that moved;
+- **one Case proposal**, `.continuity/cases/issue-43.case.json`, two conditions;
+- **two local commits** in Nestfolio's own tree, `6076741f` and the run record.
+  Nestfolio went from 4198 to **4200** commits.
+
+**No declared fact and no command binding moved**, and the rescan afterwards says
+so in its own words: _"no change — a fresh deterministic scan proposes exactly the
+accepted content."_ Invariant 8's change half stays whole for the third time.
+
+**3. The human floor, three acceptances at a terminal.** The Brief, the Procedure
+version, and the Case — `case-94fac967a8a8`, opened from `sig-60ff6f0ab714`,
+accepted with `--may-publish` as `dec-8791c1258c5b`, whose readout named the effect
+in words before the Run.
+
+**4. The Run.** `run-ee6f8fad18fd`, attempt 1, **exit code 0**, Case completed. The
+worker was `claude -p --permission-mode acceptEdits --model sonnet` on Fabio's Max
+subscription, which is the route the development loop prefers; it exited 0 and
+changed **6 files, +17 −17**, exactly the six declared paths.
+
+**The two Check results, verbatim:**
+
+```text
+official.declared-test-passes@1.0.0 -> passed / check-passed
+  The assertion "the integration prefix is read as PREFIX in every code and
+  configuration file" reported "ok" with no directive.
+
+official.change-matches-declared-scope@1.0.0 -> passed / check-passed
+  The runner observed 6 changed paths in its own clone — ".github/workflows/
+  nestfolio-e2e.yml", ".github/workflows/pr-deploy.yml", "apps/e2e-feature-tests/
+  jest.global-teardown.ts", "apps/nestfolio-e2e/playwright.config.ts",
+  "libs/test-support/src/context.ts", "libs/test-support/test/context.test.ts".
+  Every declared path changed and nothing outside the declared scope did … it
+  judges where the change landed, not what it says.
+```
+
+**And one thing this Run reported that no previous one had, which is invariant 6
+and course-correction C2 both showing on a real act rather than in a fixture:**
+
+```text
+  step 2 run-level1-suite [command] failed (in the delegated workspace)
+    exit 1
+  step 3 evaluate-declared-tests [check] passed
+```
+
+The declared suite **exited 1** and the Run **verified**. Both are true and they
+are different facts. The suite carries increment 27's assertion about the
+`NODE_OPTIONS` convention, which is still red in Nestfolio's own tree because that
+change lives on **pull request #44, which nobody has merged** — so the clone
+inherited it. This Case declared nothing about it, the Brief told the worker it was
+not theirs to fix, and the worker did not touch it. A product that fused the two
+outcomes into one word would have had to call this Run either a success it was not
+or a failure it was not.
+
+**5. The three publish rows, and the note beside them** — the new readout, firing
+for real, with **N = 1**:
+
+```text
+intent    dec-8791c1258c5b, grant publish:github:fabio-vitali/nestfolio,
+          ref refs/heads/continuity/candidate/run-ee6f8fad18fd, base main,
+          diff sha256:19d69591…, commit a5d8bb6ee7e81df116c2ade6e3f02eb3e0bba85f
+act       push     attempted, github.com, reported_success true
+          pull req attempted, POST api.github.com, status 201
+observed  remote_ref_sha a5d8bb6ee7e81df116c2ade6e3f02eb3e0bba85f
+          pull request #45, https://github.com/fabio-vitali/nestfolio/pull/45,
+          state open
+          main held c54f2edf136bba494ceb0414d0e767b9fb7c0b08 when the candidate
+          was pushed; contains_base_revision false; commits_not_on_base_branch 1
+
+note      The candidate is built on 6076741f3a1b, and it is the only commit on
+          this branch that revision does not already have.
+          github.com/fabio-vitali/nestfolio reported c54f2edf136b at main when the
+          candidate was pushed, and that revision does not contain it: 1 commit
+          already in this repository travels with the candidate, and no Check here
+          judged any of them. Counting them is not verifying them.
+          Pushing your own base branch before you start a Run is what avoids this;
+          it does not change a pull request that is already open.
+          How your provider displays this is its own business, and it may show
+          more than this.
+```
+
+**6. The provider's own arithmetic, beside Continuity's readout — and they agree.**
+
+```text
+gh api …/compare/main...continuity/candidate/run-ee6f8fad18fd
+  ahead_by 2, behind_by 0, commits 2, files 10, merge_base c54f2edf
+gh pr view 45
+  base main, changed_files 10, commits 2, mergeable MERGEABLE, state OPEN
+
+the two commits the page shows:
+  6076741f3a1b  stage issue #43: a failing assertion, a Brief, a recipe version…   (fabio-vitali)
+  a5d8bb6ee7e8  Candidate for case-94fac967a8a8: …                                (Continuity delegated worker)
+
+the candidate commit's parents: ["6076741f3a1b"]
+```
+
+**Continuity said 6 files changed by the worker and 1 commit carried that the base
+branch does not hold. The provider's page shows 2 commits and 10 files.** Both are
+right, and for the first time the product's own text on that page explains the
+difference: 10 = the worker's 6 plus the 4 in the one carried commit, and 2 = the
+candidate plus that one. **The gap increment 27 found is still there, and it is no
+longer silent.**
+
+**7. D-E, asserted at the provider rather than argued.** The candidate commit's
+**only parent is `6076741f3a1b`** — the recorded `base_revision` — and its author
+is `Continuity delegated worker`. The branch carries exactly one commit that
+revision does not.
+
+**8. The defect this act produced, and it is not decoration.** The readout above
+reads _"1 commit … travels with the candidate, and no Check here judged **any of
+them**"_ — a sentence about one thing, written for several. One is the ordinary
+case and it was the very first real one. **The published body of #45 carries the
+plural pronoun and cannot be edited: Continuity cannot comment on or amend a pull
+request, which is the whole point of the port.** The fix is in the code, with the
+singular asserted, and the next publication carries it. Recorded here rather than
+quietly corrected, because a product about not over-claiming should say when its
+own words came out wrong.
+
+**9. What it cost.** One `claude -p --model sonnet` invocation on the Max
+subscription, and no direct provider API call. No model was invoked by Continuity
+itself at any point.
+
+### What this act proves, and what it does not
+
+**It proves** that the finding increment 27 produced is now visible where it
+matters — on the page a stranger reads — measured against the provider's own
+arithmetic and agreeing with it; that the published branch carries exactly one
+commit by construction; and that a bounded part of a real, multi-file ask travelled
+from tracker issue to pull request under a condition that was **red when the Case
+opened**, with a `must_change` a human had to determine by reading the repository
+because the issue's own list was wrong.
+
+**It does not prove** that anything about the carried commit was verified — it was
+counted, and it was published. It does not close the gap; the cure is Fabio's own
+push. It says nothing about a second consumer, a second machine, a second day, or a
+provider other than GitHub. It does not answer the whole of issue #43: the
+documentation sweep is outside what a scope condition can bound today (D-L). And
+**invariant 7 is still not demonstrated**: when a human merges #45, nothing in the
+product will observe it.
 
 ## Consequences
 
