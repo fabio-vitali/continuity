@@ -107,7 +107,10 @@ dashboard usually lies:
   colour or a checkmark;
 - a **published candidate is three facts** — what was authorized, what was
   attempted, and what the provider actually said back — and a push that exits
-  zero is a claim rather than a confirmation;
+  zero is a claim rather than a confirmation. What the provider said back now
+  includes **what the base branch held**, and beside the three facts (never as a
+  fourth) a note saying how many commits travelled with the candidate that no
+  Check judged — and never a word about what the provider's own page will show;
 - a **delegated step** carries its isolation sentence whole: a standalone clone,
   workspace isolation and **not** a security boundary;
 - a **tracker item's title is observed**, its immutable node id is its identity,

@@ -13,6 +13,7 @@ import App from '../src/App';
 import {
   acceptedBriefSnapshot,
   awaitingAcceptanceSnapshot,
+  carriedCommitsPublishSnapshot,
   confirmedPublishSnapshot,
   delegatedRunSnapshot,
   failedVerificationSnapshot,
@@ -126,6 +127,35 @@ describe('rule 6 — a publish step renders three rows, never one', () => {
     expect(text()).toContain('publish grant: spent');
     expect(snapshot.cases[0]?.publish_grant?.spent_by_run_id).toBe(snapshot.runs[0]?.run_id);
     expect(text()).toContain('A push exiting 0 is a claim');
+  });
+});
+
+/**
+ * Rule 17 — the page says how much of what a person is being asked to review was
+ * actually verified, and never predicts what a provider will show (ADR-0036 D-F).
+ * It is a **note beside the three rows**, and rule 6's three stay three.
+ */
+describe('rule 17 — a published candidate says how much of it was verified', () => {
+  it('names the commits that came along, and that no Check judged them', async () => {
+    const snapshot = await carriedCommitsPublishSnapshot();
+    const { view, text } = renderPage(snapshot);
+
+    // Still three rows: the sentence is a note, not a fourth fact.
+    expect(view.container.querySelectorAll('.three-rows > div').length).toBe(3);
+    expect(text()).toContain('2 commits already in this repository travel');
+    expect(text()).toContain('no Check here judged any of them');
+    // The limit, and no claim about the provider's own page.
+    expect(text()).toContain('it may show more than this');
+    expect(text()).not.toMatch(/only the verified change|out of date|needs rebase|in sync/i);
+    // What a person may do, phrased as what they may do.
+    expect(text()).toContain('before you start a Run');
+  });
+
+  it('says nothing travelled when the base branch already held the base revision', async () => {
+    const { text } = renderPage(await confirmedPublishSnapshot());
+    expect(text()).toContain('already contains it');
+    expect(text()).toContain('exactly one commit');
+    expect(text()).not.toMatch(/\d+ commits already in this repository/);
   });
 });
 
@@ -364,6 +394,8 @@ describe('rules 10, 11 and 12 — what the page says about itself', () => {
   it('makes none of rule 11’s forbidden claims', async () => {
     for (const snapshot of [
       await unconfirmedPublishSnapshot(),
+      await confirmedPublishSnapshot(),
+      await carriedCommitsPublishSnapshot(),
       await delegatedRunSnapshot(),
       await failedVerificationSnapshot(),
       await interruptedRunSnapshot(),
@@ -372,7 +404,7 @@ describe('rules 10, 11 and 12 — what the page says about itself', () => {
       const { text } = renderPage(snapshot);
       expect(findForbiddenClaims(text())).toEqual([]);
     }
-    expect(STUDIO_WORDING_RULES).toHaveLength(16);
+    expect(STUDIO_WORDING_RULES).toHaveLength(17);
   });
 });
 

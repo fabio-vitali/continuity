@@ -805,7 +805,10 @@ function composeStep(step: Json, publishConfirmed: boolean): StudioStep {
           note: REPLAYED_STEP_NOTE,
         }
       : null,
-    publish: executor === 'publish' ? publishFacts(boundedOutput ?? '', publishConfirmed) : null,
+    publish:
+      executor === 'publish'
+        ? publishFacts(boundedOutput ?? '', publishConfirmed, maybeStr(step, 'publication_note'))
+        : null,
     isolation_note: executor === 'delegation' ? ISOLATION_NOTE : null,
   };
 }
@@ -819,7 +822,11 @@ function composeStep(step: Json, publishConfirmed: boolean): StudioStep {
  * the ledger recorded. So the act's success can never read as the
  * observation's, even if the act line says "reported success".
  */
-function publishFacts(boundedOutput: string, confirmed: boolean): StudioPublishFacts {
+function publishFacts(
+  boundedOutput: string,
+  confirmed: boolean,
+  baseNote: string | null,
+): StudioPublishFacts {
   const lines = boundedOutput.split('\n');
   const pick = (prefix: string) =>
     lines
@@ -840,6 +847,10 @@ function publishFacts(boundedOutput: string, confirmed: boolean): StudioPublishF
     confirmation_note: confirmed ? PUBLISH_CONFIRMED_NOTE : PUBLISH_UNCONFIRMED_NOTE,
     merge_note: PUBLISH_MERGE_NOTE,
     review_note: PUBLISH_REVIEW_NOTE,
+    // A fourth **note**, never a fourth row (ADR-0036 D-F). It is the runtime's
+    // own sentence, read from the explanation rather than composed here, so
+    // this page cannot say something the CLI and the pull request do not.
+    base_note: baseNote,
   };
 }
 

@@ -679,7 +679,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
     $id: 'https://continuity.local/schemas/event-envelope.schema.json',
     title: 'EventEnvelope',
     description:
-      "One accepted domain event. The ledger persists one transition per line — the complete list of envelopes one append accepted — and `seq` is assigned by the ledger and is monotonic across transitions (ADR-0024 D-B). The vocabulary is scoped by version: an event validates against the shape its own epoch wrote, so historical events stay valid forever without the current vocabulary having to admit retired names. The rule that decides whether a shape is frozen or widened (ADR-0025): a change that retires or alters an existing field freezes the old shape as its own `-through-<version>` schema; a purely additive change widens the current shape's version range instead, because nothing becomes unreadable and nothing retired becomes writable. 0.5.0 is additive throughout — `brief.accepted`, the `delegation` executor, and the fields a delegated run records. 0.6.0 is additive too, and is one field: the optional `external_ref` a polled Signal carries (ADR-0028 D-D). By the rule above it moves the version because `envelope_signal_captured` is version-ranged and reaches it; because nothing is retired or altered, no shape freezes and every writable range simply widens. 0.7.0 is additive again and is the minimal external effect (ADR-0029 D-F): a `publish` executor value, the optional `publication_result` carrying an effect's three facts, and one further `effects[].type` value, all reachable from `envelope_run_step_completed`, whose `schema_version` is version-ranged. The same rule fires, the same way: nothing is retired or altered, so no shape freezes and every writable range widens once more. 0.8.0 is additive again and is durable Run resumption (ADR-0034 D-O): the optional `resumes_run_id` a Run record may carry, reachable from `envelope_run_started`, and the optional `replayed_from` a replayed step carries, reachable from `envelope_run_step_completed` — both of those branches are version-ranged, so the rule says the version moves, and it moved. Purely additive once more: no shape freezes, every 0.4.0–0.7.0 event stays valid and stays exactly what it was, no ledger is converted, and the one existing seam stays one.",
+      "One accepted domain event. The ledger persists one transition per line — the complete list of envelopes one append accepted — and `seq` is assigned by the ledger and is monotonic across transitions (ADR-0024 D-B). The vocabulary is scoped by version: an event validates against the shape its own epoch wrote, so historical events stay valid forever without the current vocabulary having to admit retired names. The rule that decides whether a shape is frozen or widened (ADR-0025): a change that retires or alters an existing field freezes the old shape as its own `-through-<version>` schema; a purely additive change widens the current shape's version range instead, because nothing becomes unreadable and nothing retired becomes writable. 0.5.0 is additive throughout — `brief.accepted`, the `delegation` executor, and the fields a delegated run records. 0.6.0 is additive too, and is one field: the optional `external_ref` a polled Signal carries (ADR-0028 D-D). By the rule above it moves the version because `envelope_signal_captured` is version-ranged and reaches it; because nothing is retired or altered, no shape freezes and every writable range simply widens. 0.7.0 is additive again and is the minimal external effect (ADR-0029 D-F): a `publish` executor value, the optional `publication_result` carrying an effect's three facts, and one further `effects[].type` value, all reachable from `envelope_run_step_completed`, whose `schema_version` is version-ranged. The same rule fires, the same way: nothing is retired or altered, so no shape freezes and every writable range widens once more. 0.8.0 is additive again and is durable Run resumption (ADR-0034 D-O): the optional `resumes_run_id` a Run record may carry, reachable from `envelope_run_started`, and the optional `replayed_from` a replayed step carries, reachable from `envelope_run_step_completed` — both of those branches are version-ranged, so the rule says the version moves, and it moved. Purely additive once more: no shape freezes, every 0.4.0–0.7.0 event stays valid and stays exactly what it was, no ledger is converted, and the one existing seam stays one. 0.9.0 is additive again and is one optional object (ADR-0036 D-D): `publication_result.observed.base_branch`, what the provider reported at the base branch at the moment of publishing and what this repository could say about the relationship between that revision and the one the candidate was built on. It is reachable from `envelope_run_step_completed`, whose `schema_version` is version-ranged, so the rule fires exactly as it did at 0.7.0 and for the same branch. Purely additive once more: no shape freezes, every 0.4.0–0.8.0 event stays valid and stays exactly what it was, no ledger is converted, and the one existing seam stays one.",
     type: 'object',
     required: [
       'schema_version',
@@ -695,7 +695,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
     ],
     properties: {
       schema_version: {
-        enum: ['0.1.0', '0.2.0', '0.3.0', '0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0'],
+        enum: ['0.1.0', '0.2.0', '0.3.0', '0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0', '0.9.0'],
       },
       seq: { type: 'integer', minimum: 1 },
       event_id: { $ref: './common.schema.json#/$defs/entity_id' },
@@ -773,7 +773,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       envelope_profile_accepted: {
         type: 'object',
         properties: {
-          schema_version: { enum: ['0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0'] },
+          schema_version: { enum: ['0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0', '0.9.0'] },
           type: { const: 'profile.accepted' },
           data: { $ref: './event-profile-accepted.schema.json' },
         },
@@ -807,7 +807,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       envelope_signal_captured: {
         type: 'object',
         properties: {
-          schema_version: { enum: ['0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0'] },
+          schema_version: { enum: ['0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0', '0.9.0'] },
           type: { const: 'signal.captured' },
           data: { $ref: './event-signal-captured.schema.json' },
         },
@@ -833,7 +833,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       envelope_case_opened: {
         type: 'object',
         properties: {
-          schema_version: { enum: ['0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0'] },
+          schema_version: { enum: ['0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0', '0.9.0'] },
           type: { const: 'case.opened' },
           data: { $ref: './event-case-opened.schema.json' },
         },
@@ -859,7 +859,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       envelope_run_started: {
         type: 'object',
         properties: {
-          schema_version: { enum: ['0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0'] },
+          schema_version: { enum: ['0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0', '0.9.0'] },
           type: { const: 'run.started' },
           data: { $ref: './event-run-started.schema.json' },
         },
@@ -877,7 +877,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       envelope_run_step_completed: {
         type: 'object',
         properties: {
-          schema_version: { enum: ['0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0'] },
+          schema_version: { enum: ['0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0', '0.9.0'] },
           type: { const: 'run.step.completed' },
           data: { $ref: './event-run-step-completed.schema.json' },
         },
@@ -903,7 +903,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       envelope_run_completed: {
         type: 'object',
         properties: {
-          schema_version: { enum: ['0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0'] },
+          schema_version: { enum: ['0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0', '0.9.0'] },
           type: { const: 'run.completed' },
           data: { $ref: './event-run-completed.schema.json' },
         },
@@ -1518,6 +1518,32 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
                 type: ['string', 'null'],
                 pattern: '^[0-9a-f]{40,64}$',
               },
+              base_branch: {
+                description:
+                  "What the provider reported at the base branch AT THE MOMENT OF PUBLISHING, and what this repository could say about it (ADR-0036 D-D). Added at 0.9.0 and optional: every publication recorded before it carries none, and absence is a fact about the record rather than a zero.\n\nIt exists because the scope Check and a pull request measure different things. The Check bounds what the delegated worker changed inside Continuity's own clone, against the revision that clone was made from; a pull request is a diff against whatever the provider's base branch holds. They are the same object only when the base branch already contains that revision — and using Continuity is what makes them differ, because every Signal recorded and every artefact accepted is a commit in the consumer's own tree, and pushing the base branch is the one thing this product refuses to do for the operator.\n\nThe three facts are kept in their own registers and nothing derived is stored: the sha is OBSERVED from the provider, the relationship is DERIVED by one bounded read-only git question asked in the consumer's own repository, and the sentence every surface prints is derived again from these. Nothing here is a claim about what a provider will display: a pull request pins its own comparison point and renders on its own rules.",
+                type: 'object',
+                required: ['sha', 'contains_base_revision', 'commits_not_on_base_branch'],
+                properties: {
+                  sha: {
+                    description:
+                      'The sha the provider reported at the base branch when the candidate was pushed. `null` means the provider reported no such ref.',
+                    type: ['string', 'null'],
+                    pattern: '^[0-9a-f]{40,64}$',
+                  },
+                  contains_base_revision: {
+                    description:
+                      "Whether that revision contains the one the candidate was built on, answered by a bounded read-only git question in the consumer's own repository. `null` when it could not be determined — because the provider reported no ref, or because this repository does not hold the revision the provider named. Unknown is a recorded value and never a `false`.",
+                    type: ['boolean', 'null'],
+                  },
+                  commits_not_on_base_branch: {
+                    description:
+                      "How many commits already in the consumer's repository travel with the candidate because the base branch does not hold them — `git rev-list --count <base branch sha>..<base revision>`. `0` when the base branch contains the base revision, and `null` when it could not be determined. No Check ever judged any of them; counting them is not verifying them.",
+                    type: ['integer', 'null'],
+                    minimum: 0,
+                  },
+                },
+                additionalProperties: false,
+              },
               pull_request: {
                 description:
                   "The pull request as the provider's own response body reported it, structurally discarded to these three fields. `null` means none was opened — the push may still have succeeded, and the record says both facts.",
@@ -2094,7 +2120,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
     $id: 'https://continuity.local/schemas/run-explanation.schema.json',
     title: 'Continuity Run Explanation',
     description:
-      'Review-draft shared structured explanation for Studio, CLI, and read-only MCP inspection. 0.4.0 carries durable Run resumption (ADR-0034 D-O): `resumes_run_id` names the interrupted Run this attempt continues, and a step may carry `replayed_from` saying it was not performed here. Both are optional and purely additive; the never-emitted, undescribed Stage-0 `prior_run_id` is replaced by the first of them.',
+      'Review-draft shared structured explanation for Studio, CLI, and read-only MCP inspection. 0.4.0 carries durable Run resumption (ADR-0034 D-O): `resumes_run_id` names the interrupted Run this attempt continues, and a step may carry `replayed_from` saying it was not performed here. Both are optional and purely additive; the never-emitted, undescribed Stage-0 `prior_run_id` is replaced by the first of them. 0.5.0 adds one optional string to a step, `publication_note` (ADR-0036 D-F): how much of what a person is being asked to review was verified, derived from the record for every surface that renders a published candidate. It is a note beside the three rows and never a fourth row — a publish step renders three facts, and it still renders three.',
     type: 'object',
     required: [
       'schema_version',
@@ -2120,7 +2146,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       'diagnostics',
     ],
     properties: {
-      schema_version: { const: '0.4.0' },
+      schema_version: { const: '0.5.0' },
       signal_id: { type: 'string', minLength: 1 },
       case_id: { type: 'string', minLength: 1 },
       run_id: { type: 'string', minLength: 1 },
@@ -2276,6 +2302,11 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
             },
             check_id: { type: 'string' },
             bounded_output: { type: 'string' },
+            publication_note: {
+              description:
+                "How much of what a person is being asked to review was actually verified (ADR-0036 D-F). Present only on a publish step whose effect was recorded; derived from `publication_result.observed`, stored nowhere, and identical in wording to the paragraph the pull-request body carries. It answers one question — is the diff a reader is shown the change that was verified? — and never states what a provider's page will list, because a pull request pins its own comparison point and renders on its own rules.",
+              type: 'string',
+            },
             effect_ids: { type: 'array', items: { type: 'string' } },
             execution: {
               type: 'object',

@@ -155,6 +155,21 @@ export function confirmedPublishSnapshot(): Promise<StudioSnapshot> {
   return publishedRun(new StubPublication());
 }
 
+/**
+ * A publish step whose base branch did **not** contain the revision the
+ * candidate was built on (ADR-0036 D-F). Two commits already in the repository
+ * travelled with the candidate, and no Check judged either — which the page says
+ * as a note beside the three rows, never as a fourth row.
+ */
+export function carriedCommitsPublishSnapshot(): Promise<StudioSnapshot> {
+  return publishedRun(
+    new StubPublication({
+      baseBranchSha: 'c'.repeat(40),
+      baseBranchRelation: { containsBaseRevision: false, commitsNotOnBaseBranch: 2 },
+    }),
+  );
+}
+
 /** A delegated step: a standalone clone, and a diff Continuity computed itself. */
 export async function delegatedRunSnapshot(): Promise<StudioSnapshot> {
   const ports = await acceptedProject({

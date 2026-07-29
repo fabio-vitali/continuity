@@ -407,6 +407,28 @@
               "type": ["string", "null"],
               "pattern": "^[0-9a-f]{40,64}$"
             },
+            "base_branch": {
+              "description": "What the provider reported at the base branch AT THE MOMENT OF PUBLISHING, and what this repository could say about it (ADR-0036 D-D). Added at 0.9.0 and optional: every publication recorded before it carries none, and absence is a fact about the record rather than a zero.\n\nIt exists because the scope Check and a pull request measure different things. The Check bounds what the delegated worker changed inside Continuity's own clone, against the revision that clone was made from; a pull request is a diff against whatever the provider's base branch holds. They are the same object only when the base branch already contains that revision — and using Continuity is what makes them differ, because every Signal recorded and every artefact accepted is a commit in the consumer's own tree, and pushing the base branch is the one thing this product refuses to do for the operator.\n\nThe three facts are kept in their own registers and nothing derived is stored: the sha is OBSERVED from the provider, the relationship is DERIVED by one bounded read-only git question asked in the consumer's own repository, and the sentence every surface prints is derived again from these. Nothing here is a claim about what a provider will display: a pull request pins its own comparison point and renders on its own rules.",
+              "type": "object",
+              "required": ["sha", "contains_base_revision", "commits_not_on_base_branch"],
+              "properties": {
+                "sha": {
+                  "description": "The sha the provider reported at the base branch when the candidate was pushed. `null` means the provider reported no such ref.",
+                  "type": ["string", "null"],
+                  "pattern": "^[0-9a-f]{40,64}$"
+                },
+                "contains_base_revision": {
+                  "description": "Whether that revision contains the one the candidate was built on, answered by a bounded read-only git question in the consumer's own repository. `null` when it could not be determined — because the provider reported no ref, or because this repository does not hold the revision the provider named. Unknown is a recorded value and never a `false`.",
+                  "type": ["boolean", "null"]
+                },
+                "commits_not_on_base_branch": {
+                  "description": "How many commits already in the consumer's repository travel with the candidate because the base branch does not hold them — `git rev-list --count <base branch sha>..<base revision>`. `0` when the base branch contains the base revision, and `null` when it could not be determined. No Check ever judged any of them; counting them is not verifying them.",
+                  "type": ["integer", "null"],
+                  "minimum": 0
+                }
+              },
+              "additionalProperties": false
+            },
             "pull_request": {
               "description": "The pull request as the provider's own response body reported it, structurally discarded to these three fields. `null` means none was opened — the push may still have succeeded, and the record says both facts.",
               "type": ["object", "null"],

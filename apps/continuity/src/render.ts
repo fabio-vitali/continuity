@@ -8,7 +8,11 @@ import type {
   PollTrackerResult,
   StartRunResult,
 } from '@continuity/core';
-import { describeBoundChanges, publishGrantSentence } from '@continuity/core';
+import {
+  baseBranchRelationLines,
+  describeBoundChanges,
+  publishGrantSentence,
+} from '@continuity/core';
 import { RECORDED_MODEL_ID } from '@continuity/runtime';
 
 /**
@@ -37,6 +41,19 @@ const LOOPBACK_HOST = /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/;
 function compareUrl(host: string, container: string, base: string, branch: string): string {
   const scheme = LOOPBACK_HOST.test(host) ? 'http' : 'https';
   return `${scheme}://${host}/${container}/compare/${base}...${branch}?expand=1`;
+}
+
+/**
+ * The revision the clone was made from, read off the delegation step this Run
+ * already recorded (ADR-0036 D-B). It is `B`, the candidate commit's own parent
+ * — never the Run's `source_revision`, which is a reading taken at a different
+ * moment.
+ */
+function baseRevisionIn(result: StartRunResult): string | null {
+  for (const step of result.steps) {
+    if (step.delegationResult) return step.delegationResult.workspace.baseRevision;
+  }
+  return null;
 }
 
 export function table(rows: readonly (readonly string[])[]): string {
@@ -444,6 +461,18 @@ export function renderRunOutcome(result: StartRunResult, verbosity: Presentation
         );
       }
     }
+    // How much of what a person is being asked to review was actually verified
+    // (ADR-0036 D-F). It is a note beside the three facts, never a fourth fact,
+    // and it is the same sentence the pull request and Studio carry.
+    lines.push(
+      ...baseBranchRelationLines({
+        host: facts.intent.host,
+        container: facts.intent.container,
+        baseBranch: facts.intent.baseBranch,
+        baseRevision: baseRevisionIn(result) ?? facts.intent.commit,
+        observed: facts.observed.baseBranch ?? null,
+      }).map((line) => `    ${line}`),
+    );
     lines.push(
       '    Nothing was merged. Continuity cannot merge, close, comment on, or delete anything,',
       '      and whether this lands is yours to decide.',

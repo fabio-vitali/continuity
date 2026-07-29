@@ -286,6 +286,30 @@ function declaredChecks(caseRecord: Case): { checkId: string; version: string }[
 }
 
 /**
+ * What each Check **does not read**, in the definition's own words, keyed by
+ * identity (ADR-0036 D-G).
+ *
+ * Wording rule 16 says a Check's blind spots travel wherever it is *explained*,
+ * and the pull-request body is the most explanatory surface this product has. It
+ * carried one of them only because one Check's `detail` happened to. This is the
+ * sourced route: the `description` field the definition itself carries, quoted
+ * whole, never composed and never summarised. A definition with no description
+ * contributes nothing rather than a sentence somebody invented for it.
+ */
+function checkLimits(
+  definitions: ReadonlyMap<string, ResolvedDefinition<CheckDefinition>>,
+): ReadonlyMap<string, string> {
+  const limits = new Map<string, string>();
+  for (const resolved of definitions.values()) {
+    const { checkId, version, description } = resolved.definition;
+    if (description !== undefined && description.length > 0) {
+      limits.set(`${checkId}@${version}`, description);
+    }
+  }
+  return limits;
+}
+
+/**
  * Every completion condition a Check verifies, paired with the parameters that
  * condition declared for it — one entry per (condition × declared occurrence).
  *
@@ -1215,6 +1239,37 @@ export async function startRunCommand(
               remoteRefSha = null;
             }
 
+            // The fourth provider read, and the one bounded local git question
+            // beside it (ADR-0036 D-D). **The write surface does not move:**
+            // exactly two operations still change anything at a provider, and
+            // this pair changes nothing anywhere.
+            //
+            // It is read here, at the moment of publishing, because that is the
+            // only moment the answer is about. `B` is the revision the clone was
+            // made from — the candidate commit's own parent — and not the Run's
+            // `source_revision`, which is a reading taken at a different moment.
+            //
+            // A read that could not be made records **nothing** rather than a
+            // `null` sha: "the provider reported no such branch" and "Continuity
+            // could not ask" are two different facts, and a record that blurred
+            // them would make the surface say the wrong one.
+            const baseRevision = candidate.delegation.workspace.baseRevision;
+            let baseBranch: PublicationResult['observed']['baseBranch'];
+            try {
+              const sha = await ports.publication.baseBranchSha(publish.target);
+              const relation =
+                sha === null
+                  ? { containsBaseRevision: null, commitsNotOnBaseBranch: null }
+                  : await ports.publication.baseBranchRelation(sha, baseRevision);
+              baseBranch = {
+                sha,
+                containsBaseRevision: relation.containsBaseRevision,
+                commitsNotOnBaseBranch: relation.commitsNotOnBaseBranch,
+              };
+            } catch {
+              baseBranch = undefined;
+            }
+
             let pullRequestAct: PublicationResult['act']['pullRequest'] = { attempted: false };
             let observedPullRequest: PublicationResult['observed']['pullRequest'] = null;
             if (remoteRefSha !== null) {
@@ -1229,7 +1284,15 @@ export async function startRunCommand(
                   intendedOutcome: caseRecord.intendedOutcome,
                   delegation: candidate.delegation,
                   checkResults: atActing.runs.get(runId)?.checkResults ?? [],
+                  checkLimits: checkLimits(checkDefinitions),
                   baseBranch: publish.baseBranch,
+                  base: {
+                    host: publish.target.host,
+                    container: publish.target.container,
+                    baseBranch: publish.baseBranch,
+                    baseRevision,
+                    observed: baseBranch ?? null,
+                  },
                   decisionId: publish.decisionId,
                   grantEntry: publish.grant.entry,
                 }),
@@ -1258,7 +1321,11 @@ export async function startRunCommand(
                 },
                 pullRequest: pullRequestAct,
               },
-              observed: { remoteRefSha, pullRequest: observedPullRequest },
+              observed: {
+                remoteRefSha,
+                pullRequest: observedPullRequest,
+                ...(baseBranch === undefined ? {} : { baseBranch }),
+              },
             };
 
             // A failed publish never fails the Run and never blocks completion:

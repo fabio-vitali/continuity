@@ -909,6 +909,31 @@ one commit against a base the remote already holds, rather than eleven. The ten
 commits that had never left the machine are now backed up. Nestfolio's local
 `main` fast-forwarded onto the merge and is now `b369a4b3`, one commit ahead.
 
+> **Appended 2026-07-29 (increment 28, ADR-0036 D-O). Nothing above is deleted or
+> reworded; the claim in it did not hold, and it structurally cannot.**
+>
+> _"Every future candidate is one commit against a base the remote already holds,
+> rather than eleven"_ was **already untrue when it was written** — the sentence
+> right after it says the local `main` was one commit ahead — and it cannot be
+> made true by this product. Every act Continuity records in a consumer is a
+> **commit in that consumer's own tree**: the Signals a poll captured, the Brief,
+> the Procedure and the Case a human accepted, the run history a capture
+> committed. Pushing the base branch is precisely what the product refuses to do
+> for the operator. So a consumer that uses Continuity drifts ahead of its own
+> pushed base branch **as a consequence of using Continuity**, and the drift grows
+> monotonically until a human pushes by hand. Increment 27's candidate carried
+> **three** commits and six files, not one.
+>
+> Also corrected here, because this section carried one date for four acts: **pull
+> request #41 was merged on 2026-07-29T09:14:57Z**, not on the 28th. The provider
+> is the source and `gh pr view 41 --json mergedAt` is the command. Item 1's
+> substance is unchanged — a human merged it, and Continuity did not observe it.
+>
+> What was done about the drift is in **ADR-0036**: the product now reads what the
+> base branch held at the moment of publishing, records the three facts, and says
+> on every surface how many commits travelled with the candidate that **no Check
+> judged**. It refuses nothing, and the cure is still the operator's own push.
+
 **3. He revised the standing publishing rule himself** — _"you can definitely
 change the development-loop.md rule yourself"_ — and it is recorded where
 standing decisions live, in `docs/engineering/development-loop.md` § "Standing

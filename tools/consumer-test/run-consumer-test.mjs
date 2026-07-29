@@ -5665,6 +5665,373 @@ async function runDeclaredScopeScenario(tarball) {
   }
 }
 
+/**
+ * Scenario u — **what a person is asked to review**.
+ *
+ * The finding a real act produced (ADR-0036 D-B). The scope Check bounds what the
+ * delegated **worker** changed inside Continuity's own clone, measured against
+ * the revision that clone was made from. A pull request is a diff against
+ * whatever the **provider's base branch** holds. They are the same object only
+ * when the base branch already contains that revision — and **using Continuity is
+ * what makes them differ**, because every artefact a consumer accepts is a commit
+ * in its own tree and pushing the base branch is the one thing this product
+ * refuses to do for the operator.
+ *
+ * Five parts, all at the packed CLI against a fixture provider. The first three
+ * are delegated Runs whose **only** difference is the state of the base branch at
+ * the provider, so if the readout were decoration they would be
+ * indistinguishable. The fourth is D-E. The fifth is what the base-ref read may
+ * reach.
+ *
+ * **Nothing here refuses, and that is the claim.** Part 2 publishes.
+ */
+async function runAskedToReviewScenario(tarball) {
+  console.log('\n── Scenario u: what a person is asked to review — the base branch, observed');
+  const source = buildDelegationSource('u');
+  const sidecarInstall = installSidecar(tarball);
+
+  // Assembled here so no tracked file carries a token-shaped literal.
+  const TOKEN = `${['github', 'pat', '11BASEBRANCH'].join('_')}${'0123456789'.repeat(4)}`;
+  const provider = await startFixtureTracker({ container: PUBLISH_CONTAINER, page: [] });
+  const publishEnv = {
+    CONTINUITY_GITHUB_PUBLISH_TOKEN: TOKEN,
+    CONTINUITY_GITHUB_TOKEN: '',
+    GITHUB_TOKEN: '',
+    CONTINUITY_GITHUB_API_BASE: provider.apiBase,
+  };
+  const secondClone = mkdtempSync(join(tmpdir(), 'continuity-second-clone-'));
+
+  try {
+    const { bare, url: remoteUrl } = provider.createRepository(PUBLISH_CONTAINER);
+    const copy = prepareTrackedBytesCopy(source, 'u');
+    writeProjectProcedure(copy, SCOPE_PROCEDURE);
+    writeCaseProposal(copy, SCOPE_PROPOSAL, 'scope.case.json');
+    commit(copy, 'commit the reviewed Procedure and the definition of done');
+    mustRun('git', ['remote', 'add', 'origin', remoteUrl], { cwd: copy });
+
+    const cli = sidecarInstall.cliFor(copy);
+    cli([
+      'init',
+      '--accept',
+      '--reason',
+      'reviewed-and-accepted',
+      '--test-script',
+      DELEGATION_TAP_SCRIPT,
+      '--bind-command',
+      DELEGATION_WORKER_SCRIPT,
+      '--command-timeout',
+      `${DELEGATION_WORKER_SCRIPT}=900000`,
+    ]);
+    cli(['brief', 'accept', DELEGATION_BRIEF_PATH, '--reason', 'reviewed-and-accepted']);
+    cli([
+      'procedure',
+      'accept',
+      projectProcedurePath(SCOPE_PROCEDURE),
+      '--reason',
+      'reviewed-and-accepted',
+    ]);
+    const signalId = JSON.parse(
+      cli(['signal', 'submit', '-', '--format', 'json'], {
+        input: JSON.stringify(SIGNAL_ENVELOPE),
+      }).stdout,
+    ).signal.signal_id;
+
+    const ledgerFile = join(copy, '.continuity', 'ledger', 'events.jsonl');
+    const events = () => ledgerEvents(readFileSync(ledgerFile, 'utf8'));
+    const localHead = () => mustRun('git', ['rev-parse', 'HEAD'], { cwd: copy }).stdout.trim();
+    /** A person pushes their own base branch. Continuity never does. */
+    const pushBaseBranch = () =>
+      mustRun('git', ['push', '--quiet', 'origin', 'HEAD:refs/heads/main'], { cwd: copy });
+
+    /**
+     * The project declares which stand-in does delegated work, and commits it —
+     * which is itself one of the commits that puts a tree ahead of its remote.
+     */
+    const declareWorker = (worker) => useStandInWorker(copy, worker);
+
+    /**
+     * One delegated Run, end to end: its own Case, its own Decision, its own
+     * grant. The Run is started **without** `--format json`, because the prose a
+     * person actually reads is half of what this scenario asserts; every fact
+     * comes from the ledger rather than from the words.
+     */
+    const runOnce = () => {
+      const caseId = JSON.parse(
+        cli([
+          'case',
+          'open',
+          '--from-signal',
+          signalId,
+          '--from',
+          '.continuity/cases/scope.case.json',
+          '--format',
+          'json',
+        ]).stdout,
+      ).case.case_id;
+      cli(['case', 'accept', caseId, '--reason', 'outcome-agreed', '--may-publish'], {
+        env: publishEnv,
+      });
+      const started = cli(['run', 'start', '--case', caseId, '--procedure', SCOPE_PROCEDURE_REF], {
+        env: publishEnv,
+      });
+      const recorded = events();
+      const runId = recorded.filter((event) => event.type === 'run.started').at(-1)?.data
+        ?.run?.run_id;
+      const stepsFor = (executor) =>
+        recorded.filter(
+          (event) =>
+            event.type === 'run.step.completed' &&
+            event.data.run_id === runId &&
+            event.data.executor === executor,
+        );
+      const facts = stepsFor('publish').at(-1)?.data?.publication_result ?? {};
+      const explanation = cli(['inspect', 'run', runId ?? 'run-none']);
+      return {
+        started,
+        runId,
+        facts,
+        base: facts.observed?.base_branch,
+        delegation: stepsFor('delegation').at(-1)?.data?.delegation_result,
+        readout: started.stdout,
+        explanation: explanation.status === 0 ? JSON.parse(explanation.stdout) : { steps: [] },
+        body: provider.pulls().at(-1)?.body?.body ?? '',
+      };
+    };
+    /** The note the run explanation carries on its publish step. */
+    const noteIn = (explanation) =>
+      (explanation.steps ?? []).find((step) => step.executor === 'publish')?.publication_note ?? '';
+
+    // ── 1. The base branch already contains the revision the candidate is built
+    //      on: the project commits its declared worker and its acceptances, and a
+    //      person pushes, so nothing else travels.
+    declareWorker('in-scope');
+    pushBaseBranch();
+    const pushedSha = localHead();
+    check(
+      'the provider holds the base branch a person pushed, and nothing else',
+      JSON.stringify(provider.branches(PUBLISH_CONTAINER)) === JSON.stringify(['refs/heads/main']),
+      provider.branches(PUBLISH_CONTAINER).join(', '),
+    );
+
+    const level = runOnce();
+    check(
+      'a Run whose base branch already holds the base revision publishes, and says nothing travelled',
+      level.started.status === 0 &&
+        level.base?.sha === pushedSha &&
+        level.base?.contains_base_revision === true &&
+        level.base?.commits_not_on_base_branch === 0,
+      JSON.stringify(level.base),
+    );
+    check(
+      'the readout and the pull request both say the branch carries exactly one commit',
+      level.readout.includes('already contains it') &&
+        level.readout.includes('exactly one commit') &&
+        level.body.includes('already contains it') &&
+        level.body.includes('exactly one commit'),
+      level.readout.split('\n').filter((line) => line.includes('contains it'))[0],
+    );
+    // The mistake this increment's own design session made, asserted as an
+    // absence: neither surface claims anything about what the provider's page
+    // will list, and both say so out loud.
+    check(
+      'neither claims what the provider’s own page will show, and both name the limit',
+      level.readout.includes('it may show more than this') &&
+        level.body.includes('it may show more than this') &&
+        !/only the verified change|files changed/i.test(level.readout) &&
+        !/only the verified change/i.test(level.body),
+      'no surface models the provider’s rendering',
+    );
+    check(
+      'the run explanation carries the same sentence, as a note beside the three rows',
+      noteIn(level.explanation).includes('already contains it') &&
+        noteIn(level.explanation).includes('it may show more than this') &&
+        (level.explanation.steps ?? []).some(
+          (step) =>
+            step.executor === 'publish' && (step.bounded_output ?? '').includes('observed:'),
+        ),
+      noteIn(level.explanation).slice(0, 120),
+    );
+    check(
+      'the observed row names the base branch’s own sha, because that is what the provider said',
+      (level.explanation.steps ?? []).some(
+        (step) =>
+          step.executor === 'publish' &&
+          (step.bounded_output ?? '').includes(`main held ${pushedSha}`),
+      ),
+      (level.explanation.steps ?? []).find((step) => step.executor === 'publish')?.bounded_output,
+    );
+
+    // ── 2. The base branch is behind, by exactly the commits the product's own
+    //      recording discipline produced. **The candidate is still published**,
+    //      and that is the claim: this increment observes, it never enforces.
+    commit(copy, 'the consumer records what Continuity wrote, exactly as it always does');
+    // A second ask read, and recorded. Nothing here is careless: this is the
+    // product's own recording discipline, and it is what puts the tree ahead.
+    cli(['signal', 'submit', '-', '--format', 'json'], {
+      input: JSON.stringify(SIGNAL_ENVELOPE),
+    });
+    commit(copy, 'and again, because reading an ask leaves a record every time');
+    const behindHead = localHead();
+    const behind = runOnce();
+    check(
+      'a base branch two commits behind is named as two, and no Check judged either',
+      behind.base?.sha === pushedSha &&
+        behind.base?.contains_base_revision === false &&
+        behind.base?.commits_not_on_base_branch === 2 &&
+        behind.readout.includes('2 commits already in this repository travel') &&
+        behind.readout.includes('no Check here judged any of them'),
+      JSON.stringify(behind.base),
+    );
+    check(
+      'the candidate is STILL published: this increment observes, and never refuses',
+      behind.started.status === 0 &&
+        behind.facts.observed?.remote_ref_sha !== null &&
+        provider.refSha(PUBLISH_CONTAINER, behind.facts.intent?.ref) ===
+          behind.facts.observed?.remote_ref_sha &&
+        behind.facts.observed?.pull_request?.state === 'open',
+      String(behind.facts.observed?.remote_ref_sha),
+    );
+    check(
+      'the pull request a stranger reads names the count, and what a person may do about it',
+      behind.body.includes('2 commits already in this repository travel') &&
+        behind.body.includes('no Check here judged any of them') &&
+        behind.body.includes('before you start a Run') &&
+        behind.body.includes('does not change a pull request that is already open'),
+      behind.body.split('\n').filter((line) => line.includes('travel'))[0],
+    );
+    check(
+      'and the count is the provider’s own arithmetic too, not only Continuity’s',
+      provider.commitsIn(PUBLISH_CONTAINER, `${pushedSha}..${behindHead}`).length === 2,
+      provider.commitsIn(PUBLISH_CONTAINER, `${pushedSha}..${behindHead}`).join(', '),
+    );
+
+    // ── 3. The provider names a revision this repository has never seen. A
+    //      second clone pushes it; the consumer never fetches.
+    mustRun('git', ['clone', '--quiet', bare, secondClone]);
+    mustRun('git', ['config', 'user.email', 'someone@example.invalid'], { cwd: secondClone });
+    mustRun('git', ['config', 'user.name', 'Somebody Else'], { cwd: secondClone });
+    writeFileSync(join(secondClone, 'THEIRS.md'), 'a commit this consumer has never fetched\n');
+    mustRun('git', ['add', '-A'], { cwd: secondClone });
+    mustRun('git', ['commit', '--quiet', '-m', 'somebody else moves the base branch'], {
+      cwd: secondClone,
+    });
+    mustRun('git', ['push', '--quiet', 'origin', 'HEAD:refs/heads/main'], { cwd: secondClone });
+    const theirSha = mustRun('git', ['rev-parse', 'HEAD'], { cwd: secondClone }).stdout.trim();
+
+    const unknown = runOnce();
+    check(
+      'a revision this repository does not hold is recorded as unknown, in both fields',
+      unknown.base?.sha === theirSha &&
+        unknown.base?.contains_base_revision === null &&
+        unknown.base?.commits_not_on_base_branch === null,
+      JSON.stringify(unknown.base),
+    );
+    check(
+      'both surfaces say it could not be determined and name the one command, and print no number',
+      unknown.readout.includes('could not be determined') &&
+        unknown.readout.includes(`git rev-list --count ${theirSha}..`) &&
+        unknown.body.includes('could not be determined') &&
+        unknown.body.includes(`git rev-list --count ${theirSha}..`) &&
+        !/\d+ commits? already in this repository/.test(unknown.readout) &&
+        !/\d+ commits? already in this repository/.test(unknown.body),
+      unknown.readout.split('\n').filter((line) => line.includes('rev-list'))[0],
+    );
+
+    // ── 4. D-E: a worker that commits its own work, three times, under an author
+    //      it chose. None of it reaches the provider.
+    declareWorker('commits-its-own');
+    const committing = runOnce();
+    const carried = provider.commitsIn(
+      PUBLISH_CONTAINER,
+      `${committing.delegation?.workspace?.base_revision}..${committing.facts.intent?.ref}`,
+    );
+    check(
+      'a worker that made three commits publishes a branch carrying exactly one',
+      committing.started.status === 0 && carried.length === 1,
+      `${carried.length} commit(s): ${carried.join(', ')}`,
+    );
+    check(
+      'the one commit’s parent is the base revision, asserted at the provider',
+      carried[0] === committing.facts.intent?.commit &&
+        provider
+          .commitLinesIn(PUBLISH_CONTAINER, `${committing.facts.intent?.ref}`)
+          .filter((line) => line.startsWith('A Worker Who Names Itself')).length === 0,
+      provider.commitLinesIn(PUBLISH_CONTAINER, `${committing.facts.intent?.ref}`)[0],
+    );
+    check(
+      'nothing the worker said about its own work reached the provider',
+      provider
+        .commitLinesIn(PUBLISH_CONTAINER, `${committing.facts.intent?.ref}`)
+        .every((line) => !line.includes('my own account of my')),
+      provider
+        .commitLinesIn(PUBLISH_CONTAINER, `${committing.facts.intent?.ref}`)
+        .slice(0, 3)
+        .join(' / '),
+    );
+    check(
+      'and what changed is not lost: the published tree carries the worker’s final content',
+      (
+        provider.fileAt(PUBLISH_CONTAINER, committing.facts.intent?.ref, 'level-1/facts.mjs') ?? ''
+      ).includes('facts: 2'),
+      'the observed tree travelled; only the narration did not',
+    );
+
+    // ── 5. What the base-ref read may reach. A second branch at the provider,
+    //      holding a different revision, and Continuity reports the one its
+    //      target resolved. The refusal itself is unreachable through the public
+    //      surface — a detached HEAD is refused by the preflight first — and is
+    //      asserted in `github-publication.test.ts` instead.
+    mustRun('git', ['push', '--quiet', 'origin', `${pushedSha}:refs/heads/somewhere-else`], {
+      cwd: copy,
+    });
+    const decoy = provider.refSha(PUBLISH_CONTAINER, 'refs/heads/somewhere-else');
+    declareWorker('in-scope');
+    const last = runOnce();
+    check(
+      'it read the branch the target resolved, and not another the provider holds',
+      last.base?.sha === theirSha && last.base?.sha !== decoy,
+      `${last.base?.sha} vs the decoy ${decoy}`,
+    );
+
+    // ── 6. Observe: the consumer's own tree gained no ref, and the provider
+    //      holds nothing outside `main`, the decoy a person pushed, and the
+    //      candidate namespace.
+    const branches = provider.branches(PUBLISH_CONTAINER);
+    check(
+      'the provider holds nothing Continuity did not create in its own namespace',
+      branches.every(
+        (ref) =>
+          ref === 'refs/heads/main' ||
+          ref === 'refs/heads/somewhere-else' ||
+          ref.startsWith('refs/heads/continuity/candidate/'),
+      ),
+      branches.join(', '),
+    );
+    check(
+      'the consumer repository gained no ref of its own, and its tree is only .continuity/',
+      mustRun('git', ['for-each-ref', '--format=%(refname)', 'refs/heads/'], { cwd: copy })
+        .stdout.split('\n')
+        .filter(Boolean)
+        .every((ref) => ref === 'refs/heads/main') &&
+        porcelain(copy, { expand: true }).every((path) => path.startsWith('.continuity')),
+      porcelain(copy, { expand: true }).join(', '),
+    );
+    check(
+      'the credential is in no line of output and in no file under .continuity/',
+      !level.readout.includes(TOKEN) &&
+        !listFiles(join(copy, '.continuity')).some((file) =>
+          readFileSync(join(copy, '.continuity', file), 'utf8').includes(TOKEN),
+        ),
+    );
+    disposeConsumer(copy);
+  } finally {
+    rmSync(secondClone, { recursive: true, force: true });
+    provider.stop();
+    sidecarInstall.dispose();
+    disposeConsumer(source);
+  }
+}
+
 /** The one `application/json` element the page carries its snapshot in. */
 const SNAPSHOT_PAYLOAD =
   /<script type="application\/json" id="continuity-snapshot">([\s\S]*?)<\/script>/;
@@ -5704,6 +6071,7 @@ async function main() {
     await runSecondWriterScenario(tarball);
     await runContinuedAttemptScenario(tarball);
     await runDeclaredScopeScenario(tarball);
+    await runAskedToReviewScenario(tarball);
   } finally {
     rmSync(packDir, { recursive: true, force: true });
   }

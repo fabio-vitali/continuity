@@ -117,6 +117,97 @@ describe('the delegated workspace is a standalone clone, and the source is only 
   });
 });
 
+/**
+ * The candidate commit, and the one thing about it a worker cannot influence
+ * (ADR-0036 D-E).
+ *
+ * A worker that commits its own work is normal. Until increment 28 the candidate
+ * commit was made with `git commit`, so its parent was whatever the clone's HEAD
+ * happened to be — and a worker's own commits, with messages and author names it
+ * may set itself, travelled to the operator's provider under Continuity's own
+ * branch. Now the parent is the base revision, always.
+ */
+describe('the candidate commit is built on the base revision and on nothing else', () => {
+  it('carries the observed tree, on the base revision, when the worker committed nothing', async () => {
+    const port = new GitCloneWorkspace({ root: source });
+    const workspace = await port.create();
+    created.push(workspace.path);
+
+    await writeFile(join(workspace.path, 'kept.txt'), 'the worker edited this\n', 'utf8');
+    const diff = await port.diff(workspace, 1048576);
+    const commit = await port.commitObserved(
+      workspace,
+      'Candidate for case-1: the observed change',
+    );
+
+    expect(
+      git(['rev-list', '--count', `${workspace.baseRevision}..${commit}`], workspace.path),
+    ).toBe('1');
+    expect(git(['rev-parse', `${commit}^`], workspace.path)).toBe(workspace.baseRevision);
+    // The commit's tree is the one the observation described: the diff from the
+    // base revision to the candidate is exactly the diff that was recorded.
+    expect(
+      git(['diff', '--name-only', workspace.baseRevision, commit, '--'], workspace.path).split(
+        '\n',
+      ),
+    ).toEqual([...diff.changedPaths]);
+    expect(git(['show', `${commit}:kept.txt`], workspace.path)).toBe('the worker edited this');
+    expect([...diff.changedPaths]).toEqual(['kept.txt']);
+  });
+
+  /**
+   * The one that matters. Three of the worker's own commits, and none of them is
+   * an ancestor of the candidate: the branch a push would create carries exactly
+   * one commit, and the worker's narration of its own work stays in the clone.
+   */
+  it('leaves every commit the worker made behind, however many it made', async () => {
+    const port = new GitCloneWorkspace({ root: source });
+    const workspace = await port.create();
+    created.push(workspace.path);
+
+    const workerCommits: string[] = [];
+    for (const step of ['first', 'second', 'third']) {
+      await writeFile(join(workspace.path, 'kept.txt'), `the worker's ${step} pass\n`, 'utf8');
+      git(['add', '-A'], workspace.path);
+      git(
+        [
+          'commit',
+          '--quiet',
+          '--no-gpg-sign',
+          '--author',
+          'Somebody Else <somebody@example.invalid>',
+          '-m',
+          `the worker's own account of its ${step} pass`,
+        ],
+        workspace.path,
+      );
+      workerCommits.push(git(['rev-parse', 'HEAD'], workspace.path));
+    }
+
+    await port.diff(workspace, 1048576);
+    const commit = await port.commitObserved(
+      workspace,
+      'Candidate for case-1: the observed change',
+    );
+
+    expect(
+      git(['rev-list', '--count', `${workspace.baseRevision}..${commit}`], workspace.path),
+    ).toBe('1');
+    expect(git(['rev-parse', `${commit}^`], workspace.path)).toBe(workspace.baseRevision);
+    // Nothing the worker wrote about itself is reachable from the candidate.
+    const reachable = git(['rev-list', commit], workspace.path).split('\n');
+    for (const workerCommit of workerCommits) {
+      expect(reachable, workerCommit).not.toContain(workerCommit);
+    }
+    expect(git(['log', '--format=%an%s', commit], workspace.path)).not.toContain('Somebody Else');
+    // And the content is the worker's final tree, unchanged: what is lost is the
+    // narration, never the change.
+    expect(git(['show', `${commit}:kept.txt`], workspace.path)).toBe("the worker's third pass");
+    // HEAD is deliberately not moved: the declared suite runs in this clone next.
+    expect(git(['rev-parse', 'HEAD'], workspace.path)).toBe(workerCommits.at(-1));
+  });
+});
+
 describe('the boundary observation: what a diff of the clone cannot see', () => {
   it('reports the source unchanged, and reports it changed when something crosses back', async () => {
     const port = new GitCloneWorkspace({ root: source });

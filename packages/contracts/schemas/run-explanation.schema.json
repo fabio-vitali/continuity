@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://continuity.local/schemas/run-explanation.schema.json",
   "title": "Continuity Run Explanation",
-  "description": "Review-draft shared structured explanation for Studio, CLI, and read-only MCP inspection. 0.4.0 carries durable Run resumption (ADR-0034 D-O): `resumes_run_id` names the interrupted Run this attempt continues, and a step may carry `replayed_from` saying it was not performed here. Both are optional and purely additive; the never-emitted, undescribed Stage-0 `prior_run_id` is replaced by the first of them.",
+  "description": "Review-draft shared structured explanation for Studio, CLI, and read-only MCP inspection. 0.4.0 carries durable Run resumption (ADR-0034 D-O): `resumes_run_id` names the interrupted Run this attempt continues, and a step may carry `replayed_from` saying it was not performed here. Both are optional and purely additive; the never-emitted, undescribed Stage-0 `prior_run_id` is replaced by the first of them. 0.5.0 adds one optional string to a step, `publication_note` (ADR-0036 D-F): how much of what a person is being asked to review was verified, derived from the record for every surface that renders a published candidate. It is a note beside the three rows and never a fourth row — a publish step renders three facts, and it still renders three.",
   "type": "object",
   "required": [
     "schema_version",
@@ -29,7 +29,7 @@
   ],
   "properties": {
     "schema_version": {
-      "const": "0.4.0"
+      "const": "0.5.0"
     },
     "signal_id": {
       "type": "string",
@@ -317,6 +317,10 @@
             "type": "string"
           },
           "bounded_output": {
+            "type": "string"
+          },
+          "publication_note": {
+            "description": "How much of what a person is being asked to review was actually verified (ADR-0036 D-F). Present only on a publish step whose effect was recorded; derived from `publication_result.observed`, stored nowhere, and identical in wording to the paragraph the pull-request body carries. It answers one question — is the diff a reader is shown the change that was verified? — and never states what a provider's page will list, because a pull request pins its own comparison point and renders on its own rules.",
             "type": "string"
           },
           "effect_ids": {

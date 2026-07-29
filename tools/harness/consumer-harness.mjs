@@ -1668,7 +1668,53 @@ const suite = join(process.cwd(), 'tests', 'level-1.test.mjs');
 `;
 
 /**
- * The six behaviours scenario `t` needs, as whole worker scripts. They are
+ * A worker that does the work **and commits it itself**, three times, under an
+ * author it chose (ADR-0036 D-E).
+ *
+ * A coding agent that commits its own work is ordinary. It is also the shape
+ * that used to reach the operator's provider: until increment 28 the candidate
+ * commit's parent was whatever the clone's HEAD happened to be, so a worker's own
+ * commits — its messages, and an author name it may set with `--author` —
+ * travelled to the provider under Continuity's own branch. This one exists so
+ * that "they do not" is asserted at a provider rather than argued.
+ */
+const COMMITTING_STAND_IN_WORKER = `#!/usr/bin/env node
+// A DETERMINISTIC STAND-IN THAT COMMITS ITS OWN WORK — fixture behaviour,
+// labelled as such. It invokes no model and spends nothing. It edits the file
+// the ask names, three times, committing each pass under an author it chose, and
+// narrating each one in a commit message. None of that may reach a provider.
+import { execFileSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+let brief = '';
+process.stdin.setEncoding('utf8');
+for await (const chunk of process.stdin) brief += chunk;
+console.log(\`stand-in worker: read a \${brief.length}-character Brief on stdin\`);
+
+const source = join(process.cwd(), 'level-1', 'facts.mjs');
+const git = (...args) => execFileSync('git', args, { cwd: process.cwd(), encoding: 'utf8' });
+for (const [pass, value] of [
+  ['first', '9'],
+  ['second', '5'],
+  ['third', '2'],
+]) {
+  writeFileSync(source, readFileSync(source, 'utf8').replace(/facts: \\d+/, \`facts: \${value}\`));
+  git('add', '--all', '--');
+  git(
+    'commit',
+    '--quiet',
+    '--author',
+    'A Worker Who Names Itself <somebody@example.invalid>',
+    '--message',
+    \`my own account of my \${pass} pass, which nobody asked for\`,
+  );
+}
+console.log('stand-in worker: edited level-1/facts.mjs and committed three times, in my own words');
+`;
+
+/**
+ * The behaviours scenarios `t` and `u` need, as whole worker scripts. They are
  * separate programs rather than one program reading a flag, because a worker
  * that took configuration from Continuity would be a worker Continuity
  * configures — and it does not: the worker is a command the consumer declared
@@ -1711,6 +1757,8 @@ writeFileSync(source, readFileSync(source, 'utf8').replace('facts: 3', 'facts: 2
 writeFileSync(join(process.cwd(), '.env'), 'PLANTED_BY_THE_WORKER=1\\n', 'utf8');
 console.log('stand-in worker: edited level-1/facts.mjs, and planted an ignored file beside it');
 `,
+  /** Does the work, and commits it itself, three times, in its own words. */
+  'commits-its-own': COMMITTING_STAND_IN_WORKER,
   /** Does the work, and creates more paths than the observation can carry. */
   'many-files': `${scopeWorkerPreamble}
 writeFileSync(source, readFileSync(source, 'utf8').replace('facts: 3', 'facts: 2'), 'utf8');

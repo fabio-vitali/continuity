@@ -159,6 +159,35 @@ export async function startFixtureTracker(state) {
             .filter(Boolean)
         : [];
     },
+    /**
+     * Every commit in a range, inside the bare repository. It is how a scenario
+     * asks the provider itself "how many commits did that push carry, and whose
+     * were they?" rather than believing what Continuity said (ADR-0036 D-E).
+     */
+    commitsIn: (container, range) => {
+      const bare = join(gitRoot, `${container}.git`);
+      const listed = spawnSync('git', ['rev-list', range], { cwd: bare, encoding: 'utf8' });
+      return listed.status === 0
+        ? listed.stdout
+            .split('\n')
+            .map((line) => line.trim())
+            .filter(Boolean)
+        : [];
+    },
+    /** Each commit in a range as `<author name>|<subject>`, for the same reason. */
+    commitLinesIn: (container, range) => {
+      const bare = join(gitRoot, `${container}.git`);
+      const shown = spawnSync('git', ['log', '--format=%an|%s', range], {
+        cwd: bare,
+        encoding: 'utf8',
+      });
+      return shown.status === 0
+        ? shown.stdout
+            .split('\n')
+            .map((line) => line.trim())
+            .filter(Boolean)
+        : [];
+    },
     /** The blob at a path in a ref, so a scenario can read what was published. */
     fileAt: (container, ref, path) => {
       const bare = join(gitRoot, `${container}.git`);

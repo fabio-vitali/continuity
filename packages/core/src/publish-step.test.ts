@@ -365,6 +365,14 @@ describe('the effect: intent, act, and what the provider answered', () => {
     // Observed: what the provider answered, read back rather than inferred.
     expect(facts.observed.remoteRefSha).toBe(facts.intent.commit);
     expect(facts.observed.pullRequest).toMatchObject({ number: 7, state: 'open' });
+    // …including what it held at the base branch, and what this repository could
+    // say about it (ADR-0036 D-D). Three facts stay three; this is a field on the
+    // third, not a fourth.
+    expect(facts.observed.baseBranch).toEqual({
+      sha: 'f'.repeat(40),
+      containsBaseRevision: true,
+      commitsNotOnBaseBranch: 0,
+    });
 
     // The one step with an effect stops saying it has none — and says it is
     // not reversible, because Continuity will not delete what it published.

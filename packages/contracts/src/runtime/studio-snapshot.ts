@@ -301,6 +301,14 @@ export interface StudioPublishFacts {
   readonly confirmation_note: string;
   readonly merge_note: string;
   readonly review_note: string;
+  /**
+   * Rule 17: how much of what a person is being asked to review was actually
+   * verified. It is a **note beside the three rows and never a fourth row** —
+   * rule 6 says three, and it stays three. `null` on a publication recorded
+   * before the observation existed, which is a fact about the record and not a
+   * zero. It never states what a provider's page will show.
+   */
+  readonly base_note: string | null;
 }
 
 export interface StudioStepExecution {

@@ -4257,6 +4257,227 @@ function playScenarioV(tarball) {
 }
 
 /**
+ * Scenario W — what a person is asked to review (ADR-0036 D-M).
+ *
+ * Scenario Q ended with a pull request and left one thing unsaid. The check
+ * bounds what the agent changed **in the copy Continuity made**, against the
+ * revision that copy was made from. A pull request is a comparison against
+ * whatever the **provider's own branch** holds. Those are the same thing only
+ * sometimes — and using Continuity is what makes them differ, because every
+ * artefact a project accepts is a commit in its own history and pushing the main
+ * branch is the one thing this product will not do for you.
+ *
+ * The provider is a fixture on this machine, labelled as one, exactly as in Q.
+ */
+async function playScenarioW(tarball) {
+  const source = buildDelegationSource('demo-w');
+  const sidecarInstall = installSidecar(tarball);
+  const TOKEN = `${['github', 'pat', '11DEMOBASE'].join('_')}${'0123456789'.repeat(4)}`;
+  const provider = await startFixtureTracker({ container: PUBLISH_CONTAINER, page: [] });
+  const publishEnv = {
+    CONTINUITY_GITHUB_PUBLISH_TOKEN: TOKEN,
+    CONTINUITY_GITHUB_TOKEN: '',
+    GITHUB_TOKEN: '',
+    CONTINUITY_GITHUB_API_BASE: provider.apiBase,
+  };
+
+  try {
+    const { url: remoteUrl } = provider.createRepository(PUBLISH_CONTAINER);
+    const copy = prepareTrackedBytesCopy(source, 'demo-w');
+    writeProjectProcedure(copy, PUBLISH_PROCEDURE);
+    commit(copy, 'commit the Procedure that delegates, verifies, and publishes');
+    mustRun('git', ['remote', 'add', 'origin', remoteUrl], { cwd: copy });
+    // A person pushes their own branch. This is the only push of it anywhere in
+    // this product, and a person does it by hand.
+    mustRun('git', ['push', '--quiet', 'origin', 'HEAD:refs/heads/main'], { cwd: copy });
+    const pushed = mustRun('git', ['rev-parse', 'HEAD'], { cwd: copy }).stdout.trim();
+
+    const cli = sidecarInstall.cliFor(copy);
+    cli([
+      'init',
+      '--accept',
+      '--reason',
+      'reviewed-and-accepted',
+      '--test-script',
+      DELEGATION_TAP_SCRIPT,
+      '--bind-command',
+      DELEGATION_WORKER_SCRIPT,
+      '--command-timeout',
+      `${DELEGATION_WORKER_SCRIPT}=900000`,
+    ]);
+    cli(['brief', 'accept', DELEGATION_BRIEF_PATH, '--reason', 'reviewed-and-accepted']);
+    cli([
+      'procedure',
+      'accept',
+      projectProcedurePath(PUBLISH_PROCEDURE),
+      '--reason',
+      'reviewed-and-accepted',
+    ]);
+
+    // Two ordinary commits: the project writing down what Continuity recorded —
+    // first the recipe and the brief a person accepted, then the ask it read.
+    // This is the whole cause, and nobody did anything wrong to produce it.
+    commit(copy, 'record the recipe and the brief a person accepted');
+    const signalId = JSON.parse(
+      cli(['signal', 'submit', '-', '--format', 'json'], {
+        input: JSON.stringify(SIGNAL_ENVELOPE),
+      }).stdout,
+    ).signal.signal_id;
+    commit(copy, 'record the ask this project is working through');
+
+    const caseId = JSON.parse(
+      cli([
+        'case',
+        'open',
+        '--from-signal',
+        signalId,
+        '--from',
+        '.continuity/cases/level1.case.json',
+        '--format',
+        'json',
+      ]).stdout,
+    ).case.case_id;
+    cli(['case', 'accept', caseId, '--reason', 'outcome-agreed', '--may-publish'], {
+      env: publishEnv,
+    });
+    const readout = cli(['run', 'start', '--case', caseId, '--procedure', PUBLISH_PROCEDURE_REF], {
+      env: publishEnv,
+    });
+
+    const events = ledgerEvents(
+      readFileSync(join(copy, '.continuity', 'ledger', 'events.jsonl'), 'utf8'),
+    );
+    const publishStep = events.find(
+      (event) => event.type === 'run.step.completed' && event.data.executor === 'publish',
+    )?.data;
+    const facts = publishStep?.publication_result ?? {};
+    const base = facts.observed?.base_branch ?? {};
+    const delegation = events.find(
+      (event) => event.type === 'run.step.completed' && event.data.executor === 'delegation',
+    )?.data?.delegation_result;
+    const carried = provider.commitsIn(
+      PUBLISH_CONTAINER,
+      `${delegation?.workspace?.base_revision}..${facts.intent?.ref}`,
+    );
+    const body = provider.pulls()[0]?.body?.body ?? '';
+
+    say();
+    say('── Scenario W — what a person is asked to review');
+    say();
+    say(
+      wrap(
+        'Scenario Q ended with a pull request, and left one thing unsaid. Continuity checks what ' +
+          'the agent changed in the private copy it made — one file, here. But a pull request is ' +
+          'not a list of what somebody changed. It is a comparison against whatever the ' +
+          'provider’s own branch happens to hold, and those two are the same thing only ' +
+          'sometimes.',
+        '  ',
+      ),
+    );
+    say();
+    say(
+      wrap(
+        'And here is the uncomfortable part: using Continuity is what pulls them apart. Every ' +
+          'ask it records, every recipe and definition of done a person accepts, every run it ' +
+          'keeps — each of those is a commit in the project’s own history. Pushing the project’s ' +
+          'main branch is the one thing this product will not do for you. So the project drifts ' +
+          'ahead of what it last pushed, as a consequence of using Continuity, and the gap grows ' +
+          'with use rather than shrinking with time.',
+        '  ',
+      ),
+    );
+    say();
+    say('  So this run says so, in the readout, on the page, and in the record:');
+    say(
+      `    the change was checked against ${String(delegation?.workspace?.base_revision).slice(0, 12)}…,`,
+    );
+    say(`      which is the revision the private copy was made from;`);
+    say(
+      `    the provider’s branch held ${String(base.sha).slice(0, 12)}… when the branch was pushed;`,
+    );
+    say(`    that revision does not contain the first one, so`);
+    say(
+      `      ${base.commits_not_on_base_branch} commits already in this project travel with the change,`,
+    );
+    say('      and no check here judged any of them.');
+    say();
+    say('  What it does NOT say, and this is deliberate:');
+    say('    it does not say how the provider will draw that page —');
+    say('      a pull request fixes its comparison point when it is opened, on its own rules;');
+    say('    it does not say the change is out of date, stale, or needs anything;');
+    say('    and it does not refuse. The branch was published, and the pull request is open.');
+    say();
+    say(
+      wrap(
+        'The one thing that avoids it is a person pushing their own branch before starting a ' +
+          'run, and the readout says so as something you may do — not as an instruction, and not ' +
+          'as a promise about a page that is already open.',
+        '  ',
+      ),
+    );
+    say();
+    say(
+      wrap(
+        'One more thing changed here, and it is structural rather than a sentence. The branch ' +
+          `Continuity published carries exactly ${carried.length} commit that the revision above does not: ` +
+          'the change itself, built straight onto that revision. An agent that commits its own ' +
+          'work six times in its own copy still produces one commit here, so an agent’s own ' +
+          'account of its own work never travels to your provider under Continuity’s name.',
+        '  ',
+      ),
+    );
+    say();
+    say(
+      wrap(
+        'And the honest half, which matters as much as the rest: saying this verifies nothing ' +
+          'new. Those commits that came along are still unchecked, Continuity still does not ' +
+          'read them, and it published anyway. Somebody who reads the sentence and merges the ' +
+          'whole thing is doing exactly what they were doing before — with one fewer surprise.',
+        '  ',
+      ),
+    );
+
+    expect(
+      'scenario W publishes, and names how many commits came along that no check judged',
+      readout.status === 0 &&
+        base.contains_base_revision === false &&
+        base.commits_not_on_base_branch === 2 &&
+        base.sha === pushed,
+    );
+    expect(
+      'scenario W says it in the readout a person actually reads',
+      readout.stdout.includes('2 commits already in this repository travel') &&
+        readout.stdout.includes('no Check here judged any of them'),
+    );
+    expect(
+      'scenario W never claims what the provider’s own page will show',
+      readout.stdout.includes('it may show more than this') &&
+        body.includes('it may show more than this') &&
+        !/only the verified change|out of date|needs rebase/i.test(readout.stdout),
+    );
+    expect(
+      'scenario W still published: this is an observation, and never a refusal',
+      facts.observed?.remote_ref_sha !== null &&
+        facts.observed?.pull_request?.state === 'open' &&
+        provider.refSha(PUBLISH_CONTAINER, facts.intent?.ref) === facts.observed?.remote_ref_sha,
+    );
+    expect(
+      'scenario W publishes a branch carrying exactly one commit its base revision does not',
+      carried.length === 1 && carried[0] === facts.intent?.commit,
+    );
+    expect(
+      'scenario W writes nothing outside .continuity/ in the project’s own tree',
+      porcelain(copy, { expand: true }).every((path) => path.startsWith('.continuity')),
+    );
+    disposeConsumer(copy);
+  } finally {
+    provider.stop();
+    sidecarInstall.dispose();
+    disposeConsumer(source);
+  }
+}
+
+/**
  * Continuity watching Continuity: the packed binary, pointed at this
  * repository itself — its own consumer since increment 2 — renders the first
  * real rescan. It reads and writes nothing; the stability half of invariant 8
@@ -4337,10 +4558,11 @@ try {
   await playScenarioT(tarball);
   await playScenarioU(tarball);
   playScenarioV(tarball);
+  await playScenarioW(tarball);
   playSelfRescan(tarball);
 
   say();
-  say('── All twenty-two endings wrote nothing outside .continuity/.');
+  say('── All twenty-three endings wrote nothing outside .continuity/.');
   say(
     wrap(
       'A command that exits successfully is not a finished job, and neither is a confident ' +
@@ -4591,6 +4813,24 @@ try {
         'edits the right file and writes nonsense in it passes this check and fails the ' +
         'project’s own test — which is what the project’s own test is for. Continuity is not ' +
         'reading the code, and it does not claim to be.',
+      '   ',
+    ),
+  );
+  say(
+    wrap(
+      'Scenario W is the newest, and it is about the gap between what Continuity checked and ' +
+        'what a person is actually asked to look at. Continuity checks the change an agent made ' +
+        'in the private copy it made. A pull request is a comparison against whatever the ' +
+        'provider’s own branch holds — and using Continuity is what pulls those apart, because ' +
+        'everything it records is a commit in the project’s own history and pushing the project’s ' +
+        'main branch is the one thing it will not do for you. So it now reads what the provider ' +
+        'holds at the moment it publishes, counts what came along that no check judged, and says ' +
+        'so — on the pull request, in the readout, and on the page. It refuses nothing, it does ' +
+        'not rebuild the change onto anything, and it will not guess how somebody else’s server ' +
+        'draws a page. Say the honest half in the same breath: **counting those commits is not ' +
+        'checking them.** They are still unchecked and they were still published. The only cure ' +
+        'is a person pushing their own branch, which this product will not do for them, and now ' +
+        'says so.',
       '   ',
     ),
   );

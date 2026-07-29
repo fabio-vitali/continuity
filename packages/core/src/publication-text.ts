@@ -1,4 +1,9 @@
-import type { CheckResult, DelegationResult, Run } from '@continuity/contracts/runtime';
+import type {
+  CheckResult,
+  DelegationResult,
+  PublicationBaseBranch,
+  Run,
+} from '@continuity/contracts/runtime';
 
 /**
  * Every word Continuity publishes, written here (ADR-0029 D-K).
@@ -19,6 +24,13 @@ import type { CheckResult, DelegationResult, Run } from '@continuity/contracts/r
  * deliberately **not opened as a draft**: a draft is a provider feature with
  * uneven availability, and the honesty belongs in the body, which is always
  * there.
+ *
+ * From increment 28 it also holds **one sentence four surfaces say** — the
+ * pull-request body, the publish rows, Studio, and the CLI run explanation
+ * (ADR-0036 D-F). It lives here because it is the same kind of thing as the
+ * body: system-authored from the record, in the product's own voice, and never
+ * composed from anything a worker wrote. Four surfaces quoting one function is
+ * what keeps them from drifting into four slightly different claims.
  */
 
 /** The reserved namespace a candidate lives in. Nothing else is ever pushed. */
@@ -40,7 +52,16 @@ export interface CandidateFacts {
   readonly intendedOutcome: string;
   readonly delegation: DelegationResult;
   readonly checkResults: readonly CheckResult[];
+  /**
+   * What each Check's own definition says it does **not** read, keyed by
+   * `<check-id>@<version>` (ADR-0036 D-G). Sourced from the definition, quoted
+   * whole, never composed here; a Check whose definition carries none
+   * contributes none.
+   */
+  readonly checkLimits: ReadonlyMap<string, string>;
   readonly baseBranch: string;
+  /** How much of what a reader is being shown was verified (ADR-0036 D-B). */
+  readonly base: CandidateBaseFacts;
   readonly decisionId: string;
   readonly grantEntry: string;
 }
@@ -73,6 +94,111 @@ export function candidateCommitMessage(facts: {
     '',
     'No human has reviewed this change.',
   ].join('\n');
+}
+
+/** What a candidate was built on, and what the base branch held when it was pushed. */
+export interface CandidateBaseFacts {
+  readonly host: string;
+  readonly container: string;
+  /** The branch the candidate was opened against, resolved from the consumer's own HEAD. */
+  readonly baseBranch: string;
+  /** `B`: the revision the clone was made from, and the candidate commit's only parent. */
+  readonly baseRevision: string;
+  /** What was observed at the moment of publishing, or `null` on a record written before it. */
+  readonly observed: PublicationBaseBranch | null;
+}
+
+/** A revision in prose. The record keeps the whole sha; a sentence does not need it. */
+function short(sha: string): string {
+  return sha.slice(0, 12);
+}
+
+/**
+ * The limit, said in every state, because it is the mistake this increment's own
+ * design session made and had caught for free.
+ *
+ * A pull request **pins its own comparison point** when it is opened and renders
+ * against that; advancing the base branch afterwards changed what a live
+ * comparison reported and did **not** change what the pull request showed.
+ * Modelling somebody else's rendering rules and calling the model a fact is
+ * exactly the over-claim this product exists to refuse (wording rule 17).
+ */
+const PROVIDER_RENDERS_ITS_OWN_PAGE =
+  'How your provider displays this is its own business, and it may show more than this.';
+
+/**
+ * **How much of what a person is being asked to review was actually verified**,
+ * derived from the record and stored nowhere (ADR-0036 D-B, D-D).
+ *
+ * It answers one question and stops: is the candidate built on a revision the
+ * base branch already held? It says nothing about staleness, mergeability, or
+ * whether the change still applies — that is wording rule 3's territory and it
+ * stays there — and nothing about what a provider's page will list.
+ *
+ * Where the relationship could not be determined it says so and names the one
+ * read-only command a person can run, rather than a number it guessed.
+ */
+export function baseBranchRelationLines(facts: CandidateBaseFacts): readonly string[] {
+  const where = `${facts.host}/${facts.container}`;
+  const built = `The candidate is built on ${short(facts.baseRevision)}, and it is the only commit`;
+  const observed = facts.observed;
+
+  if (observed === null) {
+    return [
+      `${built} on this branch that revision does not already have.`,
+      `Continuity did not observe what ${where} held at ${facts.baseBranch} when this was pushed,`,
+      'so it cannot say how much of what you are being asked to review a Check judged.',
+      PROVIDER_RENDERS_ITS_OWN_PAGE,
+    ];
+  }
+
+  if (observed.sha === null) {
+    return [
+      `${built} on this branch that revision does not already have.`,
+      `${where} reported no ref at ${facts.baseBranch} when the candidate was pushed, so how much`,
+      'of this repository travels with the candidate could not be determined. No number is guessed.',
+      PROVIDER_RENDERS_ITS_OWN_PAGE,
+    ];
+  }
+
+  const reported =
+    `${where} reported ${short(observed.sha)} at ${facts.baseBranch} when the candidate was ` +
+    'pushed,';
+
+  if (observed.containsBaseRevision === true) {
+    return [
+      `${built} on this branch that revision does not already have.`,
+      `${reported} and that revision already contains it: nothing else from this repository`,
+      'travels with the candidate, and this branch carries exactly one commit — the delegated',
+      'change, and the Checks the Case declared are what was run against it.',
+      PROVIDER_RENDERS_ITS_OWN_PAGE,
+    ];
+  }
+
+  if (observed.containsBaseRevision === false && observed.commitsNotOnBaseBranch !== null) {
+    const carried = observed.commitsNotOnBaseBranch;
+    const counted =
+      carried === 1
+        ? '1 commit already in this repository travels'
+        : `${carried} commits already in this repository travel`;
+    return [
+      `${built} on this branch that revision does not already have.`,
+      `${reported} and that revision does not contain it: ${counted} with the candidate, and`,
+      'no Check here judged any of them. Counting them is not verifying them.',
+      'Pushing your own base branch before you start a Run is what avoids this; it does not change',
+      'a pull request that is already open.',
+      PROVIDER_RENDERS_ITS_OWN_PAGE,
+    ];
+  }
+
+  return [
+    `${built} on this branch that revision does not already have.`,
+    `${reported} and this repository does not hold that revision, so how much travels with the`,
+    'candidate could not be determined. No number is guessed:',
+    `\`git rev-list --count ${observed.sha}..${facts.baseRevision}\` in this repository answers it`,
+    'once you have fetched that revision.',
+    PROVIDER_RENDERS_ITS_OWN_PAGE,
+  ];
 }
 
 /** The pull request's title: the Case's own title, and nothing composed. */
@@ -126,8 +252,9 @@ export function pullRequestBody(facts: CandidateFacts): string {
     '## What changed, as Continuity observed it',
     '',
     `${delegation.diff.filesChanged} ${delegation.diff.filesChanged === 1 ? 'file' : 'files'}, ` +
-      `+${delegation.diff.insertions} −${delegation.diff.deletions}. The worker was never asked ` +
-      'what it changed; this is the runner’s own reading of the clone.',
+      `+${delegation.diff.insertions} −${delegation.diff.deletions}. That is the runner’s own ` +
+      'reading of **Continuity’s own clone**, measured against the revision that clone was made ' +
+      `from (\`${facts.base.baseRevision}\`). The worker was never asked what it changed.`,
     '',
     ...(delegation.diff.changedPaths.length === 0
       ? []
@@ -136,22 +263,38 @@ export function pullRequestBody(facts: CandidateFacts): string {
           ...(delegation.diff.pathsTruncated ? ['- …and more (the list is bounded)'] : []),
           '',
         ]),
+    // How much of what a person is being asked to review was verified, and the
+    // limit beside it: a provider pins its own comparison point and renders on
+    // its own rules (ADR-0036 D-B, D-G). This is the only surface that reaches
+    // the person actually being asked to review.
+    ...baseBranchRelationLines(facts.base),
+    '',
     '## What was checked',
     '',
     ...(passed.length === 0
       ? ['No declared Check produced a passing result.']
-      : passed.map(
-          (result) =>
+      : passed.flatMap((result) => {
+          const limit = facts.checkLimits.get(`${result.checkId}@${result.version}`);
+          return [
             `- \`${result.checkId}@${result.version}\` — ${result.name}: ${result.detail}`,
-        )),
+            ...(limit === undefined ? [] : [`  - What it does not read: ${limit}`]),
+          ];
+        })),
     '',
     'These are the Checks the Case declared, run by the runner against the tree this branch',
-    'carries. They are the whole of what was verified.',
+    'carries. They are the whole of what was verified, and each one’s own limits are quoted',
+    'above from its own definition rather than summarised here.',
     '',
     '## What this is not',
     '',
     '- **No human has reviewed this change.** A person wrote what done means and authorised the',
     '  run; nobody read the diff.',
+    '- **This branch carries exactly one commit** that the revision above does not: the one the',
+    '  observed change is in, built on that revision and on nothing else. Whatever the worker did',
+    '  to the clone’s own history stayed in the clone.',
+    '- The clone carries the **committed content** of that revision and nothing else. A file the',
+    '  repository does not track, and one it ignores, could not reach it — so a working tree that',
+    '  was dirty when the run started did not travel here.',
     '- The agent ran under **workspace isolation, not a security boundary**: it ran as the',
     '  repository owner’s OS user, and nothing confined it.',
     '- Continuity did not decide what done means, and never will.',

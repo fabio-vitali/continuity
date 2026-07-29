@@ -32,6 +32,7 @@ import type {
   CheckEvaluation,
   CheckEvaluationRequest,
   CheckEvaluatorPort,
+  BaseBranchRelation,
   Clock,
   CommandOutcome,
   CommandRunnerPort,
@@ -904,6 +905,14 @@ export class StubPublication implements PublicationPort {
       readonly pushFails?: boolean;
       /** The provider refuses the pull request after the push succeeded. */
       readonly pullRequestStatus?: number;
+      /**
+       * What the "provider" holds at the base branch, and what this repository
+       * can say about it (ADR-0036 D-D). The default is the ordinary case a
+       * fixture stages: the base branch already contains the base revision, so
+       * nothing else travels with the candidate.
+       */
+      readonly baseBranchSha?: string | null;
+      readonly baseBranchRelation?: BaseBranchRelation;
     } = {},
   ) {}
 
@@ -926,6 +935,19 @@ export class StubPublication implements PublicationPort {
   async remoteRefSha(_target: PublicationTarget, ref: string): Promise<string | null> {
     if (this.options.refAlreadyExists) return 'e'.repeat(40);
     return this.remoteRefs.get(ref) ?? null;
+  }
+
+  async baseBranchSha(_target: PublicationTarget): Promise<string | null> {
+    return this.options.baseBranchSha === undefined ? 'f'.repeat(40) : this.options.baseBranchSha;
+  }
+
+  async baseBranchRelation(
+    _baseBranchSha: string,
+    _baseRevision: string,
+  ): Promise<BaseBranchRelation> {
+    return (
+      this.options.baseBranchRelation ?? { containsBaseRevision: true, commitsNotOnBaseBranch: 0 }
+    );
   }
 
   async pushCandidate(request: PushCandidateRequest): Promise<PushOutcome> {

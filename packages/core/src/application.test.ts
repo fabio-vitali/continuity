@@ -866,6 +866,11 @@ describe('no long work under the writer lock, and a run lock that carries the Ru
             note('publication-read-back');
             return publication.remoteRefSha(target, ref);
           },
+          baseBranchSha: async (target) => {
+            note('publication-base-branch');
+            return publication.baseBranchSha(target);
+          },
+          baseBranchRelation: (sha, revision) => publication.baseBranchRelation(sha, revision),
         },
       } satisfies ApplicationPorts,
     };
@@ -1341,6 +1346,11 @@ describe('two things at once, and the record stays right', () => {
         remoteRefSha: (target, ref) => (
           note('publication'),
           base.publication.remoteRefSha(target, ref)
+        ),
+        baseBranchSha: (target) => (note('publication'), base.publication.baseBranchSha(target)),
+        baseBranchRelation: (sha, revision) => (
+          note('publication'),
+          base.publication.baseBranchRelation(sha, revision)
         ),
         pushCandidate: (request) => (note('publication'), base.publication.pushCandidate(request)),
         openPullRequest: (request) => (
@@ -2755,7 +2765,7 @@ describe('a resumed Run continues the one it names, and carries only a recorded 
     });
 
     expect(validateRecord('run-explanation.schema.json', explanation)).toEqual({ valid: true });
-    expect(explanation['schema_version']).toBe('0.4.0');
+    expect(explanation['schema_version']).toBe('0.5.0');
     expect(explanation['resumes_run_id']).toBe(priorRunId);
     const steps = explanation['steps'] as Record<string, unknown>[];
     const marked = steps.filter((step) => step['replayed_from'] !== undefined);
@@ -2787,7 +2797,7 @@ describe('the structured Run explanation', () => {
 
     const validation = validate(explanation);
     expect(validation, JSON.stringify(validation)).toMatchObject({ valid: true });
-    expect(explanation['schema_version']).toBe('0.4.0');
+    expect(explanation['schema_version']).toBe('0.5.0');
     // No FeedbackGuard exists, so no report about one is emitted (ADR-0009).
     expect(explanation).not.toHaveProperty('feedback_safety');
     expect(explanation['diagnostics']).toMatchObject({

@@ -165,14 +165,35 @@ export class GitCloneWorkspace implements DelegatedWorkspacePort {
   }
 
   /**
-   * Commit what {@link diff} just observed, in Continuity's own clone
-   * (ADR-0029 D-E).
+   * Commit what {@link diff} just observed, in Continuity's own clone, **on the
+   * base revision and on nothing else** (ADR-0029 D-E, strengthened by
+   * ADR-0036 D-E).
    *
    * `diff` has already run `git add --all`, so the index at this moment is
    * exactly the tree the observation described. Committing it here is what makes
    * "what is published is what was verified" structural: the declared suite runs
    * in this clone next and can write into it, and nothing it writes can reach a
    * commit that already exists.
+   *
+   * **The parent is `workspace.baseRevision`, always, whatever the worker did to
+   * the clone's HEAD.** Until increment 28 this ran `git commit`, so the parent
+   * was whatever HEAD happened to be — and a worker that made its own commits
+   * got them pushed to the operator's provider, under Continuity's own branch,
+   * with messages and author names it may have set itself. That is the worker's
+   * own account of its own work, published by a product whose stated posture is
+   * that a worker's account is recorded and never believed (ADR-0025 D-E).
+   *
+   * So the tree is written from the index and the commit object is built on the
+   * base revision directly. Two properties follow **by construction** rather
+   * than by a comparison somebody has to get right: the published branch carries
+   * exactly one commit its base revision does not, and that commit's tree is
+   * byte-identical to the one the observed diff described. Nothing about *what*
+   * changed is lost — only the worker's narration of it, and the observed patch
+   * is still retained locally as evidence.
+   *
+   * HEAD is deliberately **not** moved. The commit exists as an object, which is
+   * all a push needs; the declared suite runs next in this same clone, and
+   * nothing it writes can reach an object that already exists.
    *
    * The identity is the clone's own — `Continuity delegated worker
    * <delegated-worker@continuity.invalid>`, configured at {@link create}. `.invalid`
@@ -183,20 +204,28 @@ export class GitCloneWorkspace implements DelegatedWorkspacePort {
    * nothing in the consumer's repository runs here.
    */
   async commitObserved(workspace: DelegatedWorkspace, message: string): Promise<string> {
-    const committed = await this.#git(workspace.path, ['commit', '--quiet', '--message', message]);
-    if (!committed.ok) {
+    const tree = await this.#git(workspace.path, ['write-tree']);
+    if (!tree.ok || tree.stdout.trim().length === 0) {
+      throw new UsageError(
+        'The tree the observed change describes could not be written in the delegated workspace, ' +
+          `so nothing was published. ${tree.stderr.trim()}`,
+      );
+    }
+    const committed = await this.#git(workspace.path, [
+      'commit-tree',
+      tree.stdout.trim(),
+      '-p',
+      workspace.baseRevision,
+      '-m',
+      message,
+    ]);
+    if (!committed.ok || committed.stdout.trim().length === 0) {
       throw new UsageError(
         'The candidate commit could not be created in the delegated workspace, so nothing was ' +
           `published. ${committed.stderr.trim()}`,
       );
     }
-    const head = await this.#git(workspace.path, ['rev-parse', 'HEAD']);
-    if (!head.ok) {
-      throw new UsageError(
-        'The candidate commit was created and could not be read back, so nothing was published.',
-      );
-    }
-    return head.stdout.trim();
+    return committed.stdout.trim();
   }
 
   async dispose(workspace: DelegatedWorkspace): Promise<void> {

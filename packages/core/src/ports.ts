@@ -226,6 +226,16 @@ export interface DelegatedWorkspacePort {
    * repository's working tree, and the commit carries the clone's own
    * `.invalid` identity, so no provider account is ever implied.
    */
+  /**
+   * Commit the tree {@link diff} just observed, with the workspace's own base
+   * revision as its **only** parent, and return the commit (ADR-0036 D-E).
+   *
+   * Whatever the worker did to the clone's own history stays in the clone: the
+   * published branch carries exactly one commit its base revision does not, by
+   * construction. The tree is byte-identical to the one the observed diff
+   * described; nothing about what changed is lost, only the worker's narration
+   * of it.
+   */
   commitObserved(workspace: DelegatedWorkspace, message: string): Promise<string>;
 }
 
@@ -467,6 +477,36 @@ export interface PublicationPort {
    */
   remoteRefSha(target: PublicationTarget, ref: string): Promise<string | null>;
   /**
+   * Read: the sha the provider reports at **the base branch this target already
+   * resolved**, or `null` when it has none (ADR-0036 D-D).
+   *
+   * It is the fourth read and it changes nothing: **the write surface is still
+   * exactly two operations**, and this method has no way to become a third. It
+   * exists because the scope Check and a pull request measure different things —
+   * the Check bounds what the worker changed inside Continuity's own clone,
+   * against the revision that clone was made from, and a pull request is a diff
+   * against whatever the provider's base branch holds.
+   *
+   * The ref it may read is not a parameter: it is `refs/heads/` plus the
+   * `baseBranch` on the target it was handed, which the adapter resolved from
+   * the consumer repository's own HEAD. Anything else is refused by name, so
+   * "Continuity reads one branch it did not choose" is a property of the code.
+   */
+  baseBranchSha(target: PublicationTarget): Promise<string | null>;
+  /**
+   * Read: one bounded read-only git question, asked in the **consumer's own
+   * repository** and never in the clone (ADR-0036 D-D).
+   *
+   * Does the revision the provider reported contain the revision the candidate
+   * was built on, and if not, how many commits does the second have that the
+   * first does not. The consumer's repository is where the operator's own
+   * knowledge of their remote lives and no worker ever touched it.
+   *
+   * When the repository does not hold `baseBranchSha`, the answer is **unknown**
+   * in both fields. Unknown is a recorded value and never a zero.
+   */
+  baseBranchRelation(baseBranchSha: string, baseRevision: string): Promise<BaseBranchRelation>;
+  /**
    * **The first of two operations that change anything at the provider.**
    *
    * One explicit refspec, one ref, into one reserved namespace. Never forced,
@@ -481,6 +521,19 @@ export interface PublicationPort {
    * comment, no review and no label — not disabled, absent.
    */
   openPullRequest(request: OpenPullRequestRequest): Promise<PullRequestOutcome>;
+}
+
+/**
+ * What one bounded read-only git question in the consumer's own repository could
+ * say about two revisions (ADR-0036 D-D). Both fields are `null` together when
+ * the repository does not hold what the provider reported: the product says it
+ * could not tell rather than guessing a number.
+ */
+export interface BaseBranchRelation {
+  /** Whether the base branch's revision contains the one the candidate was built on. */
+  readonly containsBaseRevision: boolean | null;
+  /** How many commits already in this repository travel with the candidate. */
+  readonly commitsNotOnBaseBranch: number | null;
 }
 
 export interface PushCandidateRequest {

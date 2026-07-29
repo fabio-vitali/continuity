@@ -123,12 +123,14 @@ export {
   type RunAuthority,
 } from './policy.js';
 export {
+  baseBranchRelationLines,
   candidateBranch,
   candidateCommitMessage,
   candidateRef,
   pullRequestBody,
   pullRequestTitle,
   CANDIDATE_REF_PREFIX,
+  type CandidateBaseFacts,
   type CandidateFacts,
 } from './publication-text.js';
 export {
@@ -152,6 +154,7 @@ export {
 export type {
   AnswerSubmissionStorePort,
   ApplicationPorts,
+  BaseBranchRelation,
   BriefSourcePort,
   CheckEvaluation,
   CheckEvaluationRequest,

@@ -5,6 +5,7 @@ import { caseAttention } from '../engine.js';
 import { UsageError } from '../errors.js';
 import type { ApplicationPorts } from '../ports.js';
 import type { CaseState, ProjectionState, RunState } from '../projection.js';
+import { baseBranchRelationLines } from '../publication-text.js';
 import { publishedCandidateUnder, readPublishGrant } from '../publication.js';
 import { readState, requireAcceptedProfile } from './context.js';
 
@@ -412,8 +413,11 @@ export async function explainRun(
   const catalog = (await ports.definitions.loadModelCatalog()).definition;
 
   const steps: Record<string, unknown>[] = [];
+  /** The revision the clone was made from, carried forward to the publish step. */
+  let baseRevision: string | null = null;
   for (const step of run.steps) {
     let boundedOutput: string | undefined;
+    let publicationNote: string | undefined;
     if (step.commandResult) {
       const payload = await ports.evidence.read(step.commandResult.stdout.digest);
       if (payload !== null) {
@@ -434,6 +438,7 @@ export async function explainRun(
     // would invite it to be (ADR-0025 D-E).
     if (step.delegationResult) {
       const delegation = step.delegationResult;
+      baseRevision = delegation.workspace.baseRevision;
       const header =
         `worker "${delegation.workerRef}" against Brief ${delegation.brief.briefId}@` +
         `${delegation.brief.version} (${delegation.brief.digest}); exited ` +
@@ -463,6 +468,20 @@ export async function explainRun(
     // `action` and `bounded_output` exactly as a delegation step does.
     if (step.publicationResult) {
       const facts = step.publicationResult;
+      // The base branch's sha joins the **observed** row, because that is what
+      // the provider said, and the sentence derived from it is a **note**
+      // beside the row rather than a fourth row (ADR-0036 D-F). Wording rule 6
+      // says a publish step renders three facts, and it still renders three.
+      publicationNote = baseBranchRelationLines({
+        host: facts.intent.host,
+        container: facts.intent.container,
+        baseBranch: facts.intent.baseBranch,
+        // The revision the clone was made from, read off the delegation step
+        // this Run already recorded — never the Run's `source_revision`, which
+        // is a reading taken at a different moment (ADR-0036 D-B).
+        baseRevision: baseRevision ?? facts.intent.commit,
+        observed: facts.observed.baseBranch ?? null,
+      }).join(' ');
       const summary =
         `intent: ${facts.intent.ref} at ${facts.intent.host}/${facts.intent.container}, ` +
         `base ${facts.intent.baseBranch}, from commit ${facts.intent.commit} of the diff ` +
@@ -484,7 +503,12 @@ export async function explainRun(
             ? `pull request #${facts.observed.pullRequest.number} (${facts.observed.pullRequest.state}) ` +
               `at ${facts.observed.pullRequest.url}`
             : 'no pull request'
-        }.\n` +
+        }; ` +
+        `${facts.intent.baseBranch} held ${
+          facts.observed.baseBranch === undefined
+            ? 'nothing this record observed'
+            : (facts.observed.baseBranch.sha ?? 'no such ref')
+        } when the candidate was pushed.\n` +
         'A push exiting 0 is a claim; the read-back is the observation. Nothing was merged, ' +
         'and Continuity has no way to merge it.';
       const sanitized = sanitizeText(summary, { replacements, maxLength: 2000 });
@@ -535,6 +559,10 @@ export async function explainRun(
         : {}),
       ...(step.execution ? { execution: stepExecutionExplanation(step.execution, catalog) } : {}),
       ...(boundedOutput === undefined ? {} : { bounded_output: boundedOutput }),
+      // A note beside the three rows, never a fourth row (ADR-0036 D-F). Every
+      // surface that renders a published candidate reads it from here, so the
+      // CLI, Studio and the pull request cannot drift into three claims.
+      ...(publicationNote === undefined ? {} : { publication_note: publicationNote }),
     });
   }
 
@@ -641,8 +669,10 @@ export async function explainRun(
     // and a circuit breaker that no code enforces (ADR-0009). 0.3.0 splits the
     // fused run status into the two facts the Run now carries (ADR-0024 D-C).
     // 0.4.0 carries the chain: which Run this attempt continues, and which of
-    // its steps were replayed rather than performed (ADR-0034 D-O).
-    schema_version: '0.4.0',
+    // its steps were replayed rather than performed (ADR-0034 D-O). 0.5.0 adds
+    // one note to a publish step: how much of what a person is being asked to
+    // review was verified (ADR-0036 D-F).
+    schema_version: '0.5.0',
     signal_id: record.signalId,
     case_id: record.caseId,
     run_id: runId,

@@ -1,4 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import type { PublicationTarget } from '@continuity/core';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { GitOutcome } from './git.js';
 import { GitHubPublicationSource } from './github-publication.js';
@@ -160,5 +166,169 @@ describe('the pull request’s credential', () => {
     expect(message).toContain('GITHUB_TOKEN is not accepted here');
     expect(message).toContain('Continuity hands git no credential at all');
     expect(message).toContain('Nothing was published.');
+  });
+});
+
+/**
+ * The fourth provider read, and the one bounded local git question beside it
+ * (ADR-0036 D-D).
+ *
+ * The provider read is bounded at its only entry point: the ref is built from
+ * the `baseBranch` the passed target itself resolved, so a caller cannot name
+ * one, and anything that is not an ordinary branch name is refused **by name**.
+ * The write surface is untouched — `pushCandidate` keeps the strict
+ * candidate-only assertion it has always had.
+ */
+describe('what the base branch held, and what this repository can say about it', () => {
+  const target = (baseBranch: string | null): PublicationTarget => ({
+    provider: 'github',
+    container: 'octo/tiny-orders',
+    host: 'github.com',
+    baseBranch,
+  });
+
+  /** A git stand-in that answers `ls-remote` and records every argv it saw. */
+  function remoteGit(answer: GitOutcome) {
+    const calls: string[][] = [];
+    const impl = async (_cwd: string, args: readonly string[]): Promise<GitOutcome> => {
+      calls.push([...args]);
+      if (args[0] === 'config') return ok('https://github.com/octo/tiny-orders.git\n');
+      if (args[0] === 'ls-remote') return answer;
+      return failed;
+    };
+    return { impl, calls };
+  }
+
+  const reader = (answer: GitOutcome) => {
+    const git = remoteGit(answer);
+    return {
+      git,
+      port: new GitHubPublicationSource({ root: '/nowhere', token: 'opaque', gitImpl: git.impl }),
+    };
+  };
+
+  it('reads exactly the branch the target resolved, and nothing a caller could name', async () => {
+    const { git, port } = reader(ok(`${'c'.repeat(40)}\trefs/heads/main\n`));
+    await expect(port.baseBranchSha(target('main'))).resolves.toBe('c'.repeat(40));
+    expect(git.calls.at(-1)).toEqual([
+      'ls-remote',
+      '--exit-code',
+      '--',
+      'https://github.com/octo/tiny-orders.git',
+      'refs/heads/main',
+    ]);
+  });
+
+  it('answers null when the provider reports no such ref, and never as a failure', async () => {
+    const { port } = reader({ ok: false, stdout: '', stderr: '' });
+    await expect(port.baseBranchSha(target('main'))).resolves.toBeNull();
+  });
+
+  it('refuses a detached HEAD and anything that is not an ordinary branch, by name', async () => {
+    const { git, port } = reader(ok(`${'c'.repeat(40)}\trefs/heads/main\n`));
+    for (const branch of [null, '', '--upload-pack=evil', '../../refs/heads/main', 'a branch']) {
+      await expect(port.baseBranchSha(target(branch)), String(branch)).rejects.toThrow(
+        /exactly one branch it did not choose/,
+      );
+    }
+    // Refused before anything was read: no `ls-remote` was ever issued.
+    expect(git.calls.filter((argv) => argv[0] === 'ls-remote')).toEqual([]);
+  });
+
+  /**
+   * The relation, at every edge. `R` is what the provider reported and `B` is
+   * what the candidate was built on; the question is whether `R` contains `B`,
+   * and if not, how many commits `B` has that `R` does not.
+   */
+  describe('the relation, against real git', () => {
+    let repository: string;
+    const created: string[] = [];
+
+    const run = (args: string[], cwd: string): string => {
+      const result = spawnSync('git', args, { cwd, encoding: 'utf8' });
+      if (result.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${result.stderr}`);
+      return result.stdout.trim();
+    };
+    const commit = (message: string): string => {
+      writeFileSync(join(repository, 'file.txt'), `${message}\n`, 'utf8');
+      run(['add', '-A'], repository);
+      run(['commit', '--quiet', '--no-gpg-sign', '-m', message], repository);
+      return run(['rev-parse', 'HEAD'], repository);
+    };
+
+    beforeEach(() => {
+      repository = mkdtempSync(join(tmpdir(), 'continuity-relation-'));
+      created.push(repository);
+      run(['init', '--quiet', '--initial-branch=main'], repository);
+      run(['config', 'user.email', 'owner@example.invalid'], repository);
+      run(['config', 'user.name', 'The Owner'], repository);
+    });
+
+    afterEach(() => {
+      for (const path of created.splice(0)) rmSync(path, { recursive: true, force: true });
+    });
+
+    const port = () => new GitHubPublicationSource({ root: repository, token: 'opaque' });
+
+    it('reports nothing carried when the two revisions are the same', async () => {
+      const only = commit('one');
+      await expect(port().baseBranchRelation(only, only)).resolves.toEqual({
+        containsBaseRevision: true,
+        commitsNotOnBaseBranch: 0,
+      });
+    });
+
+    it('reports nothing carried when the base branch is ahead of the base revision', async () => {
+      const base = commit('one');
+      const ahead = commit('two');
+      await expect(port().baseBranchRelation(ahead, base)).resolves.toEqual({
+        containsBaseRevision: true,
+        commitsNotOnBaseBranch: 0,
+      });
+    });
+
+    /** The real case, and the one the whole increment exists for. */
+    it('counts what travels when the base branch is behind the base revision', async () => {
+      const behind = commit('one');
+      commit('two');
+      const head = commit('three');
+      await expect(port().baseBranchRelation(behind, head)).resolves.toEqual({
+        containsBaseRevision: false,
+        commitsNotOnBaseBranch: 2,
+      });
+    });
+
+    it('counts only what the base branch lacks when the two have diverged', async () => {
+      const shared = commit('one');
+      const theirs = commit('theirs');
+      run(['checkout', '--quiet', '-b', 'side', shared], repository);
+      commit('ours-one');
+      const ours = commit('ours-two');
+      await expect(port().baseBranchRelation(theirs, ours)).resolves.toEqual({
+        containsBaseRevision: false,
+        commitsNotOnBaseBranch: 2,
+      });
+    });
+
+    /**
+     * Unknown is a recorded value, and never a zero. This is the state a real
+     * operator reaches by not fetching: the provider named a revision this
+     * repository has never seen.
+     */
+    it('answers unknown, in both fields, when this repository does not hold what the provider named', async () => {
+      const head = commit('one');
+      await expect(port().baseBranchRelation('d'.repeat(40), head)).resolves.toEqual({
+        containsBaseRevision: null,
+        commitsNotOnBaseBranch: null,
+      });
+    });
+
+    it('answers unknown when the revision the candidate was built on is gone too', async () => {
+      const head = commit('one');
+      await expect(port().baseBranchRelation(head, 'd'.repeat(40))).resolves.toEqual({
+        containsBaseRevision: null,
+        commitsNotOnBaseBranch: null,
+      });
+    });
   });
 });

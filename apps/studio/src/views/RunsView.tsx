@@ -371,6 +371,7 @@ function StepPanel({ step }: { step: StudioStep }) {
             ]}
           />
           <Note>{step.publish.confirmation_note}</Note>
+          {step.publish.base_note ? <Note tight>{step.publish.base_note}</Note> : null}
           <Note tight>{step.publish.merge_note}</Note>
           <Note tight>{step.publish.review_note}</Note>
         </Panel>

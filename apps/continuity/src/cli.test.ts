@@ -1271,7 +1271,7 @@ describe('the three planes stay separate', () => {
     // and the answer's own content address is compared rather than elided.
     expect(ledgers[0]).toContain('"executor":"inference"');
     expect(ledgers[0]).toContain('"kind":"agent-answer"');
-    expect(ledgers[0]).toContain('"schema_version":"0.8.0"');
+    expect(ledgers[0]).toContain('"schema_version":"0.9.0"');
     expect(new Set(ledgers.map(withoutExecutionTiming)).size).toBe(1);
   }, 120000);
 
@@ -1619,7 +1619,7 @@ describe('the inference surface: brief, submit, and the Run that consumes it', (
     // `inspect case`, which reads the ledger and carries its labels with it.
     await cli(['inspect', 'run', result.run.run_id]);
     const explanation = JSON.parse(stdout());
-    expect(explanation.schema_version).toBe('0.4.0');
+    expect(explanation.schema_version).toBe('0.5.0');
     expect(JSON.stringify(explanation.steps)).not.toContain('provenance');
 
     await cli(['inspect', 'case', caseId]);

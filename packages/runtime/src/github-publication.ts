@@ -2,6 +2,7 @@ import { sanitizeText } from '@continuity/contracts/runtime';
 import {
   CANDIDATE_REF_PREFIX,
   UsageError,
+  type BaseBranchRelation,
   type OpenPullRequestRequest,
   type PublicationPort,
   type PublicationTarget,
@@ -200,6 +201,59 @@ export class GitHubPublicationSource implements PublicationPort {
   }
 
   /**
+   * The base branch's own sha, read at the moment of publishing (ADR-0036 D-D).
+   *
+   * The ref is **not** a parameter: it is built here from the `baseBranch` the
+   * passed target itself resolved, so a caller cannot name one. `--exit-code`
+   * answers 2 for "no matching ref", which is a fact rather than a failure, and
+   * an unreadable remote is reported as unknown rather than as an absent branch:
+   * this read is an observation beside a publication and may never fail one.
+   */
+  async baseBranchSha(target: PublicationTarget): Promise<string | null> {
+    const ref = assertBaseBranchRef(target);
+    const remote = await this.#remoteUrl();
+    const listed = await this.#git(['ls-remote', '--exit-code', '--', remote, ref]);
+    if (!listed.ok && listed.stdout.trim().length === 0) return null;
+    const sha = listed.stdout.trim().split(/\s+/)[0] ?? '';
+    return /^[0-9a-f]{40,64}$/.test(sha) ? sha : null;
+  }
+
+  /**
+   * One bounded read-only git question in the **consumer's own repository**
+   * (ADR-0036 D-D): does what the provider reported contain what the candidate
+   * was built on, and if not, how many commits does the second have that the
+   * first does not.
+   *
+   * A revision this repository does not hold is answered **unknown** in both
+   * fields, and so is a git that could not be run. Unknown is a recorded value;
+   * a zero would be a claim nobody observed.
+   */
+  async baseBranchRelation(
+    baseBranchSha: string,
+    baseRevision: string,
+  ): Promise<BaseBranchRelation> {
+    const unknown: BaseBranchRelation = {
+      containsBaseRevision: null,
+      commitsNotOnBaseBranch: null,
+    };
+    const held = await this.#git(['cat-file', '-e', `${baseBranchSha}^{commit}`]);
+    if (!held.ok) return unknown;
+    const contains = await this.#git(['merge-base', '--is-ancestor', baseRevision, baseBranchSha]);
+    if (contains.ok) return { containsBaseRevision: true, commitsNotOnBaseBranch: 0 };
+    const counted = await this.#git([
+      'rev-list',
+      '--count',
+      `${baseBranchSha}..${baseRevision}`,
+      '--',
+    ]);
+    if (!counted.ok) return unknown;
+    const carried = Number.parseInt(counted.stdout.trim(), 10);
+    return Number.isInteger(carried) && carried >= 0
+      ? { containsBaseRevision: false, commitsNotOnBaseBranch: carried }
+      : unknown;
+  }
+
+  /**
    * **The first of two operations that change anything at the provider.**
    *
    * One explicit refspec, one ref, into one reserved namespace. The refspec is
@@ -333,10 +387,17 @@ export class GitHubPublicationSource implements PublicationPort {
 }
 
 /**
- * Every ref this adapter touches lives in the reserved candidate namespace.
- * Unreachable in practice — the ref is computed from the Run id — and asserted
- * anyway, because "Continuity never pushes outside its own namespace" should be
- * a property of the code and not of its callers.
+ * Every ref this adapter **writes**, and every ref it reads about a candidate,
+ * lives in the reserved candidate namespace. Unreachable in practice — the ref
+ * is computed from the Run id — and asserted anyway, because "Continuity never
+ * pushes outside its own namespace" should be a property of the code and not of
+ * its callers.
+ *
+ * From increment 28 the adapter also **reads one ref outside that namespace**:
+ * the base branch, through {@link baseBranchSha}, under its own assertion
+ * (ADR-0036 D-D). The two are kept apart on purpose. This one still guards
+ * everything the push touches and is not weakened by a byte; the other admits
+ * exactly one ref, which the target itself resolved and no caller can name.
  */
 function assertCandidateRef(ref: string): void {
   if (ref.startsWith(CANDIDATE_REF_PREFIX) && ref.length > CANDIDATE_REF_PREFIX.length) return;
@@ -344,6 +405,36 @@ function assertCandidateRef(ref: string): void {
     `Continuity publishes only into ${CANDIDATE_REF_PREFIX}, and "${ref}" is outside it. ` +
       'Nothing was published.',
   );
+}
+
+/** An ordinary branch name: no leading dash, no path tricks, no whitespace. */
+const BRANCH_NAME = /^(?!-)[A-Za-z0-9._\-/]{1,255}$/;
+
+/**
+ * The one ref outside the candidate namespace this adapter may read, and it is
+ * not a parameter (ADR-0036 D-D): it is `refs/heads/` plus the `baseBranch` the
+ * passed target itself resolved from the consumer repository's own HEAD.
+ *
+ * A detached HEAD, an empty name, or a name that is not an ordinary branch is
+ * refused **by name** rather than read. The read changes nothing at the
+ * provider, and it still refuses: a read that could be pointed anywhere is a
+ * read somebody will eventually point somewhere.
+ */
+function assertBaseBranchRef(target: PublicationTarget): string {
+  const branch = target.baseBranch;
+  if (
+    branch === null ||
+    branch.length === 0 ||
+    branch.includes('..') ||
+    !BRANCH_NAME.test(branch)
+  ) {
+    throw new UsageError(
+      'Continuity reads exactly one branch it did not choose — the one this repository’s HEAD is ' +
+        `on — and "${branch ?? 'a detached HEAD'}" is not one it can name. Nothing was read, and ` +
+        'nothing was published.',
+    );
+  }
+  return `refs/heads/${branch}`;
 }
 
 /** The provider's answer, reduced to the three fields a record may carry. */

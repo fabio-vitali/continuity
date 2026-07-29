@@ -340,18 +340,36 @@ increment 24 made it exact:** a merge is a human act which a human may **choose*
 record as a Signal, by hand. Nothing in the product observes one. See §6 step 3 and §7
 entry 19.
 
-**Both external writes were performed for real, once, on 2026-07-28** (increment 24,
-ADR-0032). Until then this section described a capability that had only ever run against
-a fixture provider on the developer's own machine. What the real act proves is bounded and
-worth stating: one candidate branch and one pull request, on one repository, from one
-machine, with one credential, on one day — under one human Decision that named the effect
-in words before the Run. It proves nothing about a second consumer, a second machine, or
-a failure mode that did not occur. **And one more thing it did not prove, found by
-increment 27 and recorded here rather than by rewriting ADR-0032:** the fourteen
-completion conditions that Case completed on were assertions of a suite the Brief required
-to _"still pass unchanged"_, so they were green before the worker started. The act was
-real and the record is accurate; what the Checks decided was not affected by the change
-that was published.
+**Both external writes have now been performed for real twice, on two days** — 2026-07-28
+(increment 24, ADR-0032) and 2026-07-29 (increment 27, ADR-0035). Until the first of them
+this section described a capability that had only ever run against a fixture provider on the
+developer's own machine. What the real acts prove is bounded and worth stating: two candidate
+branches and two pull requests, on **one** repository, from **one** machine, with **one**
+credential — each under one human Decision that named the effect in words before the Run.
+They prove nothing about a second consumer, a second machine, or a failure mode that did not
+occur. **And one more thing the first did not prove, found by increment 27 and recorded here
+rather than by rewriting ADR-0032:** the fourteen completion conditions that Case completed
+on were assertions of a suite the Brief required to _"still pass unchanged"_, so they were
+green before the worker started. The act was real and the record is accurate; what the Checks
+decided was not affected by the change that was published.
+
+**What Continuity publishes and what a provider shows are two different objects, and
+increment 28 made the product say so** (ADR-0036). What it **publishes** is a branch whose
+only commit carries the verified tree on the verified base: the candidate commit is built
+with the observed index tree and the recorded `base_revision` as its only parent, so the
+branch carries exactly one commit that revision does not, whatever the worker did to the
+clone's own history. What a provider **shows** is a diff against a base branch, and the two
+coincide only when the base branch already contains that revision. So Continuity now reads
+the base branch's own sha at the moment of publishing — a fourth **read**; the write surface
+is still exactly two operations — asks one bounded read-only git question in the consumer's
+own repository, records all three facts, and says on every surface how many commits travelled
+with the candidate that **no Check judged**. It **refuses nothing**: counting them is not
+checking them, they are still published, and the only cure is the operator's own push of
+their own base branch, which the product will not perform. Where the relationship cannot be
+determined it says so and names the one read-only command a person can run, rather than a
+number it guessed. What it never states is what a provider's page will display: a pull request
+pins its own comparison point when it is opened, and modelling somebody else's rendering
+rules would be claiming more than was observed.
 
 There is still no Effect Broker, no outbox, no reconciliation machinery, and no capability
 grant vocabulary. What replaces the outbox is stated rather than skipped: the reviewed
@@ -581,6 +599,15 @@ dirty flag, or a tree digest) at `run.started`; Check results inherit that subje
 This gives "verified at X; current tree differs" — the catalog's most valuable
 Proof idea — a referent, with one field. **Landed in increment 16 (ADR-0024).** The referent landed;
 no surface computes or prints the comparison sentence yet.
+
+**Still true after increment 28, and worth saying because it looks close** (ADR-0036 D-H).
+A published candidate now names the revision it was built on and how much travelled with it
+that no Check judged. That is a statement about **what a reader is being shown** — the same
+register as the change list itself — and it is not the comparison sentence above: nothing
+compares a recorded revision with a tree as it is now, nothing says a verification has gone
+stale, and no surface may turn one into the other. Wording rule 3 gained exactly that clause
+and rule 17 was added beside it, and `up to date`, `out of date`, `needs rebase` and `in
+sync` are now refused phrases.
 
 **C5. Two renames while words are cheap.**
 `signal.accepted` contradicts invariant 2's vocabulary — capture is observation, and
@@ -847,7 +874,16 @@ they are Flow 1. In build order:
    granted this Case's Decision the permission. `mutating` became a derived fact rather
    than a claim, and observe mode learned exactly one exception. What is published is what
    was verified, by construction: the candidate commit is made at the moment the diff is
-   observed, and the record binds it to that diff by digest. "May not merge" is a fact
+   observed, and the record binds it to that diff by digest. **True of the branch, and not
+   of the diff a provider renders against a base branch it chose** (increment 28, ADR-0036).
+   Increment 28 made the first half **stronger**: the candidate commit is built with the
+   observed index tree and the recorded `base_revision` as its **only** parent, so the
+   published branch carries exactly one commit that revision does not — whatever the worker
+   did to the clone's own history, and so a worker's own commit messages and chosen author
+   names never travel to a provider under Continuity's name. And it made the second half
+   **visible**: Continuity reads what the base branch held at the moment of publishing,
+   counts what came along that no Check judged, and says so on every surface — while
+   refusing nothing and never predicting what a provider's page will list. "May not merge" is a fact
    about the code — the publication port declares the two write operations and a boundary
    guard refuses a third being written. What stayed cut: outbox, reconciliation,
    capability grants, retries, a publication noun, and any configurability of the effect.
@@ -915,6 +951,25 @@ a diff against whatever the **provider's base branch** holds. When the local bas
 is ahead of the pushed branch — as it was here, by two of the owner's own commits — the
 candidate carries those commits' files too, so a reviewer opening the pull request sees
 more than any Check judged, and no surface says so.
+
+**Increment 28 did something about it, and it is worth being exact about what** (ADR-0036).
+The product now **observes and says**, on all four surfaces that show a published candidate:
+what the candidate was built on, what the base branch held at the moment of publishing,
+whether the second contains the first, and — when it does not — how many commits travelled
+with the candidate that **no Check judged**. It also narrowed what travels: the published
+branch now carries exactly one commit its base revision does not, by construction, so a
+worker's own account of its own work never reaches a provider. **What it did not do is
+close the gap.** It refuses nothing, retargets nothing and rebases nothing; the carried
+commits are still unverified and still published; and the only cure is the operator's own
+push of their own base branch, which the product will not perform and now says so. It also
+learned what it must **not** claim: the pull request pins its own comparison point when it
+is opened, so advancing the base branch afterwards changed what a live comparison reported
+and did **not** change what pull request #44 showed. Modelling a provider's rendering rules
+and calling the model a fact is the same class of over-claim as everything else this
+document refuses. And the structural cause is named rather than treated as bad luck: a
+consumer that uses Continuity drifts ahead of its own pushed base branch **as a consequence
+of using Continuity**, because every Signal recorded and every artefact accepted is a commit
+in its own tree — so the gap grows with use rather than shrinking with time.
 
 **And since increment 24 that sentence is true outside a laboratory, once** (ADR-0032).
 Every step above had only ever run against a fixture provider on the developer's own
@@ -1282,6 +1337,41 @@ compares the **consumer's** tree and not the clone's. And a change list longer t
 paths** is truncated, which the Check treats as a **failure** rather than a pass — it
 cannot rule out a path it never saw, and passing on a list nobody read whole would be the
 exact over-claim the Check exists to remove.
+
+Increment 28 adds three trades (ADR-0036 D-Q).
+
+**A pull request is not the change that was verified, and Continuity can only say what it
+published.** The candidate branch carries exactly one commit on the revision the work was
+verified against; what a provider renders is a diff against a comparison point **the
+provider chooses and pins**, and when the base branch did not contain the revision the work
+was based on, the page shows commits and files no Check judged. Continuity reads the
+branch's tip at the moment of publishing, counts what came along, and prints it — on the
+pull request, in the publish rows, and on the page. **What it does not do is predict the
+provider's rendering**: measured on pull request #44, advancing the base branch changed what
+a live comparison reported and did **not** change what the pull request showed, so a claim
+about the page would have been a model mistaken for an observation. **And it does not
+refuse, does not retarget the candidate, and does not rebase**, because a cleaner diff
+bought by rebuilding on an untested base would trade the strongest guarantee this product
+has — that the published tree is the tree the declared commands were executed against — for
+a presentational one. A reviewer who reads the sentence and merges the whole thing merges
+commits nobody verified; pushing the base branch first avoids creating the situation, and it
+does not repair a pull request already open.
+
+**And the gap grows with use.** Every act the product records in a consumer is a commit in
+that consumer's own tree — Signals captured, Briefs, Procedures and Cases accepted, run
+history captured — and pushing the base branch is precisely what the product refuses to do.
+So a repository that uses Continuity drifts ahead of its own pushed base branch **as a
+consequence of using Continuity**, and every candidate it publishes carries more of that
+drift than the last, until a human pushes by hand.
+
+**Fifty paths is a ceiling on what a scope condition can bound.** A change touching more
+than fifty paths produces a change list Continuity read only part of, and the scope Check
+fails rather than passing on evidence it never saw — which is right, and is also a wall. An
+ordinary sweeping refactor is therefore outside what a scope condition can judge today: the
+declared params scale by prefix, and the observation does not. The number is not raised,
+because a larger one would let a Check pass on a list a person cannot read at review, and
+the honest fix is a way to report observed scope over prefixes that nobody can yet
+describe.
 
 Two of them narrowed when §5 landed: C1 made a truncated tail transition-atomic rather
 than merely line-atomic, and C6 closed the acceptance window. Neither removes the

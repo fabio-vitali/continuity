@@ -62,7 +62,12 @@ export const STUDIO_WORDING_RULES: readonly StudioWordingRule[] = [
     title: 'The source revision is shown as recorded, and not compared',
     rule:
       '§4.5 says plainly that no surface computes or prints the "verified at X; current tree ' +
-      'differs" sentence yet. Studio does not quietly become the first surface that does.',
+      'differs" sentence yet. Studio does not quietly become the first surface that does. ' +
+      '**Naming what a published change contains is not that sentence** (added in increment 28, ' +
+      'with rule 17): saying which revision a candidate was built on, and how much travelled with ' +
+      'it that no Check judged, is a statement about what a reader is being shown. It is never a ' +
+      'claim that a verification has gone stale, that a tree has moved on, or that anything needs ' +
+      'redoing, and no surface may turn it into one.',
   },
   {
     id: 4,
@@ -188,6 +193,26 @@ export const STUDIO_WORDING_RULES: readonly StudioWordingRule[] = [
       'where, never what; it cannot see a change to a path the repository ignores; and a change ' +
       'list it could not read whole is a failure rather than a pass.',
   },
+  {
+    id: 17,
+    title:
+      'A published candidate says how much of what it carries was verified, and never predicts what a provider will show',
+    rule:
+      'Every surface rendering a published candidate states the relationship between the revision ' +
+      'the candidate was built on and the branch it was opened against, each fact in its own ' +
+      'register: the branch’s sha as **observed** from the provider at the moment of publishing, ' +
+      'the count of commits carried with the candidate as **derived**, and the paths a Check ' +
+      'judged as **recorded**. Where the base branch did not contain that revision, the surface ' +
+      'names how many commits came along that **no Check judged**. It never states what a pull ' +
+      'request’s diff shows, how many files it lists, or that it "shows only the verified change" ' +
+      '— a provider pins its own comparison point and renders on its own rules, and modelling ' +
+      'those rules is claiming more than was observed. It never renders the difference as "out of ' +
+      'date", "stale", "needs rebase", "conflicts", or as any claim about whether the change still ' +
+      'applies; and it never renders the containing case as "verified", "up to date", or as a ' +
+      'statement that the pull request is reviewed or approved. Where the relationship cannot be ' +
+      'determined, the surface says so and names the one read-only command a person can run — ' +
+      'never a number it guessed.',
+  },
 ];
 
 export interface ForbiddenClaim {
@@ -242,6 +267,24 @@ export const FORBIDDEN_CLAIMS: readonly ForbiddenClaim[] = [
   {
     phrase: 'the ask was answered',
     why: 'Rule 16: no Check in this product decides whether an ask was answered.',
+  },
+  {
+    phrase: 'up to date',
+    why:
+      'Rule 17: a candidate is built on a revision, and a base branch holds one. "Up to date" is ' +
+      'the badge that comparison compresses into, and it reads as a verdict about the change.',
+  },
+  {
+    phrase: 'out of date',
+    why: 'Rule 17: nothing here decides whether a change still applies, and rule 3 forbids saying so.',
+  },
+  {
+    phrase: 'needs rebase',
+    why: 'Rule 17: Continuity never rebases, retargets or rebuilds a candidate, and never asks for one.',
+  },
+  {
+    phrase: 'in sync',
+    why: 'Rule 17: a compression of two revisions into a feeling.',
   },
   { phrase: 'runs itself', why: 'Nothing in this product runs itself.' },
   { phrase: 'fully automatic', why: 'Nothing in this product is automatic.' },

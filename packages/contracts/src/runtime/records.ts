@@ -166,6 +166,12 @@ export type ProcedurePublishStep = Camelize<ProcedurePublishStepJson>;
 export type DelegationResult = NonNullable<RunStepCompletedData['delegationResult']>;
 /** An effect's three facts: what was authorized, what was attempted, what the provider answered. */
 export type PublicationResult = NonNullable<RunStepCompletedData['publicationResult']>;
+/**
+ * What the provider held at the base branch when the candidate was pushed, and
+ * what this repository could say about it. Absent on every publication recorded
+ * before envelope 0.9.0, and absence is never a zero.
+ */
+export type PublicationBaseBranch = NonNullable<PublicationResult['observed']['baseBranch']>;
 /** Which tree a `command` step ran in: the consumer's, or the delegated clone. */
 export type StepWorkspace = NonNullable<RunStepCompletedData['workspace']>;
 /** Who produced an observation: the runner's own evaluator, or a delegated worker. */
@@ -283,18 +289,22 @@ export type DomainEventType = DomainEventPayload['type'];
  * executor and the three facts of an effect — and every event written from
  * increment 26 onwards declares `0.8.0`, the version at which a Run may name the
  * interrupted Run it continues and a step may say its answer was replayed from
- * another Run's record. Nothing already written is
+ * another Run's record — and every event written from increment 28 onwards
+ * declares `0.9.0`, the version at which a publication says what the provider
+ * held at the base branch when the candidate was pushed, and how much of what a
+ * person is asked to review no Check judged. Nothing already written is
  * rewritten or re-validated against a narrower contract (ADR-0011 D6, ADR-0024
  * D-A): the envelope scopes each shape to the versions that wrote it, so retired
- * vocabulary stays readable without staying writable. 0.5.0, 0.6.0, 0.7.0 and
- * 0.8.0 are all **additive only**, so each widened the current shapes' version
- * range rather than freezing them (ADR-0025, ADR-0028, ADR-0029, ADR-0034):
- * nothing became unreadable, and nothing retired became writable.
+ * vocabulary stays readable without staying writable. 0.5.0, 0.6.0, 0.7.0, 0.8.0
+ * and 0.9.0 are all **additive only**, so each widened the current shapes'
+ * version range rather than freezing them (ADR-0025, ADR-0028, ADR-0029,
+ * ADR-0034, ADR-0036): nothing became unreadable, and nothing retired became
+ * writable.
  */
 export type EventSchemaVersion = EventEnvelopeJson['schema_version'];
 
 /** The version every newly written event declares. */
-export const CURRENT_EVENT_SCHEMA_VERSION = '0.8.0' satisfies EventSchemaVersion;
+export const CURRENT_EVENT_SCHEMA_VERSION = '0.9.0' satisfies EventSchemaVersion;
 
 /** Envelope fields the ledger assigns, separated from the caller-supplied ones. */
 export interface EventEnvelopeHeader {
