@@ -1,6 +1,7 @@
 # ADR-0034: Durable Run Resumption — What a Continuation May Not Carry
 
-- Status: **Proposed** (2026-07-29, awaiting the increment-26 completion report)
+- Status: **Accepted** (2026-07-29; Fabio approved the increment-26 completion
+  report and started increment 27, which is his "go")
 - Date: 2026-07-29
 - Scope: increment 26 — **§6's seventh build-order step**, the implementation gap
   Fabio named on 2026-07-29 when he kept invariant 5 and required the mechanism.
