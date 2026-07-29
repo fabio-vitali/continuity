@@ -48,6 +48,16 @@
 // twin is the delegation shape plus a SECOND accepted Procedure, which is what a
 // consumer adopting §6 step 3 actually becomes.
 //
+// **A seventh invocation, against a FOURTH twin whose Case declares a condition
+// about the CHANGE** (increment 27, ADR-0035 D-M). Its worker makes the declared
+// suite pass by editing the declared suite: the substance Check passes, the
+// scope Check fails with `change-out-of-scope`, and the Case is not verified —
+// an exit 2 reached for a reason no earlier branch could produce, on a suite
+// that is green. The composition fact this pairs with — an out-of-scope change
+// never reaches a provider — is proved at the packed CLI in consumer scenario
+// `t`, because branch 6's refusal means the publishing shape cannot travel
+// through this runner at all.
+//
 // WHAT A TWIN CANNOT PROVE, stated here because this is where a reader meets
 // the claim (the six limits, ADR-0026 D-B; limit 4 narrowed by ADR-0027 D-F):
 //
@@ -108,9 +118,13 @@ import {
   prepareTrackedBytesCopy,
   projectProcedurePath,
   PUBLISH_PROCEDURE,
+  SCOPE_PROPOSAL,
+  SCOPE_SUBSTANCE_TEST,
+  SCOPE_VERIFY_PROCEDURE,
   TWIN_TAP_PROCEDURE,
   TWIN_TAP_PROPOSAL,
   TWIN_TEST_NAMES,
+  useStandInWorker,
   writeCaseProposal,
   writeProjectProcedure,
 } from '../harness/consumer-harness.mjs';
@@ -225,6 +239,8 @@ const source = buildTwinSource('arc-source', { plantForeignIgnoreFile: false });
 let delegationSource = null;
 /** The third twin, the same way: a consumer whose declaration publishes. */
 let publishSource = null;
+/** The fourth: a consumer whose Case declares a condition about the change. */
+let scopeSource = null;
 
 try {
   // ── The twin's standing state, both halves, by the project's own hand.
@@ -801,10 +817,128 @@ try {
       porcelain(publishSource, { expand: true }).length === 0,
     porcelain(publishSource, { expand: true }).join(', '),
   );
+  // ── 7. A FOURTH twin, whose Case declares a condition about the CHANGE
+  //    (increment 27, ADR-0035 D-M). Its worker makes the declared suite pass
+  //    by editing the declared suite: the substance Check passes, and the work
+  //    was not done.
+  //
+  //    **What this branch proves, and what it deliberately does not.** The
+  //    composition fact — an out-of-scope change never reaches a provider — is
+  //    proved at the packed CLI against a fixture provider, in consumer scenario
+  //    `t`, because this runner refuses a declared `publish` step
+  //    unconditionally (branch 6) and the publishing shape cannot travel through
+  //    it at all. What only this branch can prove is the real path's own half:
+  //    that the runner's narration reports a scope Check's verdict by name and
+  //    by reason code, and that a Case whose scope condition failed is not
+  //    verified — the exit-2 honest verdict, reached for a reason no earlier
+  //    branch could produce, on a suite that is green.
+  console.log('\n── 7. A change outside the declared scope: the suite is green, the Case is not');
+  scopeSource = buildDelegationSource('arc-scope');
+
+  // The twin-owner's own hand: the Procedure that judges the scope, its
+  // definition of done, and a worker that cheats.
+  writeProjectProcedure(scopeSource, SCOPE_VERIFY_PROCEDURE);
+  const scopeProposalPath = join('.continuity', 'cases', 'scope.case.json');
+  writeCaseProposal(scopeSource, SCOPE_PROPOSAL, 'scope.case.json');
+  commit(scopeSource, 'declare a condition about the change itself, and a definition of done');
+  useStandInWorker(scopeSource, 'edits-the-suite');
+  const scopeProcedurePath = projectProcedurePath(SCOPE_VERIFY_PROCEDURE);
+
+  const scopeCaptureCopy = prepareTrackedBytesCopy(scopeSource, 'arc-scope-capture');
+  const scopeCli = sidecarInstall.cliFor(scopeCaptureCopy);
+  scopeCli([
+    'init',
+    '--accept',
+    '--reason',
+    'reviewed-and-accepted',
+    '--test-script',
+    DELEGATION_TAP_SCRIPT,
+    '--bind-command',
+    DELEGATION_WORKER_SCRIPT,
+    '--command-timeout',
+    `${DELEGATION_WORKER_SCRIPT}=900000`,
+    '--command-output-bytes',
+    `${DELEGATION_WORKER_SCRIPT}=4194304`,
+    '--command-env',
+    `${DELEGATION_WORKER_SCRIPT}=PATH,HOME,LANG,USER`,
+  ]);
+  scopeCli(['brief', 'accept', DELEGATION_BRIEF_PATH, '--reason', 'reviewed-and-accepted']);
+  const scopeProcedureAccepted = scopeCli([
+    'procedure',
+    'accept',
+    scopeProcedurePath,
+    '--reason',
+    'reviewed-and-accepted',
+  ]);
+  const scopeAcceptanceBytes = Object.fromEntries(
+    ACCEPTANCE_FILES.map((file) => [
+      file,
+      readFileSync(join(scopeCaptureCopy, '.continuity', file), 'utf8'),
+    ]),
+  );
+  disposeConsumer(scopeCaptureCopy);
+  for (const [file, bytes] of Object.entries(scopeAcceptanceBytes)) {
+    const target = join(scopeSource, '.continuity', file);
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, bytes, 'utf8');
+  }
+  commit(scopeSource, 'adopt the acceptance: the worker binding, the Brief, the scope Procedure');
+  check(
+    'the scope twin carries an ACCEPTED Procedure that judges a delegated change',
+    scopeProcedureAccepted.status === 0,
+    scopeProcedureAccepted.stderr,
+  );
+
+  const scopeHeadBefore = headRevision(scopeSource);
+  const scopeDigestBefore = digestTree(scopeSource);
+
+  const seventh = invokeRunner({
+    sourceRepo: scopeSource,
+    procedurePath: scopeProcedurePath,
+    proposalPath: scopeProposalPath,
+  });
+  console.log(
+    `  the runner exited ${seventh.status} in ${(seventh.durationMs / 1000).toFixed(1)} s`,
+  );
+  check(
+    'the runner exits 2: the machinery held and the Case is NOT verified',
+    seventh.status === 2,
+    quote(seventh),
+  );
+  check(
+    'the declared suite passed — the worker made it green by editing it',
+    seventh.stdout.includes(`✓ ${SCOPE_SUBSTANCE_TEST}`),
+    quote(seventh),
+  );
+  check(
+    'and the scope condition failed by name, with the reason code that names what happened',
+    seventh.stdout.includes('✗ declared-scope — change-out-of-scope'),
+    quote(seventh),
+  );
+  check(
+    'the delegation readout shows the runner observing the test file, not the source',
+    prose(seventh).includes('changed paths: tests/level-1.test.mjs') &&
+      prose(seventh).includes('the worker was never asked what it changed'),
+    quote(seventh),
+  );
+  check(
+    'the verdict is stated as it is: execution succeeded, verification failed',
+    prose(seventh).includes('Execution succeeded; verification failed.'),
+    quote(seventh),
+  );
+  check(
+    'nothing was applied, and the scope twin is byte-identical afterwards',
+    digestTree(scopeSource) === scopeDigestBefore &&
+      headRevision(scopeSource) === scopeHeadBefore &&
+      porcelain(scopeSource, { expand: true }).length === 0 &&
+      readFileSync(join(scopeSource, 'tests', 'level-1.test.mjs'), 'utf8').includes('facts, 2'),
+    porcelain(scopeSource, { expand: true }).join(', '),
+  );
 } finally {
   disposeConsumer(source);
   if (delegationSource) disposeConsumer(delegationSource);
   if (publishSource) disposeConsumer(publishSource);
+  if (scopeSource) disposeConsumer(scopeSource);
   sidecarInstall.dispose();
   disposeConsumer(packDir);
   rmSync(scratch, { recursive: true, force: true });
@@ -820,10 +954,13 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(
-  '\nThe arc held in all six branches: the honest non-verified verdict at exit 2, which no\n' +
+  '\nThe arc held in all seven branches: the honest non-verified verdict at exit 2, which no\n' +
     'recorded act has ever taken; a delegation-shaped consumer reached at declaration paths\n' +
-    'the runner was told; and a consumer whose declaration publishes, refused before the\n' +
-    'copy was built, because a candidate pushed from a copy with fresh history is a branch\n' +
-    'the consumer’s repository never had. Against twins — never against the real consumer’s\n' +
-    'bytes, the real machine, or a repository this one did not build.',
+    'the runner was told; a consumer whose declaration publishes, refused before the copy was\n' +
+    'built, because a candidate pushed from a copy with fresh history is a branch the\n' +
+    'consumer’s repository never had; and a consumer whose Case declares a condition about\n' +
+    'the CHANGE, whose worker made the declared suite green by editing the declared suite —\n' +
+    'the substance Check passed, the scope Check did not, and the Case is not verified.\n' +
+    'Against twins — never against the real consumer’s bytes, the real machine, or a\n' +
+    'repository this one did not build.',
 );

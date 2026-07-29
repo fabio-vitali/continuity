@@ -1545,6 +1545,30 @@ export const SCOPE_PROCEDURE = {
   ],
 };
 
+export const SCOPE_VERIFY_PROCEDURE_ID = 'project.delegate-verify-scope';
+export const SCOPE_VERIFY_PROCEDURE_REF = `${SCOPE_VERIFY_PROCEDURE_ID}@1.0.0`;
+
+/**
+ * The same shape without the publish step, for the opt-in runner's arc.
+ *
+ * That runner refuses a declared `publish` step unconditionally and pre-copy
+ * (ADR-0032 D-D), so the publishing shape cannot travel through it at all —
+ * which is why the composition fact "an out-of-scope change never reaches a
+ * provider" is proved at the packed CLI, against a fixture provider, in consumer
+ * scenario `t`. What the arc proves instead is the half only it can: that the
+ * real-path narration reports a scope Check's verdict, by name and by reason
+ * code, and that a Case whose scope condition failed is not verified.
+ */
+export const SCOPE_VERIFY_PROCEDURE = {
+  schema_version: '0.4.0',
+  procedure_id: SCOPE_VERIFY_PROCEDURE_ID,
+  version: '1.0.0',
+  title: 'Delegate the level-1 fix, verify it, and judge the scope of the change',
+  provenance: 'project',
+  mutating: false,
+  steps: SCOPE_PROCEDURE.steps.filter((step) => step.executor !== 'publish'),
+};
+
 export const SCOPE_ORPHAN_PROCEDURE_ID = 'project.scope-without-delegation';
 export const SCOPE_ORPHAN_PROCEDURE_REF = `${SCOPE_ORPHAN_PROCEDURE_ID}@1.0.0`;
 
