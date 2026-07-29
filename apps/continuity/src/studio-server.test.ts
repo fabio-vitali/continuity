@@ -584,7 +584,10 @@ describe('the bootstrap: one shot, and no second token', () => {
     expect(response.headers['Location']).toBe('/');
     expect(response.headers['Set-Cookie']).toContain('HttpOnly');
     expect(response.headers['Set-Cookie']).toContain('SameSite=Strict');
-    expect(response.headers['Referrer-Policy']).toBe('no-referrer');
+    // `same-origin`, not `no-referrer`: the second would make a browser send
+    // `Origin: null` on this page's own form post, and refuse the one request
+    // the exact-Origin check exists to admit.
+    expect(response.headers['Referrer-Policy']).toBe('same-origin');
   });
 
   it('spends the token: the same link a second time is refused and says to restart the command', async () => {

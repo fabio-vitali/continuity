@@ -132,9 +132,12 @@ the attack that matters:
    variable, never an argument — and prints `http://127.0.0.1:<port>/?k=<token>`.
    `GET /?k=…` compares in constant time, sets the session, **invalidates the
    token**, and answers **303 to `/`** so the token leaves the address bar and
-   the history entry that remains is spent; `Referrer-Policy: no-referrer` keeps
-   it out of any referrer. A wrong or already-spent token is a refusal that says
-   to restart the command. There is no retry loop and no second token.
+   the history entry that remains is spent; `Referrer-Policy: same-origin` keeps
+   it out of every referrer that could leave this origin. A wrong or
+   already-spent token is a refusal that says to restart the command. There is no
+   retry loop and no second token. **The handoff said `no-referrer` and it is
+   `same-origin`, for a reason a real browser found on the first try** — see the
+   deviations below.
 2. **A session cookie the browser will not send cross-site.** `HttpOnly;
 SameSite=Strict; Path=/`, an in-memory value, **never written to disk
    anywhere**, dead when the process is. `Secure` is deliberately omitted because

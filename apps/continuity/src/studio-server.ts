@@ -137,9 +137,21 @@ export function constantTimeEqual(left: string, right: string): boolean {
  * any of them (D-D): **no CORS header is ever emitted**, on any route, in any
  * response — so nothing can read a response cross-origin, and nothing can
  * enumerate the port either — and no cache stores a page built from a record.
+ *
+ * **`Referrer-Policy` is `same-origin` rather than `no-referrer`, and the
+ * difference is load-bearing.** The design asked for the bootstrap token to stay
+ * out of any referrer, and `no-referrer` does that — but it also makes a browser
+ * send `Origin: null` on this page's own form post, because the Fetch standard
+ * derives the `Origin` header of a non-CORS request from the referrer policy.
+ * That turns the exact-`Origin` refusal against the one request it is supposed
+ * to admit, which a real browser found immediately. `same-origin` keeps the
+ * token out of every referrer that could **leave** this origin — which is the
+ * property that was wanted — and keeps the real `Origin` on a request this page
+ * made, which is the property the refusal needs. Nothing here can reach another
+ * origin in any case: `default-src 'none'` and `connect-src 'none'` see to that.
  */
 const SECURITY_HEADERS: Readonly<Record<string, string>> = {
-  'Referrer-Policy': 'no-referrer',
+  'Referrer-Policy': 'same-origin',
   'Cache-Control': 'no-store',
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
@@ -475,9 +487,9 @@ export function createStudioHandler(options: StudioHandlerOptions): StudioHandle
         if (offered !== null) {
           // Refusal 1 — the one-shot bootstrap. The token is minted at start,
           // held in memory only, compared in constant time, and spent here. The
-          // 303 takes it out of the address bar, `Referrer-Policy: no-referrer`
-          // keeps it out of any referrer, and the history entry that remains is
-          // spent.
+          // 303 takes it out of the address bar, `Referrer-Policy: same-origin`
+          // keeps it out of every referrer that could leave this origin, and the
+          // history entry that remains is spent.
           if (bootstrapSpent || !constantTimeEqual(offered, options.bootstrapToken)) {
             return refuse(403, 'That link has been used, or it is not this server’s', [
               'The link this command printed opens one session, once. There is no second one and ' +
