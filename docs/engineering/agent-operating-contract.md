@@ -240,219 +240,255 @@ recommended next operation.
 
 ---
 
-## Current phase: Runtime increment 26 — durable Run resumption
+## Current phase: Runtime increment 27 — verifying that the change was made
 
 **Replaced wholesale when a human opens the next phase.**
 
-Increment 25 is complete on its branch and ADR-0033 is Accepted. This increment
-is **§6's seventh build-order step**, recorded in
-`docs/engineering/development-loop.md` § "Standing decisions" § 4: invariant 5
-says a Run is "one durable, **resumable** attempt", and the mechanism was
-missing. Fabio settled it on 2026-07-29 — the invariant stands, and the gap is
-closed by implementing. The design outcomes are in
-`~/continuity-handoffs/inc26-implement.md` and are recorded in ADR-0034.
-
-**One trap, named up front, because two numbering systems collide here.** The
-durable **invariant 5** above is _"A Run is one durable, resumable attempt bound
-to exact Procedure and policy versions"_ — that is the one this increment is
-about. The core spec §1's **rule 5** is a different sentence — _"Failure is
-recorded, never erased"_ — and several code comments cite "invariant 5" meaning
-the second. Never conflate them in a report.
+Increment 26 is complete on its branch and ADR-0034 is Accepted. This increment
+is **not** a build-order step: build-order step 8 — resuming a delegated Run —
+stays queued and this increment records **why it is blocked** rather than
+building it (see "Build-order step 8" below). The design outcomes are in
+`~/continuity-handoffs/inc27-implement.md` and are recorded in ADR-0035.
 
 **The honest sentence for the whole increment**, said up front and repeated in
 the closing report:
 
-> **Increment 25 gave the record a second writer; this one gives an interrupted
-> Run a way to be continued — and the whole design is about what a continuation
-> may not carry.** A resumed attempt is a **new Run that names the one it
-> continues**, bound to the same Case, the same Procedure version and the same
-> Check digests, and authorized by the Case's **latest** Decision read fresh. It
-> replays exactly those steps whose entire contribution to what follows is
-> already on the record — which today means a recorded inference answer, and
-> nothing else. **Every command is re-run and every Check is re-evaluated**,
-> because an observation cannot cross a process boundary without becoming a
-> claim about a moment that has passed. And a Run whose Procedure delegates or
-> publishes is **not resumable at all**, and says so by name.
+> **Continuity has never verified that anything was done.** Every Case it has
+> completed was already satisfied before its Run started, and the one real change
+> it ever published was judged by a suite the Brief required the change **not**
+> to affect — a suite the worker could have edited, in a clone it can write
+> anywhere in, with nothing reading the answer. This increment gives a Case a way
+> to state a condition about **the change itself** — the first Check that reads
+> what the delegated worker actually changed, judged from the runner's own
+> observation and never from the worker's account of its own work — and then uses
+> it to answer one of the two real asks that have been sitting in Nestfolio's
+> Inbox since the poll read them, end to end, from tracker issue to pull request,
+> under a completion condition that **was failing when the Case opened**.
 
-**The invariant statement: invariant 5 is exercised for the first time, and in
-part.** The **resumable** half arrives for Procedures whose every step is
-`command`, `check` or `inference`; the **bound** half is enforced harder than
-before, across a continuation, against the digests the prior Run pinned. It is
-**not implemented for delegated or publishing Procedures**, which refuse by name
-— and that is said in the same breath as the headline, every time. **Invariant 6
-is exercised in a new form**: a resumed Run completes a Case only through Checks
-it ran itself, and no verification is ever carried. **Invariant 4 is exercised in
-a narrow new form**: a resumed Run cites the Case's **latest** Decision, which
-may not be the one it continues. **Invariants 1, 2, 3, 7 and 8 are untouched** —
-invariant 2 is upheld and not newly exercised, because the plan derivation is a
-pure read that appends nothing.
+**And in the same breath, every time, because it is the honest half of the same
+fact:** the new Check reads **where** a change landed, never **what** it says. A
+worker that edits exactly the declared file with entirely the wrong content
+passes it. Substance still comes from a declared condition that could have
+failed, which is the human's to write; scope comes from the Check.
 
-**This increment performs no external act of any kind.**
+**Three blind spots, named wherever the Check is named.** It cannot see a change
+to a **git-ignored** path — the diff is computed with `git add --all`, so a file
+the worker _created_ is visible but a path the repository ignores is not, and the
+`boundary` observation does not see it either because it compares the
+**consumer's** tree and not the clone's; inside the clone, a git-ignored change is
+seen by nothing. It sees at most **fifty** paths, and when the list was truncated
+it **fails** rather than passing on evidence it never read. And it says nothing
+about content.
 
 ### Authorized in this phase
 
-The design outcomes D-A through D-S, resolved in
-`~/continuity-handoffs/inc26-implement.md` and recorded in ADR-0034:
+The design outcomes D-A through D-Q, resolved in
+`~/continuity-handoffs/inc27-implement.md` and recorded in ADR-0035:
 
-- **D-A, what is taken and what is cut.** Taken are the definition (D-B), the
-  identity of a resumed Run (D-C), what is redone and what is never redone
-  (D-D), what a resumed attempt is bound to (D-E), what authorizes it (D-F), how
-  the product knows a Run is resumable rather than merely dead (D-G), the record
-  afterwards (D-H), the third re-examination of the deleted status vocabulary
-  (D-I), the smallest honest first increment and its **eight** refusals (D-J),
-  the correction this increment owes (D-K), the surface (D-L), a **seventeenth**
-  guard (D-M), a **fifteenth** wording rule (D-N), the budgets and the schema
-  move (D-O), the proof set (D-P), self-hosting (D-Q), the sentences that stop
-  being true (D-R), and the absence of any external act (D-S). **Cut, each with
-  the kind of cut it is:** resuming a **delegated** Run (**build-order step 8**,
-  entered in the development loop § 3); resuming a **publishing** Run and the
-  candidate-ref inheritance that would make it safe (rides step 8 — a publish
-  step structurally requires a delegation step before it; **state the rule, build
-  none of it**); carrying a `command` step's report out of
-  `.continuity/evidence/` (**refusal, no trigger**); carrying a **Check result**
-  forward (**refusal, no trigger** — it is invariant 6 negated); continuing under
-  the same `run_id` (**entry 2's machinery half**, trigger unchanged); a resume
-  control on Studio (**deferral, keeping ADR-0033's own trigger unchanged**);
-  automatic resumption of anything by anything (**refusal, no trigger**); a
-  `continuity run resume` verb (**refused as a shape** — `--resume` is a flag);
-  a resumed attempt that carries nothing (**refused**, D-J refusal 8); an
-  attempt-chain noun, a `RunChain` record or a `run list --chain` query
-  (**refused**); `unknown` / `inconclusive` / `needs_reconciliation`
-  (**re-examined a third time and deleted again**); `run cancel`, pause,
-  cancellation states, a daemon, a timer, a queue (**untouched**, entry 2);
-  reaping a killed Run's orphaned command process group (**deferral, entry 2**,
-  named honestly rather than left out); and cleaning `prior_run_id`'s
-  never-emitted neighbours `retry` and `escalated` (**observed, not touched**).
-  **Nothing is removed from the deferral ledger, and no trigger's wording is
-  rewritten**;
-- **D-B, the definition, and it is one rule**: _a step is resumable exactly when
-  everything a later step needs from it is on the record._ It sorts all five
-  executors without a special case, and the code says so as an **allowlist** —
-  `command`, `check`, `inference`, `agent` — because a list of resumable
-  executors would admit a future executor by omission;
-- **D-C, a resumed Run is a new Run that names the one it continues.** Its own
-  `run_id`, `attempt`, `started_at`, `started_by`, `source_revision`, `trace_id`,
-  `correlation_id` and `decision_id`, plus one new field, `resumes_run_id`.
-  `run.interrupted` **stays terminal**, and every existing record stays exactly
-  as true as it was. **One hop, never a walk**;
-- **D-D, what is redone**: `command` **re-run, always**; `check` **re-evaluated,
-  always**; `inference` **replayed from the record, always** — carrying the prior
-  Run's recorded `execution` verbatim, with a system-authored `action` saying no
-  model was invoked; `delegation` and `publish` **refused**. A replayed answer is
-  checked against the **redone** command's report, so **resume can end worse than
-  a fresh attempt and never better than the Checks say**;
-- **D-E, what a resumed attempt is bound to**: the Run it continues, and nothing
-  that merely loads now. The Procedure digest and every resolved Check digest are
-  compared against what the prior Run pinned, and any difference **refuses by
-  name before anything runs**. The **source revision is recorded, never
-  compared**, and wording rule 3 stands;
-- **D-F, what authorizes it**: the Case's **latest** Decision, read fresh —
-  deliberately not the one the interrupted Run cited. The publish grant is
-  inherited **not at all**, and in this increment the question is answered
-  **structurally**. The interrupted-after-push-before-record window is **recorded,
-  not built**: entry 6's broker apparatus already carries its trigger, and **its
-  wording is not rewritten**;
-- **D-G, how the product knows a Run is resumable rather than merely dead**: C1,
-  and the transition as the persisted unit. There is **no half-recorded step,
-  ever**. The liveness rule is unchanged. The orphaned command process group is
-  **named, not built**, and it is a hazard resume neither creates nor fixes;
-- **D-H, the record afterwards**: **two optional fields, and no new event, record
-  or noun** — `resumes_run_id` on the Run, `replayed_from: { run_id, step_index }`
-  on `run.step.completed`. **§3 stays at eight nouns plus the Brief**;
-- **D-I**, `unknown` / `inconclusive` / `needs_reconciliation` re-examined a third
-  time and **deleted again**; §8's deletion list gains one sentence recording it;
-- **D-J, the smallest honest first increment**: the executor allowlist, the pure
-  plan derivation in **its own module**, and **eight refusals**, each naming what
-  happened and the act to take instead, recording nothing, exiting **2**.
-  Everything that cannot change is judged from the **lockless read**; everything
-  that can is judged **inside the session that appends `run.started`**;
-- **D-K, the correction this increment owes**: `alreadyRunResult` reported an
-  **interrupted** Run as succeeded, and the CLI exited 0. **Fixed, red first.**
-  The exit contract is **not reopened**;
-- **D-L, the surface**: `continuity run start --resume <run-id>`, mutually
-  exclusive with `--case` and `--procedure`, refusing `--diff-out` by name; help,
-  a readout naming replayed and re-run counts, `--format json` carrying both new
-  fields, and `inspect run` showing the chain. **`list runs` is left alone.**
-  **Studio gains no control**, and the rule keeping it off the page is
-  **ADR-0033's own cut**, not the absence of semantics;
-- **D-M, guard 17**: the resume plan is derived from the record alone — no
-  evidence payload, no filesystem, no path, no workspace, no commands, no
-  provider, no model. **Guards go to seventeen**, guard 1 stays at **zero
-  exceptions**, guards 9, 14, 15 and 16 are untouched;
-- **D-N, wording rule 15**: a resumed attempt says what it carried and what it
-  re-ran, and "resume" is never shown where it is not possible. **Fourteen become
-  fifteen**; no rule is deleted, and a rule needing a clause to stay true is
-  amended in place;
-- **D-O, the budgets and the schema move**: envelope **0.7.0 → 0.8.0** and run
-  explanation **0.3.0 → 0.4.0**, both **purely additive**, so **no shape freezes,
-  no ledger is converted, and both committed ledgers stay byte-identical**.
-  Procedure definition stays **0.4.0**; the semantic convention stays **0.3.0**.
-  Run explanation 0.4.0 replaces the never-emitted `prior_run_id` with
-  `resumes_run_id`. **No new noun, event, record, Decision kind, Check, run state,
-  reason code, executor, exit code, CLI verb, application command or application
-  query**;
-- **D-P, the proof set**: consumer scenario **s** at the packed CLI against a
-  **real SIGKILL**, with each of the eight refusals asserted by name; demo
-  scenario **U** and a **twenty-first** ending; unit tests in `packages/core`;
-  contract tests in the existing additive-widening style; `pnpm guards` at
-  **seventeen**; both E2E suites; `pnpm test:tap` at **eleven** facts; and
-  `pnpm test:runner-arc` untouched at **six** branches and **58** assertions.
-  Scenarios a–r and demo scenarios A–T stay **byte-untouched**;
-- **D-Q, self-hosting**: **eleven** facts, no twelfth, because a twelfth would be
-  vacuously true. This repository's increment-26 Case, opened with `case open
---from` and accepted at the terminal; its **first Run deliberately
-  interrupted** — this repository's first `run.interrupted` in 25 Runs, and its
-  first Run at **attempt 2**; the resume refusal **captured verbatim**, because
-  this repository's own Procedure has nothing a resumption can carry; and a fresh
-  attempt verifying the Case. **No new Procedure version is invented to
-  manufacture a success**;
-- **D-R, the sentences that stop being true**, each **replaced with what is true
-  instead** and never deleted;
-- **ADR-0034**, marking **ADR-0033 Accepted**, and
-  `~/continuity-handoffs/inc27-design.md`;
+- **D-A, what is taken and what is cut.** Taken are the build-order finding
+  (D-B), the sentence this increment exists to make false (D-C), the Check
+  (D-D), its params and its shape (D-E), where it is refused (D-F), what makes
+  the demonstration honest (D-G), the real act (D-H), the Nestfolio scope (D-I),
+  an **eighteenth** guard (D-J), a **sixteenth** wording rule (D-K), the budgets
+  and the schema moves (D-L), the proof set (D-M), self-hosting (D-N), the
+  sentences that stop being true (D-O), invariant 7 brought one step closer and
+  still not demonstrated (D-P), and the trade §9 gains (D-Q). **Cut, each with
+  the kind of cut it is:** build-order step 8 (**not taken and not dropped** —
+  recorded as blocked, its wording untouched); a Check that reads the **content**
+  of a change (**refused, no trigger**); requiring a scope condition on every
+  publishing Procedure (**refused, no trigger**); a mechanism that notices a
+  completion condition which could not have failed (**refused, no trigger, no
+  ledger row** — named as a trade in §9 and nowhere else); splitting the Check in
+  two (**refused as a shape** — one closed param object, two reason codes); a
+  glob or pattern language in the params (**refused as a shape** — path
+  **prefixes** only); verifying anything outside the clone (**untouched** — that
+  is the `boundary` observation ADR-0025 D-F already records); making a delegated
+  worker's tree durable in any form (**refused**, and it is the whole of D-B);
+  invariant 7 and §7 entry 19 (**not taken** — its trigger has not fired and it
+  is **not owner-fireable**); rescan's change half on a real consumer
+  (**deliberately avoided**, so invariant 8 stays whole for a later increment); a
+  timer, unattended operation, a daemon, a scheduler surface, a chooser
+  (**untouched**, entry 2); resume of any kind (**untouched**); reaping a killed
+  Run's orphaned command process group and the publish window §4.3 does not close
+  (**both untouched, both still named**). **Nothing is removed from the deferral
+  ledger, no trigger's wording is rewritten, and §7 gains no entry**;
+- **D-B, build-order step 8 is recorded as blocked, not built.** A later step of
+  a delegated Run needs the tree the worker produced, and there are exactly three
+  places it could come from: the observed **patch** (an `evidence-reference`,
+  refused permanently by ADR-0034 D-A cut 3 and held by guard 17); the **clone**
+  kept and found again (`mkdtemp`, never persisted, destroyed with the Run);
+  and a **durable git object** written into the consumer's own repository —
+  the only source that would be product truth, and refused in the publication
+  port's own words. **So step 8 is blocked on a decision Continuity has not
+  taken, not on effort.** The finding is appended under step 8 in
+  `docs/engineering/development-loop.md` § 3 and recorded in ADR-0035. **Step 8
+  is not reworded, not deleted, and not moved.** The consequence, stated
+  plainly: a delegated Run is **redone**, not continued, until one of those two
+  refusals is reconsidered;
+- **D-C, the sentence this increment exists to make false.** For a delegated Run,
+  invariant 6's sentence — "Completion follows declared Checks and Proof, not
+  command success alone" — is true of the letter and hollow in the part that
+  matters. The declared suite runs **in the worker's own tree**; nothing reads
+  whether the worker used its write access to that tree; and the conditions of
+  the one Case that ever published **could not have failed**;
+- **D-D, the Check: `official.change-matches-declared-scope@1.0.0`**, provenance
+  `product`, `evidence_source` **`preceding-delegation-diff`** — a **third**
+  value in the Check-definition enum. It reads the `changed_paths` the **nearest
+  preceding `delegation` step** recorded, whose `producer` is `runner`; it cites
+  the diff's own `workspace-diff` evidence reference as Proof and **never reads
+  it to decide**; and it **never reads `worker-stdout`, `worker-stderr`, or
+  anything the worker said about its own work** — guard 18 holds that. Two reason
+  codes, because they are two different facts: **`change-missing`** (a declared
+  path that had to change did not) and **`change-out-of-scope`** (a path changed
+  that no declared entry admits — the code that fires when a worker edits the
+  suite that judges it). A **truncated** change list fails with
+  `change-out-of-scope`;
+- **D-E, prefixes, not globs; one Check, not two.** `params_schema` is closed:
+  **`must_change`** (each entry must match at least one changed path) and
+  **`may_change`** (admitted, not required), at least one non-empty. An entry
+  ending in `/` matches any path under it; an entry not ending in `/` matches
+  that exact path. **No globs, no wildcards, no regex, no negation** — these
+  params are reviewed by a human, and a pattern language is a language somebody
+  has to learn before they can review what they are approving. The second list is
+  an **allow-list** and not a deny-list, for the reason guards 9, 16 and 17 take
+  the same shape: **a list refusing by default cannot admit something by
+  omission**;
+- **D-F, where it is refused: at acceptance, not at run time.** A `check` step
+  naming a Check whose `evidence_source` is `preceding-delegation-diff`, in a
+  Procedure with **no `delegation` step before it**, is refused when the Procedure
+  is accepted, by name, in the shape `assertPublishStepRules` already takes. The
+  run-time path stays honest anyway and a unit test says the situation is
+  unreachable through the public surface;
+- **D-G, what makes the demonstration honest.** The Case this increment opens
+  carries at least one completion condition that **was failing at the moment it
+  opened** — a declared TAP assertion, written into Nestfolio's existing declared
+  suite, red when the Case opens — plus the scope condition, whose `may_change`
+  names **not** the test file. A worker that makes the suite pass by editing the
+  suite fails with `change-out-of-scope`, and because the publish step is gated on
+  `assessCompletion`, **it publishes nothing**. The worker **may** read the
+  failing test and **may not** change it;
+- **D-H, the real act: one ask, one Case, one pull request.** A read-only tracker
+  poll to re-read the issue, then one Case opened from a real tracker Signal, one
+  `case accept --may-publish`, one Run through the consumer's own declared coding
+  agent, one candidate branch under the `continuity/` namespace and one pull
+  request on `fabio-vitali/nestfolio`. **No issue is created.** The completion
+  conditions may **not** be weakened to manufacture a pass and the Brief may not
+  be rewritten after seeing what the worker did; **one** re-run is permitted and
+  needs a **new** `case accept --may-publish`; after two, the failure **is** the
+  increment's result;
+- **D-I, the Nestfolio scope, named exactly:** one declared TAP assertion added
+  to the suite the Profile already binds; one Brief accepted; one Procedure
+  accepted — `[delegation → command → check → check → publish]`, `mutating:
+true`, publish last; one Case proposal, one Case, one Decision with the publish
+  grant, one Run; and local commits in Nestfolio's own tree for those. **No
+  declared fact and no command binding moves** — a rescan must propose **no
+  change** — so invariant 8's change half stays whole for a later increment.
+  Nothing else in Nestfolio is touched; nothing is pushed to its `main` and
+  nothing is tagged;
+- **D-J, guard 18**: a Check about a delegated change never reads the worker's
+  account of it. Two clauses over the module that evaluates the scope Check, on
+  guard 16's and guard 17's shape: a short **import allowlist**, and a source
+  that names **no** `worker-stdout`, **no** `worker-stderr`, **no**
+  `agent_result`, **no** filesystem, **no** path, **no** port surface, **no**
+  command runner, **no** publication port and **no** model port. **Guards go to
+  eighteen**, guard 1 stays at **zero exceptions**, and guards 9, 14, 15, 16 and
+  17 are untouched and none is weakened;
+- **D-K, wording rule 16**: a scope Check says **where** a change landed, and
+  never that the ask was answered. **Fifteen become sixteen**; no rule is
+  deleted, and a rule needing a clause to stay true is amended in place;
+- **D-L, the budgets and the schema moves.** **Official Checks 3 → 4**, **reason
+  codes 24 → 26**, **boundary guards 17 → 18**, **wording rules 15 → 16**.
+  Check-definition schema **0.2.0 → 0.3.0** and semantic convention **0.3.0 →
+  0.4.0**, both purely additive. **The event envelope does not move**, and that
+  is decided by applying ADR-0025's documented rule as a check rather than
+  arguing it: no **current** version-ranged envelope branch reaches
+  `reason_code`, so nothing a version bump governs widens — which is also what
+  the two previous reason-code additions did (ADR-0035 deviation 1). **No new
+  noun, event type, record, Decision kind, run state, executor, exit code, CLI
+  verb, application command or application query**;
+- **D-M, the proof set**: consumer scenario **t** at the packed CLI with a
+  stand-in worker, asserting the pass, the out-of-scope failure with **nothing
+  published**, `change-missing`, the truncation rule, the acceptance-time
+  refusal, and **the Check's own blindness** — wrong content passes, a
+  git-ignored file passes — each with a sentence saying so; `pnpm
+test:runner-arc` at **seven** branches; demo scenario **V** and a
+  **twenty-second** ending; unit tests in `packages/runtime` and
+  `packages/contracts`, at least one written **red first**; `pnpm guards` at
+  **eighteen**; `pnpm test:tap` at **eleven** facts; both E2E suites. Scenarios
+  a–s and demo scenarios A–U stay **byte-untouched**;
+- **D-N, self-hosting: eleven facts, and no twelfth.** This repository's recipe
+  is `project.increment-is-complete@1.0.0`, `[command → check]`, with **no
+  delegation step**, so the headline capability of this increment **cannot be
+  exercised on this repository** — and the product says so instead of inventing a
+  Procedure to make it look like it can. A twelfth fact would be vacuously true,
+  and an assertion that cannot bite is decoration;
+- **D-O, the sentences that stop being true**, each **replaced with what is true
+  instead** and none deleted: §6's closing sentence, §4.5's assurance paragraph,
+  §6 step 1 and §7 entry 4 on what the workspace diff is for, §4.6's "both
+  external writes were performed for real", and the development loop's step 8;
+- **D-P, invariant 7 is brought one step closer and is still not demonstrated.**
+  A human merging the pull request this increment opens is observed by
+  **nothing**: the poll skips every entry carrying `pull_request` by design.
+  Entry 19's wording is not touched and it is **not fired**;
+- **D-Q, §9 gains one trade**: Continuity verifies the conditions a human
+  declared and **cannot tell whether they could have failed** — narrowed where
+  the ask is a change, and nowhere else;
+- **ADR-0035**, marking **ADR-0034 Accepted**, and
+  `~/continuity-handoffs/inc28-design.md`;
 - local commits on the increment branch, one per green checkpoint.
 
 ### Not authorized in this phase
 
-- **no external act of any kind**: no push, tag, pull request, issue, comment,
-  review, label or provider write, here, in Nestfolio, or anywhere. The standing
-  publishing rule permits some of these on repositories Fabio owns; **this
-  increment needs none**, and this repository may not be published in any case;
-- **no act of any kind in Nestfolio.** Read-only for the whole increment;
-- **no weakening of invariant 5**, no softening of it, and no proposal to soften
-  it. That question is settled;
-- **no resume control on any surface**, and **no Run started or resumed from a
-  browser**;
-- **no continuation under an existing `run_id`**, no reopening of
-  `run.interrupted`, **no execution epochs, leases, fences, queues, heartbeats,
-  supervisor, cancellation states or `run cancel`**;
-- **no resumption of a delegated or publishing Run**, and no reconstruction of a
-  delegated workspace;
-- **no reading of an evidence payload on any resume path**, ever;
-- **no carrying of a Check result, a command report, or any verification across a
-  continuation**;
-- **no `needs_reconciliation`, `unknown` or `inconclusive`**;
-- **no new noun, event, record, Decision kind, Check, run state, reason code,
-  executor or exit code**, and **no new CLI verb**;
+- **no external act beyond D-H's exact scope**: the read-only tracker poll, one
+  candidate branch under the `continuity/` namespace on
+  `fabio-vitali/nestfolio`, and one pull request. **No issue is created**, here or
+  anywhere;
+- **no push of `main`** or any default or protected branch, anywhere; **no
+  tagging**, anywhere; **no merge, close, delete, comment, review or label** —
+  those are absent from the product and guard 14 keeps them so;
+- **nothing on any repository Fabio does not own**, and **this repository is not
+  published**: its increment branch keeps no upstream and no tag at its head, and
+  a self-hosting fact checks it;
+- **no act in Nestfolio beyond D-I's exact scope**, and **no change to any
+  declared fact or command binding** — a rescan must propose no change;
+- **no weakening of a completion condition to make a real run pass**, and no
+  rewriting of the Brief after seeing what the worker did;
+- **no Check that reads the content of a change**, no glob or regex in a Check's
+  params, and no matching language of any kind;
+- **no Check that reads `worker-stdout`, `worker-stderr`, or anything the worker
+  said about its own work** — guard 18 is binding;
+- **no requirement that a publishing Procedure declare a scope condition**;
+- **nothing admitted from the deferral ledger**, **nothing removed from it**, and
+  **no trigger's wording rewritten**. §7 gains no entry. Invariant 7 is not built
+  and entry 19 is not fired;
+- **no resume work of any kind**: no touching of `--resume`, the resume plan
+  module, guard 17, or invariant 5's wording — which stands, with the word
+  `resumable`;
+- **no reconstruction of a delegated workspace**, no kept clone, no ref written
+  into any consumer's repository, and **no promotion of an evidence payload to
+  product truth**;
+- **no new noun, event type, record, Decision kind, run state, executor or exit
+  code**, and **no new CLI verb, application command or application query**;
 - **no second seam, no ledger conversion, no rewriting of accepted history** —
-  the envelope move is purely additive and nothing may freeze;
+  every schema move is purely additive and nothing may freeze;
 - **no reopening of the exit contract (0/1/2/3)** or the declared boundary (TAP
   only); no widening or removal of the frozen `agent` alias;
-- **no new allowlist entry in guard 1, ever**; guard 9's counts are unchanged;
-  guards 14, 15 and 16 are not weakened;
-- **no merge, close, or delete, ever, by any surface.** Guard 14 stands;
+- **no new allowlist entry in guard 1, ever**; guards 9, 14, 15, 16 and 17 are not
+  weakened;
 - **no daemon, no detached process, no timer, no scheduler surface, no chooser**,
-  and no policy-based auto-run. No timer is installed on any machine;
+  and no policy-based auto-run. **No timer is installed on any machine;**
+- **no resume control and no Run started from a browser**; Studio gains no
+  control in this increment;
 - **no SQLite read model**, no Attention destination, no seventeen-kind taxonomy;
-- **no credential in any file, record, log, prompt, commit or chat message**;
-- **nothing else from the deferral ledger**, and **nothing removed from it**;
-  **no trigger's wording rewritten**;
-- **the wording guard is binding everywhere**: the fifteen rules in
+- **no credential in any file, record, log, prompt, commit or chat message.** The
+  publish token is read from the environment at the moment of use, in a
+  composition root, and never printed;
+- **the wording guard is binding everywhere**: the sixteen rules in
   `packages/contracts/src/runtime/studio-wording.ts` apply to every pixel and
   every line this increment adds;
 - **no report presenting an invariant as exercised** because the code looks close
-  to it — invariant 5 is exercised **in part**, and the part it is not exercised
-  in is named every time.
+  to it. Invariant 6 is exercised in a new form; the form it is **not** exercised
+  in — the content of a change — is named every time.
 
 ### Expected verification set for a complete checkpoint
 
@@ -465,50 +501,63 @@ The design outcomes D-A through D-S, resolved in
 7. `pnpm test:tap` — **eleven** facts throughout
 8. `pnpm build`
 9. `pnpm test:e2e` — both suites; the file-mode config still has **no `webServer`**
-10. `pnpm test:consumer` — scenarios a–**s**; **a–r byte-untouched**
-11. `pnpm test:runner-arc` — **six** branches, **58** assertions, untouched
-12. `pnpm guards` — **seventeen** guards, guard 1 at **zero** exceptions
-13. `pnpm demo` — scenarios A–**U**, **twenty-one** endings
+10. `pnpm test:consumer` — scenarios a–**t**; **a–s byte-untouched**
+11. `pnpm test:runner-arc` — **seven** branches
+12. `pnpm guards` — **eighteen** guards, guard 1 at **zero** exceptions
+13. `pnpm demo` — scenarios A–**V**, **twenty-two** endings
 14. report the exact commands and results, plus `git status --short`, the branch,
-    what was and was not pushed (**nothing**), and **Nestfolio's exact state and
-    commit count, unchanged**
+    what was and was not pushed, and **Nestfolio's exact state and commit count**
 
-Steps 2–13 are `pnpm verify`. It stays hermetic in the sense that matters: **zero
-external network requests, loopback only.** `test:live`, `test:real-consumer` and
-`poll:real-tracker` are **not run** — this increment reaches no external service
-at any point.
+Steps 2–13 are `pnpm verify`, and it stays hermetic in the sense that matters:
+**zero external network requests, loopback only.** **Verify by exit code, never
+by grepping output.**
+
+`poll:real-tracker` and the real run in D-H are the **only** things in this
+increment that reach an external service, they run **after** `pnpm verify` is
+green, and they are recorded verbatim. `test:live` and `test:real-consumer` are
+**not** run.
 
 ### Invariants this increment exercises, and what it does not
 
 State this plainly in every report, and never report an invariant as demonstrated
 because the code looks close to it.
 
-**Exercised: invariant 5, for the first time and in part.** The **resumable**
-half arrives for Procedures whose steps are `command`, `check` and `inference`;
-the **bound** half is enforced across a continuation, against the digests the
-prior Run pinned. It is **not implemented for delegated or publishing
-Procedures**, which refuse by name — say that in the same breath as the headline,
-every time.
+**Exercised: invariant 6, in the form it has always claimed and never had for a
+delegated Run.** Completion follows a declared Check over Proof about the change
+itself, and a Case may now declare a condition a delegated worker cannot satisfy
+by leaving things alone or by editing what judges it. Say in the same breath that
+the Check reads **where**, never **what**.
 
-**Exercised: invariant 6, in a new form.** A resumed Run completes a Case only
-through Checks it ran itself. No verification is ever carried.
+**Exercised: invariant 3, for real and end to end for the first time.** A Signal
+captured from a real tracker by a real poll, correlated propose-only, carried to a
+Case by a human Decision, and never gaining authority anywhere along the way.
 
-**Exercised in a narrow new form: invariant 4.** A resumed Run cites the Case's
-**latest** Decision, which may not be the one it continues.
+**Exercised: invariant 4**, in its ordinary form — the Brief, the Procedure and
+the Case each accepted by a human at a terminal, and the publish grant entered
+only by `case accept --may-publish`.
 
-**Untouched: invariants 1, 2, 3, 7 and 8.** Invariant 2 is upheld and not newly
-exercised: the plan derivation is a pure read and appends nothing; the Case
-Engine remains the sole transition authority.
+**Exercised: invariants 1 and 2**, in their ordinary forms.
+
+**Untouched: invariant 5.** Nothing here touches resume, `--resume`, guard 17 or
+the resume plan module. It remains exercised **in part**, and delegated and
+publishing Procedures still refuse by name.
+
+**Untouched and still never demonstrated: invariant 7.**
+
+**Untouched: invariant 8**, deliberately: D-I keeps the declaration from moving so
+that invariant 8's change half stays whole for a later increment.
 
 **Not demonstrated:** resumption of a delegated or publishing Run (build-order
-step 8), the feedback loop and its guards (invariant 7, §7 entry 19), rescan,
-semantic scan suggestions, Context Packs or Areas, escalation, retry, promotion
-or learning, MCP, the SQLite read model, OTLP export, multi-writer concurrency,
-cancellation or pause of any kind. The grounding Check still verifies quotation
-only. **No Run has ever been started or resumed from a browser, and none can be.**
+step 8, now blocked by name), the feedback loop and its guards, rescan's change
+half on a real consumer, semantic scan suggestions, Context Packs or Areas,
+escalation, retry, promotion or learning, MCP, the SQLite read model, OTLP export,
+multi-writer concurrency, cancellation or pause of any kind, and any unattended
+operation — **no timer has run on any machine**. The grounding Check still
+verifies quotation only. **No Run has ever been started from a browser, and none
+can be.**
 
 ### Recommended next operation
 
 When this increment is complete and Fabio has approved its closing report, the
-next operation is the increment-27 design session, started with
-`Run ~/continuity-handoffs/inc27-design.md`.
+next operation is the increment-28 design session, started with
+`Run ~/continuity-handoffs/inc28-design.md`.
