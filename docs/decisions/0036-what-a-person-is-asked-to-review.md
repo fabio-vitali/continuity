@@ -1,6 +1,7 @@
 # ADR-0036: What a Person Is Asked to Review — the Base Branch, Observed
 
-- Status: **Proposed** (2026-07-29, awaiting the increment-28 completion report)
+- Status: **Accepted** (2026-07-30; Fabio approved the increment-28 completion
+  report and started increment 29, which is his "go")
 - Date: 2026-07-29
 - Scope: increment 28 — **not a build-order step.** Step 8, resuming a delegated
   Run, stays **blocked** by name and its wording is untouched. What it builds is
