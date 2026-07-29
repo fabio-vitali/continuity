@@ -53,10 +53,13 @@ import type { CaseState, ProjectionState, RunState } from '../projection.js';
  */
 export const RESUMABLE_EXECUTORS = ['command', 'check', 'inference', 'agent'] as const;
 
+/** What an `inference` step recorded: the shape it was asked for, and the answer. */
+type RecordedAnswer = NonNullable<RunStepCompletedData['agentResult']>;
+
 /** One recorded answer a resumed Run will replay instead of asking for again. */
 export interface ReplayedStep {
   readonly stepId: string;
-  readonly answerRef: string;
+  readonly answerRef: RecordedAnswer['answerRef'];
   readonly answer: AgentAnswer;
   readonly answerEvidence: EvidenceReference;
   /**
@@ -230,7 +233,12 @@ export function deriveResumePlan(inputs: ResumePlanInputs): ResumePlan {
 
     // Refusal 5. The record and the definition must agree about what shape the
     // answer has, and the refusal never echoes the answer back.
-    if (result.answerRef !== step.answerRef) {
+    // Compared as strings, deliberately. Both fields are typed as the one
+    // closed shape this product declares, and the record is **bytes** — a
+    // record that says something else is exactly what this refuses, and a
+    // comparison the type system calls impossible is the wrong reason to stop
+    // making it.
+    if (String(result.answerRef) !== String(step.answerRef)) {
       throw new UsageError(
         `Run ${record.runId} recorded an answer for step "${step.stepId}" under the shape ` +
           `"${result.answerRef}", and ${record.procedureId}@${record.procedureVersion} declares ` +

@@ -46,7 +46,7 @@ import type {
   ResolvedBrief,
   ResolvedDefinition,
 } from '../ports.js';
-import type { ProjectionState } from '../projection.js';
+import type { ProjectionState, RunState } from '../projection.js';
 import { publishedCandidateUnder, readPublishGrant, type PublishGrant } from '../publication.js';
 import {
   candidateBranch,
@@ -498,14 +498,22 @@ export async function startRunCommand(
   // takes its Case and its Procedure version from the record of the Run it
   // continues; nothing about them is retyped, so nothing about them can drift
   // between what a person meant and what the record says (ADR-0034 D-E).
-  const priorRun =
-    input.resumeRunId === undefined ? null : requireRunToResume(opening, input.resumeRunId);
-  const caseId = priorRun ? priorRun.record.caseId : input.caseId;
-  const target = priorRun
-    ? { id: priorRun.record.procedureId, version: priorRun.record.procedureVersion }
-    : { id: input.procedureId, version: input.procedureVersion };
+  let priorRun: RunState | null = null;
+  let caseId: string;
+  let procedureId: string;
+  let procedureVersion: string;
+  if (input.resumeRunId === undefined) {
+    caseId = input.caseId;
+    procedureId = input.procedureId;
+    procedureVersion = input.procedureVersion;
+  } else {
+    priorRun = requireRunToResume(opening, input.resumeRunId);
+    caseId = priorRun.record.caseId;
+    procedureId = priorRun.record.procedureId;
+    procedureVersion = priorRun.record.procedureVersion;
+  }
 
-  const procedure = await ports.definitions.loadProcedure(target.id, target.version);
+  const procedure = await ports.definitions.loadProcedure(procedureId, procedureVersion);
 
   const openingCase = opening.cases.get(caseId);
   if (!openingCase) throw new UsageError(`Unknown Case: ${caseId}`, 'other');
