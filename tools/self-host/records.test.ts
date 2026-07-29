@@ -344,7 +344,13 @@ describe('self-hosting records', () => {
     // seam" is the pure rule; "exactly one" is this repository's own history,
     // and a second one appearing would be a second conversion nobody decided.
     expect(verdict.seams, verdict.detail).toBe(1);
-  });
+    // The budget, and why it is named rather than left at the 5 s default
+    // (increment 28): this fact spawns one `git` child per committed ledger
+    // revision, and it gains one revision per self-hosted Run — 37 by now. What
+    // it asserts is unchanged; what changed is that the default stopped being
+    // enough while the rest of `test:tap` runs beside it, and a fact that fails
+    // on machine load rather than on its subject is a fact nobody can read.
+  }, 60000);
 });
 
 describe('self-hosting records: the fact assertion fails when its fact is false', () => {
