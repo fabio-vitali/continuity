@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { newIdempotencyKey } from '@continuity/storage';
+import { FixedClock, newIdempotencyKey } from '@continuity/storage';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { runCli, type CliDependencies } from './cli.js';
@@ -229,6 +229,168 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await rm(root, { recursive: true, force: true });
+});
+
+describe('three modes, and they are three acts rather than three encodings', () => {
+  it('refuses `--serve` with `--format json`, saying they are different acts', async () => {
+    errors = [];
+    const code = await runCli(['studio', '--serve', '--format', 'json'], deps());
+
+    expect(code).toBe(2);
+    expect(errors.join('')).toContain('two different acts');
+  });
+
+  it('refuses `--serve` with `--out`, because served mode writes no file at all', async () => {
+    errors = [];
+    const code = await runCli(['studio', '--serve', '--out', join(root, 'page.html')], deps());
+
+    expect(code).toBe(2);
+    expect(errors.join('')).toContain('writes no file at all');
+  });
+
+  it('adds no CLI verb: `--serve` is a flag on the verb increment 23 added', async () => {
+    errors = [];
+    const code = await runCli(['serve'], deps());
+
+    expect(code).toBe(2);
+    expect(errors.join('')).toContain('Unknown command "serve"');
+  });
+});
+
+describe('one application layer: the CLI and the served surface reach the same handler', () => {
+  /**
+   * ADR-0033 D-H, and R7 §12.10's first acceptance gate in the only form this
+   * product needs it.
+   *
+   * The two surfaces are given the **same inputs** — the same project, the same
+   * Case, the same reason, the same actor, the same idempotency key and the same
+   * clock — and the assertion is that the ledgers they produce are **byte-
+   * identical**. Ids are seeded from the idempotency key and timestamps come
+   * from the clock, so identical bytes is exactly the claim "the same command,
+   * with the same inputs, recording the same fact", with nothing left to
+   * interpretation.
+   */
+  it('records byte-identical ledgers for the same act, given the same inputs', async () => {
+    const other = await mkdtemp(join(tmpdir(), 'continuity-serve-cli-'));
+    try {
+      await cp(FIXTURE, other, {
+        recursive: true,
+        filter: (source) => !source.includes('scenarios') && !source.includes('node_modules'),
+      });
+      const clock = new FixedClock('2026-07-29T10:00:00.000Z');
+      const otherDeps = { ...deps({ cwd: other }), clock };
+      const run = async (argv: string[]) => {
+        out = [];
+        errors = [];
+        const code = await runCli(argv, otherDeps);
+        if (code !== 0) throw new Error(`${argv.join(' ')} exited ${code}: ${errors.join('')}`);
+      };
+
+      // The same walk, with the same keys, so both projects reach the same
+      // state with the same ids.
+      await run([
+        'init',
+        '--accept',
+        '--reason',
+        'reviewed-and-accepted',
+        '--idempotency-key',
+        'k1',
+      ]);
+      await run(['signal', 'submit', '-', '--format', 'json', '--idempotency-key', 'k2']);
+      const signalId = JSON.parse(out.join('')).signal.signal_id as string;
+      await run([
+        'case',
+        'open',
+        '--from-signal',
+        signalId,
+        '--title',
+        'Verify the outbox dispatches once',
+        '--outcome',
+        'The declared outbox assertion passes with Proof.',
+        '--condition',
+        `The declared test "${TEST_NAME}" passes.`,
+        '--check',
+        'official.declared-test-passes@1.0.0',
+        '--param',
+        `test_name=${TEST_NAME}`,
+        '--format',
+        'json',
+        '--idempotency-key',
+        'k3',
+      ]);
+      const otherCaseId = JSON.parse(out.join('')).case.case_id as string;
+      expect(otherCaseId).toBe(caseId);
+
+      // One act, at a terminal.
+      await run([
+        'case',
+        'accept',
+        caseId,
+        '--reason',
+        'outcome-agreed',
+        '--idempotency-key',
+        'a1',
+      ]);
+
+      // The same act, from the served page, with the same key, clock and actor.
+      const served = createStudioHandler({
+        openSession: () => {
+          const composition = compose({
+            projectRoot: root,
+            capturePolicy: 'standard',
+            idempotencyKey: 'a1',
+            env: process.env,
+            warn: () => {
+              /* a served read is silent */
+            },
+            clock,
+          });
+          return {
+            ports: composition.ports,
+            envelope: {
+              actor: 'human:test',
+              correlationId: 'a1',
+              causationId: 'a1',
+              idempotencyKey: 'a1',
+            },
+            shutdown: composition.shutdown,
+          };
+        },
+        template: TEMPLATE,
+        projectRoot: root,
+        capturePolicy: 'standard',
+        continuityVersion: '0.1.0',
+        print: () => {
+          /* the printed line is asserted elsewhere; this test is about the record */
+        },
+        authority: AUTHORITY,
+        bootstrapToken: BOOTSTRAP,
+        sessionToken: SESSION,
+        csrfToken: CSRF,
+      });
+      expect((await served.handle(acceptance())).status).toBe(303);
+
+      // The transition each surface appended, byte for byte. Everything before
+      // it was written by the same commands at different wall-clock moments, so
+      // the act is what is compared — and the act is identical, down to the
+      // Decision id, the scope, the summary, the trace and the sequence number.
+      const lastTransition = async (project: string) => {
+        const content = await readFile(
+          join(project, '.continuity', 'ledger', 'events.jsonl'),
+          'utf8',
+        );
+        return content.split('\n').filter(Boolean).at(-1);
+      };
+
+      expect(await lastTransition(root)).toBe(await lastTransition(other));
+      expect(await lastTransition(root)).toContain('"kind":"case-acceptance"');
+      expect(await lastTransition(root)).toContain('"case.accepted"');
+      // And no permission to publish entered either, on either surface.
+      expect(await lastTransition(root)).not.toContain(['publish', 'github'].join(':'));
+    } finally {
+      await rm(other, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('the served surface: what it serves', () => {

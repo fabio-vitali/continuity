@@ -88,11 +88,16 @@ export type Command =
       readonly overwrite: boolean;
     }
   /**
-   * The second surface, and the only CLI verb increment 23 adds. It reads,
-   * renders, and writes one disposable file; it takes no lock and records
-   * nothing (ADR-0031 D-F).
+   * The second surface, and the only CLI verb increment 23 added. It reads and
+   * renders; it takes no lock, and in its two reading modes it records nothing
+   * (ADR-0031 D-F).
+   *
+   * `--serve` is a **flag, not a verb** (ADR-0033 D-C): it names the act rather
+   * than the encoding, and it is the mode in which the page can record one
+   * thing — the Decision that accepts a Case a person has read. The three modes
+   * are mutually exclusive, and any combination is a usage error.
    */
-  | { readonly kind: 'studio'; readonly out: string | null }
+  | { readonly kind: 'studio'; readonly out: string | null; readonly serve: boolean }
   | { readonly kind: 'list'; readonly what: 'signals' | 'cases' | 'runs' }
   | {
       readonly kind: 'inspect';
@@ -188,7 +193,7 @@ class FlagBag {
   }
 }
 
-const BOOLEAN_FLAGS = new Set(['accept', 'help', 'version', 'overwrite', 'may-publish']);
+const BOOLEAN_FLAGS = new Set(['accept', 'help', 'version', 'overwrite', 'may-publish', 'serve']);
 
 function splitFlag(token: string): [string, string | undefined] {
   const equals = token.indexOf('=');
@@ -448,18 +453,35 @@ export function parseArguments(
     }
 
     case 'studio': {
-      bag.rejectUnknown([...GLOBAL_FLAGS, 'out']);
+      bag.rejectUnknown([...GLOBAL_FLAGS, 'out', 'serve']);
       if (second !== undefined) {
         throw new UsageError(
-          'Usage: continuity studio [--out <path>] [--format json]. It takes no subcommand: ' +
-            'there is one page, and it is a reading of the whole record.',
+          'Usage: continuity studio [--out <path>] [--format json] [--serve]. It takes no ' +
+            'subcommand: there is one page, and it is a reading of the whole record.',
         );
       }
       const out = bag.optional('out');
       if (out !== null && out.length === 0) {
         throw new UsageError('--out expects a path to write the page to.');
       }
-      return { options: globals(), command: { kind: 'studio', out } };
+      // Three modes, and they are mutually exclusive because they are three
+      // different acts rather than three encodings of one (ADR-0033 D-C).
+      const serve = bag.has('serve');
+      if (serve && bag.optional('format') === 'json') {
+        throw new UsageError(
+          '`--serve` and `--format json` are two different acts, so they are not combined. ' +
+            '`--format json` prints the snapshot and exits; `--serve` serves the page and one ' +
+            'act until you stop it, and prints nothing to pipe.',
+        );
+      }
+      if (serve && out !== null) {
+        throw new UsageError(
+          '`--serve` writes no file at all, so there is nothing for `--out` to name. Run ' +
+            '`continuity studio --out <path>` to write the page, or `continuity studio --serve` ' +
+            'to serve it.',
+        );
+      }
+      return { options: globals(), command: { kind: 'studio', out, serve } };
     }
 
     case 'list': {

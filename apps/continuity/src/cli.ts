@@ -52,6 +52,7 @@ import {
   readStudioTemplate,
   writeStudioPage,
 } from './studio-page.js';
+import { startStudioServer } from './studio-server.js';
 import {
   atLeast,
   renderInferenceBrief,
@@ -150,6 +151,31 @@ const HELP = `continuity ${CONTINUITY_VERSION} — observe mode
                                                    ignore file already covers; --out names any
                                                    other path. With --format json it prints the
                                                    same snapshot and writes no file
+  continuity studio --serve                        serve the same page, and ONE act, on 127.0.0.1
+                                                   at a port the operating system chooses. It
+                                                   writes no file at all. It is a FOREGROUND
+                                                   process: it prints a one-time link, serves the
+                                                   browser that opens it, prints a line for every
+                                                   act and every refusal, and ends when you stop
+                                                   it. Nothing detaches, no timer is installed,
+                                                   and nothing survives it.
+                                                   The one act the page can record is the Decision
+                                                   that accepts a Case — the same
+                                                   \`continuity case accept\` this CLI runs, under
+                                                   whatever --actor you started this command with,
+                                                   and never with a publish grant. It cannot start
+                                                   a Run, cannot accept a Procedure, a Brief or a
+                                                   Profile, and cannot record a Signal; where the
+                                                   record shows one of those awaiting you, the
+                                                   page prints the line and says why it is a line
+                                                   rather than a control.
+                                                   The link carries a one-time key, the session
+                                                   lives in memory and dies with this process, and
+                                                   nothing here is a boundary against anything
+                                                   already running as you — the operating-system
+                                                   user is still the security model. It is not
+                                                   combined with --format json or --out: those are
+                                                   different acts
   continuity --version | --help
 
 Procedures — product-shipped (provenance: product)
@@ -237,6 +263,12 @@ export interface CliDependencies {
   readonly stdout: (text: string) => void;
   readonly stderr: (text: string) => void;
   readonly readStdin: () => Promise<string>;
+  /**
+   * What a foreground command waits on. Exactly one command has one — `studio
+   * --serve`, which serves until the person in front of it stops it — and it is
+   * a dependency so that no test has to send this process a signal.
+   */
+  readonly awaitInterrupt: () => Promise<void>;
   readonly clock?: Clock;
   readonly idempotencyKey?: string;
   readonly actor?: string;
@@ -253,7 +285,37 @@ function defaultDependencies(): CliDependencies {
       for await (const chunk of process.stdin) chunks.push(Buffer.from(chunk));
       return Buffer.concat(chunks).toString('utf8');
     },
+    // Ctrl-C in the terminal that started it, or a terminating signal from
+    // whatever started that terminal. Nothing detaches, so this is the whole of
+    // the lifecycle: the session dies with the process, and the process dies
+    // with the person's own console.
+    awaitInterrupt: () =>
+      new Promise<void>((stop) => {
+        process.once('SIGINT', () => stop());
+        process.once('SIGTERM', () => stop());
+      }),
   };
+}
+
+/**
+ * What the operator's own console says while the page is being served. It names
+ * the one thing the page can record and the things it cannot, because a surface
+ * that acts is exactly where a reader might otherwise assume it acts on more.
+ */
+function servedBanner(url: string, actor: string, awaiting: number): string {
+  return (
+    `\nContinuity Studio is serving this project at\n\n  ${url}\n\n` +
+    'Open that link once, in one browser. It carries a one-time key: opening it exchanges the\n' +
+    'key for a session held in memory, and the link is then spent. A second browser needs a\n' +
+    'restart of this command.\n\n' +
+    'This is a foreground process. It writes no file, it listens on the loopback interface\n' +
+    'only, and it ends when you stop it with Ctrl-C.\n\n' +
+    'The page can record exactly one thing: the Decision that accepts a Case you have read,\n' +
+    `as ${actor} — a display claim, not an identity. It cannot start a Run, cannot authorise\n` +
+    'anything outside this machine, and cannot accept a Procedure, a Brief or a Profile.\n' +
+    'Those stay lines you type here, and the page prints them for you to type.\n\n' +
+    `${awaiting} ${awaiting === 1 ? 'thing awaits' : 'things await'} a person in this record.\n`
+  );
 }
 
 /**
@@ -799,12 +861,63 @@ async function dispatch(
 
     case 'studio': {
       // A read command: no writer lock, no run lock, nothing swept and nothing
-      // appended, so it succeeds while a Run executes (ADR-0031 D-F).
+      // appended, so it succeeds while a Run executes (ADR-0031 D-F). In served
+      // mode the same holds while it is idle — the writer lock is taken for the
+      // one transition the one act records, and for nothing else (ADR-0033 D-H).
       const snapshot = await buildStudioSnapshot(ports, {
         capturePolicy: options.capture,
         projectRoot,
         continuityVersion: CONTINUITY_VERSION,
       });
+      if (command.serve) {
+        // The preflight is the snapshot above: a project with no accepted
+        // Profile refuses at exit 2 having bound nothing at all.
+        const template = await readStudioTemplate();
+        const running = await startStudioServer({
+          // One application session per request, each with its own idempotency
+          // key. The id generator is seeded from that key, so a shared
+          // composition would mint one Decision id for every act.
+          openSession: () => {
+            const key = newIdempotencyKey();
+            const session = compose({
+              projectRoot,
+              capturePolicy: options.capture,
+              idempotencyKey: key,
+              env: deps.env,
+              warn: () => {
+                /* a served read is silent; a refusal gets its own printed line */
+              },
+              ...(deps.clock ? { clock: deps.clock } : {}),
+            });
+            return {
+              ports: session.ports,
+              // The browser cannot name an actor (ADR-0033 D-I). The Decision
+              // records whatever this command was started with, which is
+              // strictly narrower than the CLI — and not more authenticated for
+              // being narrower.
+              envelope: {
+                actor: options.actor,
+                correlationId: key,
+                causationId: key,
+                idempotencyKey: key,
+              },
+              shutdown: session.shutdown,
+            };
+          },
+          template,
+          projectRoot,
+          capturePolicy: options.capture,
+          continuityVersion: CONTINUITY_VERSION,
+          print: (line) => deps.stdout(`${line}\n`),
+        });
+        deps.stdout(servedBanner(running.url, options.actor, snapshot.snapshot.awaiting_count));
+        // A foreground process, in a terminal a person is looking at. It ends
+        // when they end it, and nothing survives it.
+        await deps.awaitInterrupt();
+        await running.close();
+        deps.stdout('\nStopped serving. Nothing was written, and nothing is listening.\n');
+        return 0;
+      }
       if (options.format === 'json') {
         deps.stdout(`${JSON.stringify(snapshot, null, 2)}\n`);
         return 0;

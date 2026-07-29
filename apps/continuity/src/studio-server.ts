@@ -1,3 +1,4 @@
+import { createHash, randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 
 import type { CapturePolicy, StudioSnapshot, StudioSurface } from '@continuity/contracts/runtime';
@@ -536,10 +537,14 @@ export interface StudioServerOptions extends Omit<
   StudioHandlerOptions,
   'authority' | 'bootstrapToken' | 'sessionToken' | 'csrfToken'
 > {
-  /** High-entropy, minted per process, held in this closure and nowhere else. */
-  readonly mintToken: () => string;
+  /**
+   * High-entropy, minted per process, held in one closure and nowhere else. The
+   * default is `node:crypto`; it is injectable so the unit tests can make a
+   * one-shot exchange deterministic, and for no other reason.
+   */
+  readonly mintToken?: () => string;
   /** Applied to the assembled page, so the policy is a function of what is served. */
-  readonly sha256Base64: (input: string) => string;
+  readonly sha256Base64?: (input: string) => string;
 }
 
 /**
@@ -555,13 +560,18 @@ export interface StudioServerOptions extends Omit<
 export async function startStudioServer(
   options: StudioServerOptions,
 ): Promise<RunningStudioServer> {
-  const bootstrapToken = options.mintToken();
-  const sessionToken = options.mintToken();
-  const csrfToken = options.mintToken();
+  const mintToken = options.mintToken ?? (() => randomBytes(32).toString('hex'));
+  const sha256Base64 =
+    options.sha256Base64 ??
+    ((input: string) => createHash('sha256').update(input, 'utf8').digest('base64'));
+
+  const bootstrapToken = mintToken();
+  const sessionToken = mintToken();
+  const csrfToken = mintToken();
 
   let handler: StudioHandler | null = null;
   const server: Server = createServer((incoming, outgoing) => {
-    void serve(incoming, outgoing, () => handler, options.sha256Base64);
+    void serve(incoming, outgoing, () => handler, sha256Base64);
   });
 
   await new Promise<void>((settle, fail) => {
