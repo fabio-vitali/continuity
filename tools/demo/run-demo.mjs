@@ -64,6 +64,7 @@ import {
   TWIN_PROCEDURE,
   TWIN_PROCEDURE_REF,
   TWIN_PROPOSAL,
+  TWIN_RENAMED_SCRIPT,
   TWIN_TAP_PROCEDURE,
   TWIN_TAP_PROCEDURE_REF,
   TWIN_TAP_PROPOSAL,
@@ -88,6 +89,7 @@ import {
   installPackedArtifact,
   installSidecar,
   ledgerEvents,
+  moveTwinBoundBody,
   mustRun,
   nestfolioFixtureRoot,
   packArtifact,
@@ -95,6 +97,7 @@ import {
   prepareConsumer,
   prepareTrackedBytesCopy,
   projectProcedurePath,
+  renameTwinBoundScript,
   rendezvousHoldScript,
   rendezvousSuiteScript,
   run,
@@ -108,6 +111,9 @@ import {
   writeProjectBrief,
   writeProjectProcedure,
 } from '../harness/consumer-harness.mjs';
+// The wording rules live in one module, and the assertion over what a person
+// actually reads is taken from it rather than from a second copy (ADR-0031 D-G).
+import { FORBIDDEN_CLAIMS } from '../../packages/contracts/src/runtime/studio-wording.ts';
 import {
   FIXTURE_PROVIDER_LABEL,
   FIXTURE_TRACKER_LABEL,
@@ -4480,6 +4486,236 @@ async function playScenarioW(tarball) {
 }
 
 /**
+ * Scenario X — a record, an authority, and the difference (ADR-0037 D-N).
+ *
+ * Continuity's picture of a project holds two kinds of thing that look identical
+ * on screen. What it read is a **record**. What it runs is **authority**. This
+ * scenario moves each one in turn and shows that they are not the same act.
+ *
+ * The uncomfortable half is first: a project can change what its declared test
+ * command *does* and Continuity will run the new thing under the old permission,
+ * without a refusal and without a word. Everything after that is the product
+ * saying so.
+ */
+function playScenarioX(tarball) {
+  const source = buildTwinSource('demo-x');
+  const copy = prepareTrackedBytesCopy(source, 'demo-x');
+  const sidecarInstall = installSidecar(tarball);
+  const cli = sidecarInstall.cliFor(copy);
+  const ledger = () =>
+    ledgerEvents(readFileSync(join(copy, '.continuity', 'ledger', 'events.jsonl'), 'utf8'));
+  const lastCommandAction = () =>
+    ledger()
+      .filter((event) => event.type === 'run.step.completed' && event.data.executor === 'command')
+      .at(-1)?.data?.action;
+
+  try {
+    declareTwinTapVariant(copy);
+    cli([
+      'init',
+      '--accept',
+      '--reason',
+      'reviewed-and-accepted',
+      '--test-script',
+      TWIN_TAP_VARIANT_SCRIPT,
+    ]);
+    const definitionPath = writeProjectProcedure(copy, TWIN_TAP_PROCEDURE);
+    const proposalPath = writeCaseProposal(copy, TWIN_TAP_PROPOSAL, 'level1-assertions.case.json');
+    commit(copy, 'commit the per-assertion level-1 recipe and definition of done');
+    cli(['procedure', 'accept', definitionPath, '--reason', 'reviewed-and-accepted']);
+    const signalId = JSON.parse(
+      cli(['signal', 'submit', '-', '--format', 'json'], { input: JSON.stringify(SIGNAL_ENVELOPE) })
+        .stdout,
+    ).signal.signal_id;
+    const runOnce = () => {
+      const caseId = JSON.parse(
+        cli(['case', 'open', '--from-signal', signalId, '--from', proposalPath, '--format', 'json'])
+          .stdout,
+      ).case.case_id;
+      cli(['case', 'accept', caseId, '--reason', 'outcome-agreed']);
+      const started = cli([
+        'run',
+        'start',
+        '--case',
+        caseId,
+        '--procedure',
+        TWIN_TAP_PROCEDURE_REF,
+        '--format',
+        'json',
+      ]);
+      return {
+        status: started.status,
+        result: started.stdout ? JSON.parse(started.stdout) : { checks: [] },
+        action: lastCommandAction(),
+      };
+    };
+
+    const before = runOnce();
+    moveTwinBoundBody(copy);
+    const after = runOnce();
+    const failedCondition = (after.result.checks ?? []).find((entry) => entry.status === 'failed')
+      ?.completion_condition_ids?.[0];
+
+    const factReview = cli(['init']);
+    const accepted = cli(['init', '--accept', '--reason', 'reviewed-and-accepted']);
+    const acceptances = ledger().filter((event) => event.type === 'profile.accepted');
+    const commandsUnmoved =
+      JSON.stringify(acceptances[0]?.data?.profile?.commands) ===
+      JSON.stringify(acceptances[1]?.data?.profile?.commands);
+
+    renameTwinBoundScript(copy);
+    const refusal = cli(['init']);
+    const rebindReview = cli(['init', '--test-script', TWIN_RENAMED_SCRIPT]);
+
+    say();
+    say('── Scenario X — a record, an authority, and the difference');
+    say();
+    say(
+      wrap(
+        'Continuity holds two kinds of thing about a project, and on screen they look the same. ' +
+          'One kind is what it READ in the project’s own package.json when a person accepted it. ' +
+          'The other is what it RUNS. Until now the product never said which was which, and they ' +
+          'do not behave alike at all.',
+        '  ',
+      ),
+    );
+    say();
+    say('  Start with a project whose declared test suite passes. It does:');
+    say(`    Continuity ran ${before.action}`);
+    say(`    and the three things the person asked for: all ${before.result.verification}.`);
+    say();
+    say(
+      wrap(
+        'Now the project rebuilds that suite and points the same script at the new file. Nobody ' +
+          'asks Continuity’s permission, because none is needed. Here is what happens:',
+        '  ',
+      ),
+    );
+    say();
+    say(`    Continuity ran ${after.action}`);
+    say('      — the same words, letter for letter, as the run above;');
+    say(`    and one of the three is now false: ${failedCondition}.`);
+    say(`    Continuity’s verdict: ${after.result.verification}.`);
+    say();
+    say(
+      wrap(
+        'Read that twice, because it is the point. Nothing refused. Continuity runs the ' +
+          'project’s command BY NAME — it never looks at what that name does — so a project may ' +
+          'change what its own test command means whenever it likes, and the permission a person ' +
+          'gave months ago still covers it. What it cannot do is hide the result: the declared ' +
+          'test failed, and the job is not finished.',
+        '  ',
+      ),
+    );
+    say();
+    say(
+      wrap(
+        'So the fact Continuity wrote down about that command is now out of step with the ' +
+          'project. That is not a fault. It is a RECORD of a moment — of what the project said ' +
+          'when somebody read it and agreed. Asking again is one command, and it is the only ' +
+          'thing in this product that ever looks:',
+        '  ',
+      ),
+    );
+    say();
+    say('    continuity init');
+    say();
+    say('  It proposes the change and says which kind it is:');
+    say('    what moved is the record;');
+    say('    accepting it changes the record and changes nothing about what Continuity runs.');
+    say();
+    say(
+      wrap(
+        'A person accepted it, and Continuity kept both versions: the old one is still in the ' +
+          'record, whole. The part worth noticing is what did NOT change — the command it will ' +
+          `run is ${commandsUnmoved ? 'exactly the same as before' : 'different'}. Accepting a ` +
+          'record is not permission for anything.',
+        '  ',
+      ),
+    );
+    say();
+    say(
+      wrap(
+        'The other kind moves differently. Later the project renames that script, because the ' +
+          'old name had stopped describing what it ran. Now the name Continuity was told to run ' +
+          'does not exist, and it says so instead of guessing:',
+        '  ',
+      ),
+    );
+    say();
+    say('    the scan could not produce a proposal — the script it was told to run is gone;');
+    say('    it lists the scripts the project does declare, and writes nothing.');
+    say();
+    say('  A person picks the new name, and this time the review says both things:');
+    say('    what moved in the record — the fact, pointing at a different line of package.json;');
+    say('    and what moved in the project’s authority — the command Continuity will run.');
+    say(
+      wrap(
+        'That second sentence is the one that matters, and it is new here: accepting it changes ' +
+          'what every recipe already accepted in this project will run at its next job. None of ' +
+          'those recipes is re-approved, and none has to be — a recipe names a command, and the ' +
+          'name is looked up when the job starts.',
+        '    ',
+      ),
+    );
+    say();
+    say(
+      wrap(
+        'And the honest half, in the same breath: none of this is a guard. Continuity does not ' +
+          'watch, does not check on a timer, and will never tell you a fact has gone stale — it ' +
+          'cannot know without re-reading, and re-reading is exactly the command above. What ' +
+          'changed here is that the product now says which of the two things you are agreeing ' +
+          'to. Saying it verifies nothing.',
+        '  ',
+      ),
+    );
+
+    expect(
+      'scenario X runs the same words after the project changed what its command does',
+      before.action === after.action && typeof after.action === 'string',
+    );
+    expect(
+      'scenario X refuses nothing on the change, and the declared test decides instead',
+      before.result.verification === 'passed' && after.result.verification === 'failed',
+    );
+    expect(
+      'scenario X shows a record moving with no change to what Continuity runs',
+      factReview.stdout.includes('What moved in the record') &&
+        !factReview.stdout.includes('What moved in this project’s authority') &&
+        commandsUnmoved,
+    );
+    expect(
+      'scenario X never says a fact or a Profile is stale, in the review or in the readout',
+      [factReview.stdout, accepted.stdout, rebindReview.stdout].every(
+        (text) =>
+          !/stale|no longer valid|no longer true/i.test(text) &&
+          FORBIDDEN_CLAIMS.every((claim) => !text.toLowerCase().includes(claim.phrase)),
+      ),
+    );
+    expect(
+      'scenario X reports a vanished bound script as the diff it is, and writes nothing',
+      refusal.status === 0 &&
+        refusal.stdout.includes('This mismatch is the diff') &&
+        refusal.stdout.includes(TWIN_RENAMED_SCRIPT),
+    );
+    expect(
+      'scenario X says both registers when a rename moves the record and the authority together',
+      rebindReview.stdout.includes('What moved in the record') &&
+        rebindReview.stdout.includes('What moved in this project’s authority') &&
+        rebindReview.stdout.includes('No Procedure is re-accepted, and none has to be'),
+    );
+    expect(
+      'scenario X writes nothing outside .continuity/',
+      porcelain(copy, { expand: true }).every((path) => path.startsWith('.continuity')),
+    );
+    disposeConsumer(copy);
+  } finally {
+    sidecarInstall.dispose();
+    disposeConsumer(source);
+  }
+}
+
+/**
  * Continuity watching Continuity: the packed binary, pointed at this
  * repository itself — its own consumer since increment 2 — renders the first
  * real rescan. It reads and writes nothing; the stability half of invariant 8
@@ -4561,10 +4797,11 @@ try {
   await playScenarioU(tarball);
   playScenarioV(tarball);
   await playScenarioW(tarball);
+  playScenarioX(tarball);
   playSelfRescan(tarball);
 
   say();
-  say('── All twenty-three endings wrote nothing outside .continuity/.');
+  say('── All twenty-four endings wrote nothing outside .continuity/.');
   say(
     wrap(
       'A command that exits successfully is not a finished job, and neither is a confident ' +
@@ -4804,7 +5041,7 @@ try {
   );
   say(
     wrap(
-      'Scenario V is the newest, and it is the most uncomfortable one here. Until now, when ' +
+      'Scenario V is the most uncomfortable one here. Until now, when ' +
         'Continuity handed work to a coding agent, it had no way of knowing whether the agent ' +
         'had done the work or had simply edited the tests that judge the work — and those two ' +
         'things left exactly the same trace: a green suite and a completed Case. Now a person ' +
@@ -4820,7 +5057,7 @@ try {
   );
   say(
     wrap(
-      'Scenario W is the newest, and it is about the gap between what Continuity checked and ' +
+      'Scenario W is about the gap between what Continuity checked and ' +
         'what a person is actually asked to look at. Continuity checks the change an agent made ' +
         'in the private copy it made. A pull request is a comparison against whatever the ' +
         'provider’s own branch holds — and using Continuity is what pulls those apart, because ' +
@@ -4833,6 +5070,24 @@ try {
         'checking them.** They are still unchecked and they were still published. The only cure ' +
         'is a person pushing their own branch, which this product will not do for them, and now ' +
         'says so.',
+      '   ',
+    ),
+  );
+  say(
+    wrap(
+      'Scenario X is the newest, and it is about a distinction the product had never drawn. ' +
+        'Continuity holds two kinds of thing about a project: what it READ in the project’s own ' +
+        'package.json when somebody agreed to it, and what it RUNS. On screen they looked the ' +
+        'same, and they do not behave alike at all. A project can change what its own declared ' +
+        'test command does whenever it likes — Continuity runs that command by NAME and never ' +
+        'looks at what the name does — so the permission given months ago still covers the new ' +
+        'thing, and nothing refuses. What moved is a record of a moment, and asking again is one ' +
+        'command. Agreeing to a moved record changes nothing about what runs; agreeing to a moved ' +
+        'command changes what every recipe already accepted here will run at its next job, with ' +
+        'no recipe re-approved. The product now says which of the two you are agreeing to. Say ' +
+        'the honest half in the same breath: **that is a sentence, not a guard.** Nothing ' +
+        'watches, nothing runs on a timer, and Continuity will never tell you a fact has gone ' +
+        'stale — it cannot know without re-reading, and re-reading is the command itself.',
       '   ',
     ),
   );
