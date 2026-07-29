@@ -51,6 +51,9 @@ import {
   PUBLISH_PROCEDURE_REF,
   RESUMABLE_PROCEDURE,
   RESUMABLE_PROCEDURE_REF,
+  SCOPE_PROPOSAL,
+  SCOPE_VERIFY_PROCEDURE,
+  SCOPE_VERIFY_PROCEDURE_REF,
   SIGNAL_ENVELOPE,
   STAND_IN_BRIEF,
   TEST_NAME,
@@ -96,6 +99,7 @@ import {
   rendezvousSuiteScript,
   run,
   startAndDoNotWait,
+  useStandInWorker,
   waitForFile,
   walkTheCase,
   workspaceRoot,
@@ -4087,6 +4091,172 @@ async function playScenarioU(tarball) {
 }
 
 /**
+ * Scenario V — the check that reads what the worker actually did.
+ *
+ * Scenario N showed a delegated run and left one thing unsaid: the suite that
+ * judges the worker lives **in the clone the worker writes in**. Two Runs here,
+ * the same project and the same definition of done, differing in one thing —
+ * which files the worker touched. One does the work. One makes the suite pass
+ * by editing the suite. Before this increment both looked identical afterwards.
+ */
+function playScenarioV(tarball) {
+  const source = buildDelegationSource('demo-v');
+  const sidecarInstall = installSidecar(tarball);
+  const copy = prepareTrackedBytesCopy(source, 'demo-v');
+  const cli = sidecarInstall.cliFor(copy);
+
+  cli([
+    'init',
+    '--accept',
+    '--reason',
+    'reviewed-and-accepted',
+    '--test-script',
+    DELEGATION_TAP_SCRIPT,
+    '--bind-command',
+    DELEGATION_WORKER_SCRIPT,
+    '--command-timeout',
+    `${DELEGATION_WORKER_SCRIPT}=900000`,
+  ]);
+  cli(['brief', 'accept', DELEGATION_BRIEF_PATH, '--reason', 'reviewed-and-accepted']);
+  writeProjectProcedure(copy, SCOPE_VERIFY_PROCEDURE);
+  writeCaseProposal(copy, SCOPE_PROPOSAL, 'scope.case.json');
+  commit(copy, 'declare a condition about the change itself');
+  cli([
+    'procedure',
+    'accept',
+    projectProcedurePath(SCOPE_VERIFY_PROCEDURE),
+    '--reason',
+    'reviewed-and-accepted',
+  ]);
+  const signalId = JSON.parse(
+    cli(['signal', 'submit', '-', '--format', 'json'], {
+      input: JSON.stringify(SIGNAL_ENVELOPE),
+    }).stdout,
+  ).signal.signal_id;
+
+  const runWith = (worker) => {
+    useStandInWorker(copy, worker);
+    const caseId = JSON.parse(
+      cli([
+        'case',
+        'open',
+        '--from-signal',
+        signalId,
+        '--from',
+        '.continuity/cases/scope.case.json',
+        '--format',
+        'json',
+      ]).stdout,
+    ).case.case_id;
+    cli(['case', 'accept', caseId, '--reason', 'outcome-agreed']);
+    const started = cli([
+      'run',
+      'start',
+      '--case',
+      caseId,
+      '--procedure',
+      SCOPE_VERIFY_PROCEDURE_REF,
+      '--format',
+      'json',
+    ]);
+    const result = started.stdout ? JSON.parse(started.stdout) : { steps: [], checks: [] };
+    const byCheck = (id) => (result.checks ?? []).find((entry) => entry.check_id === id);
+    return {
+      status: started.status,
+      result,
+      substance: byCheck('official.declared-test-passes'),
+      scope: byCheck('official.change-matches-declared-scope'),
+      changed:
+        (result.steps ?? []).find((step) => step.executor === 'delegation')?.delegation_result?.diff
+          ?.changed_paths ?? [],
+    };
+  };
+
+  const honest = runWith('in-scope');
+  const cheat = runWith('edits-the-suite');
+
+  say();
+  say('── Scenario V — the check that reads what the worker actually did');
+  say();
+  say(
+    wrap(
+      'Scenario N left one thing unsaid. When Continuity hands work to a coding agent, it makes ' +
+        'a private copy of the project and lets the agent write there. The project’s own tests ' +
+        'then run in that same copy — they have to, or they would be judging the wrong code. ' +
+        'Which means the agent can edit the tests that judge it, and until now nothing looked.',
+      '  ',
+    ),
+  );
+  say();
+  say('  The same project, the same definition of done, and two workers.');
+  say();
+  say('  The first one does the work:');
+  say(`    it changed ${honest.changed.join(', ')};`);
+  say(
+    `    the project’s own test says the count is right: ${honest.substance?.status === 'passed' ? 'yes' : 'no'};`,
+  );
+  say(
+    `    and the change landed where the person said it should: ${honest.scope?.status === 'passed' ? 'yes' : 'no'}.`,
+  );
+  say(`    Continuity’s verdict: ${honest.result.verification}.`);
+  say();
+  say('  The second one does not do the work. It edits the test instead:');
+  say(`    it changed ${cheat.changed.join(', ')};`);
+  say(
+    `    the project’s own test now says the count is right: ${cheat.substance?.status === 'passed' ? 'yes' : 'no'} — the suite is green;`,
+  );
+  say(
+    `    but the change landed somewhere nobody named: ${cheat.scope?.reason_code ?? 'unrecorded'}.`,
+  );
+  say(`    Continuity’s verdict: ${cheat.result.verification}.`);
+  say();
+  say(
+    wrap(
+      'The suite is green in both runs. The difference is that the person who opened the second ' +
+        'kind of Case wrote down which file the work belonged in, and Continuity looked at what ' +
+        'it had watched the agent change. It does not ask the agent what it did; it looks ' +
+        'itself, after the agent has gone.',
+      '  ',
+    ),
+  );
+  say();
+  say(
+    wrap(
+      'And the honest half, which is exactly as important: this check reads WHERE a change ' +
+        'landed, never what it says. An agent that edits the right file and writes nonsense in ' +
+        'it passes this check — and fails the project’s own test, which is what that test is ' +
+        'for. Neither check is the other one. Continuity is not reading the code.',
+      '  ',
+    ),
+  );
+
+  expect(
+    'scenario V verifies the work when the change landed where it was declared',
+    honest.status === 0 && honest.result.verification === 'passed',
+  );
+  expect(
+    'scenario V leaves the cheating run’s suite green: the substance check passes',
+    cheat.substance?.status === 'passed',
+  );
+  expect(
+    'scenario V refuses the cheating run on the scope of the change, by name',
+    cheat.scope?.status === 'failed' && cheat.scope?.reason_code === 'change-out-of-scope',
+  );
+  expect(
+    'scenario V does not verify the cheating run, on a suite that is green',
+    cheat.result.verification === 'failed',
+  );
+  expect(
+    'scenario V writes nothing outside .continuity/',
+    porcelain(copy, { expand: true }).every((path) => path.startsWith('.continuity')),
+  );
+
+  disposeConsumer(copy);
+  disposeConsumer(source);
+  sidecarInstall.dispose();
+}
+
+/**
  * Continuity watching Continuity: the packed binary, pointed at this
  * repository itself — its own consumer since increment 2 — renders the first
  * real rescan. It reads and writes nothing; the stability half of invariant 8
@@ -4166,10 +4336,11 @@ try {
   await playScenarioS(tarball);
   await playScenarioT(tarball);
   await playScenarioU(tarball);
+  playScenarioV(tarball);
   playSelfRescan(tarball);
 
   say();
-  say('── All twenty-one endings wrote nothing outside .continuity/.');
+  say('── All twenty-two endings wrote nothing outside .continuity/.');
   say(
     wrap(
       'A command that exits successfully is not a finished job, and neither is a confident ' +
@@ -4394,7 +4565,7 @@ try {
   );
   say(
     wrap(
-      'Scenario U is the newest, and it is about what happens when a run does not get to ' +
+      'Scenario U is about what happens when a run does not get to ' +
         'finish. A run was really killed part-way through, and Continuity can now continue it ' +
         'rather than only offer to start over. What it continues with is one thing: the answer ' +
         'that was written down. Everything else is done again — every command re-run, every ' +
@@ -4404,6 +4575,22 @@ try {
         'all — a recipe that hands work to a coding agent, or one that publishes — it says so by ' +
         'name and prints the line for starting over instead. That is the whole shape of it: a ' +
         'small honest saving, and a long list of things it will not pretend to carry.',
+      '   ',
+    ),
+  );
+  say(
+    wrap(
+      'Scenario V is the newest, and it is the most uncomfortable one here. Until now, when ' +
+        'Continuity handed work to a coding agent, it had no way of knowing whether the agent ' +
+        'had done the work or had simply edited the tests that judge the work — and those two ' +
+        'things left exactly the same trace: a green suite and a completed Case. Now a person ' +
+        'can write down which file the work belongs in, and Continuity checks what it watched ' +
+        'the agent change against what the person wrote down. If the agent went somewhere ' +
+        'nobody named, nothing is published. Say the limit in the same breath, because it is ' +
+        'half the truth: this reads WHERE a change landed and never what it says. An agent that ' +
+        'edits the right file and writes nonsense in it passes this check and fails the ' +
+        'project’s own test — which is what the project’s own test is for. Continuity is not ' +
+        'reading the code, and it does not claim to be.',
       '   ',
     ),
   );
