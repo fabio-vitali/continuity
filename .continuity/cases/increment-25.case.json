@@ -1,0 +1,149 @@
+{
+  "title": "Increment 25 is complete: the Studio that acts",
+  "intended_outcome": "Every fact increment 25 can decide about itself holds, recorded with Proof in the immutable ledger. The whole claim is one sentence: increment 23 gave the record a second reader, this increment gives it a second writer, and the whole design is what the second writer may not do. `continuity studio --serve` binds 127.0.0.1 on a random port, serves three exact routes, writes no file at all, and dies with the terminal that started it. It records exactly one act \u2014 the Decision that accepts a Case the record already shows as awaiting one \u2014 through `acceptCaseCommand`, the same application command `continuity case accept` calls, with the publish parameter absent rather than false; a test gives both surfaces the same project, Case, reason, actor, idempotency key and clock and asserts the transition each appends is byte-identical. The floor did not move: a person still names the target and still names why, and the page shows more of the target than a terminal does \u2014 the id, the outcome and every completion condition with its Checks, on the screen, with the reason chosen from four with none pre-selected and no control existing until one is. The server module was written without any of its refusals first and run against its own tests: thirteen green, fifteen red, and every red one a refusal, recorded verbatim in ADR-0033. Five independent origin refusals answer the one path a port creates, two absences carry as much \u2014 no CORS header on any route and a hash-based Content-Security-Policy permitting no origin at all \u2014 and one structural bound is worth more than all of them: the browser can only send an act the record already proposed, and the server re-derives that from a freshly replayed ledger before recording anything. Guard 9 narrowed for the first time since it was written, to an allowlist of one file under apps/continuity/src/ for node:http, with node:https and node:net still at zero, the outbound-call allowlist still at three, and the browser bundle's allowlist asserted at zero; guard 16 holds the served surface's own boundary in two clauses, both shown biting before being trusted. The wording rules went to fourteen and rule 7 was corrected rather than left standing. A real browser found what no unit test could: Referrer-Policy: no-referrer makes a browser send Origin: null on the page's own form post, so the exact-Origin refusal fired on the one request it exists to admit. No noun, event, record, Decision kind, Check, run state, reason code, executor, exit code or CLI verb was added, no contract version moved, and no external act of any kind was performed anywhere. And the honest limit is said in the same breath as the headline: a person who will not operate a CLI can now give the judgment Continuity asks them for, and still cannot start the work.",
+  "completion_conditions": [
+    {
+      "condition_id": "records-validate",
+      "statement": "The committed self-hosting records validate against the published schemas.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the committed self-hosting records validate against the published schemas"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "procedures-match-acceptance",
+      "statement": "Every committed project Procedure still hashes to the digest its acceptance recorded.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "every committed project Procedure is valid, non-mutating, and still matches its acceptance"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "cases-match-ledger",
+      "statement": "Every committed Case proposal matches the Case the ledger opened from it.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "every committed Case proposal matches the Case the ledger opened from it"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "adr-present",
+      "statement": "The increment's ADR is present and at the status this increment expects.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the increment ADR is present and at the status this increment expects"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "adr-phase-agree",
+      "statement": "The operating contract's current phase and the increment ADR name the same increment.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the operating contract phase and the increment ADR name the same increment"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "guards-pass",
+      "statement": "The boundary guards pass over the committed repository.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the boundary guards pass over the committed repository"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "nothing-uncommitted-outside-continuity",
+      "statement": "Nothing outside .continuity is uncommitted in the working tree (the decidable, weakened form).",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "nothing outside .continuity is uncommitted in the working tree"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "branch-not-published",
+      "statement": "The increment branch has no upstream and no tag points at its head.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the increment branch has no upstream and no tag at its head"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "profile-matches-acceptance",
+      "statement": "The committed Project Profile still hashes to the digest its latest acceptance recorded.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the committed Project Profile still matches its acceptance"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "rescan-proposes-no-change",
+      "statement": "A fresh deterministic scan proposes no change to the accepted Project Profile.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "a fresh deterministic scan proposes no change to the accepted Project Profile"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "ledger-history-append-only",
+      "statement": "Every committed revision of the accepted-event ledger is a byte-prefix of its successor within its format epoch, and the history still contains exactly one seam \u2014 this increment converted nothing and created none.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "every committed ledger revision is a byte-prefix of its successor within its format epoch, across exactly one digest-linked seam"
+          }
+        }
+      ]
+    }
+  ]
+}
