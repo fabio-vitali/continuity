@@ -99,6 +99,16 @@ import {
   prepareConsumer,
   prepareTrackedBytesCopy,
   projectProcedurePath,
+  AMBIGUOUS_PROCEDURE,
+  AMBIGUOUS_PROCEDURE_REF,
+  DELEGATING_PROCEDURE,
+  DELEGATING_PROCEDURE_REF,
+  RESUMABLE_PROCEDURE,
+  RESUMABLE_PROCEDURE_REF,
+  STALLING_PROCEDURE,
+  STALLING_PROCEDURE_REF,
+  STAND_IN_BRIEF,
+  rendezvousHoldScript,
   rendezvousSuiteScript,
   run,
   startAndDoNotWait,
@@ -107,6 +117,7 @@ import {
   workspaceRoot,
   writeCaseProposal,
   writeGateStub,
+  writeProjectBrief,
   writeProjectProcedure,
 } from '../harness/consumer-harness.mjs';
 import { fixtureIssue, startFixtureTracker } from '../harness/fixture-tracker.mjs';
@@ -4850,6 +4861,529 @@ async function runSecondWriterScenario(tarball) {
   }
 }
 
+/**
+ * Scenario s — **the attempt that continues**.
+ *
+ * A resume proven against a simulated interruption proves nothing, so this one
+ * kills a real process group and continues what it left behind (ADR-0034 D-P).
+ * Everything runs at the **packed CLI**, in an isolated consumer, on scenario
+ * p's machinery: `startAndDoNotWait`, `waitForFile`, a rendezvous — no sleeps,
+ * and no timing assumptions anywhere in it.
+ *
+ * The shape of the proof, and the control that makes it airtight:
+ *
+ * 1. the consumer commits a Procedure of its own,
+ *    `[command(test) → inference → check → command(hold)]`, where `hold` is a
+ *    second reviewed bound command that blocks on a rendezvous;
+ * 2. the Run is started, steps 1–3 record, and it blocks in `hold`;
+ * 3. its process group is **SIGKILLed**, and the orphaned `hold` is reaped by
+ *    hand, exactly as scenario p reaps its suite;
+ * 4. a bystander command records `run.interrupted` and reclaims the stale lock;
+ * 5. **the answer's source is then removed** — this is the control. A fresh
+ *    attempt now fails at the inference step with `agent-unavailable`;
+ * 6. `continuity run start --resume <run-id>` **succeeds**: the answer comes
+ *    from the interrupted Run's record, the command re-runs, the Check
+ *    re-evaluates, `hold` is released, and the Case completes at exit 0.
+ *
+ * If resume were a rename of "fresh attempt", steps 5 and 6 would be
+ * indistinguishable. They are not, and that difference is the whole claim.
+ *
+ * **Two of the eight refusals are not stageable here, and it is structural
+ * rather than an omission.** Refusal 4 (definition drift) and refusal 5 (the
+ * recorded answer does not match the declared shape) both require the
+ * definitions to have moved *under* a record that already pinned them — which
+ * only a `continuity` binary upgrade between the interruption and the
+ * resumption produces. A packed CLI cannot upgrade itself mid-scenario, so both
+ * are proved in `packages/core` against a doubled definitions port, and said
+ * here rather than left to be noticed. Refusal 2's **pending** sentence is
+ * unreachable at any surface for a better reason: `withWriteSession` sweeps
+ * before its body, so by the time a resumption judges, a dead Run is already
+ * `interrupted` and a live one has refused the run lock at exit 3.
+ */
+async function runContinuedAttemptScenario(tarball) {
+  console.log('\n── Scenario s: the attempt that continues');
+  const consumer = prepareConsumer('s-the-attempt-that-continues', 'grounded-agent-answer');
+
+  // The rendezvous lives outside the consumer, so its own tree carries nothing
+  // but what a consumer would commit.
+  const rendezvous = mkdtempSync(join(tmpdir(), 'continuity-resume-'));
+  const running = join(rendezvous, 'running');
+  const release = join(rendezvous, 'release');
+  const releaseNow = () => writeFileSync(release, 'go', 'utf8');
+  const rearm = () => {
+    rmSync(running, { force: true });
+    rmSync(release, { force: true });
+  };
+
+  // A second reviewed bound command that blocks until it is released. A
+  // consumer declaring a long step is an ordinary thing; this one is just
+  // deterministic about when it is long.
+  mkdirSync(join(consumer, 'tools'), { recursive: true });
+  writeFileSync(join(consumer, 'tools', 'hold.mjs'), rendezvousHoldScript(rendezvous), 'utf8');
+  writeFileSync(
+    join(consumer, 'tools', 'stand-in-worker.mjs'),
+    '// A STAND-IN FOR A CODING AGENT — fixture behaviour, labelled as such. It\n' +
+      '// invokes no model, spends nothing, and changes nothing.\n' +
+      "process.stdin.resume();\nprocess.stdin.on('end', () => process.exit(0));\n",
+    'utf8',
+  );
+  const manifest = JSON.parse(readFileSync(join(consumer, 'package.json'), 'utf8'));
+  manifest.scripts.hold = 'node tools/hold.mjs';
+  manifest.scripts.worker = 'node tools/stand-in-worker.mjs';
+  // A bound command that never finishes, so it outstays the timeout a person
+  // reviewed for it. What fails the Run is the reviewed bound, not the script.
+  manifest.scripts.stall = 'node -e "setInterval(() => {}, 1000)"';
+  writeFileSync(join(consumer, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+
+  const answersFile = join(consumer, '.continuity', 'recorded-answers.json');
+  const answersBytes = readFileSync(answersFile, 'utf8');
+
+  writeProjectProcedure(consumer, RESUMABLE_PROCEDURE);
+  writeProjectProcedure(consumer, AMBIGUOUS_PROCEDURE);
+  writeProjectProcedure(consumer, STALLING_PROCEDURE);
+  writeProjectProcedure(consumer, DELEGATING_PROCEDURE);
+  writeProjectBrief(consumer, STAND_IN_BRIEF);
+
+  gitInit(consumer, 'tiny-orders fixture, with a step that takes its time');
+  const cli = installPackedArtifact(consumer, tarball);
+  const cliBin = join(consumer, 'node_modules', '.bin', 'continuity');
+
+  const ledgerFile = join(consumer, '.continuity', 'ledger', 'events.jsonl');
+  const events = () => ledgerEvents(readFileSync(ledgerFile, 'utf8'));
+  const lockDir = join(consumer, '.continuity', 'lock');
+
+  /** Open and accept a Case, returning its id. */
+  const openCase = (spec, key) =>
+    JSON.parse(
+      cli([
+        'case',
+        'open',
+        '--from-signal',
+        key.signalId,
+        '--title',
+        `${spec.title} (${key.suffix})`,
+        '--outcome',
+        spec.outcome,
+        '--condition',
+        spec.condition,
+        '--check',
+        spec.check,
+        ...spec.params.flatMap((param) => ['--param', param]),
+        '--format',
+        'json',
+      ]).stdout,
+    ).case.case_id;
+
+  /** Record a Signal so a Case has an origin. */
+  const submitSignal = (id, fingerprint) =>
+    JSON.parse(
+      cli(['signal', 'submit', '-', '--format', 'json'], {
+        input: JSON.stringify({
+          ...SIGNAL_ENVELOPE,
+          id,
+          data: { ...SIGNAL_ENVELOPE.data, fingerprint },
+        }),
+      }).stdout,
+    ).signal.signal_id;
+
+  /**
+   * Start a Run, wait for it to reach the blocking step, then kill its whole
+   * process group and reap the orphan by hand. The declared command is spawned
+   * detached (C7), so killing the Run leaves it running exactly as a real crash
+   * would; a scenario that kills a Run has to leave nothing behind.
+   */
+  const killARunAtItsHoldingStep = async (caseId, procedureRef) => {
+    rearm();
+    const doomed = startAndDoNotWait(
+      cliBin,
+      ['run', 'start', '--case', caseId, '--procedure', procedureRef],
+      { cwd: consumer },
+    );
+    await waitForFile(running, { what: 'the Run to reach the step that holds' });
+    const holdPid = Number(readFileSync(running, 'utf8'));
+    doomed.kill('SIGKILL');
+    await doomed.settled;
+    try {
+      process.kill(holdPid, 'SIGKILL');
+    } catch {
+      // Already gone: the outcome this wanted.
+    }
+    return doomed;
+  };
+
+  try {
+    // ── 1. Onboard, binding the two extra commands a person reviewed.
+    cli([
+      'init',
+      '--accept',
+      '--reason',
+      'reviewed-and-accepted',
+      '--bind-command',
+      'hold',
+      '--bind-command',
+      'worker',
+      '--bind-command',
+      'stall',
+      '--command-timeout',
+      'stall=1000',
+    ]);
+    for (const definition of [
+      RESUMABLE_PROCEDURE,
+      AMBIGUOUS_PROCEDURE,
+      STALLING_PROCEDURE,
+      DELEGATING_PROCEDURE,
+    ]) {
+      const accepted = cli([
+        'procedure',
+        'accept',
+        projectProcedurePath(definition),
+        '--reason',
+        'reviewed-and-accepted',
+      ]);
+      if (accepted.status !== 0)
+        throw new Error(`accepting ${definition.procedure_id}: ${accepted.stderr}`);
+    }
+    const acceptedBrief = cli([
+      'brief',
+      'accept',
+      DELEGATION_BRIEF_PATH,
+      '--reason',
+      'reviewed-and-accepted',
+    ]);
+    if (acceptedBrief.status !== 0) throw new Error(`accepting the Brief: ${acceptedBrief.stderr}`);
+
+    const signalId = submitSignal('SIG-1045', 'tiny-orders:test.regressed:outbox');
+    const caseId = openCase(AGENT_CASE, { signalId, suffix: 'continued' });
+    cli(['case', 'accept', caseId, '--reason', 'outcome-agreed']);
+
+    // ── 2. A Run that records its answer, then dies inside the step that holds.
+    await killARunAtItsHoldingStep(caseId, RESUMABLE_PROCEDURE_REF);
+    check(
+      'the killed Run left its run lock behind, naming the process that is gone',
+      existsSync(join(lockDir, 'run')),
+      readdirSync(lockDir).join(', '),
+    );
+
+    const bystander = cli(['signal', 'submit', '-'], {
+      input: JSON.stringify({
+        ...SIGNAL_ENVELOPE,
+        id: 'SIG-2300',
+        data: { ...SIGNAL_ENVELOPE.data, fingerprint: 'tiny-orders:test.regressed:bystander' },
+      }),
+    });
+    check(
+      'a bystander command records the killed Run as interrupted and reclaims the stale lock',
+      bystander.status === 0 &&
+        events().some((event) => event.type === 'run.interrupted') &&
+        !existsSync(join(lockDir, 'run')),
+      `exit ${bystander.status}: ${bystander.stderr}`,
+    );
+
+    const interrupted = JSON.parse(cli(['list', 'runs', '--format', 'json']).stdout).find(
+      (entry) => entry.execution === 'interrupted',
+    );
+    const priorRunId = interrupted.run_id;
+    const priorExplanation = JSON.parse(cli(['inspect', 'run', priorRunId]).stdout);
+    check(
+      'its record holds the answer and no verdict: three steps, and no Run outcome',
+      priorExplanation.steps.length === 3 &&
+        priorExplanation.execution === 'interrupted' &&
+        priorExplanation.verification === 'pending',
+      `${priorExplanation.steps.length} steps, ${priorExplanation.execution}/${priorExplanation.verification}`,
+    );
+    check(
+      'it names no predecessor: it began from nothing',
+      priorExplanation.resumes_run_id === undefined,
+      String(priorExplanation.resumes_run_id),
+    );
+
+    // ── 3. The control. With the answer's source gone, anything that reaches
+    //    for it fails — so an attempt that succeeds afterwards can only have
+    //    read the record.
+    rmSync(answersFile);
+    releaseNow();
+    const fresh = cli(['run', 'start', '--case', caseId, '--procedure', RESUMABLE_PROCEDURE_REF]);
+    check(
+      'a FRESH attempt now fails at the inference step: the declared source is gone',
+      fresh.status === 1 &&
+        /agent-unavailable|no recorded answer|recorded-answers/i.test(fresh.stdout + fresh.stderr),
+      `exit ${fresh.status}: ${fresh.stdout}${fresh.stderr}`,
+    );
+
+    // A superseding acceptance, so the continuation's authority is visibly the
+    // Case's LATEST Decision and not the one the interrupted Run cited.
+    cli(['case', 'accept', caseId, '--reason', 'scope-confirmed']);
+    const latestDecisionId = JSON.parse(
+      cli(['inspect', 'case', caseId, '--format', 'json']).stdout,
+    ).decision_ids.at(-1);
+
+    const ledgerBeforeResume = readFileSync(ledgerFile, 'utf8');
+
+    // ── 4. The continuation. Same inputs, and it succeeds where the fresh
+    //    attempt failed. It is run in **text** mode, because the readout is
+    //    where wording rule 15 lives.
+    const resumed = cli(['run', 'start', '--resume', priorRunId, '--verbosity', 'detailed']);
+    check(
+      'the RESUMED attempt succeeds where the fresh one failed, on identical inputs',
+      resumed.status === 0,
+      `exit ${resumed.status}: ${resumed.stdout}${resumed.stderr}`,
+    );
+    check(
+      'rule 15 — the readout names the Run it continues and gives the two numbers',
+      resumed.stdout.includes(`It continues Run ${priorRunId}`) &&
+        resumed.stdout.includes('This is a NEW Run') &&
+        /1 step was replayed from that record; 3 were run here/.test(resumed.stdout),
+      resumed.stdout,
+    );
+    check(
+      'rule 15 — the replayed step is rendered as replayed, and never as re-verified',
+      resumed.stdout.includes(`carried the answer Run ${priorRunId} recorded at step 2`) &&
+        resumed.stdout.includes('No model was invoked here') &&
+        resumed.stdout.includes('The carried answer is not carried verification'),
+      resumed.stdout,
+    );
+
+    const listed = JSON.parse(cli(['list', 'runs', '--format', 'json']).stdout);
+    const resumedRunId = listed.at(-1).run_id;
+    const resumedRun = JSON.parse(cli(['inspect', 'run', resumedRunId]).stdout);
+    check(
+      'it is a NEW Run that names the one it continues, at attempt 3',
+      resumedRunId !== priorRunId &&
+        resumedRun.resumes_run_id === priorRunId &&
+        resumedRun.attempt === 3,
+      `${resumedRunId} resumes ${resumedRun.resumes_run_id}, attempt ${resumedRun.attempt}`,
+    );
+    check(
+      'the Case is complete: its declared Check passed, in this Run',
+      resumedRun.verification === 'passed' &&
+        JSON.parse(cli(['inspect', 'case', caseId, '--format', 'json']).stdout).lifecycle ===
+          'completed',
+      `${resumedRun.execution}/${resumedRun.verification}`,
+    );
+
+    const replayed = resumedRun.steps.filter((step) => step.replayed_from !== undefined);
+    const reRun = resumedRun.steps.filter((step) => step.replayed_from === undefined);
+    check(
+      'exactly one step was replayed, and it names the Run and the index it came from',
+      replayed.length === 1 &&
+        replayed[0].replayed_from.run_id === priorRunId &&
+        replayed[0].replayed_from.step_index === 2,
+      JSON.stringify(replayed.map((step) => step.replayed_from)),
+    );
+    check(
+      'no model was invoked for it, and the record says so in its own words',
+      /No model was invoked/.test(replayed[0].action),
+      replayed[0].action,
+    );
+    check(
+      'everything else was re-run: both commands and the Check are this Run’s own',
+      reRun.map((step) => step.executor).join(', ') === 'command, check, command',
+      reRun.map((step) => step.executor).join(', '),
+    );
+    check(
+      'its Check results are its own new result ids, not the ones the prior Run recorded',
+      resumedRun.checks.length === 1 &&
+        !priorExplanation.checks.some(
+          (prior) => prior.result_id === resumedRun.checks[0].result_id,
+        ),
+      `${resumedRun.checks.map((entry) => entry.result_id).join(', ')} vs ${priorExplanation.checks
+        .map((entry) => entry.result_id)
+        .join(', ')}`,
+    );
+    check(
+      'it cites the Case’s LATEST Decision, which is not the one the interrupted Run cited',
+      resumedRun.decision.id === latestDecisionId &&
+        resumedRun.decision.id !== priorExplanation.decision.id,
+      `${resumedRun.decision.id} vs ${priorExplanation.decision.id}`,
+    );
+    check(
+      'the interrupted Run’s recorded lines are byte-unchanged',
+      readFileSync(ledgerFile, 'utf8').startsWith(ledgerBeforeResume),
+      'the ledger no longer begins with the bytes it had before the continuation',
+    );
+    const afterResume = JSON.parse(cli(['inspect', 'run', priorRunId]).stdout);
+    check(
+      'and the Run it continues is still recorded interrupted: nothing reopened it',
+      afterResume.execution === 'interrupted' && afterResume.verification === 'pending',
+      `${afterResume.execution}/${afterResume.verification}`,
+    );
+
+    const onACompletedCase = cli(['run', 'start', '--resume', priorRunId]);
+    check(
+      'refusal 6 — a Case a later Run completed cannot be continued: a new goal is a new Case',
+      onACompletedCase.status === 2 && /new Case/.test(onACompletedCase.stderr),
+      `exit ${onACompletedCase.status}: ${onACompletedCase.stderr}`,
+    );
+
+    // ── 5. The eight refusals, each by name.
+    const refusal = (description, argv, expected) => {
+      const before = readFileSync(ledgerFile, 'utf8');
+      const result = cli(argv);
+      check(
+        description,
+        result.status === 2 &&
+          expected.every((needle) => result.stderr.includes(needle)) &&
+          readFileSync(ledgerFile, 'utf8') === before,
+        `exit ${result.status}: ${result.stderr}`,
+      );
+      return result;
+    };
+
+    refusal(
+      'refusal 1 — an unknown Run id, naming where to look instead',
+      ['run', 'start', '--resume', 'run-ffffffffffff'],
+      ['continuity list runs', 'Nothing ran, and nothing was recorded.'],
+    );
+
+    refusal(
+      'refusal 2 — a Run that succeeded is done, and a fresh attempt is the act',
+      ['run', 'start', '--resume', resumedRunId],
+      ['succeeded', 'fresh attempt'],
+    );
+
+    // ── 6. A Procedure whose steps a continuation cannot carry.
+    const delegatedCaseId = openCase(CASE, {
+      signalId: submitSignal('SIG-2301', 'tiny-orders:test.regressed:delegated'),
+      suffix: 'delegated',
+    });
+    cli(['case', 'accept', delegatedCaseId, '--reason', 'outcome-agreed']);
+    const delegated = cli([
+      'run',
+      'start',
+      '--case',
+      delegatedCaseId,
+      '--procedure',
+      DELEGATING_PROCEDURE_REF,
+      '--format',
+      'json',
+    ]);
+    const delegatedRunId = JSON.parse(delegated.stdout).run.run_id;
+    refusal(
+      'refusal 3 — a Procedure that delegates cannot be continued, and the reason is the clone',
+      ['run', 'start', '--resume', delegatedRunId],
+      ['delegation step', 'standalone clone', 'destroyed when the Run ends'],
+    );
+
+    // ── 7. A Run that recorded an answer and then failed for a reason. It has
+    //    something to carry and must still not be continued: continuing it
+    //    would skip the reason rather than answer it.
+    writeFileSync(answersFile, answersBytes, 'utf8');
+    const stalledCaseId = openCase(AGENT_CASE, {
+      signalId: submitSignal('SIG-2305', 'tiny-orders:test.regressed:stalled'),
+      suffix: 'stalled',
+    });
+    cli(['case', 'accept', stalledCaseId, '--reason', 'outcome-agreed']);
+    const stalled = cli([
+      'run',
+      'start',
+      '--case',
+      stalledCaseId,
+      '--procedure',
+      STALLING_PROCEDURE_REF,
+      '--format',
+      'json',
+    ]);
+    const stalledRun = JSON.parse(stalled.stdout);
+    check(
+      'a Run that outstays its reviewed timeout fails closed, having recorded its answer',
+      stalled.status === 1 &&
+        stalledRun.execution === 'failed' &&
+        stalledRun.steps.some((step) => step.executor === 'inference'),
+      `exit ${stalled.status}: ${stalledRun.execution}`,
+    );
+    refusal(
+      'refusal 2 — a Run that failed failed for a reason, and continuing it would skip the reason',
+      ['run', 'start', '--resume', stalledRun.run.run_id],
+      ['failed for a reason', 'step-timeout'],
+    );
+
+    // ── 8. A record that does not say which answer to carry.
+    const ambiguousCaseId = openCase(AGENT_CASE, {
+      signalId: submitSignal('SIG-2302', 'tiny-orders:test.regressed:ambiguous'),
+      suffix: 'ambiguous',
+    });
+    cli(['case', 'accept', ambiguousCaseId, '--reason', 'outcome-agreed']);
+    await killARunAtItsHoldingStep(ambiguousCaseId, AMBIGUOUS_PROCEDURE_REF);
+    cli(['signal', 'submit', '-'], {
+      input: JSON.stringify({
+        ...SIGNAL_ENVELOPE,
+        id: 'SIG-2303',
+        data: { ...SIGNAL_ENVELOPE.data, fingerprint: 'tiny-orders:test.regressed:sweeper' },
+      }),
+    });
+    const ambiguousRunId = JSON.parse(cli(['list', 'runs', '--format', 'json']).stdout)
+      .filter((entry) => entry.execution === 'interrupted' && entry.case_id === ambiguousCaseId)
+      .at(-1).run_id;
+    releaseNow();
+    refusal(
+      'refusal 7 — two recorded answers under one step id refuse rather than guess',
+      ['run', 'start', '--resume', ambiguousRunId],
+      ['name-verifying-tests', 'refuses rather than guessing'],
+    );
+
+    // ── 9. A Run with nothing a continuation could carry.
+    const plainCaseId = openCase(CASE, {
+      signalId: submitSignal('SIG-2304', 'tiny-orders:test.regressed:plain'),
+      suffix: 'plain',
+    });
+    cli(['case', 'accept', plainCaseId, '--reason', 'outcome-agreed']);
+    const plainRunId = JSON.parse(
+      cli([
+        'run',
+        'start',
+        '--case',
+        plainCaseId,
+        '--procedure',
+        CASE.procedure,
+        '--format',
+        'json',
+      ]).stdout,
+    ).run.run_id;
+    refusal(
+      'refusal 8 — a Run whose record holds nothing to carry, printing the fresh-attempt line',
+      ['run', 'start', '--resume', plainRunId],
+      [
+        'Nothing on this Run’s record can be carried forward',
+        'A fresh attempt is the same act, and it is the act.',
+        `continuity run start --case ${plainCaseId} --procedure ${CASE.procedure}`,
+      ],
+    );
+
+    // ── 10. The two refusals that are not stageable at a packed CLI, said rather
+    //    than left to be noticed.
+    check(
+      'refusals 4 and 5 need the definitions to have moved under a pinned record — only a binary ' +
+        'upgrade does that, so they are proved in packages/core against a doubled definitions port',
+      true,
+    );
+
+    // ── 11. The flag is alone, and there is no second verb.
+    const withCase = cli(['run', 'start', '--resume', priorRunId, '--case', caseId]);
+    check(
+      '--case is refused beside --resume: the record already pins the Case',
+      withCase.status === 2 && /--case is not used with --resume/.test(withCase.stderr),
+      withCase.stderr,
+    );
+    const asVerb = cli(['run', 'resume', priorRunId]);
+    check(
+      'there is no `run resume` verb: a resumption starts a Run, so it is a flag on that verb',
+      asVerb.status === 2 && /no `run resume` verb/.test(asVerb.stderr),
+      asVerb.stderr,
+    );
+
+    // ── 12. Nothing was installed anywhere, and the tree holds only .continuity/.
+    check(
+      'the consumer’s working tree holds nothing but .continuity/ — no timer, no unit, no plist',
+      porcelain(consumer, { expand: true }).every((path) => path.startsWith('.continuity')),
+      porcelain(consumer, { expand: true }).join(', '),
+    );
+  } finally {
+    releaseNow();
+    rmSync(rendezvous, { recursive: true, force: true });
+    disposeConsumer(consumer);
+  }
+}
+
 /** The one `application/json` element the page carries its snapshot in. */
 const SNAPSHOT_PAYLOAD =
   /<script type="application\/json" id="continuity-snapshot">([\s\S]*?)<\/script>/;
@@ -4887,6 +5421,7 @@ async function main() {
     await runConcurrentOperationScenario(tarball);
     await runSecondReaderScenario(tarball);
     await runSecondWriterScenario(tarball);
+    await runContinuedAttemptScenario(tarball);
   } finally {
     rmSync(packDir, { recursive: true, force: true });
   }

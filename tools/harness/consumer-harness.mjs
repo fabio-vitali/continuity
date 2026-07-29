@@ -1732,3 +1732,164 @@ export const TRACKER_CASE_PROPOSAL = {
     },
   ],
 };
+
+// ------------------------------------------- the attempt that continues (s) --
+
+/**
+ * A second reviewed bound command that blocks until it is released, so a
+ * scenario can kill a Run **after** its inference step has recorded (ADR-0034
+ * D-P). It is `rendezvousSuiteScript`'s sibling and deliberately does not run
+ * the suite: what holds here is a step of its own, beside the declared test.
+ */
+export function rendezvousHoldScript(rendezvousDir) {
+  return `// A declared command that waits, so a scenario can kill a Run mid-attempt.
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const dir = ${JSON.stringify(rendezvousDir)};
+mkdirSync(dir, { recursive: true });
+writeFileSync(join(dir, 'running'), String(process.pid), 'utf8');
+
+const deadline = Date.now() + 60000;
+while (!existsSync(join(dir, 'release'))) {
+  if (Date.now() > deadline) {
+    console.error('the rendezvous was never released');
+    process.exit(1);
+  }
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+}
+process.stdout.write('the holding step was released\\n');
+`;
+}
+
+const NAMING_STEP = {
+  step_id: 'name-verifying-tests',
+  title: 'Name the assertions that bear on the intended outcome',
+  executor: 'inference',
+  objective: AGENT_OBJECTIVE,
+  model: { catalog_id: 'recorded.no-model-invoked', effort: 'low' },
+  justification:
+    'Quoting names out of a bounded report needs no more than the cheapest model at low effort.',
+  answer_ref: 'cited-assertions',
+  evidence_ref: 'preceding-command-stdout',
+};
+
+const HOLDING_STEP = {
+  step_id: 'hold-until-released',
+  title: 'Run the second reviewed bound command, which takes its time',
+  executor: 'command',
+  command_ref: 'hold',
+};
+
+const GROUNDING_STEP = {
+  step_id: 'evaluate-citations',
+  title: 'Evaluate the grounding Check',
+  executor: 'check',
+  check_id: 'official.citations-are-grounded',
+  check_version: '1.0.0',
+};
+
+const DECLARED_TEST_STEP = {
+  step_id: 'run-declared-test',
+  title: 'Run the declared test command',
+  executor: 'command',
+  command_ref: 'test',
+};
+
+export const RESUMABLE_PROCEDURE_ID = 'project.name-then-hold';
+export const RESUMABLE_PROCEDURE_VERSION = '1.0.0';
+export const RESUMABLE_PROCEDURE_REF = `${RESUMABLE_PROCEDURE_ID}@${RESUMABLE_PROCEDURE_VERSION}`;
+
+/**
+ * The Procedure a continuation can carry something from: a command whose report
+ * a Check reads, an inference step whose answer the record holds, that Check,
+ * and a last command that holds long enough for a scenario to kill the Run.
+ */
+export const RESUMABLE_PROCEDURE = {
+  schema_version: '0.3.0',
+  procedure_id: RESUMABLE_PROCEDURE_ID,
+  version: RESUMABLE_PROCEDURE_VERSION,
+  title: 'Name the declared tests, check them, then take a while',
+  provenance: 'project',
+  mutating: false,
+  steps: [DECLARED_TEST_STEP, NAMING_STEP, GROUNDING_STEP, HOLDING_STEP],
+};
+
+export const AMBIGUOUS_PROCEDURE_ID = 'project.name-twice-then-hold';
+export const AMBIGUOUS_PROCEDURE_VERSION = '1.0.0';
+export const AMBIGUOUS_PROCEDURE_REF = `${AMBIGUOUS_PROCEDURE_ID}@${AMBIGUOUS_PROCEDURE_VERSION}`;
+
+/**
+ * The same Procedure with the inference step declared **twice under one step
+ * id** — a definition a consumer can legally write and which leaves a record
+ * that does not say which recorded answer a continuation would carry. It is the
+ * only way to reach refusal 7 through the public surface, and refusing is the
+ * only honest answer to it.
+ */
+export const AMBIGUOUS_PROCEDURE = {
+  ...RESUMABLE_PROCEDURE,
+  procedure_id: AMBIGUOUS_PROCEDURE_ID,
+  title: 'Name the declared tests twice under one step id, then take a while',
+  steps: [DECLARED_TEST_STEP, NAMING_STEP, NAMING_STEP, GROUNDING_STEP, HOLDING_STEP],
+};
+
+export const STALLING_PROCEDURE_ID = 'project.name-then-stall';
+export const STALLING_PROCEDURE_VERSION = '1.0.0';
+export const STALLING_PROCEDURE_REF = `${STALLING_PROCEDURE_ID}@${STALLING_PROCEDURE_VERSION}`;
+
+/**
+ * The same Procedure ending in a bound command that outstays its **reviewed**
+ * timeout. It is the one shape that records an inference answer and then fails
+ * the Run closed, which is what refusal 2's *failed* sentence needs: a Run that
+ * has something to carry and must still not be continued, because it failed for
+ * a reason and continuing it would skip the reason.
+ */
+export const STALLING_PROCEDURE = {
+  ...RESUMABLE_PROCEDURE,
+  procedure_id: STALLING_PROCEDURE_ID,
+  title: 'Name the declared tests, check them, then outstay a reviewed timeout',
+  steps: [
+    DECLARED_TEST_STEP,
+    NAMING_STEP,
+    GROUNDING_STEP,
+    {
+      step_id: 'stall-past-its-bound',
+      title: 'Run a bound command that outstays the timeout a human reviewed',
+      executor: 'command',
+      command_ref: 'stall',
+    },
+  ],
+};
+
+export const DELEGATING_PROCEDURE_ID = 'project.delegate-only';
+export const DELEGATING_PROCEDURE_VERSION = '1.0.0';
+export const DELEGATING_PROCEDURE_REF = `${DELEGATING_PROCEDURE_ID}@${DELEGATING_PROCEDURE_VERSION}`;
+
+/** A Procedure a continuation refuses by name: its clone cannot be rebuilt. */
+export const DELEGATING_PROCEDURE = {
+  schema_version: '0.4.0',
+  procedure_id: DELEGATING_PROCEDURE_ID,
+  version: DELEGATING_PROCEDURE_VERSION,
+  title: 'Delegate to the declared worker, and nothing else',
+  provenance: 'project',
+  mutating: false,
+  steps: [
+    {
+      step_id: 'delegate',
+      title: 'Delegate to the declared worker',
+      executor: 'delegation',
+      worker_ref: 'worker',
+      brief_ref: { brief_id: DELEGATION_BRIEF_ID, version: DELEGATION_BRIEF_VERSION },
+    },
+  ],
+};
+
+/** The Brief that Procedure hands its worker. Free text, and it grants nothing. */
+export const STAND_IN_BRIEF = [
+  '# Change nothing',
+  '',
+  'This Brief is fixture text standing in for one a person would write. The worker',
+  'it is given to changes nothing at all: what this scenario is about is whether a',
+  'Run of a delegating Procedure can be continued, and it cannot.',
+  '',
+].join('\n');
