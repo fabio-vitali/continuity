@@ -94,7 +94,10 @@ export const STUDIO_WORDING_RULES: readonly StudioWordingRule[] = [
       'The page says Continuity may not merge and did not, and that no human review is recorded. ' +
       'No link renders with a checkmark, and the page has no control that could merge, close, ' +
       'comment, label or delete — the one control it has records a Decision, and those acts are ' +
-      'absent from the product rather than merely unoffered.',
+      'absent from the product rather than merely unoffered. **A candidate whose Case declared a ' +
+      'scope condition is not thereby a reviewed change** (added in increment 27, with rule 16): ' +
+      'the Checks that passed are named, and a scope condition among them is rendered for what it ' +
+      'is — a statement about which paths changed — never as a statement about the change itself.',
   },
   {
     id: 8,
@@ -171,6 +174,20 @@ export const STUDIO_WORDING_RULES: readonly StudioWordingRule[] = [
       'this Run cannot be resumed**: never a disabled control, never silence, and never the word ' +
       '"resume" over an act that would redo everything.',
   },
+  {
+    id: 16,
+    title: 'A scope Check says where a change landed, and never that the ask was answered',
+    rule:
+      'Every surface rendering `official.change-matches-declared-scope` states what it read — the ' +
+      'paths the runner observed changing — and never renders a pass as "the change is correct", ' +
+      '"the work is done", or "the ask was answered". Where it failed, the surface names which of ' +
+      'the two facts failed: a declared path that did not change, or a path that changed and was ' +
+      'not declared. A Case verified by a scope condition and nothing else is never rendered as ' +
+      'verified work; the surface says what was checked, in the Check’s own words. The Check’s ' +
+      'own blind spots travel with it wherever it is explained rather than merely shown: it reads ' +
+      'where, never what; it cannot see a change to a path the repository ignores; and a change ' +
+      'list it could not read whole is a failure rather than a pass.',
+  },
 ];
 
 export interface ForbiddenClaim {
@@ -216,6 +233,16 @@ export const FORBIDDEN_CLAIMS: readonly ForbiddenClaim[] = [
   { phrase: 'all clear', why: 'Rule 1: a compression of two fields into a feeling.' },
   { phrase: 'everything passed', why: 'Rule 1.' },
   { phrase: 'nothing to review', why: 'Rule 7.' },
+  {
+    phrase: 'scope verified',
+    why:
+      'Rule 16: the scope Check reports which paths changed. "Scope verified" is the badge that ' +
+      'compression produces, and it reads as a statement about the change.',
+  },
+  {
+    phrase: 'the ask was answered',
+    why: 'Rule 16: no Check in this product decides whether an ask was answered.',
+  },
   { phrase: 'runs itself', why: 'Nothing in this product runs itself.' },
   { phrase: 'fully automatic', why: 'Nothing in this product is automatic.' },
   { phrase: 'autonomous', why: 'Nothing in this product is autonomous.' },
