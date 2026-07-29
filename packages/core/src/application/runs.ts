@@ -12,6 +12,7 @@ import type {
   PublicationResult,
   ReasonCode,
   Run,
+  RunExecution,
   RunStepCompletedData,
   RunVerification,
   StepExecution,
@@ -66,11 +67,9 @@ import {
   assertPublishStepRules,
   assertWorkerRefsBound,
 } from './procedures.js';
+import { assertResumableNow, deriveResumePlan, requireRunToResume } from './resume-plan.js';
 
-export interface StartRunInput {
-  readonly caseId: string;
-  readonly procedureId: string;
-  readonly procedureVersion: string;
+interface StartRunCommon {
   /**
    * A fresh file, outside the consumer repository, to receive the diff a
    * delegated run observed, before the clone is disposed (ADR-0025 D-K). Unset,
@@ -81,17 +80,46 @@ export interface StartRunInput {
   readonly diffOut?: string;
 }
 
+/** A fresh attempt: the human names the Case and the Procedure version. */
+export interface StartFreshRunInput extends StartRunCommon {
+  readonly caseId: string;
+  readonly procedureId: string;
+  readonly procedureVersion: string;
+  readonly resumeRunId?: undefined;
+}
+
+/**
+ * A continuation of an interrupted Run (ADR-0034 D-C, D-L).
+ *
+ * It names **only** the Run it continues. The Case and the Procedure version
+ * come from that Run's own record, which *is* "what was reviewed is what runs":
+ * asking a person to retype what the record already pins adds nothing and
+ * invites a mismatch the product would then have to adjudicate.
+ */
+export interface ResumeRunInput extends StartRunCommon {
+  readonly resumeRunId: string;
+  readonly caseId?: undefined;
+  readonly procedureId?: undefined;
+  readonly procedureVersion?: undefined;
+}
+
+export type StartRunInput = StartFreshRunInput | ResumeRunInput;
+
 export interface StartRunResult {
   readonly run: Run;
   /**
-   * The two facts, never re-fused (ADR-0024 D-C). The exit contract reads
-   * them together — 0 when execution succeeded and verification passed, or
-   * when there was nothing to run again — and is otherwise untouched: the
-   * codes and their meanings did not move, only the words naming them.
+   * The two facts, never re-fused (ADR-0024 D-C). The exit contract reads them
+   * together — 0 when execution succeeded and verification passed — and is
+   * otherwise untouched: the codes and their meanings did not move.
+   *
+   * A Run this invocation executed ends `succeeded` or `failed`. The other two
+   * values reach here only through {@link alreadyRunResult}, which reports what
+   * the record says about a Run that already exists — including `interrupted`,
+   * which it used to report as a success (ADR-0034 D-K).
    */
-  readonly execution: 'succeeded' | 'failed';
+  readonly execution: RunExecution;
   readonly verification: RunVerification;
-  /** A retry of a Run that already landed: nothing was executed again. */
+  /** A retry of a Run that already exists: nothing was executed again. */
   readonly alreadyRun: boolean;
   readonly checkResults: readonly CheckResult[];
   readonly steps: readonly RunStepCompletedData[];
@@ -384,7 +412,18 @@ function composeAgentContext(
   };
 }
 
-/** A retry of a Run that already landed: nothing is executed again. */
+/**
+ * A retry of a Run that already exists: nothing is executed again, and what is
+ * reported is **what the record says** (ADR-0034 D-K).
+ *
+ * It read `existing.execution === 'failed' ? 'failed' : 'succeeded'` until
+ * increment 26, so an **interrupted** Run was reported as a success and the CLI
+ * exited 0 for a Run that had been killed — reachable by repeating `continuity
+ * run start` with the same `--idempotency-key` after an interruption. The exit
+ * contract is not reopened by the fix: 0 still means the attempt succeeded and
+ * its verification passed, and "there was nothing to run again" still means a
+ * Run that already **landed**. What changed is which facts feed it.
+ */
 function alreadyRunResult(
   state: ProjectionState,
   runId: string,
@@ -392,14 +431,25 @@ function alreadyRunResult(
 ): StartRunResult | null {
   const existing = state.runs.get(runId);
   if (!existing) return null;
+  // A `pending` Run has not landed and has not been swept, so there is nothing
+  // honest to report about it yet — and reporting one was the other half of the
+  // defect. It is decided one step later instead: `withWriteSession` sweeps
+  // before the body, so a dead Run is already `interrupted` when this is asked
+  // again inside the session, and a live one refuses the run lock at exit 3 by
+  // name. Neither answer is available from a lockless read.
+  if (existing.execution === 'pending') return null;
   return {
     run: existing.record,
-    execution: existing.execution === 'failed' ? 'failed' : 'succeeded',
+    execution: existing.execution,
     verification: existing.verification,
     alreadyRun: true,
     checkResults: existing.checkResults,
     steps: existing.steps,
-    summary: `Run ${runId} was already recorded; nothing was executed again.`,
+    summary:
+      existing.execution === 'interrupted'
+        ? `Run ${runId} was already recorded, and its process exited before it ended; nothing ` +
+          'was executed again.'
+        : `Run ${runId} was already recorded; nothing was executed again.`,
     procedureProvenance: procedure.definition.provenance,
   };
 }
@@ -418,6 +468,17 @@ function alreadyRunResult(
  * after the transition that ends the Run, however it ends. That lock is what
  * makes the interruption rule sound once the writer lock stopped spanning the
  * Run, and it is what keeps one Run at a time.
+ *
+ * **With `resumeRunId` it continues an interrupted Run** (ADR-0034). What that
+ * means is one rule — *a step is resumable exactly when everything a later step
+ * needs from it is on the record* — and everything it implies is decided in
+ * `resume-plan.ts`, from the record alone, before any lock is taken. Here it
+ * changes exactly three things: the Case and the Procedure version are read off
+ * the prior Run rather than typed, the Run record carries `resumesRunId`, and an
+ * `inference` step whose answer is on the record is **replayed instead of
+ * asked**. Every command is re-run and every Check is re-evaluated, because an
+ * observation cannot cross a process boundary without becoming a claim about a
+ * moment that has passed.
  */
 export async function startRunCommand(
   ports: ApplicationPorts,
@@ -425,10 +486,56 @@ export async function startRunCommand(
   input: StartRunInput,
 ): Promise<StartRunResult> {
   const profile = await requireAcceptedProfile(ports);
-  const procedure = await ports.definitions.loadProcedure(
-    input.procedureId,
-    input.procedureVersion,
-  );
+
+  // Everything below is judged from a lockless read, **before any lock is
+  // taken** (ADR-0030 D-E). ADR-0029 recorded "one `ls-remote` happens inside
+  // the writer lock" as a cost; this is where it is repaired rather than moved.
+  // A resumption's own judgments join it there, for the same reason: a refusal
+  // that waits for a lock is a refusal that made somebody wait for nothing.
+  const opening = await readState(ports);
+
+  // Refusal 1, and the whole of what a resumption is bound to. A continuation
+  // takes its Case and its Procedure version from the record of the Run it
+  // continues; nothing about them is retyped, so nothing about them can drift
+  // between what a person meant and what the record says (ADR-0034 D-E).
+  const priorRun =
+    input.resumeRunId === undefined ? null : requireRunToResume(opening, input.resumeRunId);
+  const caseId = priorRun ? priorRun.record.caseId : input.caseId;
+  const target = priorRun
+    ? { id: priorRun.record.procedureId, version: priorRun.record.procedureVersion }
+    : { id: input.procedureId, version: input.procedureVersion };
+
+  const procedure = await ports.definitions.loadProcedure(target.id, target.version);
+
+  const openingCase = opening.cases.get(caseId);
+  if (!openingCase) throw new UsageError(`Unknown Case: ${caseId}`, 'other');
+
+  const checkDefinitions = new Map<string, ResolvedDefinition<CheckDefinition>>();
+  for (const declared of declaredChecks(openingCase.record)) {
+    checkDefinitions.set(
+      `${declared.checkId}@${declared.version}`,
+      await ports.definitions.loadCheck(declared.checkId, declared.version),
+    );
+  }
+
+  // Refusals 3, 4, 7, 5 and 8, in that order, and the plan when none fires. It
+  // is derived here — before the bound-command assertions, before any Brief is
+  // resolved, and before anything is written — so that a Run whose Procedure
+  // cannot be continued says so by name rather than by whatever else happens to
+  // refuse first.
+  const resumePlan = priorRun
+    ? deriveResumePlan({
+        run: priorRun,
+        procedure: { definition: procedure.definition, digest: procedure.digest },
+        checkDigests: new Map(
+          [...checkDefinitions.values()].map((resolved) => [
+            `${resolved.definition.checkId}@${resolved.definition.version}`,
+            resolved.digest,
+          ]),
+        ),
+      })
+    : null;
+
   // Re-resolved at every Run, not only at acceptance: a later profile version
   // may have dropped a binding this Procedure still references.
   assertCommandRefsBound(procedure.definition, profile.commands, 'so the Run cannot start');
@@ -466,20 +573,6 @@ export async function startRunCommand(
     await ports.workspace.assertCaptureTarget(input.diffOut);
   }
 
-  // Everything below is judged from a lockless read, **before any lock is
-  // taken** (ADR-0030 D-E). ADR-0029 recorded "one `ls-remote` happens inside
-  // the writer lock" as a cost; this is where it is repaired rather than moved.
-  const opening = await readState(ports);
-  const openingCase = opening.cases.get(input.caseId);
-  if (!openingCase) throw new UsageError(`Unknown Case: ${input.caseId}`, 'other');
-
-  const checkDefinitions = new Map<string, ResolvedDefinition<CheckDefinition>>();
-  for (const declared of declaredChecks(openingCase.record)) {
-    checkDefinitions.set(
-      `${declared.checkId}@${declared.version}`,
-      await ports.definitions.loadCheck(declared.checkId, declared.version),
-    );
-  }
   assertProcedureChecksAreDeclared(procedure.definition, checkDefinitions);
 
   // What this attempt runs against, read where every other child process now
@@ -494,7 +587,7 @@ export async function startRunCommand(
   const originSignalId = openingCase.record.signalIds[0];
   if (!acceptanceDecisionId || !originSignalId) {
     throw new UsageError(
-      `Case ${input.caseId} has no acceptance Decision. Record one with ` +
+      `Case ${caseId} has no acceptance Decision. Record one with ` +
         '`continuity case accept` before starting a Run.',
       'other',
     );
@@ -514,7 +607,7 @@ export async function startRunCommand(
     attributes: {
       'continuity.correlation.id': envelope.correlationId,
       'continuity.run.id': runId,
-      'continuity.case.id': input.caseId,
+      'continuity.case.id': caseId,
       'continuity.procedure.id': procedure.definition.procedureId,
       'continuity.procedure.version': procedure.definition.version,
     },
@@ -535,8 +628,8 @@ export async function startRunCommand(
       const raced = alreadyRunResult(session.state, runId, procedure);
       if (raced) return { kind: 'already' as const, result: raced };
 
-      const caseState = session.state.cases.get(input.caseId);
-      if (!caseState) throw new UsageError(`Unknown Case: ${input.caseId}`, 'other');
+      const caseState = session.state.cases.get(caseId);
+      if (!caseState) throw new UsageError(`Unknown Case: ${caseId}`, 'other');
 
       // One Run at a time, and it is no longer the writer lock that says so
       // (ADR-0030 D-D). `withWriteSession` has already swept any Run an earlier
@@ -544,9 +637,19 @@ export async function startRunCommand(
       // immediately rather than waiting for a bystander command.
       runLock.handle = await ports.runLock.acquire('continuity.run.start');
 
+      // Refusals 2 and 6, judged **here** rather than above, because both can
+      // change between the lockless read and this transition (ADR-0034 D-J).
+      // The ordering that makes it work: `withWriteSession` swept before this
+      // body ran, so a dead Run is already `interrupted` and a live one refused
+      // the run lock on the line above, by name and at exit 3.
+      if (resumePlan) {
+        const priorNow = session.state.runs.get(resumePlan.resumesRunId);
+        if (priorNow) assertResumableNow(priorNow, caseState);
+      }
+
       const run: Run = {
         runId,
-        caseId: input.caseId,
+        caseId,
         attempt: caseState.runIds.length + 1,
         procedureId: procedure.definition.procedureId,
         procedureVersion: procedure.definition.version,
@@ -560,8 +663,15 @@ export async function startRunCommand(
         verification: 'pending',
         // What this attempt ran against, recorded when it starts rather than
         // reconstructed later (ADR-0024 D-D). It states what was true then; no
-        // surface compares it with a tree as it is now.
+        // surface compares it with a tree as it is now — and a continuation
+        // records its own fresh reading rather than inheriting one, because a
+        // resumed Run's verification is bound to the tree the resumed Run
+        // actually ran on (ADR-0034 D-E).
         sourceRevision,
+        // One hop backwards, written at `run.started` — which is durable before
+        // anything executes, so the record names what this attempt is doing
+        // **before it does it**, the same discipline the publish intent follows.
+        ...(resumePlan === null ? {} : { resumesRunId: resumePlan.resumesRunId }),
         startedAt: session.context.at,
         startedBy: envelope.actor,
         decisionId: acceptanceDecisionId,
@@ -685,7 +795,7 @@ export async function startRunCommand(
             recordedStepIndex += 1;
             const stepData: RunStepCompletedData = {
               runId,
-              caseId: input.caseId,
+              caseId,
               stepId: step.stepId,
               stepIndex: recordedStepIndex,
               title: step.title,
@@ -840,7 +950,7 @@ export async function startRunCommand(
                   workspace,
                   candidateCommitMessage({
                     runId,
-                    caseId: input.caseId,
+                    caseId,
                     caseTitle: caseRecord.title,
                     delegation: delegationResult,
                   }),
@@ -853,7 +963,7 @@ export async function startRunCommand(
             recordedStepIndex += 1;
             const stepData: RunStepCompletedData = {
               runId,
-              caseId: input.caseId,
+              caseId,
               stepId: step.stepId,
               stepIndex: recordedStepIndex,
               title: step.title,
@@ -948,7 +1058,7 @@ export async function startRunCommand(
               const published = result?.observed.remoteRefSha != null;
               const stepData: RunStepCompletedData = {
                 runId,
-                caseId: input.caseId,
+                caseId,
                 stepId: step.stepId,
                 stepIndex: recordedStepIndex,
                 title: step.title,
@@ -994,7 +1104,7 @@ export async function startRunCommand(
             // is re-derived from a fresh replay rather than trusted from what
             // `run.started` saw.
             const atActing = await readState(ports);
-            const authorising = atActing.cases.get(input.caseId)?.decisionIds.at(-1);
+            const authorising = atActing.cases.get(caseId)?.decisionIds.at(-1);
             const decision = authorising ? atActing.decisions.get(authorising) : undefined;
             const grantNow = decision ? readPublishGrant(decision) : null;
 
@@ -1133,6 +1243,74 @@ export async function startRunCommand(
           }
 
           if (step.executor === 'inference' || step.executor === 'agent') {
+            // **The one thing a continuation carries** (ADR-0034 D-D). The
+            // answer is on the record, whole and schema-validated, so this step
+            // is replayed rather than asked — always, and not only when the
+            // declared source happens to be unavailable. That is what makes it
+            // *resume* rather than a fallback.
+            //
+            // What is deliberately **not** carried with it: the grounding. The
+            // replayed answer is checked against the **redone** command's
+            // report, so if the report moved the Check fails and the Case is not
+            // verified. A resumption can therefore end worse than a fresh
+            // attempt, and it can never end better than the Checks say.
+            const replay = resumePlan?.replayed.get(step.stepId);
+            if (replay) {
+              // Stored again by this Run, so its own Check has Proof to read:
+              // evidence is content-addressed, so the same answer is the same
+              // evidence, and storing it twice stores it once.
+              const answerEvidence = await ports.evidence.put({
+                kind: 'agent-answer',
+                payload: canonicalJson(toRecord(replay.answer)),
+                truncated: false,
+                retentionReason: 'required-by-completion-rule',
+              });
+              lastAgentAnswer = { answer: replay.answer, evidence: answerEvidence };
+
+              recordedStepIndex += 1;
+              const replayedStep: RunStepCompletedData = {
+                runId,
+                caseId,
+                stepId: step.stepId,
+                stepIndex: recordedStepIndex,
+                title: step.title,
+                executor: 'inference',
+                status: 'passed',
+                // System-authored, and it says what happened rather than what
+                // the answer was: no model was invoked here, and the record
+                // must never let a replay read as a fresh consultation.
+                action:
+                  `Replay the answer Run ${replay.from.runId} recorded at step ` +
+                  `${replay.from.stepIndex}. No model was invoked.`,
+                startedAt: stepStartedAt,
+                durationMs: Math.max(0, Date.parse(ports.clock.now()) - Date.parse(stepStartedAt)),
+                replayedFrom: { runId: replay.from.runId, stepIndex: replay.from.stepIndex },
+                // Verbatim: the execution being recorded **is** the prior Run's
+                // execution, and minting a fresh one would claim a model was
+                // consulted when none was.
+                execution: replay.execution,
+                agentResult: {
+                  answerRef: replay.answerRef,
+                  answer: replay.answer,
+                  answerEvidence,
+                },
+                effects: [
+                  {
+                    effectId: ports.ids.next('effect'),
+                    type: 'none',
+                    summary: NO_EFFECT_SUMMARY,
+                    reversible: true,
+                  },
+                ],
+              };
+              await transition(async (session) => {
+                await session.apply(
+                  recordStep(session.state, session.context, { step: replayedStep }),
+                );
+              });
+              continue;
+            }
+
             if (!lastCommandOutcome) {
               throw new UsageError(
                 `Step "${step.stepId}" reads the preceding command's report, but it has no ` +
@@ -1158,7 +1336,7 @@ export async function startRunCommand(
                 modelId: step.model.catalogId,
                 effort: step.model.effort,
                 answerRef: step.answerRef,
-                caseId: input.caseId,
+                caseId,
                 evidence: slices,
               });
               returned = invocation.answer;
@@ -1223,7 +1401,7 @@ export async function startRunCommand(
             recordedStepIndex += 1;
             const stepData: RunStepCompletedData = {
               runId,
-              caseId: input.caseId,
+              caseId,
               stepId: step.stepId,
               stepIndex: recordedStepIndex,
               title: step.title,
@@ -1334,7 +1512,7 @@ export async function startRunCommand(
             recordedStepIndex += 1;
             const stepData: RunStepCompletedData = {
               runId,
-              caseId: input.caseId,
+              caseId,
               stepId: step.stepId,
               stepIndex: recordedStepIndex,
               title: step.title,
@@ -1363,7 +1541,7 @@ export async function startRunCommand(
               await session.apply([
                 ...recordCheck(session.state, session.context, {
                   runId,
-                  caseId: input.caseId,
+                  caseId,
                   stepId: step.stepId,
                   result,
                 }),
@@ -1396,7 +1574,7 @@ export async function startRunCommand(
         // The attention reason is derived, not read off a stage the engine wrote:
         // an open Case whose latest Run did not verify says why, and a Case that
         // completed has nothing to say (ADR-0024 D-C).
-        const attention = caseAttention(session.state, input.caseId);
+        const attention = caseAttention(session.state, caseId);
         runSpan.setAttributes({
           'continuity.run.execution': finished?.execution ?? 'succeeded',
           'continuity.run.verification': verification,
@@ -1412,7 +1590,7 @@ export async function startRunCommand(
           steps: finished?.steps ?? [],
           summary: attention
             ? attention.summary
-            : `Case ${input.caseId} is complete: every declared Check passed with Proof.`,
+            : `Case ${caseId} is complete: every declared Check passed with Proof.`,
           procedureProvenance: procedure.definition.provenance,
           ...(diffCapturedTo === undefined ? {} : { diffCapturedTo }),
           ...(publication === null ? {} : { publication }),

@@ -37,6 +37,7 @@ import type {
   CheckEvaluatorPort,
   CommandOutcome,
   CommandRunnerPort,
+  DefinitionSourcePort,
   LedgerPort,
   ModelInvocationPort,
 } from './ports.js';
@@ -1429,6 +1430,76 @@ describe('idempotent retries', () => {
     expect(again.outcome).toBe('deduplicated');
     await expect(listSignals(ports)).resolves.toHaveLength(1);
   });
+
+  /**
+   * **The correction increment 26 owes** (ADR-0034 D-K), found reading the code
+   * this increment changes.
+   *
+   * A retry of a Run that already exists reported `execution: 'succeeded'` for
+   * anything that was not `failed` — so an **interrupted** Run was reported as a
+   * success, and the CLI exited 0 for a Run that was killed. It is reachable
+   * today: repeat `continuity run start` with the same `--idempotency-key` after
+   * that Run was interrupted.
+   *
+   * The fix reports the Run's **recorded** execution and verification. The exit
+   * contract is not reopened: 0 still means the attempt succeeded and its
+   * verification passed, and "there was nothing to run again" still means a Run
+   * that already **landed** — what changed is which facts feed it.
+   */
+  it('reports a retried Run’s recorded outcome, and an interrupted Run as interrupted', async () => {
+    const clock = createTestPorts().clock;
+    const ledger = new InMemoryLedger({ ids: countingIds(1000), clock });
+    const profiles = new InMemoryProfileStore();
+    const runLock = new RecordingLock(4242);
+    const dies = { now: true };
+
+    // One id generator per invocation, seeded identically — which is exactly
+    // what the real composition does from the idempotency key, and what makes a
+    // retried command land on the existing Run rather than mint a second.
+    const attempt = () => ({
+      ...createTestPorts({
+        ledger,
+        ids: countingIds(),
+        runLock,
+        commands: {
+          async run(spec, options) {
+            if (dies.now) throw new Error('the process died while the command was running');
+            return new StubCommandRunner().run(spec, options);
+          },
+        },
+      }),
+      profiles,
+    });
+
+    const setup = attempt();
+    await acceptProfileProposal(setup, TEST_ENVELOPE, {
+      proposal: await proposeProfile(setup),
+      reasonCode: 'matches-observed-facts',
+    });
+    const { case: opened } = await walkToAcceptedCase(setup);
+
+    // The Run whose process died. Its transition for `run.started` is durable;
+    // nothing after it is.
+    await expect(startOfficialRun(attempt(), opened.caseId)).rejects.toThrow(/the process died/);
+    // The next command that opens a write session records it, exactly as the
+    // liveness rule says.
+    runLock.holderAlive = false;
+    dies.now = false;
+    const swept = await startRunCommand(
+      attempt(),
+      { ...TEST_ENVELOPE, idempotencyKey: 'idem-retry' },
+      {
+        caseId: opened.caseId,
+        procedureId: 'official.verify-declared-test',
+        procedureVersion: '1.0.0',
+      },
+    );
+    expect(swept.alreadyRun).toBe(true);
+    // The defect, corrected: a Run that was killed is not a success.
+    expect(swept.execution).toBe('interrupted');
+    expect(swept.verification).toBe('pending');
+    expect((await ledger.read()).some((event) => event.type === 'run.interrupted')).toBe(true);
+  });
 });
 
 describe('the check evaluation request carries the preceding command', () => {
@@ -2297,6 +2368,406 @@ describe('the grant: a Case acceptance that names an effect it authorises', () =
     expect(String((inspected['publish_grant'] as Record<string, unknown>)['permits'])).toContain(
       'it may not merge',
     );
+  });
+});
+
+/**
+ * **Durable Run resumption** (ADR-0034): what a continuation carries, what it
+ * redoes, and what it refuses.
+ *
+ * The plan's own decisions are unit-tested in `application/resume-plan.test.ts`,
+ * from the record alone. What is asserted here is the other half — that
+ * `startRunCommand` honours them, that the record afterwards says which steps
+ * were replayed and which were run, and that the two refusals judged **inside**
+ * the write session are judged there.
+ */
+describe('a resumed Run continues the one it names, and carries only a recorded answer', () => {
+  /** An accepted project whose Case declares the grounding Check. */
+  async function resumableProject(overrides: TestPortsOverrides = {}) {
+    const runLock = new RecordingLock(4242);
+    const ports = await acceptedProject({
+      runLock,
+      definitions: new StubDefinitions(AGENT_PROCEDURE, GROUNDING_CHECK),
+      ...overrides,
+    });
+    const submitted = await submitSignal(ports, TEST_ENVELOPE, { envelope: SIGNAL_ENVELOPE });
+    if (submitted.outcome !== 'accepted') throw new Error('expected an accepted Signal');
+    const opened = await openCaseCommand(ports, TEST_ENVELOPE, {
+      fromSignalId: submitted.signal.signalId,
+      title: 'Name the declared tests that stand behind the outcome',
+      intendedOutcome: 'The assertions that stand behind the outcome are named from the report.',
+      conditionStatement: 'Every assertion the agent step cited appears verbatim in the report.',
+      checkId: GROUNDING_CHECK_ID,
+      checkVersion: '1.0.0',
+      params: {},
+    });
+    await acceptCaseCommand(ports, TEST_ENVELOPE, {
+      caseId: opened.case.caseId,
+      reasonCode: 'outcome-agreed',
+    });
+    return { ports, runLock, caseId: opened.case.caseId };
+  }
+
+  /** A Check evaluator that dies, so the Run's process ends after the answer recorded. */
+  class DyingEvaluator implements CheckEvaluatorPort {
+    async evaluate(): Promise<CheckEvaluation> {
+      throw new Error('the process died while the Check was being evaluated');
+    }
+  }
+
+  /**
+   * A Run whose process died **after** its inference step recorded: the command
+   * ran, the answer is on the record, and the Check never reached a verdict.
+   */
+  async function interruptedRun(overrides: TestPortsOverrides = {}) {
+    const project = await resumableProject({ checks: new DyingEvaluator(), ...overrides });
+    await expect(
+      startRunCommand(project.ports, TEST_ENVELOPE, {
+        caseId: project.caseId,
+        procedureId: AGENT_PROCEDURE.procedureId,
+        procedureVersion: AGENT_PROCEDURE.version,
+      }),
+    ).rejects.toThrow(/the process died/);
+    // Its process is gone — the run lock it held was released as the Run
+    // unwound — so the next command that opens a write session records it.
+    // Nothing here decides that; the liveness rule does.
+    const before = await readState(project.ports);
+    const priorRunId = [...before.runs.keys()][0] ?? '';
+    return { ...project, priorRunId };
+  }
+
+  it('replays the recorded answer without invoking a model, and re-runs everything else', async () => {
+    const { ports, caseId, priorRunId } = await interruptedRun();
+
+    // The declared source is deliberately unavailable for the continuation. If
+    // the answer came from anywhere but the record, this Run would fail closed
+    // with `agent-unavailable`.
+    const commands = new StubCommandRunner();
+    const resumed = await startRunCommand(
+      {
+        ...ports,
+        commands,
+        checks: new StubCheckEvaluator(),
+        models: new UnavailableModelInvocation(),
+      },
+      { ...TEST_ENVELOPE, idempotencyKey: 'idem-resume' },
+      { resumeRunId: priorRunId },
+    );
+
+    expect(resumed.execution).toBe('succeeded');
+    expect(resumed.verification).toBe('passed');
+    // The Case and the Procedure version were never retyped: they came off the
+    // record of the Run this attempt continues.
+    expect(resumed.run.caseId).toBe(caseId);
+    expect(resumed.run.procedureId).toBe(AGENT_PROCEDURE.procedureId);
+    // A new Run that names the one it continues — its own id, its own attempt.
+    expect(resumed.run.runId).not.toBe(priorRunId);
+    expect(resumed.run.resumesRunId).toBe(priorRunId);
+    expect(resumed.run.attempt).toBe(2);
+
+    // The command was re-run, always: its report is not product truth and the
+    // tree it wrote is nowhere on the record.
+    expect(commands.calls).toBe(1);
+
+    const replayed = resumed.steps.filter((step) => step.replayedFrom !== undefined);
+    const reRun = resumed.steps.filter((step) => step.replayedFrom === undefined);
+    expect(replayed).toHaveLength(1);
+    expect(replayed[0]?.stepId).toBe('name-verifying-tests');
+    expect(replayed[0]?.replayedFrom).toEqual({ runId: priorRunId, stepIndex: 2 });
+    expect(replayed[0]?.action).toContain('No model was invoked');
+    // The prior Run's execution travels verbatim, so the record never claims a
+    // model was consulted here.
+    expect(replayed[0]?.execution?.modelId).toBe('recorded.no-model-invoked');
+    // The command step and the Check step: both this Run's own.
+    expect(reRun.map((step) => step.executor)).toEqual(['command', 'check']);
+  });
+
+  it('carries no verification: every Check result is the resumed Run’s own', async () => {
+    const { ports, priorRunId } = await interruptedRun();
+    const resumed = await startRunCommand(
+      { ...ports, checks: new StubCheckEvaluator(), models: new UnavailableModelInvocation() },
+      { ...TEST_ENVELOPE, idempotencyKey: 'idem-resume' },
+      { resumeRunId: priorRunId },
+    );
+
+    const state = await readState(ports);
+    const prior = state.runs.get(priorRunId);
+    // The interrupted Run reached no verdict, and still has not.
+    expect(prior?.execution).toBe('interrupted');
+    expect(prior?.checkResults).toHaveLength(0);
+    // Every result the resumed Run reports it produced itself, in this process.
+    expect(resumed.checkResults).toHaveLength(1);
+    expect(resumed.checkResults[0]?.resultId).toBeDefined();
+    expect(
+      state.runs.get(resumed.run.runId)?.checkResults.map((result) => result.resultId),
+    ).toEqual(resumed.checkResults.map((result) => result.resultId));
+  });
+
+  it('records the step indices as its own, running 1..n from the start', async () => {
+    const { ports, priorRunId } = await interruptedRun();
+    const resumed = await startRunCommand(
+      { ...ports, checks: new StubCheckEvaluator(), models: new UnavailableModelInvocation() },
+      { ...TEST_ENVELOPE, idempotencyKey: 'idem-resume' },
+      { resumeRunId: priorRunId },
+    );
+    expect(resumed.steps.map((step) => step.stepIndex)).toEqual([1, 2, 3]);
+  });
+
+  /**
+   * Invariant 4, in a form it has not been exercised in: a Case Decision
+   * authorises *work on this Case*, not one Run — so a continuation cites the
+   * **latest** acceptance, read fresh, and the record shows both. Citing the
+   * prior Run's Decision would be the leak: an acceptance a human has since
+   * superseded would keep authorising work.
+   */
+  it('cites the Case’s latest Decision, which may not be the one it continues', async () => {
+    const { ports, caseId, priorRunId } = await interruptedRun();
+    const superseding = await acceptCaseCommand(
+      ports,
+      { ...TEST_ENVELOPE, idempotencyKey: 'idem-supersede' },
+      { caseId, reasonCode: 'scope-confirmed' },
+    );
+
+    const resumed = await startRunCommand(
+      { ...ports, checks: new StubCheckEvaluator(), models: new UnavailableModelInvocation() },
+      { ...TEST_ENVELOPE, idempotencyKey: 'idem-resume' },
+      { resumeRunId: priorRunId },
+    );
+
+    const state = await readState(ports);
+    expect(resumed.run.decisionId).toBe(superseding.decision.decisionId);
+    expect(resumed.run.decisionId).not.toBe(state.runs.get(priorRunId)?.record.decisionId);
+  });
+
+  it('records its own source revision rather than inheriting one, and refuses no drift', async () => {
+    const { ports, priorRunId } = await interruptedRun();
+    const resumed = await startRunCommand(
+      {
+        ...ports,
+        checks: new StubCheckEvaluator(),
+        models: new UnavailableModelInvocation(),
+        // The tree moved between the interruption and the continuation. Every
+        // consequence of that passes through a Check, and every Check is
+        // re-evaluated against the tree this Run actually ran on — so C4 is
+        // satisfied and revision drift does not refuse (ADR-0034 D-E).
+        sourceRevision: { read: async () => ({ head: '1'.repeat(40), dirty: true }) },
+      },
+      { ...TEST_ENVELOPE, idempotencyKey: 'idem-resume' },
+      { resumeRunId: priorRunId },
+    );
+    expect(resumed.run.sourceRevision).toEqual({ head: '1'.repeat(40), dirty: true });
+    const state = await readState(ports);
+    expect(state.runs.get(priorRunId)?.record.sourceRevision).toEqual({
+      head: 'f'.repeat(40),
+      dirty: false,
+    });
+  });
+
+  it('leaves the interrupted Run’s recorded lines exactly as they were', async () => {
+    const { ports, priorRunId } = await interruptedRun();
+    const before = (await ports.ledger.read()).map((event) => JSON.stringify(event));
+    await startRunCommand(
+      { ...ports, checks: new StubCheckEvaluator(), models: new UnavailableModelInvocation() },
+      { ...TEST_ENVELOPE, idempotencyKey: 'idem-resume' },
+      { resumeRunId: priorRunId },
+    );
+    const after = (await ports.ledger.read()).map((event) => JSON.stringify(event));
+    expect(after.slice(0, before.length)).toEqual(before);
+  });
+
+  /**
+   * Refusal 2, judged **inside the write session**: the state it reads can
+   * change between the lockless read and the transition, and the sweep that
+   * makes an abandoned Run `interrupted` happens in that same session.
+   */
+  it('refuses a Run that already succeeded, at exit 2, having recorded nothing', async () => {
+    const { ports, priorRunId } = await interruptedRun();
+    const resumed = await startRunCommand(
+      { ...ports, checks: new StubCheckEvaluator(), models: new UnavailableModelInvocation() },
+      { ...TEST_ENVELOPE, idempotencyKey: 'idem-resume' },
+      { resumeRunId: priorRunId },
+    );
+    const before = (await ports.ledger.read()).length;
+
+    await expect(
+      startRunCommand(
+        { ...ports, checks: new StubCheckEvaluator() },
+        { ...TEST_ENVELOPE, idempotencyKey: 'idem-again' },
+        { resumeRunId: resumed.run.runId },
+      ),
+    ).rejects.toMatchObject({ exitCode: 2, message: expect.stringContaining('succeeded') });
+    expect((await ports.ledger.read()).length).toBe(before);
+  });
+
+  /**
+   * Refusal 4's product-Procedure case, which is the one that is real rather
+   * than theoretical: a **product-shipped** Procedure whose bytes changed
+   * because the binary was upgraded between the interruption and the
+   * resumption. Nothing else in the product would notice, and it is not
+   * stageable at a packed CLI — so it is proved here, with a doubled
+   * definitions port that loads the same definition at a different digest.
+   */
+  it('refuses a product Procedure whose bytes moved under it, naming both digests', async () => {
+    const { ports, priorRunId } = await interruptedRun();
+    const upgraded: DefinitionSourcePort = {
+      loadProcedure: async (id, version) => ({
+        ...(await ports.definitions.loadProcedure(id, version)),
+        digest: `sha256:${'e'.repeat(64)}`,
+      }),
+      loadCheck: (id, version) => ports.definitions.loadCheck(id, version),
+      loadModelCatalog: () => ports.definitions.loadModelCatalog(),
+    };
+    const before = (await ports.ledger.read()).length;
+
+    await expect(
+      startRunCommand(
+        { ...ports, definitions: upgraded },
+        { ...TEST_ENVELOPE, idempotencyKey: 'idem-resume' },
+        { resumeRunId: priorRunId },
+      ),
+    ).rejects.toMatchObject({
+      exitCode: 2,
+      message: expect.stringContaining(`sha256:${'e'.repeat(64)}`),
+    });
+    expect((await ports.ledger.read()).length).toBe(before);
+  });
+
+  it('refuses a Check whose bytes moved under it, naming the Check and both digests', async () => {
+    const { ports, priorRunId } = await interruptedRun();
+    const upgraded: DefinitionSourcePort = {
+      loadProcedure: (id, version) => ports.definitions.loadProcedure(id, version),
+      loadCheck: async (id, version) => ({
+        ...(await ports.definitions.loadCheck(id, version)),
+        digest: `sha256:${'d'.repeat(64)}`,
+      }),
+      loadModelCatalog: () => ports.definitions.loadModelCatalog(),
+    };
+
+    await expect(
+      startRunCommand(
+        { ...ports, definitions: upgraded },
+        { ...TEST_ENVELOPE, idempotencyKey: 'idem-resume' },
+        { resumeRunId: priorRunId },
+      ),
+    ).rejects.toMatchObject({
+      exitCode: 2,
+      message: expect.stringContaining(GROUNDING_CHECK_ID),
+    });
+  });
+
+  it('refuses a delegated Procedure by name, before anything is loaded or written', async () => {
+    const runLock = new RecordingLock(4242);
+    const ports = await acceptedProject({
+      runLock,
+      scanner: new StubScanner({
+        ...PROPOSAL,
+        commands: { ...PROPOSAL.commands, worker: WORKER_COMMAND },
+      }),
+      definitions: new StubDefinitions(DELEGATION_PROCEDURE),
+      workspace: new StubWorkspace(),
+      checks: new DyingEvaluator(),
+    });
+    const { case: opened } = await walkToAcceptedCase(ports);
+    await expect(
+      startRunCommand(ports, TEST_ENVELOPE, {
+        caseId: opened.caseId,
+        procedureId: DELEGATION_PROCEDURE.procedureId,
+        procedureVersion: DELEGATION_PROCEDURE.version,
+      }),
+    ).rejects.toThrow(/the process died/);
+    const priorRunId = [...(await readState(ports)).runs.keys()][0] ?? '';
+
+    await expect(
+      startRunCommand(
+        ports,
+        { ...TEST_ENVELOPE, idempotencyKey: 'idem-resume' },
+        { resumeRunId: priorRunId },
+      ),
+    ).rejects.toMatchObject({
+      exitCode: 2,
+      message: expect.stringContaining('standalone clone'),
+    });
+  });
+
+  it('refuses an unknown Run id, having read nothing else', async () => {
+    const { ports } = await resumableProject();
+    await expect(
+      startRunCommand(ports, TEST_ENVELOPE, { resumeRunId: 'run-ffffffffffff' }),
+    ).rejects.toMatchObject({
+      exitCode: 2,
+      message: expect.stringContaining('continuity list runs'),
+    });
+  });
+
+  it('refuses a Run whose record carries nothing to continue, printing the fresh-attempt line', async () => {
+    const runLock = new RecordingLock(4242);
+    const ports = await acceptedProject({ runLock, checks: new DyingEvaluator() });
+    const { case: opened } = await walkToAcceptedCase(ports);
+    await expect(startOfficialRun(ports, opened.caseId)).rejects.toThrow(/the process died/);
+    const priorRunId = [...(await readState(ports)).runs.keys()][0] ?? '';
+
+    await expect(
+      startRunCommand(
+        ports,
+        { ...TEST_ENVELOPE, idempotencyKey: 'idem-resume' },
+        { resumeRunId: priorRunId },
+      ),
+    ).rejects.toMatchObject({
+      exitCode: 2,
+      message: expect.stringContaining('A fresh attempt is the same act, and it is the act.'),
+    });
+  });
+
+  it('refuses a Case a later Run has completed', async () => {
+    const { ports, caseId, priorRunId } = await interruptedRun();
+    // A fresh attempt verifies the Case while the interrupted Run stays where
+    // it is. Continuing it afterwards would be authorising nothing.
+    const fresh = await startRunCommand(
+      { ...ports, checks: new StubCheckEvaluator() },
+      { ...TEST_ENVELOPE, idempotencyKey: 'idem-fresh' },
+      {
+        caseId,
+        procedureId: AGENT_PROCEDURE.procedureId,
+        procedureVersion: AGENT_PROCEDURE.version,
+      },
+    );
+    expect(fresh.verification).toBe('passed');
+
+    await expect(
+      startRunCommand(
+        { ...ports, checks: new StubCheckEvaluator(), models: new UnavailableModelInvocation() },
+        { ...TEST_ENVELOPE, idempotencyKey: 'idem-resume' },
+        { resumeRunId: priorRunId },
+      ),
+    ).rejects.toMatchObject({ exitCode: 2, message: expect.stringContaining('a new Case') });
+  });
+
+  it('carries the chain into the run explanation, and marks the replayed step', async () => {
+    const { ports, priorRunId } = await interruptedRun();
+    const resumed = await startRunCommand(
+      { ...ports, checks: new StubCheckEvaluator(), models: new UnavailableModelInvocation() },
+      { ...TEST_ENVELOPE, idempotencyKey: 'idem-resume' },
+      { resumeRunId: priorRunId },
+    );
+    const explanation = await explainRun(ports, resumed.run.runId, {
+      capturePolicy: 'standard',
+      projectRoot: '/tmp/project',
+    });
+
+    expect(validateRecord('run-explanation.schema.json', explanation)).toEqual({ valid: true });
+    expect(explanation['schema_version']).toBe('0.4.0');
+    expect(explanation['resumes_run_id']).toBe(priorRunId);
+    const steps = explanation['steps'] as Record<string, unknown>[];
+    const marked = steps.filter((step) => step['replayed_from'] !== undefined);
+    expect(marked).toHaveLength(1);
+    expect(marked[0]?.['replayed_from']).toEqual({ run_id: priorRunId, step_index: 2 });
+
+    // The Run it continues names no predecessor, and says so by absence.
+    const prior = await explainRun(ports, priorRunId, {
+      capturePolicy: 'standard',
+      projectRoot: '/tmp/project',
+    });
+    expect(prior).not.toHaveProperty('resumes_run_id');
   });
 });
 

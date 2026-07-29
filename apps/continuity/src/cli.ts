@@ -850,13 +850,12 @@ async function dispatch(
         renderRunOutcome(result, options.verbosity),
       );
       // The exit contract is untouched in substance (ADR-0020 D-C): 0 when the
-      // attempt succeeded and its verification passed, or when there was
-      // nothing to run again; 1 for every other typed domain outcome. Only the
-      // words naming the middle state changed.
-      return result.alreadyRun ||
-        (result.execution === 'succeeded' && result.verification === 'passed')
-        ? 0
-        : 1;
+      // attempt succeeded and its verification passed; 1 for every other typed
+      // domain outcome. "There was nothing to run again" still exits 0, and it
+      // still means a Run that already **landed** — it is now read off the two
+      // recorded facts instead of off a boolean that short-circuited them, which
+      // is what made an interrupted Run report success (ADR-0034 D-K).
+      return result.execution === 'succeeded' && result.verification === 'passed' ? 0 : 1;
     }
 
     case 'studio': {
