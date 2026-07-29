@@ -177,14 +177,22 @@ export function baseBranchRelationLines(facts: CandidateBaseFacts): readonly str
 
   if (observed.containsBaseRevision === false && observed.commitsNotOnBaseBranch !== null) {
     const carried = observed.commitsNotOnBaseBranch;
+    // One is the ordinary case, so it gets its own words rather than the plural
+    // ones with a number in front. Found on the first real act, whose readout
+    // said "1 commit … travels with the candidate, and no Check here judged any
+    // of them" — a sentence about one thing, written for several.
     const counted =
       carried === 1
         ? '1 commit already in this repository travels'
         : `${carried} commits already in this repository travel`;
+    const judged =
+      carried === 1
+        ? 'no Check here judged it. Counting it is not verifying it.'
+        : 'no Check here judged any of them. Counting them is not verifying them.';
     return [
       `${built} on this branch that revision does not already have.`,
       `${reported} and that revision does not contain it: ${counted} with the candidate, and`,
-      'no Check here judged any of them. Counting them is not verifying them.',
+      judged,
       'Pushing your own base branch before you start a Run is what avoids this; it does not change',
       'a pull request that is already open.',
       PROVIDER_RENDERS_ITS_OWN_PAGE,

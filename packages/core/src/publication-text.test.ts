@@ -54,13 +54,21 @@ describe('what a published candidate says about how much of it was verified', ()
     expect(text).toContain('does not change a pull request that is already open');
   });
 
-  it('says one commit, singular, when exactly one came along', () => {
+  /**
+   * One is the ordinary case, and it is the one the first real act produced.
+   * That act's readout read "1 commit … travels with the candidate, and no Check
+   * here judged any of them" — a sentence about one thing, written for several.
+   */
+  it('says one commit, singular, when exactly one came along — and stays singular after', () => {
     const text = said({
       sha: 'c18c6e2e1d0f9a8b7c6d5e4f3a2b1c0d9e8f7a6b',
       containsBaseRevision: false,
       commitsNotOnBaseBranch: 1,
     });
     expect(text).toContain('1 commit already in this repository travels');
+    expect(text).toContain('no Check here judged it. Counting it is not verifying it.');
+    expect(text).not.toContain('any of them');
+    expect(text).not.toContain('Counting them');
   });
 
   /**

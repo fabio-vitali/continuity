@@ -1,0 +1,149 @@
+{
+  "title": "Increment 28 is complete: what a person is asked to review",
+  "intended_outcome": "Every fact increment 28 can decide about itself holds, recorded with Proof in the immutable ledger. The claim starts by admitting something a real act exposed: Continuity's pull request told a reviewer one thing and showed them another. The body it wrote for pull request #44 said \"1 file, +3 -0\"; the page it was printed on said 6 files changed, across 3 commits. Both were correct and they measured different things — the scope Check bounds what the delegated worker changed inside Continuity's own clone against the revision that clone was made from, and a pull request is a diff against whatever the provider's base branch holds. They are the same object only when the base branch already contains that revision, and using Continuity is what makes them differ, because every Signal recorded and every Brief, Procedure, Case and Run committed is a commit in the consumer's own tree while pushing the base branch is the one thing this product refuses to do for the operator. So the gap grows with use rather than shrinking with time.\n\nThis increment adds one bounded provider READ — the sha the provider reports at the base branch the target already resolved, bounded at its only entry point by its own assertion, while the write surface stays exactly two operations — and one bounded read-only git question asked in the consumer's own repository: does that revision contain the one the candidate was built on, and if not, how many commits does the second have that the first does not. All three facts are recorded under publication_result.observed.base_branch, unknown is a recorded value and never a zero, and the sentence four surfaces print is derived from them and stored nowhere. It also narrows what travels: the candidate commit is now built from the observed index tree with base_revision as its only parent, so the published branch carries exactly one commit that revision does not, whatever the worker did to the clone's own history — a worker's own commit messages and chosen author names cannot reach a provider under Continuity's name. A seventeenth wording rule keeps every surface from turning any of it into a badge, rule 3 gained the clause that keeps it true, and four phrases a renderer would have to invent are now refused. The event envelope moved to 0.9.0 and the run explanation to 0.5.0, both purely additive, each decided by applying ADR-0025's documented rule as a check rather than by arguing it.\n\nAnd the honest half is said in the same breath as the headline, everywhere: this adds an observation and never an enforcement. The carried commits are still unverified, Continuity still does not read them, and it still publishes anyway. Counting them is not checking them. It refuses nothing, retargets nothing and rebases nothing, because a cleaner diff bought by rebuilding on an untested base would trade the strongest guarantee this product has for a presentational one. It also never predicts what a provider's page will show: measured on #44, advancing the base branch changed what a live comparison reported and did not change what the pull request showed. The only cure for the gap is the operator's own push of their own base branch, which the product will not perform and now says so.\n\nNothing this increment builds can bite on this repository's own ledger: its recipe is [command -> check] with no delegation step and no publish step, and it has never been published and has no upstream. So there are eleven facts and no twelfth, and the product says that instead of inventing a Procedure to make it look otherwise.",
+  "completion_conditions": [
+    {
+      "condition_id": "records-validate",
+      "statement": "The committed self-hosting records validate against the published schemas.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the committed self-hosting records validate against the published schemas"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "procedures-match-acceptance",
+      "statement": "Every committed project Procedure still hashes to the digest its acceptance recorded.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "every committed project Procedure is valid, non-mutating, and still matches its acceptance"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "cases-match-ledger",
+      "statement": "Every committed Case proposal matches the Case the ledger opened from it.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "every committed Case proposal matches the Case the ledger opened from it"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "adr-present",
+      "statement": "The increment ADR is present and at the status this increment expects.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the increment ADR is present and at the status this increment expects"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "adr-phase-agree",
+      "statement": "The operating contract phase and the increment ADR name the same increment.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the operating contract phase and the increment ADR name the same increment"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "guards-pass",
+      "statement": "The boundary guards pass over the committed repository — eighteen of them now, and guard 1 still at zero exceptions.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the boundary guards pass over the committed repository"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "nothing-uncommitted-outside-continuity",
+      "statement": "Nothing outside .continuity is uncommitted in the working tree.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "nothing outside .continuity is uncommitted in the working tree"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "branch-not-published",
+      "statement": "The increment branch has no upstream and no tag at its head. This repository publishes nothing, and the one real act this increment performed was on a consumer's repository and not on this one.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the increment branch has no upstream and no tag at its head"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "profile-matches-acceptance",
+      "statement": "The committed Project Profile still matches its acceptance.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the committed Project Profile still matches its acceptance"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "rescan-proposes-no-change",
+      "statement": "A fresh deterministic scan proposes no change to the accepted Project Profile.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "a fresh deterministic scan proposes no change to the accepted Project Profile"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "ledger-history-append-only",
+      "statement": "Every committed ledger revision is a byte-prefix of its successor within its format epoch, across exactly one digest-linked seam. This increment's schema moves were additive and touched no envelope shape, so the seam count stays at one.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "every committed ledger revision is a byte-prefix of its successor within its format epoch, across exactly one digest-linked seam"
+          }
+        }
+      ]
+    }
+  ]
+}
