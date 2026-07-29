@@ -160,7 +160,13 @@ export async function requireAcceptedProfile(ports: ApplicationPorts) {
 /**
  * A Run is recorded as interrupted when its execution is `pending` **and no live
  * run lock exists** (ADR-0030 D-C). Recording it is the honest alternative to
- * leaving a Case wedged; resuming it is deferred.
+ * leaving a Case wedged.
+ *
+ * From increment 26 it is also what makes a **continuation** possible, and the
+ * ordering matters: this sweep runs **before** a write session's body, so by the
+ * time `run start --resume` judges whether the Run it names may be continued, a
+ * dead Run is already `interrupted` and a live one has refused the run lock at
+ * exit 3 by name (ADR-0034 D-G, D-J).
  *
  * That second clause is the whole of C3's correctness, and it is one clause
  * moving from implicit to explicit. Until increment 22 the rule read "pending"

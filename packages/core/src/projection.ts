@@ -455,11 +455,15 @@ export function reduce(state: ProjectionState, event: DomainEvent): ProjectionSt
       };
     }
 
-    // Resume is **not implemented yet**, so an interrupted Run is terminal here.
-    // Its Case was already open and accepted, and stays so — a fresh attempt
-    // needs nothing undone. This is an implementation gap against invariant 5,
-    // not the shape the product means to keep: the owner settled that on
-    // 2026-07-29 by keeping the invariant and requiring the mechanism.
+    // An interrupted Run is **terminal, and stays terminal after resume**
+    // (ADR-0034 D-C). Its Case was already open and accepted, and stays so.
+    //
+    // A continuation does not reopen this record: `continuity run start
+    // --resume` opens a **new** Run carrying `resumesRunId`, so every fact this
+    // one states — when the attempt ended, who ran it, which revision it ran
+    // against — stays exactly as true as it was. On an append-only ledger that
+    // is not the smaller choice but the only honest one, and it is why the
+    // projection's shape did not have to change at all.
     case 'run.interrupted': {
       const run = requireRun(state, event.data.runId);
       return {

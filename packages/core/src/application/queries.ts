@@ -719,7 +719,10 @@ function describeEvent(type: string, stepId: string | undefined): string {
     case 'run.failed':
       return 'Execution could not continue and produced no verifiable report.';
     case 'run.interrupted':
-      return 'The process that owned this Run exited. Resume is not implemented yet.';
+      return (
+        'The process that owned this Run exited. This record is terminal: a continuation is ' +
+        'a new Run that names this one, and never an append to it.'
+      );
     case 'case.completed':
       return 'Every declared completion condition was verified with Proof.';
     case 'case.blocked':

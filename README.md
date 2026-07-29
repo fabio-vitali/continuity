@@ -46,6 +46,21 @@ maturation of the project's own guardrails — with no autonomous learning and n
 > leaked and no fallback). This repository's own ledger also carries its first externally answered
 > Case, answered by the implementation session itself through the public surface. See
 > [ADR-0012](docs/decisions/0012-the-agent-surface-and-the-live-path.md).
+>
+> **Runtime increment 26 — durable Run resumption.** A Run whose process dies can now be
+> **continued**, and the whole of the design is what a continuation may not carry. It is a
+> **new** Run that names the one it continues — its own id, its own attempt number, its own
+> record — bound to the same Case, the same Procedure version and the same Check digests, and
+> authorised by the Case's **latest** Decision read fresh. It carries exactly one kind of thing:
+> a **recorded answer**, because that is the only thing this product writes down whole. Every
+> command is re-run and every Check is re-evaluated, so **no verification is ever carried across**
+> — which means a continuation can end worse than a fresh attempt and can never end better than
+> the Checks say. A Run whose Procedure delegates or publishes **cannot be continued at all** and
+> refuses by name: the standalone clone is destroyed with the Run and no record can rebuild it,
+> and publishing is an effect outside this machine under a permission an observation spends. No
+> surface offers a resume control — a Run is work rather than a Decision — and where a Run cannot
+> be continued the surface prints the fresh-attempt line and says why. See
+> [ADR-0034](docs/decisions/0034-durable-run-resumption.md).
 
 ## The product in one minute
 
@@ -71,9 +86,9 @@ pnpm install --frozen-lockfile
 pnpm demo
 ```
 
-`pnpm demo` packs the real artefact, installs it into thirteen throwaway projects — seven copies of
-Tiny Orders, two shaped like Nestfolio's real declaration, and four synthetic twins built on the
-spot as git repositories — and narrates what happens: a Signal arrives, a human writes and accepts a
+`pnpm demo` packs the real artefact, installs it into twenty-three throwaway projects — thirteen
+copies of Tiny Orders, three shaped like Nestfolio's real declaration, and seven synthetic twins
+built on the spot as git repositories — and narrates what happens: a Signal arrives, a human writes and accepts a
 Case, one authorized Run executes the project's own declared test command, and a Check decides the
 outcome.
 

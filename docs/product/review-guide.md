@@ -1,7 +1,7 @@
 # Product Review Guide — reading the record
 
 > Status: **current**, from increment 23 (ADR-0031), revised at increment 25
-> (ADR-0033). It replaces the Stage-0 guide, which walked a **fixture** prototype
+> (ADR-0033) and again at increment 26 (ADR-0034). It replaces the Stage-0 guide, which walked a **fixture** prototype
 > through a scenario library. That prototype and its whole fixture domain model
 > were retired: they simulated transitions the runtime cannot produce, so nothing
 > seen in them was evidence about the product. There is one Studio now, it renders
@@ -66,6 +66,17 @@ permission to publish, accept a Procedure, a Brief or a Profile, record a Signal
 or reach a provider. Where the record shows one of those awaiting a person, the
 page prints the CLI line and says **why** it is a line rather than a control.
 
+**Continuing an interrupted Run is one of those, and it is worth being precise
+about why** (increment 26). Since ADR-0034 a Run whose process died can be
+continued — that mechanism is real, and the page will now print
+`continuity run start --resume <run-id>` where the record holds something a
+continuation can carry. It is still a **printed line and never a control**, and
+the reason is not that the semantics are missing: it is that **a continuation is
+a Run, and a Run is work rather than a Decision.** Where a Run cannot be
+continued at all — its Procedure delegates or publishes, or its record holds
+nothing to carry — the page prints the fresh-attempt line instead and says
+**why**. Never a disabled control, and never silence.
+
 That is the honest limit of this surface, and it is worth stating before
 reviewing it: **somebody who will not use a command line can now give Continuity
 the judgment it asks them for — and still cannot start the work.** A Run is begun
@@ -107,7 +118,12 @@ dashboard usually lies:
   page a server produced at a moment from a record it read then — and nothing on
   it reads as live in either;
 - the one **control names the act it records**, never the judgment it represents,
-  and no act the surface cannot perform is ever offered as one.
+  and no act the surface cannot perform is ever offered as one;
+- a **continued Run reads as a new Run** that names the one it continues, never
+  as the same Run and never as one "still running"; a step it **carried** says so
+  and names where it came from; a step it **ran** is its own; and a carried
+  answer is never rendered as re-verified, because the Check that read it is this
+  Run's own.
 
 ## Questions worth answering
 

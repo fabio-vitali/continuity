@@ -103,9 +103,20 @@ Automation through step 2 does not confer permission for step 4.
    retry, pause, request a Decision, create a sub-case, or emit a feedback
    Signal.
 
-Resuming an interrupted attempt preserves its `run_id`. Beginning a distinct
-attempt creates a new Run and preserves the relationship to prior attempts.
-Detailed retry semantics remain an engine design decision for a later stage.
+**Resuming an interrupted attempt creates a new Run that names the one it
+continues** (increment 26, ADR-0034 D-C). This paragraph read "resuming an
+interrupted attempt preserves its `run_id`" until the mechanism was built, and
+the built mechanism decided otherwise, for reasons the ADR states: the Run record
+names the `started_by`, `trace_id`, `correlation_id` and `source_revision` of the
+**first** process, and `run.interrupted` already recorded when that attempt
+ended — so a second process appending under one id would put a different actor's
+work under the first actor's name, and would make one record name two revisions.
+Preserving the id is admissible only under an execution epoch, a fencing epoch,
+leases and a supervisor, which are deferred whole. The relationship to prior
+attempts is preserved either way, and here it is preserved explicitly: the new
+Run carries `resumes_run_id`, one hop backwards, and every record already written
+stays exactly as true as it was. Detailed retry semantics remain an engine design
+decision for a later stage.
 
 Each `agent` step records, as structured inputs, the model and effort chosen for
 it and the context composed for it. The choice follows a cheapest-adequate rule:

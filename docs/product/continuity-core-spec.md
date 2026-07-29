@@ -183,6 +183,16 @@ It is a PID file and not a lease: no renewal, no fence, no expiry, and no second
 coordinate with. One human, one machine, one run at a time. What this does **not** buy is
 concurrent runs, which stay refused (§7 entry 2's machinery half).
 
+**An interrupted run stays interrupted, and a continuation is a new run naming it**
+(increment 26, ADR-0034). `run.interrupted` is terminal and nothing reopens it: `continuity
+run start --resume <run-id>` opens a **new** run, with its own id and its own attempt
+number, carrying `resumes_run_id`. That is not the smaller choice — it is the only
+representation in which every record already written stays true about when its attempt
+ended, who ran it, and which revision it ran against. Continuing under one id would need
+an execution epoch, a fencing epoch, leases and a supervisor, which is entry 2's machinery
+half with its trigger unfired; the catalog's own fallback is a new run linked to its
+predecessor, and that is what this is.
+
 ### 4.3 Authority: two approvals, and what actually binds them
 
 Two approvals exist, both already shipped. It is worth being exact about what carries
@@ -257,7 +267,11 @@ interrupted) and a **verification outcome** (pending, passed, failed) as separat
 on the Run, with lifecycle derived, is a schema change rather than a naming, and it
 rides C2. What the core deletes outright is the `unknown`/`inconclusive`/reconciliation
 vocabulary: a synchronous runner observes its own child, and a crash is `interrupted`
-with the human present.
+with the human present. That deletion has now survived a third re-examination, at the
+moment resume arrived (§8). **`interrupted` stays terminal after increment 26**: a
+continuation does not reopen it, and the record therefore never has to say what a run was
+doing when it died — every step whose transition is missing is redone, and every step kind
+that is redone is one a fresh attempt redoes anyway.
 
 ### 4.5 Verification
 
@@ -277,6 +291,16 @@ six-dimension assurance profile is deferred behind a dispute that has never happ
 (§7 entry 14). Execution success completing a Case is already structurally impossible in
 the shipped chain: the engine reaches `case.completed` only through Check results, never
 through an exit code.
+
+**Nor is a verification ever carried across a continuation** (increment 26, ADR-0034). A
+resumed run completes a Case only through Checks **it** ran itself, against the report it
+holds — carrying a recorded Check result forward is refused permanently rather than
+deferred, because it is invariant 6 negated: a Case would complete on evidence read by a
+process that died. The one thing a continuation does carry, a recorded answer, is
+therefore checked against the redone command's report, so a carried answer that no longer
+holds up fails its Check exactly as an invented one would. The revision a resumed run
+records is **its own**, read fresh; the run it continues keeps the one it recorded, and no
+surface compares them — wording rule 3 stands.
 
 ### 4.6 External effects: two, named before the run
 
@@ -680,6 +704,24 @@ for that row — "use only to stop the legacy writer during cutover; never trans
 into a live v2 claim" — is migration guidance for a cutover that is not happening. The
 row stays on this list, with the supervisor (entry 2), unchanged.
 
+**Those three were re-read again in increment 26 — the increment that gives an
+interrupted Run a way to be continued, which is exactly the code beneath them — and all
+three stand** (ADR-0034 D-R). `context.ts`'s sweep is what makes "interrupted" an
+observation rather than an inference, and a continuation is judged **after** it inside the
+same session; `runs.ts` gains the resume path, which runs no model at all for a replayed
+step and holds no lock across anything it did not already hold one across; `lock.ts` is
+unchanged, and a resumption is refused at exit 3 by the same run lock that refuses a
+second Run.
+
+**And one more row was re-read at the one moment it names.** `identity.ts`'s row —
+_"deterministic order-sensitive IDs are unsafe after persistent restart"_ — was disposed
+of before; increment 26 is the first increment in which "after persistent restart" is a
+path the product actually takes, so it was read again there and **stays disposed of**. A
+resumed Run mints a fresh seed and a fresh id, exactly as any Run does; the same
+idempotency key re-minting the same id is the **retry** path, and that path is the one
+ADR-0034 D-K corrected — `alreadyRunResult` now reports a Run's recorded execution and
+verification instead of reporting an interrupted Run as a success.
+
 ## 6. The destination — Flow 1 in core form
 
 > **Status, 2026-07-28: every owner-fireable trigger on this path is fired, and all four
@@ -869,6 +911,20 @@ invariant 7 has never been demonstrated and, as the product ships, the poll **ca
 demonstrate it — a fact that deserves a row with a trigger rather than a silence
 (ADR-0032 D-L).
 
+**Increment 26 read entries 1, 2, 3, 4, 6, 15 and 18 again and changed none of them**
+(ADR-0034 D-A). Durable Run resumption is not a §7 entry at all — it is the development
+loop's **build-order step 7**, a destination the product committed to rather than one it
+decided not to build — and what it deferred beside it went into the same build order as
+**step 8**: resuming a delegated Run, and the candidate-ref inheritance that would make
+resuming a publishing one safe. Two things it could carry are refused **permanently, with
+no trigger**: a `command` step's report out of `.continuity/evidence/`, because no Run
+outcome may ever depend on git-ignored optional telemetry, and a **Check result**, because
+that is invariant 6 negated. Entry 2's machinery half absorbed two more without its
+wording moving: continuing under one `run_id`, and reaping a killed Run's orphaned command
+process group. Entry 6's broker apparatus already carried the trigger for the publish
+window (§4.5), and its wording did not move either. **Nothing was removed from the ledger,
+and no trigger was rewritten.**
+
 | #   | Deferred mechanism (catalog ref)                                                                                                                                            | Simplest stand-in today                                                                                                                                                                                                                    | Trigger that re-admits it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | 1   | Private bare-Git state channel, CAS acceptance, 20-gate Stage-0 spike, migration seal/genesis (R1 §6, §16, §19.1)                                                           | JSONL ledger + atomic append + fail-closed replay + owner-committed byte-prefix chain (ADR-0022); the size bound named in §4.1 is not yet built                                                                                            | An accepted fact is lost or corrupted; **or** a consumer not owned by us declines to carry `.continuity/` in its tree; **or** append/replay exceeds one second on real history                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
@@ -923,7 +979,16 @@ deferral ledger and have no trigger.
   release that used to make "is this run alive?" unanswerable. It is answerable — "does a
   live run lock exist on this machine" has two answers — and the residual, a pid reused
   after a crash, leaves a run honestly `pending` until it is swept rather than in an
-  unknown state. Nothing detaches, so nothing needs a third word.
+  unknown state. Nothing detaches, so nothing needs a third word. **Re-examined a third
+  time in increment 26 — the increment that built resume, which is the first mechanism
+  with a real claim on this vocabulary — and the deletion stands** (ADR-0034 D-I): the
+  vocabulary exists for a system that must ask _"what happened?"_ about work it did not
+  observe, and this product's resume never asks that. It asks _"what is on the record?"_,
+  which C1 made exactly answerable by persisting one transition per line; everything not
+  on the record is redone. The one place a third word would bite is a publish step whose
+  outcome may genuinely be unknown, publish is refused by a continuation, and when it
+  arrives the vocabulary it wants is entry 6's outbox and reconciliation rather than a
+  status enum — a record of the effect, not a word for not having one.
 - **The fixed 17-kind Attention taxonomy** — kinds are enumerated from facts the core
   emits (~5), not designed in advance; a taxonomy of states the product cannot produce
   is documentation debt. **Re-examined in increment 23 — the increment that shipped the
@@ -1083,25 +1148,74 @@ This is now **§7 entry 19**, with its own trigger: the first time a Run's own o
 re-enter the Inbox without a human retyping it. Until then, invariant 7 is a rule about a
 mechanism that does not exist, and no report may present it as exercised.
 
-**Invariant 5 says a Run is "one durable, resumable attempt", and resume is not
-implemented.** A Run that loses its process is swept and recorded `interrupted`, and the
-honest next act is a **fresh attempt** — which is what Studio's printed line says and what
-every surface offers. Nothing resumes anything. This was recorded in increment 24 as a
-discrepancy between the operating contract's durable invariant list and the product
-rather than edited away, because changing a durable invariant is a product decision.
+**Invariant 5 says a Run is "one durable, resumable attempt", and until increment 26
+resume was not implemented.** That gap was recorded in increment 24 as a discrepancy
+between the operating contract's durable invariant list and the product rather than
+edited away, because changing a durable invariant is a product decision.
 
 **It was settled on 2026-07-29, and settled the harder way** (ADR-0033, "After the
 report"). The owner kept the invariant and required the mechanism: _"'Resumable' is not
 incidental wording here; it is part of the intended semantics of a durable Run. The fact
 that the mechanism is still missing should be treated as an implementation gap, not
-resolved by weakening the invariant to match the current implementation."_ So this is no
-longer a trade this document knowingly makes — **it is an implementation gap with a
-name**, and it is the destination of increment 26. Until the semantics are real, every
-surface keeps offering a fresh attempt and says that resume is **not implemented yet**;
-no surface exposes a resume action, because a control over a mechanism that does not
-exist is the class of claim wording rule 13 refuses. What remains a trade in the
-meantime is the honest one: **a Run whose process dies is lost work, and the next act
-redoes all of it.**
+resolved by weakening the invariant to match the current implementation."_ **Increment 26
+built it** (ADR-0034), and what follows are the narrower truths that replace the
+sentences above.
+
+**What a continuation carries: a recorded answer, and nothing else.** A step is resumable
+exactly when everything a later step needs from it is on the record, and that sorts all
+five executors without a special case. An `inference` step's answer is on the record —
+whole, schema-validated, in `run.step.completed` — so it is **replayed**, always, and no
+model is invoked for it. A `command` step is **re-run**, every time: its report is
+git-ignored local evidence and the tree it wrote is nowhere on the record. A `check` step
+is **re-evaluated**, every time, and that is invariant 6 rather than caution — **no
+verification is ever carried across a continuation.** A `delegation` step and a `publish`
+step are **refused by name**.
+
+**What a resumed Run is.** A **new Run** with its own id, attempt number, `started_at`,
+`started_by`, `source_revision`, `trace_id`, `correlation_id` and `decision_id`, carrying
+one field — `resumes_run_id` — that names the Run it continues. `run.interrupted` stays
+terminal and every existing record stays exactly as true as it was: on an append-only
+ledger, "continued" cannot mean "the record grows after it ended" without the record lying
+about when the attempt ended, who ran it, and what tree it ran against. It is bound to the
+Case, the Procedure version and the Check digests the prior Run pinned — any difference
+refuses before anything runs — and authorized by the Case's **latest** Decision, read
+fresh, which may not be the one it continues.
+
+**The consequence, and it is correct rather than a defect:** a replayed answer is checked
+against the **redone** command's report. If the report moved, the grounding Check fails,
+the Case is not verified, and the honest next act is a fresh attempt. **A resumption can
+end worse than a fresh attempt would, and it can never end better than the Checks say.**
+
+**What is still lost work, said as plainly as the sentence it replaces:** **a delegated
+Run's work.** The standalone clone is created in temporary space, its path is never
+persisted, and it is destroyed when the Run ends, so nothing on the record can rebuild it
+— a continuation would have to redo the delegation, which is a fresh attempt wearing a
+better word. Resuming one is **build-order step 8** in the development loop's §3, not a §7
+deferral entry, because it is a destination the product has committed to. Publishing rides
+the same step and is unreachable without it, since a publish step structurally requires a
+delegation step before it.
+
+**No surface exposes a resume control, and the rule that keeps it off the page is not the
+absence of semantics** — those are real from increment 26. It is ADR-0033's own cut, with
+its own trigger unchanged: **a resumed Run is a Run, and a Run is work rather than a
+Decision.** Studio prints the line and says why it is a line, and where a Run cannot be
+continued it prints the fresh-attempt line and says **why**.
+
+**Two trades this mechanism does not close, and one it does not create.** The **orphaned
+process group**: when a Run's process is killed, its declared command's process group
+survives it — C7 spawns detached precisely so a timeout can take the tree — so a
+resumption started promptly can put a second copy of that command beside one still
+running, and Continuity can see neither. That is true of a **fresh attempt** today, word
+for word; resume changes only how quickly a person is likely to do it, and reaping it
+needs the supervisor (§7 entry 2). The **publish window**: if a process died between the
+provider confirming a push and the transition being appended, the ledger records no
+publish step, the grant reads standing, and a branch exists on the provider — so §4.3's
+"one human act, one published candidate" is narrower than it reads, closing the
+interleaving where the publish step _was_ recorded. What closes the other one is the rule
+build-order step 8 carries — a resumed attempt of a publishing Run inherits the prior
+Run's candidate ref, so the existing `ls-remote` preflight refuses and names the branch —
+and it needs no new deferral entry, because §7 entry 6's broker apparatus already carries
+the trigger: _the first effect whose outcome was lost or double-applied_.
 
 Two of them narrowed when §5 landed: C1 made a truncated tail transition-atomic rather
 than merely line-atomic, and C6 closed the acceptance window. Neither removes the

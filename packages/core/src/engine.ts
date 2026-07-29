@@ -673,8 +673,19 @@ export function failRun(
 }
 
 /**
- * A Run left `running` by a process that is gone. It is recorded and explained;
- * resuming it is deferred, so the Case returns to `ready` for a fresh attempt.
+ * A Run left pending by a process that is gone. It is recorded and explained,
+ * and the record is **terminal**: nothing reopens it.
+ *
+ * Its Case is untouched — it was open and accepted before, and it stays open and
+ * accepted, so the next act needs nothing undone. (Until increment 16 that
+ * sentence read "the Case returns to `ready`"; `ready` has not been a state
+ * since ADR-0024 split the fused stage into two facts.)
+ *
+ * From increment 26 the next act may be a **continuation** rather than only a
+ * fresh attempt: `continuity run start --resume <run-id>` opens a new Run naming
+ * this one and replays the steps whose whole contribution is on the record
+ * (ADR-0034). What it may not do is append to this Run, which is why this
+ * transition needs no counterpart.
  */
 export function interruptRun(
   state: ProjectionState,

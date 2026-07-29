@@ -197,6 +197,25 @@ recorded reason but may not silently drop:
 7. **Durable Run resumption**: invariant 5 says a Run is "one durable,
    **resumable** attempt", and resume is not implemented. **Required, and
    settled by the owner on 2026-07-29** — see §4 below. **Increment 26.**
+   **Landed, increment 26** (ADR-0034). A continuation is a **new Run that names
+   the one it continues**, carrying a recorded inference answer and nothing else;
+   every command is re-run and every Check re-evaluated, so no verification is
+   ever carried across. `run.interrupted` stays terminal and no record was
+   rewritten. Invariant 5 is exercised **in part**: not for delegated or
+   publishing Procedures, which refuse by name;
+
+8. **Resuming a delegated Run**: reconstructing the standalone clone from the
+   recorded base revision and the observed patch, so a worker's minutes are not
+   paid twice — and with it the rule that makes resuming a **publishing** Run
+   safe, which rides the same step because a publish step structurally requires a
+   delegation step before it: **a resumed attempt of a publishing Run inherits
+   the candidate ref of the Run it continues**, so the existing `ls-remote`
+   preflight refuses instead of pushing a second branch under one grant.
+   **Queued**, for the same reason resume itself was not a §7 entry: invariant 5
+   is not fully implemented until delegated Runs resume, and a destination the
+   product has committed to does not belong in a ledger of things it decided not
+   to build. (ADR-0034 D-A cuts 1 and 2. The rule above is **stated and none of
+   it is built**.)
 
 An increment that lands one of these lands it in the **minimal form §6
 describes**, not the catalog's full apparatus. That constraint is what makes
@@ -236,6 +255,21 @@ the sequence fast rather than merely ambitious.
 product has decided _not_ to build until a trigger fires. This is the opposite: a
 destination the product has committed to, and it belongs in the build order above
 beside the six that came before it.
+
+**Landed on 2026-07-29, in increment 26** (ADR-0034), and the three points above
+are met in order: the invariant is unchanged and the durable list still says
+`resumable`; the semantics were defined by the increment-26 design session before
+one line was built; and **no resume control is exposed on any surface** — which
+is now true for a different reason than it was, and the difference matters. It is
+no longer "the mechanism does not exist". It is ADR-0033's own cut, unchanged and
+with its own trigger: **a resumed Run is a Run, and a Run is work rather than a
+Decision.** A future session reading "the semantics are real" must not read it as
+permission.
+
+What is **not** done, and is named in the same breath every time: invariant 5 is
+exercised **in part**. A Run whose Procedure declares a `delegation` or `publish`
+step cannot be continued and refuses by name, so a delegated Run's work is still
+lost. That is build-order step 8 above.
 
 ## The cadence
 
