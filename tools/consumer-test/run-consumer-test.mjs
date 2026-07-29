@@ -329,7 +329,7 @@ function runScenario(scenario, tarball) {
     validate('run-explanation.schema.json', explanation) === null,
     String(validate('run-explanation.schema.json', explanation)),
   );
-  check('the explanation is at schema_version 0.4.0', explanation.schema_version === '0.4.0');
+  check('the explanation is at schema_version 0.5.0', explanation.schema_version === '0.5.0');
   check(
     'the explanation omits feedback_safety, because no FeedbackGuard exists',
     !('feedback_safety' in explanation),
@@ -5895,8 +5895,8 @@ async function runAskedToReviewScenario(tarball) {
       'the pull request a stranger reads names the count, and what a person may do about it',
       behind.body.includes('2 commits already in this repository travel') &&
         behind.body.includes('no Check here judged any of them') &&
-        behind.body.includes('before you start a Run') &&
-        behind.body.includes('does not change a pull request that is already open'),
+        behind.body.includes('before you start a Run is what avoids this') &&
+        behind.body.includes('a pull request that is already open'),
       behind.body.split('\n').filter((line) => line.includes('travel'))[0],
     );
     check(

@@ -1,6 +1,7 @@
 # ADR-0035: Verifying That the Change Was Made — Where It Landed, and Never What It Says
 
-- Status: **Proposed** (2026-07-29, awaiting the increment-27 completion report)
+- Status: **Accepted** (2026-07-29; Fabio approved the increment-27 completion
+  report and started increment 28, which is his "go")
 - Date: 2026-07-29
 - Scope: increment 27 — **not a build-order step.** Step 8, resuming a delegated
   Run, stays queued and this increment records **why it is blocked** rather than

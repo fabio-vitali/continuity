@@ -4421,8 +4421,10 @@ async function playScenarioW(tarball) {
         'One more thing changed here, and it is structural rather than a sentence. The branch ' +
           `Continuity published carries exactly ${carried.length} commit that the revision above does not: ` +
           'the change itself, built straight onto that revision. An agent that commits its own ' +
-          'work six times in its own copy still produces one commit here, so an agent’s own ' +
-          'account of its own work never travels to your provider under Continuity’s name.',
+          'work in its own copy, however many times, still produces one commit here — so an ' +
+          'agent’s own account of its own work never travels to your provider under ' +
+          'Continuity’s name. (The scenario above did not need to; the isolated consumer test ' +
+          'stages an agent that commits three times and asserts it at the provider.)',
         '  ',
       ),
     );
