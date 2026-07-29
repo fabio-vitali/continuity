@@ -99,10 +99,24 @@ export function Empty({ children }: { children: ReactNode }) {
   return <p className="empty">{children}</p>;
 }
 
-/** A `<details>` disclosure. Keyboard reachable, and it needs no JavaScript. */
-export function Disclosure({ summary, children }: { summary: ReactNode; children: ReactNode }) {
+/**
+ * A `<details>` disclosure. Keyboard reachable, and it needs no JavaScript.
+ *
+ * `open` is not decoration: rule 13 requires the target's completion conditions
+ * to be **on the screen** when a person chooses to record a Decision about it,
+ * and a collapsed disclosure is not on the screen.
+ */
+export function Disclosure({
+  summary,
+  children,
+  open = false,
+}: {
+  summary: ReactNode;
+  children: ReactNode;
+  open?: boolean;
+}) {
   return (
-    <details>
+    <details open={open}>
       <summary>{summary}</summary>
       <div className="details__body">{children}</div>
     </details>

@@ -1,4 +1,4 @@
-import type { StudioSnapshot } from '@continuity/contracts/runtime';
+import type { StudioSnapshot, StudioSurface } from '@continuity/contracts/runtime';
 
 import { CasesView } from './views/CasesView';
 import { ProjectView } from './views/ProjectView';
@@ -7,23 +7,40 @@ import { SignalsView } from './views/SignalsView';
 import { when } from './lib/format';
 
 /**
- * The whole page: one document, four views, no state, and no controls.
+ * The whole page: one document, four views, and — in served mode — exactly one
+ * control.
  *
- * Nothing here decides anything. There is no button, no form, and no control
- * that records anything, because the surface has no commands at all — which is
- * how invariant 2's line is held here: **structurally**, rather than narrated
- * (ADR-0031 D-K).
+ * **What this surface can do, and what it may never do** (ADR-0033 D-F). It can
+ * record the Decision that accepts a Case the record already shows as awaiting
+ * one. It may never start a Run, grant a permission to publish, accept a
+ * Procedure, a Brief or a Profile, or record a Signal; where the record shows
+ * one of those awaiting a person, the page prints the line and says why it is a
+ * line rather than a control (rule 14). Invariant 2's line is held
+ * **structurally**: the surface cannot invent an act, because the only thing it
+ * can send is one a query derived, and a boundary guard keeps it that way.
  *
- * Rule 10 lives in the masthead: the page says what it is — a snapshot,
- * generated at a moment, from a number of events — and says that re-running the
- * command is the only refresh there is.
+ * Rule 10, amended, lives in the masthead: the page says what it is — a
+ * snapshot, generated at a moment, from a number of events — **and which mode**
+ * it is. Nothing reads as live in either.
+ *
+ * Rule 14's other half is the derived count beside it: a surface that can act
+ * must not hide what it can act on. That is one number, from the derivation the
+ * views already use — not a fifth view, not a filter, not a taxonomy.
  */
-export default function App({ snapshot }: { snapshot: StudioSnapshot }) {
+export default function App({
+  snapshot,
+  surface,
+}: {
+  snapshot: StudioSnapshot;
+  surface: StudioSurface;
+}) {
   const counts = {
     cases: snapshot.cases.length,
     runs: snapshot.runs.length,
     signals: snapshot.signals.length,
   };
+  const awaiting = snapshot.snapshot.awaiting_count;
+  const served = surface.mode === 'served';
 
   return (
     <div className="page">
@@ -37,14 +54,35 @@ export default function App({ snapshot }: { snapshot: StudioSnapshot }) {
         </h1>
         <p className="masthead__meta">
           generated {when(snapshot.snapshot.generated_at)} · {snapshot.snapshot.event_count}{' '}
-          recorded transitions · Continuity {snapshot.snapshot.continuity_version}
+          recorded transitions · Continuity {snapshot.snapshot.continuity_version} ·{' '}
+          <b>{served ? 'served' : 'file'}</b>
+        </p>
+        <p className="masthead__awaiting">
+          <b>
+            {awaiting} {awaiting === 1 ? 'thing awaits' : 'things await'} a person
+          </b>{' '}
+          in this record. {snapshot.snapshot.awaiting_note}
         </p>
       </header>
 
       <p className="snapshot-note">
-        <strong>{snapshot.snapshot.snapshot_note}</strong> Run{' '}
-        <code>{snapshot.snapshot.refresh_command}</code> to produce one. This page reads the record
-        and changes nothing: it records no Decision, starts no Run, and has no control that could.
+        <strong>{snapshot.snapshot.snapshot_note}</strong> {surface.mode_note}{' '}
+        {served ? null : (
+          <>
+            Run <code>{snapshot.snapshot.refresh_command}</code> to produce one.
+          </>
+        )}
+      </p>
+
+      <p className="snapshot-note snapshot-note--authority">
+        {served
+          ? 'This page can record one thing: the Decision that accepts a Case you have read. It ' +
+            'cannot start a Run, cannot authorise an effect outside this machine, and cannot ' +
+            'accept a Procedure, a Brief or a Profile. Where the record shows one of those ' +
+            'awaiting you, the line you would type is printed for you to type at a terminal.'
+          : 'This page reads the record and changes nothing: it records no Decision, starts no ' +
+            'Run, and has no control that could. Where the record shows something awaiting a ' +
+            'person, the line that would record it is printed for that person to type.'}
       </p>
 
       <nav className="viewnav" aria-label="Views">
@@ -65,6 +103,8 @@ export default function App({ snapshot }: { snapshot: StudioSnapshot }) {
           cases={snapshot.cases}
           runs={snapshot.runs}
           actorNote={snapshot.snapshot.actor_note}
+          surface={surface}
+          reasons={snapshot.snapshot.decision_reasons}
         />
         <RunsView runs={snapshot.runs} actorNote={snapshot.snapshot.actor_note} />
         <SignalsView signals={snapshot.signals} />
@@ -72,17 +112,30 @@ export default function App({ snapshot }: { snapshot: StudioSnapshot }) {
       </main>
 
       <footer className="page-foot">
+        {served ? (
+          <>
+            <p>
+              Continuity is serving this page from a command running in a terminal you can see. It
+              listens on the loopback interface, on a port the operating system chose, and it writes
+              no file at all. It ends when that command ends, and the session ends with it.
+            </p>
+            <p>
+              The machinery that let your browser reach it does not identify a person, and nothing
+              here claims it does. It stops a web page you happened to visit from sending this
+              server a request; the operating system user boundary is still the security model, and
+              anything already running as you can still read the record this page was built from.
+            </p>
+          </>
+        ) : (
+          <p>
+            Continuity wrote this file and opened no socket to serve it. Nothing is listening, and
+            this file is readable by exactly what can already read the ledger it was built from.
+          </p>
+        )}
         <p>
-          Continuity wrote this file and opened no socket to serve it. There is no server here and
-          therefore no local-web-auth problem to solve — the operating system user boundary is the
-          security model, and this file is readable by exactly what can already read the ledger it
-          was built from.
-        </p>
-        <p>
-          It decides nothing. Where the record shows something awaiting a person, the line that
-          would record it is printed for that person to type at a terminal. A person who will not
-          use a command line still cannot operate Continuity, and that is an honest limit rather
-          than an oversight.
+          A person who will not use a command line can give the judgment Continuity asks them for.
+          They still cannot start the work: a Run is begun at a terminal, and so is every acceptance
+          of a Procedure, a Brief or a Profile. That is an honest limit rather than an oversight.
         </p>
       </footer>
     </div>

@@ -53,6 +53,23 @@ export interface StudioSnapshotHeader {
    */
   readonly awaiting_count: number;
   readonly awaiting_note: string;
+  /**
+   * The four reason codes a Decision may carry, each with its meaning in words
+   * (ADR-0033 D-E).
+   *
+   * They travel in the payload for the same reason every other sentence does:
+   * a surface that offers a choice must offer it in the product's own words,
+   * and a component that invented them would be a second product model with a
+   * smaller vocabulary. The order is the canonical one; **none is a default**,
+   * and a surface that pre-selected one would have removed the choice it is
+   * pretending to offer.
+   */
+  readonly decision_reasons: readonly StudioDecisionReason[];
+}
+
+export interface StudioDecisionReason {
+  readonly code: string;
+  readonly meaning: string;
 }
 
 export interface StudioFact {
@@ -424,6 +441,13 @@ export interface StudioSurface {
    * time, and never written to disk anywhere.
    */
   readonly csrf_token?: string;
+  /**
+   * Who a Decision recorded here would name (ADR-0033 D-I). It is the actor the
+   * **command** was started with — the browser cannot name one, which is
+   * strictly narrower than the CLI, and not more authenticated for being
+   * narrower. Rule 12's qualification travels with it wherever it is shown.
+   */
+  readonly actor?: string;
   /**
    * A refused act, rendered beside the Case it refused rather than redirected
    * away from (D-G). Present only after a refusal.

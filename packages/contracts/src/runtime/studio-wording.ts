@@ -8,10 +8,12 @@
  *
  * Two things about how this module is used:
  *
- * - **it is not in the browser bundle.** `apps/studio` imports only *types*
+ * - **it is not in the browser bundle.** `apps/studio/src` imports only *types*
  *   from `@continuity/contracts`, which erase, so the page carries none of this
  *   text. That matters: the list below is the vocabulary an assertion looks
- *   for, and a page that shipped the list would match it;
+ *   for, and a page that shipped the list would match it. The component tests
+ *   live outside `src/` and do import the values, which is what lets them
+ *   assert the rules over rendered output;
  * - **the rules constrain the page's own words, never a record it shows.**
  *   `Decision.status` is the recorded value `approved`; a page that hid it
  *   would be lying about the ledger. Every phrase in {@link FORBIDDEN_CLAIMS}
@@ -110,10 +112,13 @@ export const STUDIO_WORDING_RULES: readonly StudioWordingRule[] = [
   },
   {
     id: 10,
-    title: 'Status never depends on colour alone, and the page says what it is',
+    title: 'Status never depends on colour alone, and the page says what it is — and which mode',
     rule:
       'Every state carries a word. The page states that it is a snapshot, generated at a moment, ' +
-      'from a number of events, which re-running refreshes. Nothing on it may read as live.',
+      'from a number of events. It also states **which mode** it is: a file the product wrote at ' +
+      'a moment, or a page a server produced at a moment from a record it read then. Nothing may ' +
+      'read as live in either mode, and the served page states that the only thing that produces ' +
+      'a newer one is a navigation the person caused.',
   },
   {
     id: 11,
@@ -129,6 +134,27 @@ export const STUDIO_WORDING_RULES: readonly StudioWordingRule[] = [
     rule:
       'Wherever an actor appears: a display claim Continuity does not authenticate, and anything ' +
       'that can run the command can type any name.',
+  },
+  {
+    id: 13,
+    title: 'A control names the act it records, never the judgment it represents',
+    rule:
+      'The one control that records anything reads "Record this Decision". It may never read ' +
+      '"Approve", "Accept", "OK", "Confirm", "Ship", "Looks good", "Done", or any other word ' +
+      'that names a feeling rather than a write. The reason is chosen with no default and no ' +
+      'pre-selection, the control does not exist until one is chosen, and the target’s identity, ' +
+      'intended outcome and completion conditions are on the screen when it is chosen. A badge ' +
+      'is a claim compressed until its qualifications are gone; a control is compressed harder ' +
+      'still, because it is a claim a person is about to act on.',
+  },
+  {
+    id: 14,
+    title: 'An act this surface cannot perform is printed, not offered',
+    rule:
+      'A publish grant and a Run start keep their printed CLI line, exactly as in file mode, and ' +
+      'the page says why it is a line and not a control: this surface records a judgment, it ' +
+      'does not perform work, and it does not authorise an effect outside this machine. An ' +
+      'incomplete line never becomes a control, whatever else is true of it.',
   },
 ];
 
@@ -179,6 +205,40 @@ export const FORBIDDEN_CLAIMS: readonly ForbiddenClaim[] = [
   { phrase: 'fully automatic', why: 'Nothing in this product is automatic.' },
   { phrase: 'autonomous', why: 'Nothing in this product is autonomous.' },
   { phrase: 'autonomously', why: 'Nothing in this product is autonomous.' },
+];
+
+/**
+ * Rule 13, as labels an assertion can look for.
+ *
+ * A control is a claim compressed harder than a badge: it is the last thing a
+ * person reads before they act, and every word below names a **feeling** rather
+ * than a **write**. The one control this product has reads {@link RECORDING_CONTROL_LABEL},
+ * and a component test asserts both halves — that the label is exactly that,
+ * and that none of these appears on any control the page renders.
+ *
+ * "Accept" is on the list even though `case accept` is the command's own name,
+ * because a button reading "Accept" is a verdict and the command is an act. The
+ * page names the Case's acceptance freely in prose; what it may not do is put
+ * the word on the thing a person presses.
+ */
+export const RECORDING_CONTROL_LABEL = 'Record this Decision';
+
+export const FORBIDDEN_CONTROL_LABELS: readonly string[] = [
+  'approve',
+  'accept',
+  'ok',
+  'confirm',
+  'ship',
+  'looks good',
+  'done',
+  'apply',
+  'go',
+  'yes',
+  'submit',
+  'save',
+  'sign off',
+  'authorise',
+  'authorize',
 ];
 
 /** Every forbidden claim present in `text`, matched case-insensitively. */

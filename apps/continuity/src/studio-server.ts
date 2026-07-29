@@ -97,6 +97,14 @@ export interface StudioHandlerOptions {
   readonly continuityVersion: string;
   /** The operator's own console. Reads are silent; acts and refusals are one line each. */
   readonly print: (line: string) => void;
+  /**
+   * Who a Decision recorded here names (ADR-0033 D-I). The browser cannot name
+   * an actor: there is no field on the form, in the body, or in any header this
+   * server reads. The Decision records whatever the command was started with,
+   * which is strictly narrower than the CLI — and not more authenticated for
+   * being narrower, which the page says again beside the control.
+   */
+  readonly actor: string;
   /** `127.0.0.1:<port>`, known only after the socket is bound. */
   readonly authority: string;
   readonly bootstrapToken: string;
@@ -256,6 +264,7 @@ export function createStudioHandler(options: StudioHandlerOptions): StudioHandle
     mode: 'served',
     mode_note: SERVED_MODE_NOTE,
     csrf_token: options.csrfToken,
+    actor: options.actor,
     ...(refusal === undefined ? {} : { refusal }),
   });
 

@@ -908,6 +908,7 @@ async function dispatch(
           projectRoot,
           capturePolicy: options.capture,
           continuityVersion: CONTINUITY_VERSION,
+          actor: options.actor,
           print: (line) => deps.stdout(`${line}\n`),
         });
         deps.stdout(servedBanner(running.url, options.actor, snapshot.snapshot.awaiting_count));

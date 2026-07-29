@@ -143,6 +143,7 @@ function handlerFor(): StudioHandler {
     projectRoot: root,
     capturePolicy: 'standard',
     continuityVersion: '0.1.0',
+    actor: 'human:the-operator',
     print: (line) => printed.push(line),
     authority: AUTHORITY,
     bootstrapToken: BOOTSTRAP,
@@ -360,6 +361,7 @@ describe('one application layer: the CLI and the served surface reach the same h
         projectRoot: root,
         capturePolicy: 'standard',
         continuityVersion: '0.1.0',
+        actor: 'human:test',
         print: () => {
           /* the printed line is asserted elsewhere; this test is about the record */
         },
@@ -518,6 +520,7 @@ describe('the real socket: loopback, a random port, and a foreground process', (
       projectRoot: root,
       capturePolicy: 'standard',
       continuityVersion: '0.1.0',
+      actor: 'human:the-operator',
       print: (line) => printed.push(line),
       mintToken: () => randomBytes(32).toString('hex'),
       sha256Base64,

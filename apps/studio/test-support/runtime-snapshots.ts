@@ -192,6 +192,36 @@ export async function acceptedBriefSnapshot(): Promise<StudioSnapshot> {
 }
 
 /**
+ * A Case **awaiting acceptance** — the one situation in which the record itself
+ * proposes an act this surface may perform (ADR-0033 D-E, D-F).
+ *
+ * It is produced the same way everything else here is: a real Signal, a real
+ * Case opened by the real application command, and nothing accepted. The
+ * snapshot's own derivation is what marks the line as recordable; the component
+ * tests then assert what a page does with that, and the served endpoint asserts
+ * that it re-derives the same fact before recording anything.
+ *
+ * A Case title carrying a `</script` sequence and a `$&` is deliberate: both are
+ * the escaping traps this increment's seam has already produced once, and the
+ * form must survive a recorded string that contains them.
+ */
+export async function awaitingAcceptanceSnapshot(): Promise<StudioSnapshot> {
+  const ports = await acceptedProject({});
+  const submitted = await submitSignal(ports, TEST_ENVELOPE, { envelope: SIGNAL_ENVELOPE });
+  if (submitted.outcome !== 'accepted') throw new Error('expected an accepted Signal');
+  await openCaseCommand(ports, TEST_ENVELOPE, {
+    fromSignalId: submitted.signal.signalId,
+    title: 'Verify the outbox </script><img onerror=alert(1)> and a $& besides',
+    intendedOutcome: 'The declared outbox test passes with Proof.',
+    conditionStatement: `The declared test "${TEST_NAME}" passes.`,
+    checkId: CHECK_ID,
+    checkVersion: '1.0.0',
+    params: { test_name: TEST_NAME },
+  });
+  return buildStudioSnapshot(ports, SNAPSHOT_OPTIONS);
+}
+
+/**
  * A Case that is **open** with a Run whose verification **failed**. Rule 4 says
  * the word "failed" belongs to the Run and to a named Check, never to the Case.
  */

@@ -25,7 +25,7 @@ import type {
 } from '@continuity/contracts/runtime';
 
 import type { ApplicationPorts } from '../ports.js';
-import { readState, requireAcceptedProfile } from './context.js';
+import { DECISION_REASON_CODES, readState, requireAcceptedProfile } from './context.js';
 import {
   explainRun,
   inspectCase,
@@ -189,6 +189,20 @@ const PROJECT_BRIEF_NOTE =
   'digest, and the Brief loads only while the file still matches. What was accepted is the text a ' +
   'worker is given, and nothing about any work it describes.';
 
+/**
+ * The four reason codes, each in the product's own words (ADR-0033 D-E). They
+ * travel in the payload because a surface that offers the choice must offer it
+ * in those words, and because a component that invented them would be a second
+ * product model. None is a default: the order is canonical, and a page that
+ * pre-selected one would have removed the choice it pretends to offer.
+ */
+const DECISION_REASON_MEANINGS: Readonly<Record<string, string>> = {
+  'reviewed-and-accepted': 'I read what this proposes, and I accept it as it stands.',
+  'matches-observed-facts': 'What this proposes matches what I can see is true of the project.',
+  'outcome-agreed': 'The outcome this names is the outcome I want, and the conditions are right.',
+  'scope-confirmed': 'What this covers, and what it does not, is what I mean to authorise.',
+};
+
 const AWAITING_NOTE =
   'Derived from the record: how many Cases and Runs name an act that is a person’s. It is a ' +
   'count over the two views below, not a place of its own, and nothing here chooses what to do ' +
@@ -281,6 +295,10 @@ export function composeStudioSnapshot(inputs: StudioSnapshotInputs): StudioSnaps
       actor_note: ACTOR_NOTE,
       awaiting_count: awaitingCount,
       awaiting_note: AWAITING_NOTE,
+      decision_reasons: DECISION_REASON_CODES.map((code) => ({
+        code,
+        meaning: DECISION_REASON_MEANINGS[code] ?? '',
+      })),
     },
     project: composeProject(
       inputs.profile,

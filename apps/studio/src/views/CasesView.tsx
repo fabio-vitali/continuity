@@ -1,6 +1,12 @@
-import type { StudioCase, StudioRun } from '@continuity/contracts/runtime';
+import type {
+  StudioCase,
+  StudioDecisionReason,
+  StudioRun,
+  StudioSurface,
+} from '@continuity/contracts/runtime';
 
 import { CommandLine } from '../components/CommandLine';
+import { DecisionForm } from '../components/DecisionForm';
 import {
   Chip,
   Disclosure,
@@ -24,16 +30,39 @@ import { lifecycleTone, plural, when } from '../lib/format';
  * - **rule 4**: a Case that is open with a failed Run is an **open** Case. The
  *   word "failed" belongs to the Run and to a named Check, and the attention
  *   line says which Run it came from so a reader can go and look.
+ *
+ * Since increment 25 this is also the one view with a **control**, and two more
+ * rules are load-bearing here. **Rule 13**: the control appears only where the
+ * record itself proposes the act, it appears only in served mode, the reason is
+ * chosen with no default, and the Case's completion conditions are open on the
+ * screen when the choice is made. **Rule 14**: every other awaiting act keeps
+ * its printed line and says why it is a line rather than a control.
  */
 export function CasesView({
   cases,
   runs,
   actorNote,
+  surface,
+  reasons,
 }: {
   cases: readonly StudioCase[];
   runs: readonly StudioRun[];
   actorNote: string;
+  surface: StudioSurface;
+  reasons: readonly StudioDecisionReason[];
 }) {
+  /**
+   * The write surface, in one expression: an act this surface may perform, on a
+   * line the record already proposed, in the mode that can send one. The server
+   * re-derives the same fact from a freshly replayed ledger before recording
+   * anything, so this decides what is *offered* and never what is *permitted*.
+   */
+  const offersControl = (entry: StudioCase) =>
+    surface.mode === 'served' &&
+    surface.csrf_token !== undefined &&
+    entry.next_command !== null &&
+    entry.next_command.complete &&
+    entry.next_command.act === 'case-acceptance';
   return (
     <section className="view" id="cases" aria-labelledby="cases-heading">
       <header className="view__head">
@@ -96,6 +125,7 @@ export function CasesView({
 
             <Disclosure
               summary={`Completion conditions (${entry.completion_conditions.length}) and the Checks that decide each`}
+              open={offersControl(entry)}
             >
               <table>
                 <caption>
@@ -182,10 +212,31 @@ export function CasesView({
               </Panel>
             ) : null}
 
-            {entry.next_command ? <CommandLine next={entry.next_command} /> : null}
+            {offersControl(entry) ? (
+              <DecisionForm
+                entry={entry}
+                reasons={reasons}
+                csrfToken={surface.csrf_token ?? ''}
+                actor={surface.actor}
+                actorNote={actorNote}
+                refusal={surface.refusal?.case_id === entry.case_id ? surface.refusal : undefined}
+              />
+            ) : entry.next_command ? (
+              <CommandLine next={entry.next_command} />
+            ) : null}
           </Panel>
         ))
       )}
+
+      {surface.refusal && surface.refusal.case_id === null ? (
+        <Panel nested as="div">
+          <span className="chips">
+            <Chip tone="critical">refused</Chip>
+            <Register of="recorded" />
+          </span>
+          <Note tight>{surface.refusal.message}</Note>
+        </Panel>
+      ) : null}
 
       {runs.length === 0 ? null : (
         <Note>

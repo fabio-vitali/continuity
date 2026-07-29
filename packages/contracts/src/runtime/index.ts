@@ -14,7 +14,9 @@ export { sanitizeText, type SanitizedText, type SanitizeOptions } from './saniti
 export type * from './studio-snapshot.js';
 export {
   FORBIDDEN_CLAIMS,
+  FORBIDDEN_CONTROL_LABELS,
   findForbiddenClaims,
+  RECORDING_CONTROL_LABEL,
   STUDIO_REGISTERS,
   STUDIO_WORDING_RULES,
   type ForbiddenClaim,
