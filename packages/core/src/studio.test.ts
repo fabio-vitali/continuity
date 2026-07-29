@@ -114,6 +114,24 @@ async function gather(ports: ApplicationPorts): Promise<StudioSnapshotInputs> {
         }),
       ),
     ),
+    // The executors each Run's Procedure declares (ADR-0034 D-L). It is read
+    // from the same definitions port `explainRun` already reads the catalog
+    // from, so the port surface below is unchanged.
+    procedureExecutors: new Map(
+      await Promise.all(
+        [...new Set(runs.map((run) => run.procedure))].map(
+          async (key): Promise<[string, readonly string[] | null]> => {
+            const [id, version] = key.split('@');
+            try {
+              const resolved = await ports.definitions.loadProcedure(id ?? '', version ?? '');
+              return [key, resolved.definition.steps.map((step) => step.executor)];
+            } catch {
+              return [key, null];
+            }
+          },
+        ),
+      ),
+    ),
   };
 }
 

@@ -182,6 +182,11 @@ test('the page decides nothing, and prints what a person would type', async ({ p
   // Rule 12: every actor is qualified.
   expect(body).toContain('a display claim Continuity does not authenticate');
 
+  // Rule 15: no control anywhere offers to continue a Run — this page has no
+  // controls at all, and a continuation is work rather than a judgment.
+  expect(body.toLowerCase()).not.toContain('resume this run');
+  expect(await page.locator('button, input[type=submit]').count()).toBe(0);
+
   await capture(page, '04-studio-project.png', {
     of: page.getByRole('region', { name: 'Project' }),
   });

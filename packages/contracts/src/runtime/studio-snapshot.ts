@@ -327,9 +327,24 @@ export interface StudioStep {
   readonly check_id: string | null;
   readonly bounded_output: string | null;
   readonly execution: StudioStepExecution | null;
+  /**
+   * Rule 15: this step was **not performed here**. It names the Run and the
+   * position its answer came from, and it is `null` on every step this Run ran
+   * itself. A carried answer is never rendered as re-verified — the Check that
+   * read it is this Run's own.
+   */
+  readonly replayed_from: StudioReplayedFrom | null;
   readonly publish: StudioPublishFacts | null;
   /** Rule 8: the whole sentence, never a chip reading "isolated". */
   readonly isolation_note: string | null;
+}
+
+/** Where a replayed step's answer came from: one hop, never a chain. */
+export interface StudioReplayedFrom {
+  readonly run_id: string;
+  readonly step_index: number;
+  /** The whole sentence, so a renderer cannot compress it into a chip. */
+  readonly note: string;
 }
 
 export interface StudioProofReference {
@@ -392,6 +407,12 @@ export interface StudioRun {
   readonly signal_id: string;
   readonly case_title: string;
   readonly attempt: number;
+  /**
+   * The interrupted Run this attempt continues, or `null` when it began from
+   * nothing (rule 15, ADR-0034 D-L). A resumed Run is a **new** Run: no surface
+   * may render it as the same Run, or as a Run "still running".
+   */
+  readonly resumes_run_id: string | null;
   /** Recorded, and two facts stay two (rule 1). Never merged, ever. */
   readonly execution: string;
   readonly verification: string;

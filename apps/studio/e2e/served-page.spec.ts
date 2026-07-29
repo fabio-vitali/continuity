@@ -258,6 +258,40 @@ test('rule 14: an act this surface cannot perform stays a printed line', async (
   expect(await page.locator('form').count()).toBe(0);
 });
 
+/**
+ * **Rule 15**, on the surface that acts (ADR-0034 D-N, D-L).
+ *
+ * The semantics became real in increment 26, and that is deliberately **not**
+ * what keeps a resume control off this page: what keeps it off is ADR-0033's own
+ * cut, unchanged and with its own trigger — a resumed Run is a Run, and a Run is
+ * work rather than a Decision. A future session reading "the semantics are real"
+ * must not read it as permission, so the assertion is about the control and not
+ * about the mechanism.
+ */
+test('rule 15: a continuation is a line to type, never a control on this page', async ({
+  page,
+}) => {
+  const { url } = await serve();
+  await page.goto(url);
+  await expect(page.getByRole('region', { name: 'Runs' })).toBeVisible();
+
+  // The one control this surface has records a Decision. Nothing here starts a
+  // Run, and a continuation is a Run.
+  for (const control of await page.locator('button, input[type=submit]').all()) {
+    const label =
+      ((await control.textContent()) ?? '') + ((await control.getAttribute('value')) ?? '');
+    expect(label.toLowerCase()).not.toContain('resume');
+    expect(label.toLowerCase()).not.toContain('continue');
+  }
+  const body = await page.evaluate(() => document.body.textContent ?? '');
+  // And the word never appears over an act that would redo everything: where a
+  // Run cannot be continued, the page prints the fresh-attempt line instead.
+  if (body.includes('--resume')) {
+    expect(body).toContain('It carries');
+    expect(body).toContain('A fresh attempt is still available');
+  }
+});
+
 test('a second browser is refused, and the refusal says to restart the command', async ({
   browser,
 }) => {

@@ -155,7 +155,21 @@ export const STUDIO_WORDING_RULES: readonly StudioWordingRule[] = [
       'A publish grant and a Run start keep their printed CLI line, exactly as in file mode, and ' +
       'the page says why it is a line and not a control: this surface records a judgment, it ' +
       'does not perform work, and it does not authorise an effect outside this machine. An ' +
-      'incomplete line never becomes a control, whatever else is true of it.',
+      'incomplete line never becomes a control, whatever else is true of it. **A resumption is a ' +
+      'Run**, so its line is printed on exactly the same footing and for exactly the same reason.',
+  },
+  {
+    id: 15,
+    title:
+      'A resumed attempt says what it carried and what it re-ran, and "resume" is never shown where it is not possible',
+    rule:
+      'A resumed Run is a new Run that names the one it continues; no surface may render it as ' +
+      'the same Run, or as a Run "still running". Every step it replayed is rendered as replayed, ' +
+      'naming the Run and the position it came from; every step it re-ran is rendered as its own. ' +
+      'A carried answer is never rendered as re-verified — verification is always this Run’s own. ' +
+      'Where a Run cannot be resumed, the surface prints the fresh-attempt line and says **why ' +
+      'this Run cannot be resumed**: never a disabled control, never silence, and never the word ' +
+      '"resume" over an act that would redo everything.',
   },
 ];
 

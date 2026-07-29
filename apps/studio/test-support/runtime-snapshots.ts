@@ -4,17 +4,22 @@ import {
   acceptProfileProposal,
   acceptProjectBrief,
   buildStudioSnapshot,
+  listRuns,
   openCaseCommand,
   proposeProfile,
   startRunCommand,
   submitSignal,
   type ApplicationPorts,
+  type CheckEvaluation,
+  type CheckEvaluatorPort,
   type CommandOutcome,
   type CommandRunnerPort,
 } from '@continuity/core';
 import {
+  AGENT_PROCEDURE,
   createTestPorts,
   DELEGATION_PROCEDURE,
+  GROUNDING_CHECK,
   PROPOSAL,
   RecordingLock,
   SIGNAL_ENVELOPE,
@@ -280,4 +285,94 @@ export async function interruptedRunSnapshot(): Promise<StudioSnapshot> {
   );
 
   return buildStudioSnapshot(ports, SNAPSHOT_OPTIONS);
+}
+
+/**
+ * A Check evaluator whose process never answers, so a Run dies **after** its
+ * inference step recorded — the one shape that leaves something a continuation
+ * can carry.
+ */
+class ProcessDiedCheckEvaluator implements CheckEvaluatorPort {
+  async evaluate(): Promise<CheckEvaluation> {
+    throw new Error('the process that owned this Run exited');
+  }
+}
+
+/** An accepted project and Case whose Procedure has an inference step. */
+async function acceptedAgentCase(overrides: TestPortsOverrides) {
+  const ports = await acceptedProject({
+    definitions: new StubDefinitions(AGENT_PROCEDURE, GROUNDING_CHECK),
+    ...overrides,
+  });
+  const submitted = await submitSignal(ports, TEST_ENVELOPE, { envelope: SIGNAL_ENVELOPE });
+  if (submitted.outcome !== 'accepted') throw new Error('expected an accepted Signal');
+  const opened = await openCaseCommand(ports, TEST_ENVELOPE, {
+    fromSignalId: submitted.signal.signalId,
+    title: 'Name the declared tests that stand behind the outcome',
+    intendedOutcome: 'The assertions that stand behind the outcome are named from the report.',
+    conditionStatement: 'Every assertion the agent step cited appears verbatim in the report.',
+    checkId: 'official.citations-are-grounded',
+    checkVersion: '1.0.0',
+    params: {},
+  });
+  await acceptCaseCommand(ports, TEST_ENVELOPE, {
+    caseId: opened.case.caseId,
+    reasonCode: 'outcome-agreed',
+  });
+  return { ports, caseId: opened.case.caseId };
+}
+
+/**
+ * A Run interrupted **after** its inference step recorded, so its record holds
+ * exactly the one thing a continuation can carry (ADR-0034 D-L).
+ *
+ * Its printed line is therefore the `--resume` one, and it is a **printed line
+ * and not a control**: ADR-0033's cut stands unchanged, because a resumed Run
+ * is a Run and a Run is work rather than a Decision.
+ */
+export async function resumableInterruptedRunSnapshot(): Promise<StudioSnapshot> {
+  const { ports } = await interruptedAgentRun();
+  return buildStudioSnapshot(ports, SNAPSHOT_OPTIONS);
+}
+
+/** The continuation itself: a new Run naming the one it continues. */
+export async function resumedRunSnapshot(): Promise<StudioSnapshot> {
+  const { ports, priorRunId } = await interruptedAgentRun();
+  await startRunCommand(
+    { ...ports, checks: new StubCheckEvaluator() },
+    { ...TEST_ENVELOPE, idempotencyKey: 'idem-resume' },
+    { resumeRunId: priorRunId },
+  );
+  return buildStudioSnapshot(ports, SNAPSHOT_OPTIONS);
+}
+
+async function interruptedAgentRun() {
+  const runLock = new RecordingLock();
+  const { ports, caseId } = await acceptedAgentCase({
+    runLock,
+    checks: new ProcessDiedCheckEvaluator(),
+  });
+  await startRunCommand(ports, TEST_ENVELOPE, {
+    caseId,
+    procedureId: AGENT_PROCEDURE.procedureId,
+    procedureVersion: AGENT_PROCEDURE.version,
+  }).catch(() => undefined);
+
+  // The lock the dead Run held was released as it unwound, so the next command
+  // that opens a write session records the interruption. Nothing here decides
+  // that; the liveness rule does.
+  await submitSignal(
+    ports,
+    { ...TEST_ENVELOPE, idempotencyKey: 'idem-bystander' },
+    {
+      envelope: {
+        ...SIGNAL_ENVELOPE,
+        id: 'SIG-2200',
+        data: { ...SIGNAL_ENVELOPE.data, fingerprint: 'tiny-orders:test.regressed:continued' },
+      },
+    },
+  );
+
+  const runs = await listRuns(ports);
+  return { ports, caseId, priorRunId: runs[0]?.runId ?? '' };
 }

@@ -17,6 +17,8 @@ import {
   delegatedRunSnapshot,
   failedVerificationSnapshot,
   interruptedRunSnapshot,
+  resumableInterruptedRunSnapshot,
+  resumedRunSnapshot,
   unconfirmedPublishSnapshot,
 } from './runtime-snapshots';
 
@@ -365,11 +367,95 @@ describe('rules 10, 11 and 12 — what the page says about itself', () => {
       await delegatedRunSnapshot(),
       await failedVerificationSnapshot(),
       await interruptedRunSnapshot(),
+      await resumedRunSnapshot(),
     ]) {
       const { text } = renderPage(snapshot);
       expect(findForbiddenClaims(text())).toEqual([]);
     }
-    expect(STUDIO_WORDING_RULES).toHaveLength(14);
+    expect(STUDIO_WORDING_RULES).toHaveLength(15);
+  });
+});
+
+/**
+ * **Rule 15** — a resumed attempt says what it carried and what it re-ran, and
+ * "resume" is never shown where it is not possible (ADR-0034 D-N).
+ *
+ * Both snapshots below were produced by the runtime: a Run interrupted after
+ * its inference step recorded, and the continuation of it.
+ */
+describe('rule 15 — a continuation says what it carried, and never reads as the Run it continues', () => {
+  it('renders a resumed Run as a NEW Run that names the one it continues', async () => {
+    const snapshot = await resumedRunSnapshot();
+    const { text } = renderPage(snapshot);
+    const resumed = snapshot.runs.find((run) => run.resumes_run_id !== null);
+    const prior = snapshot.runs.find((run) => run.resumes_run_id === null);
+
+    expect(resumed).toBeDefined();
+    expect(resumed?.run_id).not.toBe(prior?.run_id);
+    expect(resumed?.attempt).toBe(2);
+    expect(text()).toContain('continues an interrupted Run');
+    expect(text()).toContain(prior?.run_id ?? 'no prior run');
+    expect(text()).toContain('This is a new Run');
+    // Never as the same Run, and never as one still running.
+    expect(text()).not.toContain('still running');
+    // The Run it continues stays interrupted on the page, exactly as recorded.
+    expect(prior?.execution).toBe('interrupted');
+  });
+
+  it('renders a replayed step as replayed, and never as re-verified', async () => {
+    const snapshot = await resumedRunSnapshot();
+    const { text } = renderPage(snapshot);
+    const resumed = snapshot.runs.find((run) => run.resumes_run_id !== null);
+    const replayed = resumed?.steps.filter((step) => step.replayed_from !== null) ?? [];
+    const own = resumed?.steps.filter((step) => step.replayed_from === null) ?? [];
+
+    expect(replayed).toHaveLength(1);
+    expect(own.map((step) => step.executor)).toEqual(['command', 'check']);
+    expect(text()).toContain('replayed, not performed here');
+    expect(text()).toContain('No model was invoked for it');
+    expect(text()).toContain('a carried answer is never carried verification');
+    // Every Check result on the page is this Run's own.
+    expect(resumed?.checks.length).toBeGreaterThan(0);
+  });
+
+  it('prints the resume line where it is possible, as a line and never a control', async () => {
+    const snapshot = await resumableInterruptedRunSnapshot();
+    const { text } = renderPage(snapshot, SERVED);
+    const interrupted = snapshot.runs.find((run) => run.execution === 'interrupted');
+
+    expect(interrupted?.next_command?.command).toBe(
+      `continuity run start --resume ${interrupted?.run_id}`,
+    );
+    // Rule 14's discipline, unchanged: a Run is work, not a Decision.
+    expect(interrupted?.next_command?.act).toBeNull();
+    expect(text()).toContain('This surface records a judgment');
+    // And the fresh attempt stays available, said in words.
+    expect(interrupted?.next_command?.note).toContain('A fresh attempt is still available');
+    // No control anywhere reads "resume".
+    for (const control of screen.queryAllByRole('button')) {
+      expect((control.textContent ?? '').toLowerCase()).not.toContain('resume');
+    }
+  });
+
+  it('prints the fresh-attempt line where a continuation is impossible, and says why', async () => {
+    const snapshot = await interruptedRunSnapshot();
+    const { text } = renderPage(snapshot);
+    const interrupted = snapshot.runs.find((run) => run.execution === 'interrupted');
+
+    expect(interrupted?.next_command?.command).toContain('continuity run start --case');
+    expect(interrupted?.next_command?.command).not.toContain('--resume');
+    // Never silence: the page says why this Run cannot be continued.
+    expect(text()).toContain('Nothing on its record can be carried forward');
+    expect(interrupted?.next_command?.act).toBeNull();
+  });
+
+  it('says why a delegated Run cannot be continued, rather than offering one', async () => {
+    const snapshot = await delegatedRunSnapshot();
+    // Whatever else is true of a delegated Run, no line on this page offers to
+    // continue one: the clone it worked in is gone and no record can rebuild it.
+    for (const run of snapshot.runs) {
+      expect(run.next_command?.command ?? '').not.toContain('--resume');
+    }
   });
 });
 

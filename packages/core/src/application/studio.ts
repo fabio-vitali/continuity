@@ -216,6 +216,16 @@ const AWAITING_NOTE =
  * performs none of it. The line stays printed, verbatim and complete, exactly as
  * it was before this surface had a control at all.
  */
+/**
+ * Rule 15: a replayed step is rendered as replayed, and a carried answer is
+ * never rendered as re-verified.
+ */
+const REPLAYED_STEP_NOTE =
+  'This step was not performed here: its answer was replayed from the Run named above, at the ' +
+  'position it held there. No model was invoked for it. What checked the answer is this Run’s ' +
+  'own Check, against the report this Run produced — a carried answer is never carried ' +
+  'verification.';
+
 const RUN_START_PRINTED_ONLY_NOTE =
   'This line is printed, never offered as a control. This surface records a judgment; it does ' +
   'not perform work, and it does not authorise an effect outside this machine. A Run is begun at ' +
@@ -240,6 +250,18 @@ export interface StudioSnapshotInputs {
   readonly inspectedCases: readonly Json[];
   /** `explainRun` results, in the order of `runs`. */
   readonly explainedRuns: readonly Json[];
+  /**
+   * The executors each Run's Procedure **declares**, keyed `id@version`, or
+   * `null` where the definition does not load here (ADR-0034 D-L).
+   *
+   * It is the one input this list gained in increment 26, on the footing
+   * ADR-0032 D-I established for `listAcceptedBriefs`: extend the declared list
+   * rather than reach past it. It exists because rule 15 forbids offering a
+   * resumption the command would refuse, and a Run that died before reaching
+   * its delegation step recorded no delegation step — so the transcript cannot
+   * answer the question and the definition can.
+   */
+  readonly procedureExecutors: ReadonlyMap<string, readonly string[] | null>;
 }
 
 /**
@@ -264,7 +286,13 @@ export function composeStudioSnapshot(inputs: StudioSnapshotInputs): StudioSnaps
   }
 
   const runs = inputs.runs.map((listed, index) =>
-    composeRun(listed, inputs.explainedRuns[index] ?? {}, caseTitles, publishConfirmedRunIds),
+    composeRun(
+      listed,
+      inputs.explainedRuns[index] ?? {},
+      caseTitles,
+      publishConfirmedRunIds,
+      inputs.procedureExecutors.get(listed.procedure) ?? null,
+    ),
   );
   const runsByCase = new Map<string, StudioRun[]>();
   for (const run of runs) {
@@ -553,6 +581,7 @@ function composeRun(
   explanation: Json,
   caseTitles: ReadonlyMap<string, string>,
   publishConfirmedRunIds: ReadonlySet<string>,
+  declaredExecutors: readonly string[] | null,
 ): StudioRun {
   const decisionRecord = obj(explanation, 'decision') ?? {};
   const procedureRecord = obj(explanation, 'procedure') ?? {};
@@ -590,6 +619,9 @@ function composeRun(
     signal_id: str(explanation, 'signal_id'),
     case_title: caseTitles.get(listed.caseId) ?? listed.caseId,
     attempt: listed.attempt,
+    // A resumed Run is a new Run that names the one it continues (rule 15). No
+    // view may render it as the same Run.
+    resumes_run_id: maybeStr(explanation, 'resumes_run_id'),
     execution: listed.execution,
     verification: listed.verification,
     started_at: listed.startedAt,
@@ -615,28 +647,128 @@ function composeRun(
       truncated_record_count: num(diagnosticsRecord, 'truncated_record_count'),
       verbosity_changes_truth: false,
     },
-    next_command: runNextCommand(listed, procedureRecord),
+    next_command: runNextCommand(
+      listed,
+      procedureRecord,
+      resumeReadiness(explanation, declaredExecutors),
+    ),
   };
 }
 
-/** A Run recorded interrupted is the one Run state that names a next act. */
-function runNextCommand(listed: ListedRun, procedure: Json): StudioNextCommand | null {
+/**
+ * A Run recorded interrupted is the one Run state that names a next act — and
+ * from increment 26 there are **two** acts it can name, decided by whether the
+ * record holds anything a continuation could carry (rule 15, ADR-0034 D-L).
+ *
+ * Neither is a control, and the rule that keeps them printed is **not** "the
+ * semantics are not real yet" — they are, from this increment. It is ADR-0033's
+ * own cut, unchanged and with its own trigger: **a resumed Run is a Run, and a
+ * Run is work rather than a Decision.** A future session reading "the semantics
+ * are real" must not read it as permission.
+ */
+function runNextCommand(
+  listed: ListedRun,
+  procedure: Json,
+  resumable: ResumeReadiness,
+): StudioNextCommand | null {
   if (listed.execution !== 'interrupted') return null;
+  const freshAttempt = `continuity run start --case ${listed.caseId} --procedure ${str(procedure, 'id')}@${str(procedure, 'version')}`;
+  if (!resumable.can) {
+    // Never silence, and never a disabled control: the line is the fresh
+    // attempt, and the page says **why this Run cannot be resumed**.
+    return {
+      what:
+        'The process that owned this Run exited. It cannot be continued, so a fresh attempt is ' +
+        `the act. ${resumable.why}`,
+      command: freshAttempt,
+      complete: true,
+      note:
+        'A new attempt of the same Case, bound to the same Procedure version this Run recorded. ' +
+        'The interrupted Run stays in the ledger exactly as it is, and a fresh attempt redoes ' +
+        'every step it recorded.',
+      act: null,
+      printed_only_note: RUN_START_PRINTED_ONLY_NOTE,
+    };
+  }
   return {
     what:
-      'The process that owned this Run exited. Resume is not implemented yet, so a fresh ' +
-      'attempt is the act.',
-    command: `continuity run start --case ${listed.caseId} --procedure ${str(procedure, 'id')}@${str(procedure, 'version')}`,
+      'The process that owned this Run exited, and its record holds something a continuation can ' +
+      'carry.',
+    command: `continuity run start --resume ${listed.runId}`,
     complete: true,
     note:
-      'A new attempt of the same Case, bound to the same Procedure version this Run recorded. The ' +
-      'interrupted Run stays in the ledger exactly as it is.',
+      `This starts a NEW Run that names this one. It carries ${resumable.carries} recorded ` +
+      `${resumable.carries === 1 ? 'answer' : 'answers'} and nothing else; every command is ` +
+      're-run and every Check is re-evaluated, so no verification is carried across. The Case ' +
+      'and the Procedure version come from this Run’s own record, and it runs under the Case’s ' +
+      'latest Decision. A fresh attempt is still available, and redoes everything:\n' +
+      `  ${freshAttempt}`,
     act: null,
     printed_only_note: RUN_START_PRINTED_ONLY_NOTE,
   };
 }
 
+/**
+ * Whether an interrupted Run can be continued, decided from the record and from
+ * the executors its Procedure declares.
+ *
+ * The **declared** executors matter rather than the recorded ones: a Run that
+ * died before reaching its delegation step recorded no delegation step, and a
+ * page that read only what was recorded would offer a resumption the command
+ * refuses. Rule 15 forbids exactly that — "resume" is never shown where it is
+ * not possible — so the definition is asked, not the transcript.
+ *
+ * What stays a command-time refusal, and is right to: a digest that moved under
+ * the Run, a Case a later Run completed, an ambiguous record. Those are decided
+ * against a freshly replayed ledger at the moment of acting, which is where a
+ * decision belongs; a page prints a line, and a printed line is a proposal.
+ */
+interface ResumeReadiness {
+  readonly can: boolean;
+  readonly carries: number;
+  readonly why: string;
+}
+
+function resumeReadiness(explanation: Json, declaredExecutors: readonly string[] | null) {
+  if (declaredExecutors === null) {
+    return {
+      can: false,
+      carries: 0,
+      why:
+        'Its Procedure does not load here, so nothing can be bound to the version this Run ' +
+        'pinned.',
+    } satisfies ResumeReadiness;
+  }
+  const unresumable = declaredExecutors.find(
+    (executor) => executor === 'delegation' || executor === 'publish',
+  );
+  if (unresumable) {
+    return {
+      can: false,
+      carries: 0,
+      why:
+        `Its Procedure declares a ${unresumable} step, and a continuation cannot carry one: the ` +
+        'standalone clone a delegated Run works in is destroyed when the Run ends, and ' +
+        'publishing is an effect outside this machine under a permission an observation spends.',
+    } satisfies ResumeReadiness;
+  }
+  const carries = list(explanation, 'steps').filter(
+    (step) => obj(step, 'execution') !== null,
+  ).length;
+  if (carries === 0) {
+    return {
+      can: false,
+      carries: 0,
+      why:
+        'Nothing on its record can be carried forward: every step it recorded is one a resumed ' +
+        'attempt would redo, so a fresh attempt is the same act.',
+    } satisfies ResumeReadiness;
+  }
+  return { can: true, carries, why: '' } satisfies ResumeReadiness;
+}
+
 function composeStep(step: Json, publishConfirmed: boolean): StudioStep {
+  const replayed = obj(step, 'replayed_from');
   const executionRecord = obj(step, 'execution');
   const executor = str(step, 'executor');
   const boundedOutput = maybeStr(step, 'bounded_output');
@@ -666,6 +798,13 @@ function composeStep(step: Json, publishConfirmed: boolean): StudioStep {
     check_id: maybeStr(step, 'check_id'),
     bounded_output: boundedOutput,
     execution,
+    replayed_from: replayed
+      ? {
+          run_id: str(replayed, 'run_id'),
+          step_index: num(replayed, 'step_index'),
+          note: REPLAYED_STEP_NOTE,
+        }
+      : null,
     publish: executor === 'publish' ? publishFacts(boundedOutput ?? '', publishConfirmed) : null,
     isolation_note: executor === 'delegation' ? ISOLATION_NOTE : null,
   };
@@ -799,6 +938,25 @@ export async function buildStudioSnapshot(
     );
   }
 
+  // Which executors each Run's Procedure declares. A definition that no longer
+  // loads is `null` rather than an error: this is a read-only page, and a
+  // drifted or absent definition is a fact about the project it must be able to
+  // show rather than a reason to refuse to render (ADR-0034 D-L).
+  const procedureExecutors = new Map<string, readonly string[] | null>();
+  for (const run of runs) {
+    if (procedureExecutors.has(run.procedure)) continue;
+    const [id, version] = run.procedure.split('@');
+    try {
+      const resolved = await ports.definitions.loadProcedure(id ?? '', version ?? '');
+      procedureExecutors.set(
+        run.procedure,
+        resolved.definition.steps.map((step) => step.executor),
+      );
+    } catch {
+      procedureExecutors.set(run.procedure, null);
+    }
+  }
+
   return composeStudioSnapshot({
     generatedAt: ports.clock.now(),
     continuityVersion: options.continuityVersion,
@@ -812,5 +970,6 @@ export async function buildStudioSnapshot(
     inspectedSignals,
     inspectedCases,
     explainedRuns,
+    procedureExecutors,
   });
 }

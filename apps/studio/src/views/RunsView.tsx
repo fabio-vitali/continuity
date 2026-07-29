@@ -74,6 +74,30 @@ export function RunsView({ runs, actorNote }: { runs: readonly StudioRun[]; acto
               declared passed. Neither implies the other.
             </Note>
 
+            {run.resumes_run_id ? (
+              <Panel nested as="div">
+                <span className="chips">
+                  <Chip tone="violet">continues an interrupted Run</Chip>
+                  <Register of="recorded" />
+                </span>
+                <KeyValues>
+                  <KeyValue label="Continues" mono>
+                    {run.resumes_run_id}
+                  </KeyValue>
+                </KeyValues>
+                <Note>
+                  This is a <strong>new</strong> Run, with its own id, its own attempt number and
+                  its own record. The Run it continues stays in the ledger exactly as it is, still
+                  recorded interrupted; nothing here reopened it.
+                </Note>
+                <Note tight>
+                  It carried the recorded answers marked below and nothing else. Every command was
+                  re-run and every Check was re-evaluated: no verification is ever carried across a
+                  continuation, so what the Checks say here, this Run saw itself.
+                </Note>
+              </Panel>
+            ) : null}
+
             <KeyValues>
               <KeyValue label="Run" mono>
                 {run.run_id}
@@ -291,10 +315,26 @@ function StepPanel({ step }: { step: StudioStep }) {
         </>
       ) : null}
 
+      {step.replayed_from ? (
+        <Panel nested as="div">
+          <span className="chips">
+            <Chip tone="violet">replayed, not performed here</Chip>
+            <Register of="recorded" />
+          </span>
+          <KeyValues>
+            <KeyValue label="From Run" mono>
+              {step.replayed_from.run_id}
+            </KeyValue>
+            <KeyValue label="At step">{step.replayed_from.step_index}</KeyValue>
+          </KeyValues>
+          <Note>{step.replayed_from.note}</Note>
+        </Panel>
+      ) : null}
+
       {step.execution ? (
         <Panel nested as="div">
           <span className="chips">
-            <Chip>answered by</Chip>
+            <Chip>{step.replayed_from ? 'answered by, when it was answered' : 'answered by'}</Chip>
             <Register of="recorded" />
           </span>
           <KeyValues>
@@ -307,9 +347,12 @@ function StepPanel({ step }: { step: StudioStep }) {
             <KeyValue label="Objective">{step.execution.objective}</KeyValue>
           </KeyValues>
           <Note>
-            No reasoning channel is recorded or shown: the port has no concept of one, so there is
-            nothing to strip. Trust in the answer comes from the grounding Check, not from the model
-            that gave it.
+            {step.replayed_from
+              ? 'This is the execution the Run named above recorded, carried verbatim, because it ' +
+                'is what actually happened. No model was invoked here.'
+              : 'No reasoning channel is recorded or shown: the port has no concept of one, so ' +
+                'there is nothing to strip. Trust in the answer comes from the grounding Check, ' +
+                'not from the model that gave it.'}
           </Note>
         </Panel>
       ) : null}
