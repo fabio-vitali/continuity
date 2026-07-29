@@ -404,7 +404,7 @@ describe('rules 10, 11 and 12 — what the page says about itself', () => {
       const { text } = renderPage(snapshot);
       expect(findForbiddenClaims(text())).toEqual([]);
     }
-    expect(STUDIO_WORDING_RULES).toHaveLength(17);
+    expect(STUDIO_WORDING_RULES).toHaveLength(18);
   });
 });
 

@@ -11,7 +11,9 @@ import type {
 import {
   baseBranchRelationLines,
   describeBoundChanges,
+  profileRegisterLines,
   publishGrantSentence,
+  type ProfileDiffRegisterView,
 } from '@continuity/core';
 import { RECORDED_MODEL_ID } from '@continuity/runtime';
 
@@ -641,6 +643,21 @@ function proposalLines(
 }
 
 /**
+ * The register consequence as a block the accept readout appends (ADR-0037 D-E
+ * item 2). The **same** function says it, in the past tense; all this adds is the
+ * blank line separating it from the acceptance facts above it.
+ *
+ * `renderProposal` — the first-scan review — deliberately has no counterpart: the
+ * consequence sentences are about what accepting a **change** does, and a first
+ * acceptance changes nothing. Adding a variant there for symmetry is the failure
+ * mode ADR-0026 D-D warns about from the other side.
+ */
+export function acceptedRegisterNote(diff: ProfileDiffRegisterView): string {
+  const lines = profileRegisterLines(diff, 'accepted');
+  return lines.length === 0 ? '' : `\n\n${lines.join('\n')}`;
+}
+
+/**
  * Verbosity is deliberately absent from this render, and its absence is the
  * point. A proposal preview is *the* review artifact for invariant 8: what a
  * human is accepting cannot be a detail they have to ask for (ADR-0026 D-D).
@@ -736,9 +753,21 @@ function diffLines(diff: RenderableDiff): string[] {
   return lines;
 }
 
+/**
+ * The rescan's own limit, in both halves, because both are the same honesty
+ * (ADR-0037 D-D).
+ *
+ * The first half is what the scan does not see. The second is what a **name**
+ * cannot bound: a bound command is resolved by name when a Run starts, so a
+ * change to what that script *does* is proposed here and was never required
+ * before a Run. Splitting them across two surfaces would let a reader take the
+ * first as the whole limit.
+ */
 const RESCAN_HONEST_LIMIT =
   'The rescan reads what the deterministic scanner reads — the declaration and the reviewed ' +
-  'selections. A new script nobody binds produces no diff.';
+  'selections. A new script nobody binds produces no diff. And a bound command is run by name: ' +
+  'a change to what one of those scripts does turns up here and nowhere else, because nothing ' +
+  'required a review of it before a Run.';
 
 /**
  * `continuity init` on an onboarded project: the proposal, then the rescan
@@ -793,6 +822,12 @@ export function renderRescan(
     return lines.join('\n');
   }
   lines.push(...diffLines(diff));
+  // **Which register moved, and what accepting it does** (ADR-0037 D-E item 1).
+  // It sits after the diff and before the accept line, because the person is
+  // reading this in order to decide, and the consequence is the thing they are
+  // deciding about. The accept readout says the same claim in the past tense,
+  // from the same function — never a second phrasing.
+  lines.push('', ...profileRegisterLines(diff, 'accepting'));
   lines.push(
     '',
     RESCAN_HONEST_LIMIT,

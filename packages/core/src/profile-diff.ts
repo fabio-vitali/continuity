@@ -163,6 +163,130 @@ export function describeBoundChanges(
 }
 
 /**
+ * The tense a surface says the consequence in. The review says what accepting
+ * **does**; the accept readout says what accepting **did**. Two tenses of one
+ * claim, never two claims (ADR-0037 D-E).
+ */
+export type ProfileReviewTense = 'accepting' | 'accepted';
+
+/**
+ * What {@link profileRegisterLines} actually reads: **which** halves of a diff
+ * hold entries, and never what any entry says. Stated as its own structural type
+ * for the same reason {@link ReviewedSpecView} is — a renderer holding a
+ * presentation shape of the diff may call it without converting to the domain
+ * record first, and the narrow type is the proof that no content leaks into the
+ * sentence.
+ */
+export interface ProfileDiffRegisterView {
+  /** Present when the project name moved. Only its presence is read. */
+  readonly projectName?: unknown;
+  /** Present when the mode moved. Only its presence is read. */
+  readonly mode?: unknown;
+  readonly facts: {
+    readonly added: readonly unknown[];
+    readonly removed: readonly unknown[];
+  };
+  readonly commands: readonly { readonly change: 'added' | 'removed' | 'changed' }[];
+  /** Quoted when the scan itself refused; there is then no diff to sort. */
+  readonly scanRefusal?: string | undefined;
+}
+
+/**
+ * **Which register moved, and what accepting it does** (ADR-0037 D-D, wording
+ * rule 18). Derived from the diff and stored nowhere.
+ *
+ * A `ProfileDiff` carries two halves that look identical when rendered and mean
+ * different things:
+ *
+ * - **`facts`** are what the deterministic scanner **read**. Nothing at Run time
+ *   ever reads one. A fact is a **record** of what the declaration held when a
+ *   person accepted it, and accepting a moved fact changes that record;
+ * - **`commands`** are what a Run **executes**: every `command_ref` and
+ *   `worker_ref` is resolved against the currently accepted Profile at the
+ *   moment the Run starts. A binding is **authority**, and accepting a moved
+ *   binding changes what an **already-accepted** Procedure will run — without
+ *   that Procedure being re-reviewed.
+ *
+ * `projectName` and `mode` belong to the record half, for the same reason the
+ * facts do: no Run reads either.
+ *
+ * **What this may never say.** That anything is stale, out of date, or no longer
+ * true. That claim needs a look Continuity did not take — re-reading the
+ * declaration *is* the rescan — and the phrases it would compress into are
+ * already on rule 11's forbidden list. It also names **no Procedure**: a list
+ * would be wrong the moment one is accepted after the review, and building it
+ * would make the recovery path for a drifted Profile depend on artefacts it is
+ * not reviewing (ADR-0037 D-A cut 3).
+ */
+export function profileRegisterLines(
+  diff: ProfileDiffRegisterView,
+  tense: ProfileReviewTense,
+): readonly string[] {
+  // A refused scan has no diff to sort into registers: the mismatch itself is
+  // what the render reports, and it names the rebinding rather than a
+  // consequence.
+  if (diff.scanRefusal !== undefined) return [];
+
+  const recordMoved =
+    diff.facts.added.length > 0 ||
+    diff.facts.removed.length > 0 ||
+    diff.projectName !== undefined ||
+    diff.mode !== undefined;
+  const bindingsMoved = diff.commands.some((change) => change.change !== 'removed');
+  // **This branch is unreachable through the public surface today** (ADR-0037
+  // D-M). `previewProfile` computes `bindCommands` as the union of every accepted
+  // binding and anything the human typed, and the scanner refuses a name the
+  // manifest does not declare — so `diffCommands` returns `removed` only for a
+  // hand-built input, or if a project deletes a bound script, which the scanner
+  // reports as a refusal instead. The shape is kept rather than deleted because a
+  // future unbind flag (§7 entry 20) would otherwise be a schema change, and it
+  // is covered by a unit test, which is the honest place for it.
+  const bindingUnbound = diff.commands.some((change) => change.change === 'removed');
+
+  // Every load-bearing phrase sits whole on one line, deliberately: an
+  // assertion that has to allow for a line break is an assertion about
+  // formatting, and these sentences are what the wording rule is about.
+  const blocks: string[][] = [];
+  if (recordMoved) {
+    blocks.push([
+      'What moved in the record: a fact is what the deterministic scan read in this',
+      tense === 'accepting'
+        ? '  project’s own declaration. Accepting these changes the record.'
+        : '  project’s own declaration. Accepting these changed the record.',
+      tense === 'accepting'
+        ? '  It does not change what Continuity runs: a declared command is run by name, so'
+        : '  It changed nothing about what Continuity runs: a declared command is run by name, so',
+      tense === 'accepting'
+        ? '  what that command does today is the project’s own — and this is how the record is'
+        : '  what that command does today is the project’s own — and this is how the record was',
+      '  brought back level with it.',
+    ]);
+  }
+  if (bindingsMoved) {
+    blocks.push([
+      'What moved in this project’s authority: a bound command is what a Run executes.',
+      tense === 'accepting'
+        ? '  Accepting these changes what every accepted Procedure that names them will execute'
+        : '  Accepting these changed what every accepted Procedure that names them will execute',
+      tense === 'accepting'
+        ? '  at the next Run. No Procedure is re-accepted, and none has to be: a Procedure names'
+        : '  at the next Run. No Procedure was re-accepted, and none had to be: a Procedure names',
+      '  a bound command, and the name is resolved when the Run starts.',
+    ]);
+  }
+  if (bindingUnbound) {
+    blocks.push([
+      'A bound command is no longer bound: any accepted Procedure that names it',
+      '  refuses to start, by name, before anything runs.',
+    ]);
+  }
+  // Two registers stay two, on the page as well as in the type: a blank line
+  // between the blocks, so neither sentence reads as a qualification of the
+  // other.
+  return blocks.flatMap((block, index) => (index === 0 ? block : ['', ...block]));
+}
+
+/**
  * Compute what a rescan proposes against the accepted profile. Facts pair by
  * content — an entry only in the accepted profile is a removal, one only in
  * the fresh proposal is an addition; a render may present a same-kind removal

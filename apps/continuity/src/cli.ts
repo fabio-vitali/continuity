@@ -54,6 +54,7 @@ import {
 } from './studio-page.js';
 import { startStudioServer } from './studio-server.js';
 import {
+  acceptedRegisterNote,
   atLeast,
   renderInferenceBrief,
   renderCases,
@@ -513,7 +514,17 @@ async function dispatch(
             : `Accepted Project Profile ${accepted.profile.profileId} (mode: ${accepted.profile.mode}).\n` +
               `Decision ${accepted.decision.decisionId} recorded with reason ${accepted.decision.reasonCode}.\n` +
               `Wrote .continuity/profile.json and .continuity/ledger/events.jsonl.`) +
-          gitignoreNote,
+          gitignoreNote +
+          // **Which register moved, and what accepting it did** (ADR-0037 D-E
+          // item 2). This matters most for the person who typed `init --accept`
+          // without ever typing `init`, which nothing forbids: they never saw the
+          // review, and this is the only place the consequence reaches them. Same
+          // function, same claim, past tense. `preview.diff` is the diff the
+          // acceptance recorded — `acceptProfileProposal` compares the same
+          // accepted content against the same proposal.
+          (accepted.supersededProfileId === undefined || preview.diff === null
+            ? ''
+            : acceptedRegisterNote(preview.diff)),
       );
       return 0;
     }

@@ -2,7 +2,7 @@ import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/pr
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { validateRecord } from '@continuity/contracts/runtime';
+import { findForbiddenClaims, validateRecord } from '@continuity/contracts/runtime';
 import { FixedClock } from '@continuity/storage';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -763,6 +763,122 @@ describe('continuity init on an onboarded project: the rescan', () => {
 
     expect(await cli(['list', 'cases'])).toBe(2);
     expect(stderr()).toContain('changed since it was accepted');
+  });
+});
+
+/**
+ * Wording rule 18 on the two surfaces that render a Profile diff (ADR-0037 D-E).
+ *
+ * A rescan diff shows two kinds of thing that look identical: what the scan
+ * **read**, and what a Run **executes**. Accepting the first changes a record;
+ * accepting the second changes what an already-accepted Procedure will run,
+ * without that Procedure being re-reviewed. The review says which, and the accept
+ * readout says the same thing in the past tense — never a second phrasing.
+ */
+describe('continuity init: which register moved, and what accepting it does', () => {
+  it('says a fact diff changes the record and not what Continuity runs', async () => {
+    await cli(['init', '--accept', '--reason', 'reviewed-and-accepted']);
+    await writeFile(join(root, '.node-version'), '25.0.0\n', 'utf8');
+
+    expect(await cli(['init'])).toBe(0);
+    expect(stdout()).toContain('What moved in the record');
+    expect(stdout()).toContain('does not change what Continuity runs');
+    expect(stdout()).toContain('by name');
+    // Nothing moved in the authority register, so the authority sentence is
+    // absent: a person accepting a fact diff has authorized nothing.
+    expect(stdout()).not.toContain('every accepted Procedure that names them');
+  });
+
+  it('says a binding diff changes what an already-accepted Procedure will execute', async () => {
+    await cli(['init', '--accept', '--reason', 'reviewed-and-accepted']);
+
+    expect(await cli(['init', '--command-timeout', 'test=900000'])).toBe(0);
+    expect(stdout()).toContain('What moved in this project’s authority');
+    expect(stdout()).toContain('every accepted Procedure that names them');
+    expect(stdout()).toContain('No Procedure is re-accepted, and none has to be');
+    expect(stdout()).not.toContain('What moved in the record');
+  });
+
+  it('says both, separately, when a rename moves a fact’s source and the binding together', async () => {
+    const manifestPath = join(root, 'package.json');
+    const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as {
+      scripts: Record<string, string>;
+    };
+    manifest.scripts['test:tap'] = 'node --test --test-reporter=tap "src/outbox.test.ts"';
+    await writeFile(manifestPath, JSON.stringify(manifest, null, 2), 'utf8');
+    await cli([
+      'init',
+      '--accept',
+      '--reason',
+      'reviewed-and-accepted',
+      '--test-script',
+      'test:tap',
+    ]);
+
+    // The project renames its own script — the real act's exact shape. The
+    // fact's value does not move; its source does, and so does the binding.
+    manifest.scripts['test:report'] = manifest.scripts['test:tap'] ?? '';
+    delete manifest.scripts['test:tap'];
+    await writeFile(manifestPath, JSON.stringify(manifest, null, 2), 'utf8');
+
+    expect(await cli(['init', '--test-script', 'test:report'])).toBe(0);
+    expect(stdout()).toContain('What moved in the record');
+    expect(stdout()).toContain('What moved in this project’s authority');
+    expect(stdout()).toContain('fact changed: test-command');
+    expect(stdout()).toContain('command "test" changed:');
+  });
+
+  it('says the same claim in the past tense on the accept readout, and never a second one', async () => {
+    await cli(['init', '--accept', '--reason', 'reviewed-and-accepted']);
+    await writeFile(join(root, '.node-version'), '25.0.0\n', 'utf8');
+
+    expect(await cli(['init', '--accept', '--reason', 'reviewed-and-accepted'])).toBe(0);
+    expect(stdout()).toContain('What moved in the record');
+    expect(stdout()).toContain('Accepting these changed the record');
+    expect(stdout()).not.toContain('Accepting these changes the record');
+  });
+
+  it('says nothing about registers when the rescan proposes no change', async () => {
+    await cli(['init', '--accept', '--reason', 'reviewed-and-accepted']);
+
+    expect(await cli(['init'])).toBe(0);
+    expect(stdout()).toContain('no change');
+    expect(stdout()).not.toContain('What moved in');
+
+    expect(await cli(['init', '--accept', '--reason', 'reviewed-and-accepted'])).toBe(0);
+    expect(stdout()).toContain('The rescan proposes no change');
+    expect(stdout()).not.toContain('What moved in');
+  });
+
+  it('carries the honest limit whole: what the scan cannot see, and what a name cannot bound', async () => {
+    await cli(['init', '--accept', '--reason', 'reviewed-and-accepted']);
+
+    expect(await cli(['init'])).toBe(0);
+    expect(stdout()).toContain('A new script nobody binds produces no diff');
+    expect(stdout()).toContain('a bound command is run by name');
+    expect(stdout()).toContain('nothing required a review of it before a Run');
+  });
+
+  it('never claims a Profile is stale, and never a forbidden claim, on either surface', async () => {
+    await cli(['init', '--accept', '--reason', 'reviewed-and-accepted']);
+    await writeFile(join(root, '.node-version'), '25.0.0\n', 'utf8');
+
+    await cli(['init', '--command-timeout', 'test=900000', '--verbosity', 'diagnostic']);
+    const review = stdout();
+    await cli([
+      'init',
+      '--accept',
+      '--reason',
+      'reviewed-and-accepted',
+      '--command-timeout',
+      'test=900000',
+    ]);
+    const readout = stdout();
+
+    for (const text of [review, readout]) {
+      expect(findForbiddenClaims(text)).toEqual([]);
+      expect(/stale|no longer valid|no longer true/i.test(text)).toBe(false);
+    }
   });
 });
 

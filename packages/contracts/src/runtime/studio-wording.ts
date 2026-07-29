@@ -213,6 +213,23 @@ export const STUDIO_WORDING_RULES: readonly StudioWordingRule[] = [
       'determined, the surface says so and names the one read-only command a person can run — ' +
       'never a number it guessed.',
   },
+  {
+    id: 18,
+    title: 'A Profile review says which register moved, and what accepting it does',
+    rule:
+      'A surface rendering a rescan diff separates what moved in the **record** — the ' +
+      'deterministic facts, which say what the project’s declaration held when they were read — ' +
+      'from what moved in the project’s **authority** — the bound commands, which are what a Run ' +
+      'executes. For a fact it says that accepting changes the record and does not change what ' +
+      'Continuity runs; for a binding it says that accepting changes what every accepted ' +
+      'Procedure naming it will execute at the next Run, and that no Procedure is re-accepted. It ' +
+      'never says that an accepted Profile, or a fact in it, is stale, out of date, or no longer ' +
+      'valid: a record is a record of a moment, and a rescan is how a person asks again. It never ' +
+      'names which Procedures those are — a list would be wrong the moment one is accepted after ' +
+      'the review — and it never claims that a bound command’s script still does what a fact ' +
+      'says, because Continuity runs the command by **name** and never reads what the script ' +
+      'became.',
+  },
 ];
 
 export interface ForbiddenClaim {

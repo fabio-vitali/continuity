@@ -147,8 +147,11 @@ export {
   boundScriptName,
   describeBoundChanges,
   diffProfile,
+  profileRegisterLines,
   summarizeProfileDiff,
   type ProfileDiffInput,
+  type ProfileDiffRegisterView,
+  type ProfileReviewTense,
   type ReviewedSpecView,
 } from './profile-diff.js';
 export type {
