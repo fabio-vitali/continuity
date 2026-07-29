@@ -46,7 +46,12 @@ import {
 
 import { parseArguments, type Command, type GlobalOptions } from './args.js';
 import { compose, type Composition } from './composition.js';
-import { assembleStudioPage, readStudioTemplate, writeStudioPage } from './studio-page.js';
+import {
+  assembleStudioPage,
+  FILE_SURFACE,
+  readStudioTemplate,
+  writeStudioPage,
+} from './studio-page.js';
 import {
   atLeast,
   renderInferenceBrief,
@@ -808,7 +813,7 @@ async function dispatch(
         command.out === null
           ? join(composition.paths.diagnosticsDir, 'studio.html')
           : resolve(deps.cwd, command.out);
-      const page = assembleStudioPage(await readStudioTemplate(), snapshot);
+      const page = assembleStudioPage(await readStudioTemplate(), snapshot, FILE_SURFACE);
       await writeStudioPage(file, page);
       deps.stdout(
         `${file}\n` +

@@ -43,6 +43,16 @@ export interface StudioSnapshotHeader {
    * authenticate, and this sentence travels with every actor the page shows.
    */
   readonly actor_note: string;
+  /**
+   * Derived (ADR-0033 D-L): how many things in this record await a person,
+   * counted from the same {@link StudioNextCommand} derivation the views use.
+   *
+   * It is **one derived fact, not a destination**: the Attention listing stays
+   * cut, with its trigger unchanged. A surface that can act must not hide what
+   * it can act on, and that is the whole of what this number buys.
+   */
+  readonly awaiting_count: number;
+  readonly awaiting_note: string;
 }
 
 export interface StudioFact {
@@ -184,7 +194,32 @@ export interface StudioNextCommand {
   readonly command: string;
   readonly complete: boolean;
   readonly note: string;
+  /**
+   * The act a surface that has controls may perform for this line, or `null`
+   * when the line is **printed and never offered** (rule 14, ADR-0033 D-F).
+   *
+   * This is the whole write surface, and it is derived from the record rather
+   * than chosen by a renderer: a browser can only send an act the record itself
+   * already proposed. The served endpoint does not take the page's word for it
+   * — it re-derives this same field from a freshly replayed ledger before
+   * recording anything (D-E).
+   *
+   * An incomplete line is never an act, whatever this says: `complete` is
+   * increment 18's finding F5, and a control that dropped one of its inputs
+   * would be worse than a printed line that did.
+   */
+  readonly act: StudioActKind | null;
+  /** Why this line is printed rather than offered, when {@link act} is null. */
+  readonly printed_only_note: string | null;
 }
+
+/**
+ * The acts a surface with controls may perform. There is exactly one, and
+ * adding a second is a product decision with its own increment (ADR-0033 D-F):
+ * a Run start, a publish grant, an artefact acceptance and a Signal are each
+ * cut here with their own trigger.
+ */
+export type StudioActKind = 'case-acceptance';
 
 export interface StudioDecision {
   readonly decision_id: string;
@@ -365,4 +400,42 @@ export interface StudioSnapshot {
   readonly signals: readonly StudioSignal[];
   readonly cases: readonly StudioCase[];
   readonly runs: readonly StudioRun[];
+}
+
+/**
+ * **Transport, and deliberately not the snapshot** (ADR-0033 D-O).
+ *
+ * How the page in front of the reader was reached, and — in served mode — the
+ * CSRF token its one form echoes. It travels in its own inlined element beside
+ * the snapshot, and it is **never** part of the payload `continuity studio
+ * --format json` prints, because a session secret in a printable document is a
+ * session secret on somebody's disk.
+ *
+ * Keeping it separate buys a second property worth more than tidiness: the
+ * snapshot is **byte-identical in both modes**, so "one payload, two renderings"
+ * stays literally true after the page learned to act.
+ */
+export interface StudioSurface {
+  /** Rule 10, amended: the page says which mode it is. */
+  readonly mode: 'file' | 'served';
+  readonly mode_note: string;
+  /**
+   * Present only in served mode. Bound to the session, compared in constant
+   * time, and never written to disk anywhere.
+   */
+  readonly csrf_token?: string;
+  /**
+   * A refused act, rendered beside the Case it refused rather than redirected
+   * away from (D-G). Present only after a refusal.
+   */
+  readonly refusal?: StudioSurfaceRefusal;
+}
+
+export interface StudioSurfaceRefusal {
+  /** The Case the refusal belongs beside, when the request named a real one. */
+  readonly case_id: string | null;
+  /** The form field the error is associated with, when one is at fault. */
+  readonly field: string | null;
+  /** The product's own sentence, in the product's own register. */
+  readonly message: string;
 }

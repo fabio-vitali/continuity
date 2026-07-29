@@ -1,0 +1,618 @@
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+
+import type { CapturePolicy, StudioSnapshot, StudioSurface } from '@continuity/contracts/runtime';
+import {
+  acceptCaseCommand,
+  assertDecisionReasonCode,
+  buildStudioSnapshot,
+  ContinuityError,
+  type ApplicationPorts,
+  type CommandEnvelope,
+} from '@continuity/core';
+
+import { assembleStudioPage, SERVED_MODE_NOTE } from './studio-page.js';
+
+/**
+ * The served surface (ADR-0033 D-C, D-D, D-G, D-H).
+ *
+ * `continuity studio --serve` binds **127.0.0.1 on a random port**, serves the
+ * page and **one** act, and writes no file at all. It is a foreground process:
+ * it starts in a terminal, prints what it is doing to that terminal, and ends
+ * when the person ends it. Nothing detaches, nothing is installed, nothing
+ * survives it.
+ *
+ * **The claim this module may make, and may not exceed** (D-D): the machinery
+ * below does not identify a person. The OS user boundary is still the security
+ * model. What it does is stop a *web page the operator visits* from being a
+ * confused deputy — the one path a port creates that a file did not. Anything
+ * running as the operator could already read the ledger and can still reach this
+ * port; nothing here is a boundary against that.
+ *
+ * This is the only file in the product that may open a socket to listen on, and
+ * guard 9 says so with an allowlist of exactly one. Guard 16 says the rest: what
+ * it may import from the application layer is a short allowlist, and it never
+ * names a permission to publish — the endpoint below calls the same application
+ * command `continuity case accept` calls, with that field simply **absent**.
+ *
+ * **No path from a request ever reaches the filesystem.** There is no static
+ * file tree, no path routing, no directory served, and no request value is ever
+ * joined to a path. The page template arrives as a string; this module imports
+ * neither `node:fs` nor `node:path`, and a unit test asserts that.
+ */
+
+/** The session cookie's name. Its value is in memory and never on disk. */
+export const STUDIO_SESSION_COOKIE = 'continuity_studio_session';
+
+/**
+ * The three exact routes, and there are no others (D-C). No version prefix:
+ * they have one client, shipping in the same binary, over a transport that dies
+ * with the process. The trigger for versioning them is the same one the
+ * snapshot DTO carries — a second client outside this repository.
+ */
+export const STUDIO_ROUTES = [
+  'GET /?k=<token>',
+  'GET /',
+  'POST /decision/case-acceptance',
+] as const;
+
+export const ACCEPTANCE_ROUTE = '/decision/case-acceptance';
+
+/** The exact fields the one form posts. Anything else is a refusal, not an ignored value. */
+export const ACCEPTANCE_FIELDS = ['csrf_token', 'case_id', 'reason_code'] as const;
+
+const FORM_CONTENT_TYPE = 'application/x-www-form-urlencoded';
+
+export interface StudioRequest {
+  readonly method: string;
+  readonly url: string;
+  readonly headers: Readonly<Record<string, string | undefined>>;
+  readonly body: string;
+}
+
+export interface StudioResponse {
+  readonly status: number;
+  readonly headers: Readonly<Record<string, string>>;
+  readonly body: string;
+}
+
+/**
+ * One application session per request, with its own idempotency key.
+ *
+ * The id generator is seeded from that key, so reusing one composition across
+ * requests would mint the same Decision id twice. A fresh session per request is
+ * what makes a second act a second Decision rather than a replay of the first.
+ */
+export interface StudioServerSession {
+  readonly ports: ApplicationPorts;
+  readonly envelope: CommandEnvelope;
+  readonly shutdown: () => Promise<void>;
+}
+
+export interface StudioHandlerOptions {
+  readonly openSession: () => StudioServerSession;
+  readonly template: string;
+  readonly projectRoot: string;
+  readonly capturePolicy: CapturePolicy;
+  readonly continuityVersion: string;
+  /** The operator's own console. Reads are silent; acts and refusals are one line each. */
+  readonly print: (line: string) => void;
+  /** `127.0.0.1:<port>`, known only after the socket is bound. */
+  readonly authority: string;
+  readonly bootstrapToken: string;
+  readonly sessionToken: string;
+  readonly csrfToken: string;
+}
+
+export interface StudioHandler {
+  handle(request: StudioRequest): Promise<StudioResponse>;
+}
+
+/**
+ * Constant-time string comparison, used for every secret this module compares.
+ *
+ * A length mismatch is answered `false` immediately, which leaks the length and
+ * nothing else: every secret here is a fixed-width hex string minted by this
+ * process, so its length carries no information about its value.
+ */
+export function constantTimeEqual(left: string, right: string): boolean {
+  if (left.length !== right.length) return false;
+  let difference = 0;
+  for (let index = 0; index < left.length; index += 1) {
+    difference |= left.charCodeAt(index) ^ right.charCodeAt(index);
+  }
+  return difference === 0;
+}
+
+/**
+ * Headers every response carries, and the two absences that matter more than
+ * any of them (D-D): **no CORS header is ever emitted**, on any route, in any
+ * response — so nothing can read a response cross-origin, and nothing can
+ * enumerate the port either — and no cache stores a page built from a record.
+ */
+const SECURITY_HEADERS: Readonly<Record<string, string>> = {
+  'Referrer-Policy': 'no-referrer',
+  'Cache-Control': 'no-store',
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+};
+
+function response(
+  status: number,
+  body: string,
+  extra: Readonly<Record<string, string>> = {},
+): StudioResponse {
+  return {
+    status,
+    headers: { 'Content-Type': 'text/html; charset=utf-8', ...SECURITY_HEADERS, ...extra },
+    body,
+  };
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;');
+}
+
+/**
+ * A page with no record on it, for a caller this surface does not recognise.
+ *
+ * It is self-contained, it carries no snapshot, and it offers no control — it
+ * says what happened and what to do, which is all a page can honestly do for
+ * someone whose browser did not exchange the bootstrap link. Its own words obey
+ * the wording rules exactly as the record's do.
+ */
+function noticePage(title: string, sentences: readonly string[]): string {
+  return [
+    '<!doctype html>',
+    '<html lang="en"><head><meta charset="utf-8">',
+    '<meta name="viewport" content="width=device-width, initial-scale=1">',
+    `<title>Continuity Studio — ${escapeHtml(title)}</title>`,
+    '<style>body{font:16px/1.6 system-ui,-apple-system,sans-serif;margin:0;padding:3rem 1.5rem;',
+    'background:#070a11;color:#dbe3f4}main{max-width:44rem;margin:0 auto}',
+    'h1{font-size:1.3rem;margin:0 0 1rem;color:#f2f6ff}p{margin:0 0 1rem}</style>',
+    '</head><body><main>',
+    `<h1>${escapeHtml(title)}</h1>`,
+    ...sentences.map((sentence) => `<p>${escapeHtml(sentence)}</p>`),
+    '</main></body></html>',
+  ].join('');
+}
+
+/**
+ * The Content-Security-Policy the served page carries (D-D).
+ *
+ * No external origin of any kind, `connect-src 'none'` so the page cannot become
+ * a client of anything even if a future bundle tried, `frame-ancestors 'none'`,
+ * `form-action 'self'` and `base-uri 'none'`. The inline script and style are
+ * admitted **by their hash**, computed here from the assembled page, which keeps
+ * page assembly a pure function: there is no per-response nonce to plumb through
+ * it.
+ */
+export function studioContentSecurityPolicy(
+  html: string,
+  sha256Base64: (input: string) => string,
+): string {
+  const hashesOf = (tag: 'script' | 'style') =>
+    [...html.matchAll(new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)</${tag}>`, 'g'))]
+      .map((match) => match[1] ?? '')
+      .filter((content) => content.trim().length > 0)
+      .map((content) => `'sha256-${sha256Base64(content)}'`);
+
+  const scriptHashes = hashesOf('script');
+  const styleHashes = hashesOf('style');
+  return [
+    "default-src 'none'",
+    `script-src ${scriptHashes.join(' ') || "'none'"}`,
+    `style-src ${styleHashes.join(' ') || "'none'"}`,
+    "img-src 'none'",
+    "font-src 'none'",
+    "connect-src 'none'",
+    "frame-ancestors 'none'",
+    "form-action 'self'",
+    "base-uri 'none'",
+  ].join('; ');
+}
+
+/** What a well-formed body carries, or what is wrong with it. */
+type ParsedBody =
+  | { readonly ok: true; readonly fields: Readonly<Record<string, string>> }
+  | { readonly ok: false; readonly problem: string };
+
+/**
+ * The body is read against an **allowlist, never an ignore list**: the three
+ * fields the one form posts, each exactly once, and nothing else. A field this
+ * endpoint does not accept is refused loudly and by name — including any field
+ * asking for a permission this surface does not have and cannot obtain, because
+ * the refusal is structural rather than a special case someone remembered to
+ * write.
+ */
+function parseAcceptanceBody(body: string): ParsedBody {
+  const seen = new Map<string, string>();
+  for (const [name, value] of new URLSearchParams(body)) {
+    if (!(ACCEPTANCE_FIELDS as readonly string[]).includes(name)) {
+      return {
+        ok: false,
+        problem: `it carries a field this endpoint does not accept: "${name}".`,
+      };
+    }
+    if (seen.has(name)) return { ok: false, problem: `it names "${name}" twice.` };
+    seen.set(name, value);
+  }
+  for (const name of ACCEPTANCE_FIELDS) {
+    if (!seen.has(name)) return { ok: false, problem: `it is missing "${name}".` };
+  }
+  return { ok: true, fields: Object.fromEntries(seen) };
+}
+
+export function createStudioHandler(options: StudioHandlerOptions): StudioHandler {
+  const origin = `http://${options.authority}`;
+  /** In memory, spent once, and there is no second one (D-D refusal 1). */
+  let bootstrapSpent = false;
+
+  const servedSurface = (refusal?: StudioSurface['refusal']): StudioSurface => ({
+    mode: 'served',
+    mode_note: SERVED_MODE_NOTE,
+    csrf_token: options.csrfToken,
+    ...(refusal === undefined ? {} : { refusal }),
+  });
+
+  const page = async (surface: StudioSurface, status = 200): Promise<StudioResponse> => {
+    const session = options.openSession();
+    try {
+      const snapshot = await snapshotOf(session.ports, options);
+      return response(status, assembleStudioPage(options.template, snapshot, surface));
+    } finally {
+      await session.shutdown();
+    }
+  };
+
+  const refuse = (status: number, title: string, sentences: readonly string[]): StudioResponse => {
+    options.print(`Refused — ${title}`);
+    return response(status, noticePage(title, sentences));
+  };
+
+  const hasSession = (request: StudioRequest): boolean => {
+    const header = request.headers['cookie'] ?? '';
+    for (const pair of header.split(';')) {
+      const separator = pair.indexOf('=');
+      if (separator === -1) continue;
+      if (pair.slice(0, separator).trim() !== STUDIO_SESSION_COOKIE) continue;
+      if (constantTimeEqual(pair.slice(separator + 1).trim(), options.sessionToken)) return true;
+    }
+    return false;
+  };
+
+  /**
+   * The one act (D-F): `case accept <case-id> --reason <code>`, without a
+   * permission to publish, ever. Everything above it is a refusal; everything
+   * below it is the same application command the CLI calls.
+   */
+  const act = async (request: StudioRequest): Promise<StudioResponse> => {
+    // Refusal 2 — a session cookie the browser will not send cross-site. This
+    // is the load-bearing one for a form post: a cross-site POST carries no
+    // cookie at all and fails here, before anything else is examined.
+    if (!hasSession(request)) {
+      return refuse(403, 'This browser has no session with this server', [
+        'A request to record a Decision must carry the session this server set when its ' +
+          'bootstrap link was opened. This one did not, so nothing was read and nothing was ' +
+          'recorded.',
+        'If you are the person running the command, open the link it printed. If you did not ' +
+          'expect this page, a site you were visiting tried to reach a program on your own ' +
+          'machine, and it was refused.',
+      ]);
+    }
+
+    // Refusal 3 — an exact Origin. `localhost` and every other name that
+    // resolves to loopback is refused by the same rule, which is the
+    // DNS-rebinding refusal stated once rather than as a special case.
+    if (request.headers['origin'] !== origin) {
+      return refuse(403, 'That request came from somewhere else', [
+        `This server accepts an act only from a page it served itself, at ${origin} exactly. ` +
+          'Nothing was recorded.',
+      ]);
+    }
+
+    // Refusal 4 — `Sec-Fetch-Site: same-origin`, and absence is a refusal.
+    // Every browser this product supports sends it, and the caller being
+    // defended against is a browser.
+    if (request.headers['sec-fetch-site'] !== 'same-origin') {
+      return refuse(403, 'That request did not come from this page', [
+        'A browser states where a request came from, and this one either said somewhere else or ' +
+          'said nothing at all. Nothing was recorded.',
+      ]);
+    }
+
+    const contentType = request.headers['content-type'] ?? '';
+    if (!contentType.split(';')[0]?.trim().toLowerCase().startsWith(FORM_CONTENT_TYPE)) {
+      return refuse(400, 'That is not the form this page posts', [
+        `This endpoint accepts one native HTML form post, sent as ${FORM_CONTENT_TYPE}. Nothing ` +
+          'was recorded.',
+      ]);
+    }
+
+    const parsed = parseAcceptanceBody(request.body);
+    if (!parsed.ok) {
+      return refuse(400, 'That request body is not the one form this page posts', [
+        `This endpoint accepts exactly three fields — ${ACCEPTANCE_FIELDS.join(', ')} — and ` +
+          `${parsed.problem}`,
+        'The fields are an allowlist rather than a list of things to ignore, so nothing was read ' +
+          'and nothing was recorded.',
+        'This surface records one judgment: it accepts a Case a person has read. It does not ' +
+          'start work, it does not authorise an effect outside this machine, and there is no ' +
+          'field here through which it could be asked to.',
+      ]);
+    }
+
+    // Refusal 5 — a CSRF token in the page, echoed in a hidden field, bound to
+    // the session and compared in constant time. A cross-origin page cannot
+    // read the page that carries it.
+    if (!constantTimeEqual(parsed.fields['csrf_token'] ?? '', options.csrfToken)) {
+      return refuse(403, 'That form did not come from this page', [
+        'The form this server serves carries a value only this page has. This request did not ' +
+          'echo it, so nothing was recorded.',
+      ]);
+    }
+
+    const caseId = parsed.fields['case_id'] ?? '';
+    const reasonCode = parsed.fields['reason_code'] ?? '';
+
+    // The reason is chosen deliberately, and an invalid one is refused by the
+    // product's own validator. The server calls it here so that it can
+    // associate the error with the field that carried it; the application
+    // command calls it again as its first act, so this path is not bypassed.
+    try {
+      assertDecisionReasonCode(reasonCode);
+    } catch (error) {
+      return domainRefusal(error, caseId, 'reason_code');
+    }
+
+    const session = options.openSession();
+    try {
+      // The page cannot invent an act, because it can only echo one a query
+      // derived — and the server does not take the page's word for it. This is
+      // the freshly replayed ledger, read again, at the moment of the act.
+      const snapshot = await snapshotOf(session.ports, options);
+      const entry = snapshot.cases.find((one) => one.case_id === caseId);
+      if (!entry) {
+        return refusalPage(
+          caseId,
+          null,
+          `There is no Case ${caseId} in this project's record, so nothing was recorded. This ` +
+            'surface can only act on what the record itself proposes.',
+        );
+      }
+      const next = entry.next_command;
+      if (next === null || !next.complete || next.act !== 'case-acceptance') {
+        return refusalPage(
+          caseId,
+          null,
+          `Case ${caseId} is not awaiting an acceptance, so nothing was recorded. The only act ` +
+            'this surface can send is one the record already shows as a person’s, and this Case ' +
+            'shows none.',
+        );
+      }
+
+      const accepted = await acceptCaseCommand(session.ports, session.envelope, {
+        caseId,
+        reasonCode,
+      });
+      options.print(
+        `Recorded Decision ${accepted.decision.decisionId} — Case ${caseId} accepted, reason ` +
+          `${accepted.decision.reasonCode}, actor ${accepted.decision.actor}. ` +
+          'No effect outside this machine was authorised, and none can be from here.',
+      );
+      // Post/Redirect/Get: the receipt is the record, not a message. After the
+      // redirect the page is built from a fresh snapshot and the Case shows
+      // accepted, with its Decision id.
+      return { status: 303, headers: { Location: '/', ...SECURITY_HEADERS }, body: '' };
+    } catch (error) {
+      return domainRefusal(error, caseId, null);
+    } finally {
+      await session.shutdown();
+    }
+  };
+
+  /**
+   * The record refused. The page answers — 200, the whole record, the product's
+   * own sentence beside the Case it refused — because a refusal a person can
+   * act on belongs where the thing it refused is (D-G). HTTP status is a
+   * transport mapping here and never the exit contract; exit 3's own sentence
+   * arrives through this path unchanged.
+   */
+  function domainRefusal(
+    error: unknown,
+    caseId: string,
+    field: string | null,
+  ): Promise<StudioResponse> {
+    const message = error instanceof ContinuityError ? error.message : String(error);
+    return refusalPage(caseId, field, message);
+  }
+
+  function refusalPage(
+    caseId: string,
+    field: string | null,
+    message: string,
+  ): Promise<StudioResponse> {
+    options.print(`Refused — ${message.split('\n')[0] ?? message}`);
+    return page(servedSurface({ case_id: caseId === '' ? null : caseId, field, message }));
+  }
+
+  return {
+    async handle(request: StudioRequest): Promise<StudioResponse> {
+      // The exact Host, on every request. `localhost:<port>` is refused, and so
+      // is every other hostname that resolves to loopback — one rule, and the
+      // DNS-rebinding refusal is a case of it rather than a special case.
+      if (request.headers['host'] !== options.authority) {
+        return refuse(403, 'That address is not this server’s', [
+          `This server answers to ${options.authority} and to nothing else — not to a name that ` +
+            'resolves to it, and not to a name that resolves to it later. Nothing was recorded.',
+        ]);
+      }
+
+      // A request target is a path this server recognises or it is nothing. It
+      // is never joined to anything, never resolved, and never opened.
+      if (!request.url.startsWith('/') || request.url.startsWith('//')) {
+        return refuse(404, 'There is nothing at that address', [
+          'This server has three addresses and no others.',
+        ]);
+      }
+      const url = new URL(request.url, origin);
+
+      if (request.method === 'GET' && url.pathname === '/') {
+        const offered = url.searchParams.get('k');
+        if (offered !== null) {
+          // Refusal 1 — the one-shot bootstrap. The token is minted at start,
+          // held in memory only, compared in constant time, and spent here. The
+          // 303 takes it out of the address bar, `Referrer-Policy: no-referrer`
+          // keeps it out of any referrer, and the history entry that remains is
+          // spent.
+          if (bootstrapSpent || !constantTimeEqual(offered, options.bootstrapToken)) {
+            return refuse(403, 'That link has been used, or it is not this server’s', [
+              'The link this command printed opens one session, once. There is no second one and ' +
+                'no way to ask for one.',
+              'Stop the command in your terminal and restart it: `continuity studio --serve` ' +
+                'prints a new link.',
+            ]);
+          }
+          bootstrapSpent = true;
+          return {
+            status: 303,
+            headers: {
+              Location: '/',
+              // In memory, never on disk, dead when this process is. `Secure`
+              // is deliberately omitted because the origin is http on
+              // 127.0.0.1, and saying so is better than dropping it silently.
+              'Set-Cookie':
+                `${STUDIO_SESSION_COOKIE}=${options.sessionToken}; ` +
+                'HttpOnly; SameSite=Strict; Path=/',
+              ...SECURITY_HEADERS,
+            },
+            body: '',
+          };
+        }
+        if (!hasSession(request)) {
+          return refuse(403, 'This browser has not opened this server’s link', [
+            'This page is served to one browser, in one session, for as long as one command is ' +
+              'running in a terminal you can see. This request carried no session.',
+            'Open the link the command printed. If you have already used it, stop the command and ' +
+              'restart it: there is no second link, and no control is offered here.',
+          ]);
+        }
+        return page(servedSurface());
+      }
+
+      if (request.method === 'POST' && url.pathname === ACCEPTANCE_ROUTE) return act(request);
+
+      return refuse(404, 'There is nothing at that address', [
+        'This server has three addresses and no others: the bootstrap link the command printed, ' +
+          'the page itself, and the one act it can record.',
+        'It serves no files and no directories, and no part of a request is ever read as a path ' +
+          'on this machine.',
+      ]);
+    },
+  };
+}
+
+async function snapshotOf(
+  ports: ApplicationPorts,
+  options: StudioHandlerOptions,
+): Promise<StudioSnapshot> {
+  return buildStudioSnapshot(ports, {
+    capturePolicy: options.capturePolicy,
+    projectRoot: options.projectRoot,
+    continuityVersion: options.continuityVersion,
+  });
+}
+
+export interface RunningStudioServer {
+  readonly url: string;
+  readonly port: number;
+  close(): Promise<void>;
+}
+
+export interface StudioServerOptions extends Omit<
+  StudioHandlerOptions,
+  'authority' | 'bootstrapToken' | 'sessionToken' | 'csrfToken'
+> {
+  /** High-entropy, minted per process, held in this closure and nowhere else. */
+  readonly mintToken: () => string;
+  /** Applied to the assembled page, so the policy is a function of what is served. */
+  readonly sha256Base64: (input: string) => string;
+}
+
+/**
+ * Bind the socket, then build the handler around the authority the socket
+ * reports. The three secrets are minted here, live in this closure, and are
+ * never written to a file, an environment variable, or an argument.
+ *
+ * **One session, because there is one operator** (§2). A second browser needs a
+ * restart, and the refusal says so. The session's lifetime is the process's, and
+ * the process's is the terminal's: there is no idle timeout, no expiry and no
+ * renewal, because the thing that authorises is the thing you can see.
+ */
+export async function startStudioServer(
+  options: StudioServerOptions,
+): Promise<RunningStudioServer> {
+  const bootstrapToken = options.mintToken();
+  const sessionToken = options.mintToken();
+  const csrfToken = options.mintToken();
+
+  let handler: StudioHandler | null = null;
+  const server: Server = createServer((incoming, outgoing) => {
+    void serve(incoming, outgoing, () => handler, options.sha256Base64);
+  });
+
+  await new Promise<void>((settle, fail) => {
+    server.once('error', fail);
+    server.listen(0, '127.0.0.1', () => {
+      server.removeListener('error', fail);
+      settle();
+    });
+  });
+
+  const address = server.address();
+  if (address === null || typeof address === 'string') {
+    throw new Error('The Studio server bound no address, so nothing is being served.');
+  }
+  const authority = `127.0.0.1:${address.port}`;
+  handler = createStudioHandler({ ...options, authority, bootstrapToken, sessionToken, csrfToken });
+
+  return {
+    url: `http://${authority}/?k=${bootstrapToken}`,
+    port: address.port,
+    close: () =>
+      new Promise<void>((settle) => {
+        server.closeAllConnections();
+        server.close(() => settle());
+      }),
+  };
+}
+
+async function serve(
+  incoming: IncomingMessage,
+  outgoing: ServerResponse,
+  handlerOf: () => StudioHandler | null,
+  sha256Base64: (input: string) => string,
+): Promise<void> {
+  const handler = handlerOf();
+  if (!handler) {
+    outgoing.writeHead(503).end();
+    return;
+  }
+  const chunks: Buffer[] = [];
+  for await (const chunk of incoming) chunks.push(Buffer.from(chunk));
+  const answer = await handler.handle({
+    method: incoming.method ?? 'GET',
+    url: incoming.url ?? '/',
+    headers: incoming.headers as Readonly<Record<string, string | undefined>>,
+    body: Buffer.concat(chunks).toString('utf8'),
+  });
+  const policy =
+    answer.body.length > 0 && answer.headers['Content-Type']?.startsWith('text/html')
+      ? { 'Content-Security-Policy': studioContentSecurityPolicy(answer.body, sha256Base64) }
+      : {};
+  outgoing.writeHead(answer.status, { ...answer.headers, ...policy });
+  outgoing.end(answer.body);
+}

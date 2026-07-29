@@ -189,6 +189,24 @@ const PROJECT_BRIEF_NOTE =
   'digest, and the Brief loads only while the file still matches. What was accepted is the text a ' +
   'worker is given, and nothing about any work it describes.';
 
+const AWAITING_NOTE =
+  'Derived from the record: how many Cases and Runs name an act that is a person’s. It is a ' +
+  'count over the two views below, not a place of its own, and nothing here chooses what to do ' +
+  'about any of it.';
+
+/**
+ * Rule 14 (ADR-0033 D-K, D-F): why a line is printed rather than offered.
+ *
+ * A Run is work, not a judgment. Starting one is synchronous, takes minutes, and
+ * would mean a request that holds long work; a surface that records a judgment
+ * performs none of it. The line stays printed, verbatim and complete, exactly as
+ * it was before this surface had a control at all.
+ */
+const RUN_START_PRINTED_ONLY_NOTE =
+  'This line is printed, never offered as a control. This surface records a judgment; it does ' +
+  'not perform work, and it does not authorise an effect outside this machine. A Run is begun at ' +
+  'a terminal.';
+
 // ------------------------------------------------------------- the composer --
 
 export interface StudioSnapshotInputs {
@@ -245,6 +263,14 @@ export function composeStudioSnapshot(inputs: StudioSnapshotInputs): StudioSnaps
     composeCase(listed, inspectedCaseById.get(listed.caseId) ?? {}, runsByCase.get(listed.caseId)),
   );
 
+  // One derived fact, from the derivation the views already use (D-L). A
+  // surface that can act must not hide what it can act on; making it a
+  // destination would be the first step of the catalog's information
+  // architecture, and that stays cut with its trigger unchanged.
+  const awaitingCount =
+    cases.filter((entry) => entry.next_command !== null).length +
+    runs.filter((run) => run.next_command !== null).length;
+
   return {
     snapshot: {
       generated_at: inputs.generatedAt,
@@ -253,6 +279,8 @@ export function composeStudioSnapshot(inputs: StudioSnapshotInputs): StudioSnaps
       refresh_command: 'continuity studio',
       snapshot_note: SNAPSHOT_NOTE,
       actor_note: ACTOR_NOTE,
+      awaiting_count: awaitingCount,
+      awaiting_note: AWAITING_NOTE,
     },
     project: composeProject(
       inputs.profile,
@@ -446,6 +474,12 @@ function composeCase(
  * record, so the line that would start one is marked incomplete and says which
  * choice is missing — printing it as if it were runnable is exactly the defect
  * F5 named.
+ *
+ * `act` is the second half of the same discipline, added in increment 25
+ * (ADR-0033 D-E, D-F). It names the one act a surface with controls may perform
+ * for this line, and it is `null` everywhere else — so the write surface is
+ * derived from the record rather than chosen by a renderer, and a browser can
+ * only send an act the record itself already proposed.
  */
 function caseNextCommand(listed: ListedCase, runs: readonly StudioRun[]): StudioNextCommand | null {
   if (listed.acceptance === 'proposed') {
@@ -457,6 +491,12 @@ function caseNextCommand(listed: ListedCase, runs: readonly StudioRun[]): Studio
         'Accepting records the human-floor Decision that authorises work on this Case. The reason ' +
         'code is yours to choose from the four the CLI lists, and a publish grant is a separate, ' +
         'deliberate `--may-publish` you add yourself.',
+      // The one act (D-F). It is a pure ledger append, it is instantaneous, and
+      // its whole substance is a human judgment — which is exactly why the
+      // Decision behind it may be recorded from a second surface without the
+      // floor moving. A grant is never part of it, on any surface.
+      act: 'case-acceptance',
+      printed_only_note: null,
     };
   }
   if (listed.lifecycle === 'completed') return null;
@@ -471,6 +511,8 @@ function caseNextCommand(listed: ListedCase, runs: readonly StudioRun[]): Studio
         'Starting a Run names a Procedure, and the record does not name which — no Run of this ' +
         'Case has chosen one yet. Choose it yourself; this line is a template, not a command to ' +
         'copy.',
+      act: null,
+      printed_only_note: RUN_START_PRINTED_ONLY_NOTE,
     };
   }
   return {
@@ -483,6 +525,8 @@ function caseNextCommand(listed: ListedCase, runs: readonly StudioRun[]): Studio
     note:
       'A fresh attempt, bound to the Procedure the latest Run used. It runs under the Decision ' +
       'already recorded for this Case; nothing here grants anything new.',
+    act: null,
+    printed_only_note: RUN_START_PRINTED_ONLY_NOTE,
   };
 }
 
@@ -567,6 +611,8 @@ function runNextCommand(listed: ListedRun, procedure: Json): StudioNextCommand |
     note:
       'A new attempt of the same Case, bound to the same Procedure version this Run recorded. The ' +
       'interrupted Run stays in the ledger exactly as it is.',
+    act: null,
+    printed_only_note: RUN_START_PRINTED_ONLY_NOTE,
   };
 }
 

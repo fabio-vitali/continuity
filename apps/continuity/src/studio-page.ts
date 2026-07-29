@@ -2,6 +2,7 @@ import { mkdir, open, readFile, rename, rm, stat } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import type { StudioSurface } from '@continuity/contracts/runtime';
 import { PersistenceError, UsageError } from '@continuity/core';
 
 /**
@@ -23,12 +24,42 @@ import { PersistenceError, UsageError } from '@continuity/core';
 export const SNAPSHOT_PLACEHOLDER = '__CONTINUITY_SNAPSHOT__';
 
 /**
+ * Where the transport document goes (ADR-0033 D-O). It is a **second** element,
+ * not a field on the snapshot, for two reasons: the CSRF token is transport and
+ * must never reach a payload `--format json` prints, and keeping the two apart
+ * leaves the snapshot **byte-identical in both modes**, so "one payload, two
+ * renderings" stays literally true after the page learned to act.
+ */
+export const SURFACE_PLACEHOLDER = '__CONTINUITY_SURFACE__';
+
+/**
+ * Rule 10, amended (ADR-0033 D-K): the page says **which mode** it is. Nothing
+ * may read as live in either, and the served page states that the only thing
+ * that produces a newer one is a navigation the person caused.
+ */
+export const FILE_SURFACE: StudioSurface = {
+  mode: 'file',
+  mode_note:
+    'This page is a file Continuity wrote at the moment named above. Nothing is listening, ' +
+    'nothing is served, and no socket was opened to produce it. It records nothing: where the ' +
+    'record shows something awaiting a person, the line they would type is printed for them.',
+};
+
+export const SERVED_MODE_NOTE =
+  'This page was produced by a server Continuity is running in a terminal you can see, from the ' +
+  'record as it read it at the moment named above. Nothing here is live: no updates arrive, and ' +
+  'the only thing that produces a newer page is a navigation you cause. The server ends when that ' +
+  'command ends.';
+
+/**
  * Assemble the page. Pure, and deliberately so.
  *
  * **The escaping trap, handled rather than discovered:** the snapshot is inlined
  * into a `<script>` element, and a `</script` sequence inside any recorded
  * string — a Case title, a step's bounded output, a Check's name — would end
- * that element early and leave the rest of the record loose in the document.
+ * that element early and leave the rest of the record loose in the document. The
+ * transport document goes through the same escape, because a refusal quotes what
+ * a request said.
  * Escaping every less-than sign as its `\u003c` JSON escape closes it: the
  * escape is valid JSON, `JSON.parse` returns exactly the same value, and no raw
  * `<` survives to start a tag.
@@ -37,15 +68,23 @@ export const SNAPSHOT_PLACEHOLDER = '__CONTINUITY_SNAPSHOT__';
  * `String.prototype.replace` treats `$&` and friends in a string replacement as
  * substitution patterns — and a record may legitimately contain one.
  */
-export function assembleStudioPage(template: string, snapshot: unknown): string {
-  if (!template.includes(SNAPSHOT_PLACEHOLDER)) {
-    throw new PersistenceError(
-      'The page template carries no snapshot placeholder, so nothing was written rather than ' +
-        'something partial. Rebuild Continuity.',
-    );
+export function assembleStudioPage(
+  template: string,
+  snapshot: unknown,
+  surface: StudioSurface,
+): string {
+  for (const placeholder of [SNAPSHOT_PLACEHOLDER, SURFACE_PLACEHOLDER]) {
+    if (!template.includes(placeholder)) {
+      throw new PersistenceError(
+        `The page template carries no ${placeholder} placeholder, so nothing was written rather ` +
+          'than something partial. Rebuild Continuity.',
+      );
+    }
   }
-  const payload = JSON.stringify(snapshot).replaceAll('<', '\\u003c');
-  return template.replace(SNAPSHOT_PLACEHOLDER, () => payload);
+  const inline = (value: unknown) => JSON.stringify(value).replaceAll('<', '\\u003c');
+  return template
+    .replace(SNAPSHOT_PLACEHOLDER, () => inline(snapshot))
+    .replace(SURFACE_PLACEHOLDER, () => inline(surface));
 }
 
 /**

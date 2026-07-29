@@ -156,8 +156,10 @@ async function buildStudioTemplate() {
       throw new Error(`The page template still carries an external reference: ${forbidden}`);
     }
   }
-  if (!html.includes('__CONTINUITY_SNAPSHOT__')) {
-    throw new Error('The page template lost its snapshot placeholder.');
+  for (const placeholder of ['__CONTINUITY_SNAPSHOT__', '__CONTINUITY_SURFACE__']) {
+    if (!html.includes(placeholder)) {
+      throw new Error(`The page template lost its ${placeholder} placeholder.`);
+    }
   }
 
   await writeFile(join(outDir, 'studio.template.html'), html, 'utf8');

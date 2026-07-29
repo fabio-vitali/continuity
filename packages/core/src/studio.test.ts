@@ -198,6 +198,11 @@ describe('the Studio snapshot is a reading of the record', () => {
       command: `continuity case accept ${opened.case.caseId} --reason outcome-agreed`,
       complete: true,
       note: expect.stringContaining('human-floor Decision'),
+      // The one act a surface with controls may perform (ADR-0033 D-F). The
+      // write surface is derived from the record, so a renderer cannot invent
+      // one and a server can re-derive the same fact before recording.
+      act: 'case-acceptance',
+      printed_only_note: null,
     });
 
     // Accepted with no Run: the record names no Procedure, so the line that
@@ -209,6 +214,11 @@ describe('the Studio snapshot is a reading of the record', () => {
     const accepted = await buildStudioSnapshot(ports, OPTIONS);
     expect(accepted.cases[0]?.next_command?.complete).toBe(false);
     expect(accepted.cases[0]?.next_command?.command).toContain('<id@version>');
+    // A Run is work, not a judgment: this line stays printed, on every surface.
+    expect(accepted.cases[0]?.next_command?.act).toBeNull();
+    expect(accepted.cases[0]?.next_command?.printed_only_note).toContain(
+      'records a judgment; it does not perform work',
+    );
     expect(accepted.cases[0]?.next_command?.note).toContain('template');
 
     // After a Run there is a Procedure to name, and the line becomes complete.

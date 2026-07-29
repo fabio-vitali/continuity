@@ -4,7 +4,13 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { assembleStudioPage, SNAPSHOT_PLACEHOLDER, writeStudioPage } from './studio-page.js';
+import {
+  assembleStudioPage,
+  FILE_SURFACE,
+  SNAPSHOT_PLACEHOLDER,
+  SURFACE_PLACEHOLDER,
+  writeStudioPage,
+} from './studio-page.js';
 
 /**
  * The page assembly, which is pure, and the write, which is atomic.
@@ -16,22 +22,28 @@ import { assembleStudioPage, SNAPSHOT_PLACEHOLDER, writeStudioPage } from './stu
  * escapes its element.
  */
 
-const TEMPLATE = `<!doctype html><html><body><script type="application/json" id="continuity-snapshot">${SNAPSHOT_PLACEHOLDER}</script></body></html>`;
+const TEMPLATE =
+  `<!doctype html><html><body>` +
+  `<script type="application/json" id="continuity-snapshot">${SNAPSHOT_PLACEHOLDER}</script>` +
+  `<script type="application/json" id="continuity-surface">${SURFACE_PLACEHOLDER}</script>` +
+  `</body></html>`;
 
 describe('assembling the page', () => {
   it('inlines the snapshot where the placeholder was', () => {
-    const page = assembleStudioPage(TEMPLATE, { snapshot: { event_count: 3 } });
+    const page = assembleStudioPage(TEMPLATE, { snapshot: { event_count: 3 } }, FILE_SURFACE);
     expect(page).not.toContain(SNAPSHOT_PLACEHOLDER);
     expect(page).toContain('"event_count":3');
   });
 
   it('escapes a recorded `</script` so it cannot end the element that carries it', () => {
-    const page = assembleStudioPage(TEMPLATE, {
-      cases: [{ title: 'Handle </script><img onerror=alert(1)> in a title' }],
-    });
+    const page = assembleStudioPage(
+      TEMPLATE,
+      { cases: [{ title: 'Handle </script><img onerror=alert(1)> in a title' }] },
+      FILE_SURFACE,
+    );
 
     // Exactly one closing tag for the payload element: the recorded one is escaped.
-    expect(page.match(/<\/script>/g)).toHaveLength(1);
+    expect(page.match(/<\/script>/g)).toHaveLength(2);
     expect(page).not.toContain('<img onerror');
     expect(page).toContain('\\u003c/script');
 
@@ -43,16 +55,33 @@ describe('assembling the page', () => {
     });
   });
 
+  it('says which mode the page is, in the page rather than in the snapshot', () => {
+    const page = assembleStudioPage(TEMPLATE, { cases: [] }, FILE_SURFACE);
+    const surface = /id="continuity-surface">(.*?)<\/script>/s.exec(page)?.[1] ?? '';
+
+    expect(JSON.parse(surface)).toEqual(FILE_SURFACE);
+    expect(JSON.parse(surface).mode).toBe('file');
+    // Rule 10, amended: nothing may read as live, and file mode says nothing
+    // was served to produce it.
+    expect(JSON.parse(surface).mode_note).toContain('Nothing is listening');
+    // The transport document is not the snapshot, and never travels in one.
+    const payload = /id="continuity-snapshot">(.*?)<\/script>/s.exec(page)?.[1] ?? '';
+    expect(JSON.parse(payload)).toEqual({ cases: [] });
+  });
+
   it('does not treat `$&` in a recorded string as a substitution pattern', () => {
-    const page = assembleStudioPage(TEMPLATE, { cases: [{ title: 'a $& b $` c' }] });
+    const page = assembleStudioPage(TEMPLATE, { cases: [{ title: 'a $& b $` c' }] }, FILE_SURFACE);
     const payload = /id="continuity-snapshot">(.*?)<\/script>/s.exec(page)?.[1] ?? '';
     expect(JSON.parse(payload)).toEqual({ cases: [{ title: 'a $& b $` c' }] });
   });
 
   it('refuses a template with no placeholder rather than writing something partial', () => {
-    expect(() => assembleStudioPage('<!doctype html><html></html>', {})).toThrow(
-      /no snapshot placeholder/,
+    expect(() => assembleStudioPage('<!doctype html><html></html>', {}, FILE_SURFACE)).toThrow(
+      /no __CONTINUITY_SNAPSHOT__ placeholder/,
     );
+    expect(() =>
+      assembleStudioPage(`<html>${SNAPSHOT_PLACEHOLDER}</html>`, {}, FILE_SURFACE),
+    ).toThrow(/no __CONTINUITY_SURFACE__ placeholder/);
   });
 });
 

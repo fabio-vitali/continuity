@@ -71,13 +71,6 @@ const CREDENTIAL_PATTERNS = [
   new RegExp([['gh', '[pousr]'].join(''), '[A-Za-z0-9]{30,}'].join('_')),
 ];
 
-/** Modules and calls that could reach the network from the product itself. */
-const NETWORK_REACHES = [
-  { needle: "from 'node:http'", label: 'imports node:http' },
-  { needle: "from 'node:https'", label: 'imports node:https' },
-  { needle: "from 'node:net'", label: 'imports node:net' },
-  { needle: 'fetch(', label: 'calls fetch' },
-];
 const NETWORK_SCANNED_ROOTS = ['packages', 'apps'];
 
 /**
@@ -88,13 +81,49 @@ const NETWORK_SCANNED_ROOTS = ['packages', 'apps'];
  * the hermeticity claim is reviewed configuration plus guards, and this
  * allowlist is the "guards" half of the network part. Three is the count, and
  * the guard prints it: it went from one to two in increment 20 and from two to
- * three here, and any fourth is a decision.
+ * three in increment 21, and **it did not move in increment 25**.
  */
 const FETCH_ALLOWED_FILES = [
   join('packages', 'runtime', 'src', 'anthropic-messages-source.ts'),
   join('packages', 'runtime', 'src', 'github-issues-source.ts'),
   join('packages', 'runtime', 'src', 'github-publication.ts'),
 ];
+
+/**
+ * The **one** file that may open a socket to listen on (increment 25,
+ * ADR-0033 D-J). This is guard 9's first narrowing since it was written, and it
+ * is an ADR headline rather than a line in a diff.
+ *
+ * It lives under `apps/continuity/src/` — the composition root's own surface,
+ * never `packages/` — so **no library gains the ability to open a socket**, and
+ * a second entry would be a product decision. What the guard still refuses is
+ * everything that matters: outbound HTTP from anywhere but the three named
+ * adapters, any TLS or raw-socket reach at all, and any network reach whatsoever
+ * from the browser bundle.
+ */
+const NODE_HTTP_ALLOWED_FILES = [join('apps', 'continuity', 'src', 'studio-server.ts')];
+
+/**
+ * Modules and calls that could reach the network from the product itself, each
+ * with its own allowlist. `node:https` and `node:net` have none and never have:
+ * a TLS profile and a raw socket are both outside what §2's scale argument
+ * admits, and both would arrive with their own increment.
+ */
+const NETWORK_REACHES = [
+  { needle: "from 'node:http'", label: 'imports node:http', allowed: NODE_HTTP_ALLOWED_FILES },
+  { needle: "from 'node:https'", label: 'imports node:https', allowed: [] },
+  { needle: "from 'node:net'", label: 'imports node:net', allowed: [] },
+  { needle: 'fetch(', label: 'calls fetch', allowed: FETCH_ALLOWED_FILES },
+];
+
+/**
+ * The browser bundle's allowlist under guard 9 is **zero**, on every needle, and
+ * that is asserted rather than left to be true by accident. It is what keeps
+ * ADR-0031 D-L's sentence exact after the page learned to act: the bundle cannot
+ * call `fetch`, so it cannot become a client of anything — which is why the
+ * write path is a native form post (ADR-0033 D-G).
+ */
+const STUDIO_BUNDLE_PREFIX = join('apps', 'studio');
 
 /**
  * The files that may read a provider credential from the environment: the
@@ -201,6 +230,61 @@ const STUDIO_FORBIDDEN_IMPORTS = [
   '@continuity/storage',
   '@continuity/runtime',
   '@continuity/project',
+];
+
+/**
+ * The served surface reaches nothing that runs, publishes, or accepts an
+ * artefact (ADR-0033 D-J). Modelled directly on guard 13 — the poll's forbidden
+ * imports — which is the pattern this repository has already proven.
+ *
+ * Increment 25 gives one surface a command, and this is what keeps that surface
+ * from growing a second one by accident. Invariant 2's line is held
+ * structurally: the module can send exactly one act, and it cannot import
+ * anything that would let it send another.
+ */
+const SERVED_MODULE = join('apps', 'continuity', 'src', 'studio-server.ts');
+
+/**
+ * Everything it may name from the application layer, and nothing else. It may
+ * not import anything that starts a Run, opens a Case, polls a tracker, accepts
+ * a Procedure, a Brief or a Profile, or submits an answer — and the allowlist is
+ * the whole of what it can reach, so a new capability cannot arrive unnoticed.
+ */
+const SERVED_ALLOWED_IMPORTS = {
+  '@continuity/core': [
+    'acceptCaseCommand',
+    'assertDecisionReasonCode',
+    'buildStudioSnapshot',
+    'ContinuityError',
+    'UsageError',
+    'PersistenceError',
+    'ApplicationPorts',
+    'CommandEnvelope',
+  ],
+  // The infrastructure packages hold the live adapters, the publication port
+  // and the scanner. The served surface reaches none of them: it is handed
+  // composed ports and a template string, and that is all it ever sees.
+  '@continuity/storage': [],
+  '@continuity/runtime': [],
+  '@continuity/project': [],
+};
+
+/**
+ * The second clause: the served module **never names a permission to publish**.
+ * No field, no flag, no scope entry — a request carrying one is refused by the
+ * body allowlist, and this is what keeps the refusal structural rather than
+ * remembered.
+ *
+ * The needles are assembled from fragments, exactly as guards 8, 11, 12 and 14
+ * assemble theirs, so this file does not match its own guard.
+ */
+const PUBLISH_GRANT_NEEDLES = [
+  ['may', 'publish'].join('_'),
+  ['may', 'Publish'].join(''),
+  ['--may', 'publish'].join('-'),
+  ['publish', 'github'].join(':'),
+  ['publishScope', 'Entry'].join(''),
+  ['publishGrant', 'Sentence'].join(''),
 ];
 
 let failures = 0;
@@ -362,21 +446,39 @@ guard(
 //    4 the claim is hermetic by reviewed configuration plus guards, and this is
 //    one of the guards. The count is stated rather than implied: it went from
 //    one file to two in increment 20, and any third is a decision.
+//     Increment 25 narrowed it for the first time: `node:http` gains an
+//     allowlist of exactly one file, the served surface, under
+//     `apps/continuity/src/`. The counts are printed rather than implied, so a
+//     reader sees the shape of the boundary and not only its verdict.
 guard(
-  `the only network reach is the ${FETCH_ALLOWED_FILES.length} named live adapters ` +
-    `(${FETCH_ALLOWED_FILES.map((file) => basename(file)).join(', ')})`,
-  files
-    .filter((file) => {
-      const path = relative(workspaceRoot, file);
-      return NETWORK_SCANNED_ROOTS.some((root) => path.startsWith(`${root}/`));
-    })
-    .flatMap((file) => {
-      const path = relative(workspaceRoot, file);
-      const content = readFileSync(file, 'utf8');
-      return NETWORK_REACHES.filter((reach) => content.includes(reach.needle))
-        .filter((reach) => !(reach.needle === 'fetch(' && FETCH_ALLOWED_FILES.includes(path)))
-        .map((reach) => `${path} ${reach.label}`);
-    }),
+  `the network reach is bounded: ${NETWORK_REACHES.map(
+    (reach) => `${reach.label.replace(/^(imports|calls) /, '')} ${reach.allowed.length}`,
+  ).join(', ')}` +
+    ` — outbound live adapters ${FETCH_ALLOWED_FILES.map((file) => basename(file)).join(', ')};` +
+    ` listening socket ${NODE_HTTP_ALLOWED_FILES.map((file) => basename(file)).join(', ')};` +
+    ` ${STUDIO_BUNDLE_PREFIX}/ allowlist 0`,
+  [
+    ...files
+      .filter((file) => {
+        const path = relative(workspaceRoot, file);
+        return NETWORK_SCANNED_ROOTS.some((root) => path.startsWith(`${root}/`));
+      })
+      .flatMap((file) => {
+        const path = relative(workspaceRoot, file);
+        const content = readFileSync(file, 'utf8');
+        return NETWORK_REACHES.filter((reach) => content.includes(reach.needle))
+          .filter((reach) => !reach.allowed.includes(path))
+          .map((reach) => `${path} ${reach.label}`);
+      }),
+    // The bundle's own allowlist is zero on every needle, asserted rather than
+    // left true by accident: an entry under `apps/studio` would silently undo
+    // the sentence guard 15 and this guard hold together.
+    ...NETWORK_REACHES.flatMap((reach) =>
+      reach.allowed
+        .filter((path) => path.startsWith(`${STUDIO_BUNDLE_PREFIX}/`))
+        .map((path) => `${path} is allowlisted for "${reach.label}" inside the browser bundle`),
+    ),
+  ],
 );
 
 // 10. No tracked Procedure definition or fixture is answered by a live
@@ -614,6 +716,45 @@ guard(
         ).map((module) => `${path} imports ${module}`);
       }),
 );
+
+// 16. The served surface reaches nothing that runs, publishes, or accepts an
+//     artefact. Two clauses: what it may import from the application layer is a
+//     short allowlist, and it never names a permission to publish anywhere in
+//     its own source. Together they are what makes "this surface records a
+//     judgment; it performs no work" a property of the code (ADR-0033 D-J).
+const servedSource = existsSync(join(workspaceRoot, SERVED_MODULE))
+  ? readFileSync(join(workspaceRoot, SERVED_MODULE), 'utf8')
+  : null;
+guard(
+  'the served surface reaches nothing that runs, publishes, or accepts an artefact',
+  servedSource === null
+    ? [`${SERVED_MODULE} is missing, so this guard is guarding nothing`]
+    : [
+        ...Object.entries(SERVED_ALLOWED_IMPORTS).flatMap(([module, allowed]) =>
+          importedNames(servedSource, module)
+            .filter((name) => !allowed.includes(name))
+            .map((name) => `${SERVED_MODULE} imports ${name} from ${module}`),
+        ),
+        ...PUBLISH_GRANT_NEEDLES.filter((needle) => servedSource.includes(needle)).map(
+          () => `${SERVED_MODULE} names a permission to publish`,
+        ),
+      ],
+);
+
+/** Every named binding a module imports from one package, type imports included. */
+function importedNames(source, module) {
+  const pattern = new RegExp(
+    `import\\s+(?:type\\s+)?\\{([^}]*)\\}\\s+from\\s+'${module.replace('/', '\\/')}'`,
+    'g',
+  );
+  return [...source.matchAll(pattern)].flatMap((match) =>
+    (match[1] ?? '')
+      .split(',')
+      .map((entry) => entry.replace(/\btype\b/, '').trim())
+      .filter(Boolean)
+      .map((entry) => (entry.split(/\s+as\s+/)[0] ?? entry).trim()),
+  );
+}
 
 console.log(failures === 0 ? '\nAll guards passed.' : `\n${failures} guard(s) failed.`);
 process.exit(failures === 0 ? 0 : 1);

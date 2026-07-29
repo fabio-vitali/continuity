@@ -39,7 +39,20 @@ function realRecordsInDevelopment(): Plugin {
         ],
         { cwd: workspaceRoot, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
       );
-      return html.replace('__CONTINUITY_SNAPSHOT__', snapshot.replaceAll('<', '\\u003c'));
+      // `pnpm dev` is file mode: it renders real records and offers no control,
+      // because the development server is Vite's and not the product's. The
+      // served surface is exercised by the end-to-end suite and by consumer
+      // scenario r, both against the real server.
+      const surface = JSON.stringify({
+        mode: 'file',
+        mode_note:
+          'This page is Studio’s development server rendering this repository’s own real ' +
+          'records. It is not the product’s served mode: nothing here records anything, and ' +
+          'the line a person would type is printed for them.',
+      });
+      return html
+        .replace('__CONTINUITY_SNAPSHOT__', () => snapshot.replaceAll('<', '\\u003c'))
+        .replace('__CONTINUITY_SURFACE__', () => surface.replaceAll('<', '\\u003c'));
     },
   };
 }
