@@ -67,6 +67,8 @@ import {
   TWIN_PROCEDURE,
   TWIN_PROCEDURE_REF,
   TWIN_PROPOSAL,
+  TWIN_REBUILT_SUITE,
+  TWIN_RENAMED_SCRIPT,
   TWIN_TAP_PROCEDURE,
   TWIN_TAP_PROCEDURE_REF,
   TWIN_TAP_PROPOSAL,
@@ -79,12 +81,14 @@ import {
   TWIN_TEST_SCRIPT,
   appendOnlyContinuation,
   breakTwinSuite,
+  moveTwinBoundBody,
   buildDelegationSource,
   buildTwinSource,
   commit,
   commitTwinAcceptance,
   commitTwinRunHistory,
   declareTwinTapVariant,
+  renameTwinBoundScript,
   createValidator,
   delegatedWorkspaceCount,
   digestContinuityFiles,
@@ -6032,6 +6036,401 @@ async function runAskedToReviewScenario(tarball) {
   }
 }
 
+/**
+ * Scenario v — **the body moved, and the binding did not** (ADR-0037 D-N).
+ *
+ * The increment's central claim, executed rather than asserted: a project can
+ * change what its declared test command **does**, and Continuity will run the new
+ * thing under the old acceptance without a refusal and without a word. The bound
+ * command is a **name**; what that name does is the project's own business.
+ *
+ * Seven parts, all at the packed CLI on a tracked-bytes copy of the hermetic
+ * twin. Every fact is read from the **ledger** and every sentence from the
+ * render, because half of what this scenario asserts is what a person actually
+ * reads.
+ *
+ * **Nothing here refuses on drift, and that is the claim.**
+ */
+function runBodyMovedScenario(tarball) {
+  console.log('\n── Scenario v: the body moved, and the binding did not');
+  const source = buildTwinSource('v-source');
+  const copy = prepareTrackedBytesCopy(source, 'v');
+  const sidecarInstall = installSidecar(tarball);
+  const cli = sidecarInstall.cliFor(copy);
+  const validate = createValidator(sidecarInstall.schemasDir);
+  const ledger = () =>
+    ledgerEvents(readFileSync(join(copy, '.continuity', 'ledger', 'events.jsonl'), 'utf8'));
+
+  try {
+    // ── 1. Onboarded bound to a declared TAP-emitting script, and a Case with
+    //      declared per-assertion conditions verifies GREEN. This is the state
+    //      everything after it moves away from.
+    declareTwinTapVariant(copy);
+    const accepted = cli([
+      'init',
+      '--accept',
+      '--reason',
+      'reviewed-and-accepted',
+      '--test-script',
+      TWIN_TAP_VARIANT_SCRIPT,
+      '--format',
+      'json',
+    ]);
+    check(
+      'the twin onboards bound to its declared TAP-emitting script',
+      accepted.status === 0,
+      accepted.stderr,
+    );
+    const firstProfileId =
+      accepted.status === 0 ? JSON.parse(accepted.stdout).profile.profile_id : '';
+
+    const definitionPath = writeProjectProcedure(copy, TWIN_TAP_PROCEDURE);
+    const proposalPath = writeCaseProposal(copy, TWIN_TAP_PROPOSAL, 'level1-assertions.case.json');
+    commit(copy, 'commit the per-assertion level-1 Procedure and definition of done');
+    check(
+      'the twin accepts its per-assertion Procedure',
+      cli(['procedure', 'accept', definitionPath, '--reason', 'reviewed-and-accepted']).status ===
+        0,
+    );
+    const signalId = JSON.parse(
+      cli(['signal', 'submit', '-', '--format', 'json'], { input: JSON.stringify(SIGNAL_ENVELOPE) })
+        .stdout,
+    ).signal.signal_id;
+    const runOnce = () => {
+      const opened = cli([
+        'case',
+        'open',
+        '--from-signal',
+        signalId,
+        '--from',
+        proposalPath,
+        '--format',
+        'json',
+      ]);
+      const caseId = opened.status === 0 ? JSON.parse(opened.stdout).case.case_id : '';
+      cli(['case', 'accept', caseId, '--reason', 'outcome-agreed']);
+      const started = cli([
+        'run',
+        'start',
+        '--case',
+        caseId,
+        '--procedure',
+        TWIN_TAP_PROCEDURE_REF,
+        '--format',
+        'json',
+      ]);
+      return {
+        caseId,
+        exit: started.status,
+        stderr: started.stderr,
+        result: started.stdout ? JSON.parse(started.stdout) : { checks: [], steps: [] },
+      };
+    };
+
+    const green = runOnce();
+    check(
+      'the declared conditions verify green before anything moves',
+      green.exit === 0,
+      green.stderr,
+    );
+    check(
+      'all three declared assertions passed with Proof',
+      green.result.checks.length === TWIN_TEST_NAMES.length &&
+        green.result.checks.every((entry) => entry.status === 'passed' && entry.proof.length > 0),
+      JSON.stringify(green.result.checks.map((entry) => entry.status)),
+    );
+    const greenAction = ledger()
+      .filter((event) => event.type === 'run.step.completed' && event.data.executor === 'command')
+      .at(-1)?.data.action;
+    check(
+      'the recorded action is the bound command, resolved by name',
+      greenAction === `npm run --silent ${TWIN_TAP_VARIANT_SCRIPT}`,
+      String(greenAction),
+    );
+
+    // ── 2. THE PROJECT CHANGES WHAT THAT SCRIPT DOES — the body, not the name.
+    //      NOTHING REFUSES. The Profile still loads, the Run still starts, the
+    //      recorded action is byte-identical, and the Case blocks on the named
+    //      Check. This is the increment's central claim.
+    moveTwinBoundBody(copy);
+    const blocked = runOnce();
+    check(
+      'the Run starts and completes with no refusal after the body moved',
+      blocked.exit === 1 && blocked.result.verification === 'failed',
+      `exit=${blocked.exit}, verification=${blocked.result.verification}: ${blocked.stderr}`,
+    );
+    const blockedAction = ledger()
+      .filter((event) => event.type === 'run.step.completed' && event.data.executor === 'command')
+      .at(-1)?.data.action;
+    check(
+      'the recorded action is BYTE-IDENTICAL to the earlier Run’s: the binding is a name',
+      blockedAction === greenAction,
+      `${blockedAction} vs ${greenAction}`,
+    );
+    const blockedByCondition = Object.fromEntries(
+      blocked.result.checks.map((entry) => [entry.completion_condition_ids[0], entry]),
+    );
+    check(
+      'the Case blocks on the named condition, and the other two still pass',
+      blockedByCondition['counts-facts']?.status === 'failed' &&
+        blockedByCondition['counts-facts']?.reason_code === 'test-failed' &&
+        blockedByCondition['names-project']?.status === 'passed' &&
+        blockedByCondition['internally-consistent']?.status === 'passed',
+      JSON.stringify(
+        blocked.result.checks.map((entry) => [entry.completion_condition_ids[0], entry.status]),
+      ),
+    );
+    check(
+      'no refusal names the Profile: the accepted bytes never moved',
+      !blocked.stderr.includes('changed since it was accepted') &&
+        !/profile/i.test(blocked.result.summary ?? ''),
+      blocked.result.summary,
+    );
+
+    // ── 3. The rescan proposes a FACT diff and NO COMMAND DIFF. The absence is
+    //      the assertion: authority did not move, so nothing about authority is
+    //      proposed.
+    const factOnly = cli(['init', '--format', 'json']);
+    const factOnlyPayload = factOnly.status === 0 ? JSON.parse(factOnly.stdout) : {};
+    check(
+      'the rescan emits a schema-valid diff',
+      validate('profile-diff.schema.json', factOnlyPayload.diff) === null,
+      String(validate('profile-diff.schema.json', factOnlyPayload.diff)),
+    );
+    check(
+      'the rescan sees the test-command fact’s value move for the bound script',
+      factOnlyPayload.diff?.changed === true &&
+        factOnlyPayload.diff.facts.added.some(
+          (fact) =>
+            fact.kind === 'test-command' &&
+            fact.source === `package.json#scripts.${TWIN_TAP_VARIANT_SCRIPT}` &&
+            fact.value.includes(TWIN_REBUILT_SUITE),
+        ),
+      JSON.stringify(factOnlyPayload.diff?.facts?.added),
+    );
+    check(
+      'and proposes NO command diff at all — the binding did not move',
+      Array.isArray(factOnlyPayload.diff?.commands) && factOnlyPayload.diff.commands.length === 0,
+      JSON.stringify(factOnlyPayload.diff?.commands),
+    );
+
+    // ── 4. What a person READS. The review says which register moved and what
+    //      accepting does, and it does not say the Profile is stale.
+    const factReview = cli(['init']);
+    check(
+      'the review names the record register and what accepting it does',
+      factReview.stdout.includes('What moved in the record') &&
+        factReview.stdout.includes('does not change what Continuity runs') &&
+        factReview.stdout.includes('a declared command is run by name'),
+      factReview.stdout,
+    );
+    check(
+      'the review does NOT name the authority register: nothing moved there',
+      !factReview.stdout.includes('What moved in this project’s authority'),
+      factReview.stdout,
+    );
+    check(
+      'the honest limit carries both halves — what the scan cannot see, and what a name cannot bound',
+      factReview.stdout.includes('A new script nobody binds produces no diff') &&
+        factReview.stdout.includes('nothing required a review of it before a Run'),
+      factReview.stdout,
+    );
+    // Asserted as an ABSENCE, against rule 11's own phrase list — because
+    // "this fact may no longer be true" is the sentence this design had to talk
+    // itself out of, and the four phrases it would compress into were already
+    // forbidden by increment 28.
+    check(
+      'the review never claims the accepted Profile is stale',
+      FORBIDDEN_CLAIMS.filter((claim) => factReview.stdout.toLowerCase().includes(claim.phrase))
+        .length === 0 && !/stale|no longer valid|no longer true/i.test(factReview.stdout),
+      factReview.stdout,
+    );
+
+    // ── 5. Accepting it: the record moved and AUTHORITY DID NOT. Asserted from
+    //      the two acceptance events, never from stdout.
+    // Read as TEXT, deliberately: half of what this part asserts is the sentence
+    // a person who never typed `init` is shown, and `--format json` would hide it.
+    // The ids come from the ledger, which is where they belong anyway.
+    const recordAccepted = cli(['init', '--accept', '--reason', 'reviewed-and-accepted']);
+    check('accepting the fact diff succeeds', recordAccepted.status === 0, recordAccepted.stderr);
+    check(
+      'the accept readout says in the past tense what the review said in the present',
+      recordAccepted.stdout.includes('Accepting these changed the record') &&
+        !recordAccepted.stdout.includes('Accepting these changes the record'),
+      recordAccepted.stdout,
+    );
+    check(
+      'and a fresh rescan then proposes no change: the record is level again',
+      cli(['init']).stdout.includes('no change'),
+    );
+    const acceptances = ledger().filter((event) => event.type === 'profile.accepted');
+    check(
+      'the acceptance supersedes the first Profile by id, never a rewrite',
+      acceptances.length === 2 &&
+        acceptances[1].data.supersedes_profile_id === firstProfileId &&
+        acceptances[1].data.profile_id !== firstProfileId,
+      JSON.stringify(acceptances.map((event) => event.data.supersedes_profile_id)),
+    );
+    check(
+      'the new Profile’s commands are BYTE-IDENTICAL to the previous one’s',
+      acceptances.length === 2 &&
+        JSON.stringify(acceptances[0].data.profile.commands) ===
+          JSON.stringify(acceptances[1].data.profile.commands),
+      JSON.stringify(acceptances.map((event) => event.data.profile?.commands)),
+    );
+    check(
+      'and its facts are not: the record moved, and only the record',
+      acceptances.length === 2 &&
+        JSON.stringify(acceptances[0].data.profile.facts) !==
+          JSON.stringify(acceptances[1].data.profile.facts),
+    );
+
+    // ── 6. THE OTHER REGISTER. A reviewed bound moves, the review says what
+    //      accepting it does to every Procedure that names the binding, and the
+    //      next Run runs under the new bound — which the record shows, because
+    //      the bound took effect.
+    const boundReview = cli(['init', '--command-output-bytes', 'test=1024']);
+    check(
+      'moving a reviewed bound names the authority register, and not the record',
+      boundReview.stdout.includes('What moved in this project’s authority') &&
+        boundReview.stdout.includes('every accepted Procedure that names them') &&
+        boundReview.stdout.includes('No Procedure is re-accepted, and none has to be') &&
+        !boundReview.stdout.includes('What moved in the record'),
+      boundReview.stdout,
+    );
+    check(
+      'the diff names the bound that moved, in words',
+      boundReview.stdout.includes('command "test" changed:') &&
+        boundReview.stdout.includes('output limit 1048576 bytes → 1024 bytes'),
+      boundReview.stdout,
+    );
+    const boundAccepted = cli([
+      'init',
+      '--accept',
+      '--reason',
+      'reviewed-and-accepted',
+      '--command-output-bytes',
+      'test=1024',
+      '--format',
+      'json',
+    ]);
+    check(
+      'accepting it records the new bound, superseding by id',
+      boundAccepted.status === 0 &&
+        JSON.parse(boundAccepted.stdout).profile.commands.test.max_output_bytes === 1024,
+      boundAccepted.stderr,
+    );
+    // The Procedure was accepted long before this bound existed and is not
+    // re-accepted: the next Run of the SAME Procedure runs under the new bound.
+    const bounded = runOnce();
+    const boundedStep = ledger()
+      .filter((event) => event.type === 'run.step.completed' && event.data.executor === 'command')
+      .at(-1)?.data;
+    check(
+      'the next Run’s recorded step carries the NEW bound, with no Procedure re-accepted',
+      boundedStep?.command_result?.stdout?.truncated === true &&
+        boundedStep.command_result.stdout.bytes <= 1024,
+      JSON.stringify(boundedStep?.command_result?.stdout),
+    );
+    check(
+      'and the Case blocks on it, closed, because the declared evidence could not be read whole',
+      bounded.exit === 1 &&
+        bounded.result.checks.every((entry) => entry.reason_code === 'output-truncated'),
+      JSON.stringify(bounded.result.checks.map((entry) => entry.reason_code)),
+    );
+
+    // ── 7. THE REAL ACT'S EXACT PATH, HERMETICALLY. The project renames its own
+    //      script; the scan refuses; the rescan reports the refusal as the diff;
+    //      `--test-script` rebinds, and the diff carries a command change beside
+    //      a fact whose VALUE is unchanged and whose SOURCE moved.
+    // The coexistence proof, taken at the last moment the product wrote
+    // anything: everything visible in the copy is under `.continuity/`, and no
+    // file of the project's own was touched by Continuity.
+    const beforeTheRename = porcelain(copy, { expand: true });
+    check(
+      'git status in the copy lists only .continuity/ paths',
+      beforeTheRename.length > 0 && beforeTheRename.every((path) => path.startsWith('.continuity')),
+      beforeTheRename.join(', '),
+    );
+
+    renameTwinBoundScript(copy);
+    const writtenBefore = porcelain(copy, { expand: true }).join('\n');
+    const refusal = cli(['init']);
+    check(
+      'the rescan reports the scanner refusal as the diff it is, not as a usage error',
+      refusal.status === 0 &&
+        refusal.stdout.includes('The deterministic scan could not produce a proposal') &&
+        refusal.stdout.includes(`declares no \`scripts.${TWIN_TAP_VARIANT_SCRIPT}\``) &&
+        refusal.stdout.includes('This mismatch is the diff'),
+      refusal.stdout,
+    );
+    check(
+      'it names the scripts the project does declare, so the rebinding is a readable choice',
+      refusal.stdout.includes(TWIN_RENAMED_SCRIPT),
+      refusal.stdout,
+    );
+    check('and it writes nothing', porcelain(copy, { expand: true }).join('\n') === writtenBefore);
+    check(
+      'accepting cannot proceed until the human resolves the drift',
+      cli(['init', '--accept', '--reason', 'reviewed-and-accepted']).status === 2,
+    );
+
+    const rebind = cli(['init', '--test-script', TWIN_RENAMED_SCRIPT, '--format', 'json']);
+    const rebindPayload = rebind.status === 0 ? JSON.parse(rebind.stdout) : {};
+    const movedFact = (side) =>
+      (rebindPayload.diff?.facts?.[side] ?? []).filter((fact) => fact.kind === 'test-command');
+    check(
+      'the rebinding diff carries a command change: authority moves when a person asks',
+      rebindPayload.diff?.commands?.some(
+        (entry) => entry.name === 'test' && entry.change === 'changed',
+      ),
+      JSON.stringify(rebindPayload.diff?.commands),
+    );
+    check(
+      'and a test-command fact whose VALUE is unchanged and whose SOURCE moved',
+      movedFact('removed').length === 1 &&
+        movedFact('added').length === 1 &&
+        movedFact('removed')[0].value === movedFact('added')[0].value &&
+        movedFact('removed')[0].source === `package.json#scripts.${TWIN_TAP_VARIANT_SCRIPT}` &&
+        movedFact('added')[0].source === `package.json#scripts.${TWIN_RENAMED_SCRIPT}`,
+      JSON.stringify({ removed: movedFact('removed'), added: movedFact('added') }),
+    );
+    const rebindReview = cli(['init', '--test-script', TWIN_RENAMED_SCRIPT]);
+    check(
+      'the review of a rename names BOTH registers, separately',
+      rebindReview.stdout.includes('What moved in the record') &&
+        rebindReview.stdout.includes('What moved in this project’s authority') &&
+        rebindReview.stdout.includes('fact changed: test-command'),
+      rebindReview.stdout,
+    );
+    check(
+      'the rebinding review never claims the accepted Profile is stale either',
+      FORBIDDEN_CLAIMS.filter((claim) => rebindReview.stdout.toLowerCase().includes(claim.phrase))
+        .length === 0 && !/stale|no longer valid|no longer true/i.test(rebindReview.stdout),
+      rebindReview.stdout,
+    );
+
+    // And the rename commit swept the record into the project's own history, so
+    // part 7 — four rescans and two refusals — leaves the tree completely clean.
+    // A rescan writes nothing, and this is that said as an absence.
+    const touched = porcelain(copy, { expand: true });
+    check(
+      'four rescans and two refusals later, the copy is clean: a rescan writes nothing',
+      touched.length === 0,
+      touched.join(', '),
+    );
+
+    if (KEEP) {
+      console.log(`  CONTINUITY_KEEP_FIXTURE=1 — preserved at ${copy}`);
+    } else {
+      disposeConsumer(copy);
+    }
+  } finally {
+    sidecarInstall.dispose();
+    disposeConsumer(source);
+  }
+}
+
 /** The one `application/json` element the page carries its snapshot in. */
 const SNAPSHOT_PAYLOAD =
   /<script type="application\/json" id="continuity-snapshot">([\s\S]*?)<\/script>/;
@@ -6072,6 +6471,7 @@ async function main() {
     await runContinuedAttemptScenario(tarball);
     await runDeclaredScopeScenario(tarball);
     await runAskedToReviewScenario(tarball);
+    runBodyMovedScenario(tarball);
   } finally {
     rmSync(packDir, { recursive: true, force: true });
   }

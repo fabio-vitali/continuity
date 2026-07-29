@@ -1103,6 +1103,83 @@ export function breakTwinSuite(copy) {
   return commit(copy, 'the project breaks its own level-1 system');
 }
 
+// ------------------- the body moved, and the binding did not (inc 29) --
+
+/** The rebuilt level-1 suite the project points its own declared script at. */
+export const TWIN_REBUILT_SUITE = 'tests/continuity-level-1-rebuilt.test.mjs';
+
+/**
+ * The rebuilt suite: the **same three assertion names**, and one of them now
+ * expects the fact count a rebuilt level-1 system would produce. The module it
+ * reads did not move, so that assertion fails — which is the point. A project
+ * that rewrites a suite and gets one expectation wrong is the ordinary case, and
+ * Continuity has no opinion about it either way.
+ */
+function twinRebuiltSuite() {
+  return (
+    "import test from 'node:test';\n" +
+    "import assert from 'node:assert/strict';\n" +
+    '\n' +
+    "import { levelOneFacts } from '../continuity-level-1/facts.mjs';\n" +
+    '\n' +
+    '// The project rebuilt its level-1 suite and pointed its own declared script\n' +
+    '// at this file. The three assertion names are unchanged; what the second one\n' +
+    '// expects moved, and the module it reads did not.\n' +
+    `test('${TWIN_TEST_NAMES[0]}', () => {\n` +
+    "  assert.equal(levelOneFacts().project, 'spec-twin-consumer');\n" +
+    '});\n' +
+    `test('${TWIN_TEST_NAMES[1]}', () => {\n` +
+    '  assert.equal(levelOneFacts().facts, 3);\n' +
+    '});\n' +
+    `test('${TWIN_TEST_NAMES[2]}', () => {\n` +
+    '  const record = levelOneFacts();\n' +
+    "  assert.equal(typeof record.project, 'string');\n" +
+    '  assert.ok(Number.isInteger(record.facts));\n' +
+    '});\n'
+  );
+}
+
+/**
+ * **THE PROJECT CHANGES WHAT ITS DECLARED COMMAND DOES — the body, not the
+ * name** (ADR-0037 D-N part 2), played by the harness and committed as the
+ * project's own history.
+ *
+ * The script **key** is untouched, so the bound `argv` is untouched, so
+ * Continuity resolves the binding exactly as it did before and runs something
+ * else. Nothing refuses: the accepted profile's bytes did not move, the
+ * `command_ref` still names a bound command, and the executor runs `spec.argv`.
+ * What moves is a `test-command` **fact** — the record of what the declaration
+ * said — and a rescan is the only thing that will ever notice.
+ */
+export function moveTwinBoundBody(copy) {
+  writeFileSync(join(copy, TWIN_REBUILT_SUITE), twinRebuiltSuite());
+  const manifestPath = join(copy, 'package.json');
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+  manifest.scripts[TWIN_TAP_VARIANT_SCRIPT] =
+    `node --test --test-reporter=tap ${TWIN_REBUILT_SUITE}`;
+  writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+  return commit(copy, 'the project rebuilds its level-1 suite and re-points its declared script');
+}
+
+/** The name the project gives its level-1 script once the old one has gone wrong. */
+export const TWIN_RENAMED_SCRIPT = 'test:continuity:tap';
+
+/**
+ * **THE PROJECT RENAMES ITS OWN SCRIPT** — the real act's exact shape (ADR-0037
+ * D-N part 7). The accepted binding names a key the manifest no longer declares,
+ * so the deterministic scan refuses, and the rescan reports that refusal as the
+ * diff it is rather than as a usage error. Renaming a script whose name has
+ * stopped describing what it runs is the most ordinary maintenance act there is.
+ */
+export function renameTwinBoundScript(copy) {
+  const manifestPath = join(copy, 'package.json');
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+  manifest.scripts[TWIN_RENAMED_SCRIPT] = manifest.scripts[TWIN_TAP_VARIANT_SCRIPT];
+  delete manifest.scripts[TWIN_TAP_VARIANT_SCRIPT];
+  writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+  return commit(copy, 'the project renames its declared level-1 script');
+}
+
 // ------------------------------------------- the committed acceptance (inc 13) --
 
 /**
