@@ -217,6 +217,40 @@ recorded reason but may not silently drop:
    to build. (ADR-0034 D-A cuts 1 and 2. The rule above is **stated and none of
    it is built**.)
 
+   **Blocked, and the blocker is named** (found by the increment-27 design
+   session, 2026-07-29; recorded in ADR-0035 D-B). **Nothing above is reworded,
+   deleted or moved.** A later step of a delegated Run needs exactly one thing
+   from the delegation step: **the tree the worker produced.** There are three
+   places it could come from, and the product refuses all three:
+
+   1. **the observed patch.** `delegation_result.diff.patch` is an
+      `evidence-reference` — git-ignored, local, disposable optional telemetry.
+      ADR-0034 D-A cut 3 refuses **permanently and with no trigger** that any Run
+      outcome depend on it, and guard 17 holds the boundary. Rebuilding a tree
+      from it to decide a Run is exactly that dependency;
+   2. **the clone itself, kept and found again.** It is `mkdtemp`, its path is
+      never persisted, and it is destroyed when the Run ends. Making a Run
+      outcome depend on temporary space the OS may reap is the same class of
+      dependency and strictly worse: evidence at least carries a digest;
+   3. **a durable git object** — the worker's tree committed and written into the
+      consumer's own repository under a ref derived from the Run id, the way the
+      candidate ref already is. This is the **only** source that would be product
+      truth of the same kind as `base_revision`, and the product refuses it in
+      the publication port's own words: _"never to the clone's own `origin` —
+      which is the operator's repository, and one Continuity only ever reads."_
+      Reversing that would make Continuity a **writer into a consumer's git
+      repository**, and would put an untrusted worker's whole tree permanently
+      into an object store a person can push by accident.
+
+   **So step 8 is not blocked on effort. It is blocked on a decision Continuity
+   has not taken**, and no session may take it on the product's behalf. It stays
+   queued exactly as written; a future session that finds a fourth source
+   unblocks it as written. One consequence is worth stating because it is
+   load-bearing and free: "a delegated Run's work is lost" is not an
+   implementation gap waiting for an increment — it is the price of two refusals
+   the product made on purpose, and the honest reading is that a delegated Run is
+   **redone**, not continued, until one of those refusals is reconsidered.
+
 An increment that lands one of these lands it in the **minimal form §6
 describes**, not the catalog's full apparatus. That constraint is what makes
 the sequence fast rather than merely ambitious.
