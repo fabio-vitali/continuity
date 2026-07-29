@@ -240,213 +240,205 @@ recommended next operation.
 
 ---
 
-## Current phase: Runtime increment 24 — the last mile: out of the laboratory
+## Current phase: Runtime increment 25 — the Studio that acts
 
 **Replaced wholesale when a human opens the next phase.**
 
-Increment 23 is complete on its branch and ADR-0031 is Accepted. Increment 24 is
-the first increment since 17 **chosen** rather than executed: §6's four steps and
-the runtime-backed Studio have all landed, so there was no queued destination.
-The choice was made on the product's honest weakest point, and that point is not
-a missing capability. The design outcomes are in
-`~/continuity-handoffs/inc24-implement.md` and are recorded in ADR-0032.
+Increment 24 is complete on its branch and ADR-0032 is Accepted. **§7 entry 11's
+trigger fired on 2026-07-28, by Fabio's own live request — _"I want the Studio to
+be able to act."_ — and this increment is that entry, in the minimal form §6
+describes.** The design outcomes are in `~/continuity-handoffs/inc25-implement.md`
+and are recorded in ADR-0033.
 
 **The honest sentence for the whole increment**, said up front and repeated in
 the closing report:
 
-> **Everything Continuity has proven, it has proven in a laboratory. This
-> increment moves the last step out of it.** Nestfolio's own committed
-> declaration learns to publish; the proving harness that must never publish
-> learns to refuse; the real path is walked for free as far as it goes — and then
-> Continuity opens its first pull request on a real repository, under one human
-> Decision that named the effect in words before the Run.
+> **Increment 23 gave the record a second reader; this one gives it a second
+> writer, and the whole design is about what the second writer may not do.** A
+> person can now record the Decision that authorizes a Case from a browser — the
+> human floor itself — and the floor did not move: they still name the target,
+> still name why, and the act is still the same application command the CLI
+> calls. What the browser may **never** do is start a Run, grant a publish,
+> accept an artefact, or reach a provider. It records a judgment; it performs no
+> work.
 
-**The invariant statement: invariants 2, 3, 4 and 6 are exercised — and, for the
-first time in twenty-four increments, outside a laboratory.** Invariant 2 by a
-refusal that costs nothing (a Procedure that _declares_ a publish step gains no
-permission by declaring it). Invariant 3 by the order (the candidate branch
-exists only because Checks passed, never because a command exited 0). Invariant 4
-in its strongest form yet (the effect is irreversible and outside this machine,
-and the only thing that permits it is a human having typed `--may-publish` naming
-the container, before the Run). Invariant 6 by the publish step acting only when
-every completion condition is satisfied.
+**The invariant statement: invariant 4 is exercised, in a form it has never been
+exercised in — a second surface standing at the floor — and invariant 2 is
+exercised structurally for the first time on a surface that has commands.**
+Invariant 4 because the Decision that authorizes a Run may now be recorded from a
+browser, while the Run itself may not be started from one, so the confirmation
+stays a separate, deliberate act performed before the work. Invariant 2 because
+the surface gains one command and gains no authority of its own: the only thing
+it can send is the acceptance of a Case the record already shows as awaiting one,
+and a sixteenth guard makes that a property of the code. Invariant 3 is the
+source of every wording rule, and the two new ones exist because a **control** is
+a claim compressed even harder than a badge. **Invariants 1, 5, 6, 7 and 8 are
+untouched.**
 
-**This increment performs real acts**, and they are named and bounded below.
+**This increment performs no external act of any kind.**
 
 ### Authorized in this phase
 
-The design outcomes D-A through D-P, resolved in
-`~/continuity-handoffs/inc24-implement.md` and recorded in ADR-0032:
+The design outcomes D-A through D-R, resolved in
+`~/continuity-handoffs/inc25-implement.md` and recorded in ADR-0033:
 
-- **D-A, what is taken and what is cut**: taken are the choice itself with its
-  reading recorded (D-B); Nestfolio's own declaration learning to publish (D-C);
-  the proving harness's **eighth refusal mode**, unconditional (D-D); the arc
-  proof's **sixth branch** (D-E); a dress rehearsal of the real declaration
-  against a loopback provider (D-F); the real path in two acts (D-G); the front
-  door, opportunistically (D-H); the accepted-Brief rider (D-I); the record's
-  weight, cut again with a number (D-J); the Studio write path and entry 11, cut
-  with the reading recorded and the trigger's firing **recorded** (D-K); the
-  documents, including two sentences that are false as shipped (D-L); the noun,
-  version and guard budgets, none of which move (D-M); the proof set, with no new
-  consumer scenario and no new demo scenario (D-N); self-hosting at eleven facts
-  (D-O); and what is carried forward (D-P). Cut, each with its reason recorded:
-  the Studio's write path, the local API, sessions, CSRF and origin checks —
-  entry 11's whole apparatus, whose trigger **has fired** and which is increment
-  25's whole subject; an opt-in gate that would let the proving harness publish;
-  a new consumer scenario and a new demo scenario; any relaxation of the copy
-  discipline in `run-real-consumer.mjs`; the SQLite read model (entry 18); any
-  second published candidate; a real issue created to make the arc stronger;
-  `pnpm test:real-consumer` and `pnpm test:live`; and the feedback loop, retry,
-  promotion and resume. Nothing is removed from the deferral ledger. **Two
-  entries gain a state** — entry 11 (fired) and entry 12 (landed, first clause
-  still unsatisfied) — and **one new entry is added** with its trigger. No
-  trigger's wording is rewritten;
-- **D-B, why this increment**: the honest weakest point is that **every
-  capability has only ever been exercised in a laboratory**. The owner's standing
-  objective was read two ways and the recorded operative definition governs: the
-  development loop defines the agreed vision as "the core spec's §6 — Flow 1, end
-  to end — plus the runtime-backed Studio, plus the automation", and entry 12
-  landed one increment ago;
-- **D-C, Nestfolio's own declaration learns to publish**. Increment 12's fourth
-  refusal mode is not weakened: a real publish requires Nestfolio's tree to carry
-  a Procedure that declares a publish step, accepted by the owner's hand.
-  **Authorized scope in Nestfolio, and nothing outside it:** one local commit
-  adding a **second** Procedure (the existing delegation Procedure untouched, its
-  digest unmoved), the Brief its delegation step is bound to, the acceptance
-  events those artefacts produce in Nestfolio's committed ledger, and one Case
-  proposal document; plus one later local commit carrying whatever the real acts
-  record in that ledger; and — only under D-G — the candidate branch itself.
-  **Nothing is installed into Nestfolio**: no `package.json` change, no
-  dependency, no `node_modules`, no script. No path into either repository is
-  encoded in any file in this repository;
-- **D-D, the proving harness refuses to be the thing that publishes.**
-  `tools/real-consumer/run-real-consumer.mjs` refuses a declared `publish` step
-  **unconditionally**, pre-copy and read-only — **the eighth refusal mode**, in
-  the family of the fourth through seventh, and **not** an opt-in gate. The
-  reason is structural: that runner builds a disposable copy from tracked bytes
-  at HEAD with its own **fresh git history**, so a candidate pushed from it would
-  carry a history the consumer never had. This resolves ADR-0031 D-P item 1
-  **differently from how it was filed**, and ADR-0032 says so;
-- **D-E, the arc proof's sixth branch**: `pnpm test:runner-arc` goes from five
-  branches to **six**, spawning the runner **unmodified** against a **third
-  twin** whose committed declaration carries a publish step. **Red first**, with
-  the failure recorded verbatim in ADR-0032;
-- **D-F, the dress rehearsal**: before any command reaches `api.github.com`,
-  Nestfolio's own committed publishing Procedure runs end to end against the
-  loopback provider consumer scenario o already uses, from a disposable full
-  clone, recorded verbatim. A **one-off act recorded in the ADR**, not a new
-  chain script and not a new opt-in runner;
-- **D-G, the real path, in two acts.** **Act one, free:** in Nestfolio's own
-  tree, with the packed CLI, the Case is opened from the committed proposal and
-  accepted **without** `--may-publish`, and the Run refuses **before the worker
-  runs**, naming the missing grant. **Act two, the publish: authorized by Fabio,
-  2026-07-28, in his own words, naming the container** — _"voglio che
-  l'incremento 24 faccia davvero il push del candidate branch e apra la pull
-  request su fabio-vitali/nestfolio"_. It authorizes **exactly one act, once**:
-  one candidate branch and one pull request, on `fabio-vitali/nestfolio` and
-  nowhere else. It is spent after the hermetic chain is green and after D-F and
-  act one. Before performing it, the remote is read: an existing
-  `continuity/candidate-*` ref means it has already happened. It does **not**
-  lower the floor — the Case is still accepted by hand with `--may-publish`
-  naming the container. The push carries **no Continuity credential at all**;
-  only the pull request reads `CONTINUITY_GITHUB_PUBLISH_TOKEN`, from a file
-  outside both repositories, mode 600, at the moment of use, never echoed and
-  never written into any file in either repository;
-- **D-H, the front door, opportunistically**: `continuity poll
-fabio-vitali/nestfolio` in Nestfolio's own tree, once, before act one.
-  **Creating an issue to force the stronger branch is publishing**, and is not
-  done;
-- **D-I, the accepted-Brief rider**: ADR-0031 deviation 5's gap is closed by
-  **extending the snapshot's declared list of application-query inputs** with a
-  query over accepted Briefs, on the same footing as the others, so the
-  port-surface rule survives intact. The rendered rows obey the twelve wording
-  rules; the gap sentence leaves the page. Consumer scenario **q** may gain
-  assertions; **a–p stay byte-untouched**;
-- **D-J, the record's own weight**: entry 18 is **cut again, with the number it
-  would take** — it fires when any command a person runs in an ordinary loop
-  exceeds **five seconds** on this repository's real history, or when `studio`
-  exceeds **ten**. Re-measured at the end of this increment, recorded beside
-  ADR-0031's pair;
-- **D-K, the Studio write path — the trigger has FIRED.** Fabio, live,
-  2026-07-28: _"I want the Studio to be able to act."_ That is the trigger
-  ADR-0031 D-B filed. It is **recorded** here — in
-  `docs/engineering/development-loop.md` § "Standing decisions" §3 and in §7's
-  table — and **built in increment 25**. **No trigger's wording is rewritten**;
-  a fired trigger keeps its words and gains a state. **None of entry 11's
-  mechanism is built here**;
-- **D-L, the documents, including two sentences that are false as shipped**:
-  §6 step 3's claim that the merge and Continuity's own PR are "later observed by
-  the next poll as Signals" (the issues source skips every entry carrying
-  `pull_request`, by design); and invariant 7's status (never demonstrated, and
-  as shipped the poll cannot demonstrate it — filed as a **new §7 entry** with
-  its trigger). Invariant 5's "resumable" is recorded in ADR-0032 as a
-  discrepancy between the durable invariant list and the product; **the durable
-  list is not edited**. §16.2 is re-read for its two remaining rows. Plus §4.6,
-  §4.7, §6's header note, §7 entries 7, 11, 12 and 18, §9, the architecture
-  document and the README;
-- **D-M, the budgets**: **§3 stays at eight nouns plus the Brief.** No new event,
+- **D-A, what is taken and what is cut**: taken are the transport and why it is a
+  foreground server (D-C); the origin story, answered in words before any code
+  (D-D); the headline — what replaces typing the Case id (D-E); what the browser
+  may record and what it may never record (D-F); the native form post, which is
+  why the browser bundle still calls nothing (D-G); the one endpoint, the one
+  application command, and the locks (D-H); `--actor` on a surface that acts
+  (D-I); guard 9's exact change and a **sixteenth** guard (D-J); the wording
+  rules, amended and grown to **fourteen** (D-K); the Attention listing
+  re-examined (D-L); entry 12's first clause, closed in part and honest about the
+  rest (D-M); §4.2 and §4.8's sentences replaced rather than deleted (D-N); the
+  budgets (D-O); the proof set, with consumer scenario **r** and demo **T**
+  (D-P); self-hosting at **eleven** facts, with the increment-25 Case accepted
+  **from the served page** (D-Q); and the measurement (D-R). **Cut, each with its
+  reason recorded:** starting a Run from the browser (a Run is work, not a
+  Decision, and a request that holds long work is what R7 §12.3 forbids in its
+  own words); granting a publish from the browser (`--may-publish` authorizes an
+  irreversible effect outside this machine, and at a terminal what stands behind
+  it is possession of a shell); accepting a Procedure, a Brief or a Profile from
+  the browser (each names a path, and none appears in the record as awaiting a
+  person); recording a Signal from the browser (the page would construct a domain
+  payload, which is what guard 15 exists to refuse); a versioned OpenAPI
+  application API, a server-derived principal record, MCP surfaces of any kind,
+  run-scoped MCP and capability envelopes — entry 11's machinery half; live
+  updates of any kind; any second session, second browser, project switcher,
+  `--port`, `--host`, LAN or non-loopback bind, or TLS profile; a daemon of any
+  kind; the Attention destination and the seventeen-kind taxonomy, re-examined
+  again and cut again; the SQLite read model (entry 18); the WCAG gate programme
+  (entry 13), re-examined because the surface gains a form, and standing; a
+  `surface` field on the Decision record; any external act; and any relaxation of
+  guard 14, guard 15 or guard 1. Nothing is removed from the deferral ledger.
+  **Entry 11 gains a state (landed, in its minimal form)**, entry 12's first
+  clause gains an honest status, and entry 18's row gains a clause. **No
+  trigger's wording is rewritten**;
+- **D-C, the transport: a foreground loopback server.** `continuity studio
+--serve` binds **127.0.0.1 on a random port**, serves the page and one act, and
+  **writes no file at all**. It is a foreground process: it starts in a terminal,
+  prints what it is doing there, and dies with it. **No new CLI verb** — `--serve`
+  is a flag, and the three modes (default, `--format json`, `--serve`) are
+  mutually exclusive. **Three exact routes** — `GET /?k=<token>`, `GET /`,
+  `POST /decision/case-acceptance` — everything else is 404, and **no request
+  value is ever joined to a path**;
+- **D-D, the origin story.** The claim this increment may make and may not
+  exceed: the machinery does not identify a person, and **the OS user boundary is
+  still the security model**. What it does is stop a web page the operator visits
+  from being a confused deputy. **Five independent refusals**: a one-shot
+  bootstrap token in the URL, held in memory only; a `HttpOnly; SameSite=Strict`
+  session cookie never written to disk; an exact `Origin` and an exact `Host`; a
+  required `Sec-Fetch-Site: same-origin`; and a CSRF token in the page echoed in
+  a hidden field. **Two absences**: no CORS header is ever emitted, and a
+  restrictive hash-based Content-Security-Policy;
+- **D-E, the headline.** A person still names the target and still names why;
+  what changed is the input device, not the act. The target is **shown, not
+  typed** — the Case's id, title, intended outcome and every completion condition
+  with its Checks, on the screen when the choice is made. The reason is chosen
+  with **no default and no pre-selection**, and the control that records does not
+  exist until one is chosen. The control **names the act it records** — _"Record
+  this Decision"_ — never the judgment it represents. And the structural bound
+  worth more than all three: the browser can only send an act **the record itself
+  already proposed**, and the server **re-derives that fact from a freshly
+  replayed ledger** before recording anything;
+- **D-F, what the browser may record**: exactly one act, `case accept <case-id>
+--reason <code>`, **without a publish grant, ever**. May never record: a publish
+  grant, a Run start, the acceptance of a Procedure, Brief or Profile, a Signal,
+  and anything that reaches a provider. Where a cut act is still awaiting a
+  person, the page keeps **printing the line to type** and says why it is not a
+  control;
+- **D-G, the write path is a native form post.** The browser bundle gains no
+  `fetch`, no `XMLHttpRequest`, no `EventSource` and no socket. Post/Redirect/Get
+  is also the entire refresh story, so **guard 9's claim about the bundle
+  survives untouched** and there are still no live updates. A refused act does
+  not redirect: the server answers the page carrying the product's own refusal
+  sentence;
+- **D-H, one endpoint, one application command.** `POST
+/decision/case-acceptance` calls **`acceptCaseCommand`** — the same application
+  command `continuity case accept` calls, with `mayPublish` **absent**. No new
+  application command, no new query, and no domain logic in the server. The
+  server holds no lock while idle, takes the writer lock only for the one
+  transition, and **never takes the run lock**;
+- **D-I, `--actor` on a surface that acts.** The browser cannot name an actor:
+  the Decision records whatever `continuity studio --serve [--actor <name>]` was
+  started with, which is strictly narrower than the CLI. It is not more
+  authenticated for being narrower, and the served page says so beside the
+  control;
+- **D-J, the guard surface.** **Guard 9 changes, narrowly**: `node:http` gains an
+  allowlist of **one** file under `apps/continuity/src/`; `node:https` and
+  `node:net` stay at **zero**; `fetch(` stays at **three**; `apps/studio` stays
+  at everything-banned. **Guard 16** — the served surface reaches nothing that
+  runs, publishes, or accepts an artefact — with two clauses: the module's named
+  imports from `@continuity/core` are a subset of an allowlist, and the module
+  never names a publish grant. **Guards go to sixteen**, guard 1 stays at **zero
+  exceptions**, guards 14 and 15 are untouched;
+- **D-K, the wording rules: fourteen.** Rule 10 amended (the page says which
+  **mode** it is), rule 13 added (a control names the act it records, never the
+  judgment it represents), rule 14 added (an act this surface cannot perform is
+  printed, not offered);
+- **D-L, the Attention listing**, re-examined at exactly the convenient moment
+  and **cut again**. What is earned is one derived fact rather than a view: the
+  masthead states **how many things await a person**, computed from the same
+  `StudioNextCommand` derivation the views already use;
+- **D-M, entry 12's first clause: it does not close**, and the report says so in
+  the same breath as the headline — a person who will not operate a CLI can now
+  give the judgment Continuity asks them for, but they still cannot start the
+  work;
+- **D-N, the sentences that stop being true**: §4.8's no-HTTP-server sentence and
+  §4.2's short-lived-CLI sentence, each **replaced with what is true instead**,
+  never deleted. Plus §4.9, §6's Studio header note, §8's glossary line, §9,
+  §7 entries 11, 12, 13 and 18, §16.2's re-read, the architecture document,
+  `docs/product/review-guide.md`, the README and the CLI help;
+- **D-O, the budgets**: **§3 stays at eight nouns plus the Brief.** No new event,
   record, Decision kind, Check, run state, reason code, executor or exit code.
-  **No new CLI verb.** One new application query (D-I) and one new refusal mode
-  in a development harness that is not the product (D-D). **No contract version
-  moves**: envelope **0.7.0**, procedure-definition **0.4.0**, run-explanation
-  **0.3.0**, semantic convention **0.3.0**, all four asserted together. **Guards
-  stay at fifteen**, guard 1 at **zero exceptions**, guard 9's allowlist at
-  **three**, guard 14 untouched;
-- **D-N, the proof set**: **no new consumer scenario and no new demo scenario**,
-  each cut with its reason. Scenarios stay **a–q** with **a–p byte-untouched**;
-  demos stay **A–S** at **nineteen** endings, byte-untouched but for any sentence
-  this increment makes false. What carries the proof: the arc proof's sixth
-  branch (red first), the dress rehearsal, the free refusal on the real path,
-  and — under the authorization — the act itself. **Hermeticity is unchanged:
-  `pnpm verify` makes zero external network requests, loopback only**;
-- **D-O, self-hosting**: **eleven** facts, no twelfth, with the reason said — a
-  real publish against a foreign consumer is not a fact about this repository's
-  own records. **Fact eleven is untouched.** This repository's increment-24 Case:
-  committed proposal `.continuity/cases/increment-24.case.json` with **eleven**
-  conditions, opened with `case open --from`, accepted with the human-floor
-  Decision **and without any grant** — this repository publishes nothing — and
-  run on the already-accepted `project.increment-is-complete@1.0.0` with its
-  bytes and digest untouched. The ADR number derives as increment + 8 → **32**;
-- **D-P, what is carried forward**, each with a trigger: the Attention listing;
-  the snapshot DTO's schema trigger; the ledger replay baseline, now with two
-  measurements and a stated threshold; the two §16.2 rows; reading a real issue;
-  the feedback loop, newly filed; and Run resume, recorded as a discrepancy for
-  Fabio to settle;
-- **ADR-0032**, marking **ADR-0031 Accepted**, and
-  `~/continuity-handoffs/inc25-design.md`;
+  **No new CLI verb**, no new application command and no new application query.
+  **No contract version moves**: envelope **0.7.0**, procedure-definition
+  **0.4.0**, run-explanation **0.3.0**, semantic convention **0.3.0**. The
+  snapshot DTO may gain fields and that is not a schema move; **the CSRF token is
+  not in the snapshot**;
+- **D-P, the proof set**: consumer scenario **r** at the packed CLI with every
+  refusal asserted separately; `pnpm test:e2e` in **two suites**, with the
+  file-mode config still carrying **no `webServer`**; component tests; unit tests
+  on the server; and demo scenario **T**. **No input to any Studio test is
+  hand-authored.** Hermeticity unchanged: **zero external network requests,
+  loopback only**;
+- **D-Q, self-hosting**: **eleven** facts, no twelfth. This repository's
+  increment-25 Case, committed proposal with **eleven** conditions, opened with
+  `case open --from`, **accepted from the served page by hand** — this
+  increment's real act, performed deliberately, once, after the chain is green —
+  and run **at a terminal**, which is the increment's own honest limit
+  demonstrated on its own record. **Without any grant.** The ADR number derives
+  as increment + 8 → **33**;
+- **D-R, the measurement**: three points, on this repository at the packed
+  bundle, three runs each, warm — `list runs --format json`, `studio --format
+json`, and the new one, a served `GET /`. Entry 18's row gains one clause and no
+  new number: a served page load is an ordinary-loop interaction and inherits the
+  five-second threshold;
+- **ADR-0033**, marking **ADR-0032 Accepted**, and
+  `~/continuity-handoffs/inc26-design.md`;
 - local commits on the increment branch, one per green checkpoint.
 
 ### Not authorized in this phase
 
-> **Superseded on the publishing clause, 2026-07-28, after this increment's work
-> was complete.** The first bullet below was written for increment 24, whose
-> single authorized act has been performed and is spent. Fabio then **revised the
-> standing publishing rule** — see `docs/engineering/development-loop.md`
-> § "Standing decisions" § 2, "Publishing, revised 2026-07-28" — which now
-> authorizes, in advance and within stated bounds, a `continuity/` branch push, a
-> pull request, and an issue on repositories he owns. **The durable rule governs;
-> read it, not this bullet.** Everything else in this list stands as written.
-
-- **no push, tag, pull request, issue, comment, review, label, assignee, status
-  or check-run write against any real service**, here, in Nestfolio, or anywhere
-  — **with exactly one exception, and it is narrow**: D-G act two, **once**,
-  against `fabio-vitali/nestfolio`, performed by Continuity itself from inside a
-  Run under a Decision that granted it. **The authorization covers one candidate
-  branch and one pull request and nothing else** — not `main`, not a tag, not an
-  issue, not a comment, not this repository, and not a second attempt;
+- **no external act of any kind**: no push, tag, pull request, issue, comment,
+  review, label, or any other provider write, here, in Nestfolio, or anywhere.
+  The standing publishing rule permits some of these on repositories Fabio owns;
+  **this increment needs none of them**, and this repository may not be published
+  in any case;
+- **no act of any kind in Nestfolio.** Read-only for the whole increment;
 - **no merge, close, or delete, ever, by any surface.** Guard 14 stands;
-- **no act in Nestfolio outside the scope D-C names**: one adoption commit, one
-  run-history commit if a Run is recorded, and the authorized candidate branch.
-  No rewriting of its history, no touching its nine unpushed commits, no push of
-  `main`;
-- **no opt-in gate that lets `run-real-consumer.mjs` publish**, and no relaxation
-  of its tracked-bytes copy discipline;
-- **no HTTP server, socket, port, session, bootstrap token, SSE, websocket or
-  poller**, no write path from the browser, no live updates. Entry 11's trigger
-  is fired and its state is **recorded** here; **none of its mechanism is built
-  here**, and increment 25 is where it lands;
-- **no daemon, scheduler surface, installed timer unit, or chooser**, and no
-  policy-based auto-run. No timer is installed on any machine;
+- **no Run started from the browser, no publish grant from the browser, no
+  artefact acceptance from the browser, no Signal from the browser**;
+- **no daemon, no detached process, no pid file for the server, no restart, no
+  timer, no scheduler surface, no queue, no chooser**, and no policy-based
+  auto-run. No timer is installed on any machine;
+- **no SSE, no websocket, no polling, no watcher, no live updates of any kind**,
+  and **no `fetch`, `XMLHttpRequest` or socket in the browser bundle**;
+- **no `--port`, no `--host`, no non-loopback bind, no TLS profile, no LAN
+  access, no second session, no project switcher, no search, no settings**;
+- **no MCP surface, no versioned OpenAPI application API, no server-derived
+  principal record, no capability envelope**;
 - **no leases, fences, queues, heartbeats, cancellation states or `run cancel`**;
   no multi-writer concurrency, **no Run resume**, no widening of "one Run at a
   time";
@@ -454,21 +446,25 @@ fabio-vitali/nestfolio` in Nestfolio's own tree, once, before act one.
 - **no `needs_reconciliation`, `unknown` or `inconclusive`**;
 - **no second seam, no ledger conversion**, no rewriting of accepted history;
 - **no new noun, event, record, Decision kind, Check, run state, reason code,
-  executor or exit code**, and **no schema, envelope or contract version move**.
-  No new CLI verb;
+  executor or exit code**, **no new CLI verb**, and **no schema, envelope or
+  contract version move**;
 - **no reopening of the exit contract (0/1/2/3)** or the declared boundary (TAP
   only); no widening or removal of the frozen `agent` alias;
-- **no new allowlist entry in guard 1, ever**, and guard 9's allowlist stays at
-  **three**;
-- **no change to the `.gitignore` Continuity writes**;
-- **no credential in any file, record, log, prompt, commit or chat message**, in
-  either repository, at any point;
+- **no new allowlist entry in guard 1, ever**; guard 9's `fetch(` allowlist stays
+  at **three**, its `node:https` and `node:net` allowlists stay at **zero**, and
+  its `node:http` allowlist is **one file under `apps/continuity/src/`** and no
+  more; **guard 15 is not weakened**;
+- **no change to the `.gitignore` Continuity writes** — the served mode writes no
+  file at all;
+- **no credential in any file, record, log, prompt, commit or chat message**, and
+  **no session or bootstrap secret written to disk anywhere, ever**;
 - **nothing else from the deferral ledger**, and nothing removed from it;
-- **the wording guard is binding everywhere, and on the visual surface most of
-  all**: the twelve rules in `packages/contracts/src/runtime/studio-wording.ts`
-  apply to anything D-I adds, and no view may read as "merged", "reviewed",
-  "approved", "shipped", "ready", "safe", "automatic", "autonomous", "done", or
-  "Continuity verified this change" beyond exactly what the Checks said.
+- **the wording guard is binding everywhere, and on a surface that acts most of
+  all**: the fourteen rules in `packages/contracts/src/runtime/studio-wording.ts`
+  apply to every pixel this increment adds, and no view may read as "merged",
+  "reviewed", "approved", "shipped", "ready", "safe", "automatic", "autonomous",
+  "done", or "Continuity verified this change" beyond exactly what the Checks
+  said.
 
 ### Expected verification set for a complete checkpoint
 
@@ -480,55 +476,48 @@ fabio-vitali/nestfolio` in Nestfolio's own tree, once, before act one.
 6. `pnpm test`
 7. `pnpm test:tap` — **eleven** facts throughout
 8. `pnpm build`
-9. `pnpm test:e2e`
-10. `pnpm test:consumer` — scenarios a–**q**; **a–p byte-untouched**
-11. `pnpm test:runner-arc` — **six** branches, green
-12. `pnpm guards` — **fifteen** guards, guard 1 at **zero** exceptions, guard 9's
-    allowlist still three
-13. `pnpm demo` — scenarios A–**S**, **nineteen** endings, byte-untouched
+9. `pnpm test:e2e` — both suites; the file-mode config still has **no `webServer`**
+10. `pnpm test:consumer` — scenarios a–**r**; **a–q byte-untouched**
+11. `pnpm test:runner-arc` — **six** branches, green, untouched
+12. `pnpm guards` — **sixteen** guards, guard 1 at **zero** exceptions, guard 9's
+    counts as D-J states them
+13. `pnpm demo` — scenarios A–**T**, **twenty** endings
 14. report the exact commands and results, plus `git status --short`, the branch,
-    what was and was not pushed, and **Nestfolio's exact state and commit count**
+    what was and was not pushed (**nothing**), and **Nestfolio's exact state and
+    commit count, unchanged**
 
 Steps 2–13 are `pnpm verify`. It stays hermetic in the sense that matters: **zero
-external network requests, loopback only.** `test:live` and `test:real-consumer`
-are **not run**: the arc proof is the runner's chain coverage, and this
-increment's real acts are more valuable than a repetition of increment 19's. The
-acts that do reach a real service are D-H's poll, D-G act one (which reaches
-nothing outside the machine), and D-G act two.
+external network requests, loopback only.** `test:live`, `test:real-consumer` and
+`poll:real-tracker` are **not run** — this increment reaches no external service
+at any point.
 
 ### Invariants this increment exercises, and what it does not
 
 State this plainly in every report.
 
-**Exercised: invariants 2, 3, 4 and 6 — and, for the first time in twenty-four
-increments, outside a laboratory.** Invariant 2 by a refusal that costs nothing;
-invariant 3 by the order in which the candidate comes to exist; invariant 4 in
-its strongest form yet, because the effect is irreversible and outside this
-machine; invariant 6 by the publish step acting only when every completion
-condition is satisfied. Invariants 1, 5, 7 and 8 are untouched.
+**Exercised: invariant 4, in a form it has never been exercised in — a second
+surface standing at the human floor, without the floor moving — and invariant 2
+structurally, on a surface that now has a command.** Invariant 3 is the source of
+every wording rule. **Invariants 1, 5, 6, 7 and 8 are untouched.**
 
 **Not demonstrated:** Run resume (invariant 5's word "resumable" is in the
-durable list above and is **not implemented** — recorded as a discrepancy in
-ADR-0032), the feedback loop and its guards (invariant 7 — and as shipped the
-poll cannot close it), rescan (invariant 8 is untouched here), semantic scan
-suggestions, Context Packs or Areas, escalation, retry, promotion or learning,
-HTTP/SSE/MCP, the SQLite read model, OTLP export, multi-writer concurrency. The
-grounding Check still verifies quotation only.
+durable list above and is **not implemented** — the discrepancy ADR-0032 recorded
+is carried, unchanged, for Fabio to settle), the feedback loop and its guards
+(invariant 7), rescan (invariant 8 is untouched here), semantic scan suggestions,
+Context Packs or Areas, escalation, retry, promotion or learning, MCP, the SQLite
+read model, OTLP export, multi-writer concurrency. The grounding Check still
+verifies quotation only.
 
-**What this increment specifically does not prove.** **A pull request is not a
-merge**: what exists on the provider is a candidate a human may merge or close,
-and Continuity records neither and can do neither. **No human review is
-recorded.** **The feedback loop does not close** — Continuity's own pull request
-will not be observed by the next poll, because the poll skips pull requests by
-design. **One real act is one real act**: it proves this machine, this
-credential, this clock, this provider, on this day. **A person who will not
-operate a CLI still cannot operate Continuity** — entry 12's first clause is
-still unsatisfied, and closing it is what increment 25 is for.
-
-**No unattended consumer exists.** No timer has ever run.
+**What this increment specifically does not prove.** **A session is not an
+identity**: the machinery stops a web page from being a confused deputy, and
+nothing more — anything running as the operator still has everything. **A person
+who will not operate a CLI still cannot operate Continuity**: they can give the
+judgment, they cannot start the work. **No Run has ever been started from a
+browser, and none can be.** **No publish has ever been granted from a browser,
+and none can be.** **No unattended consumer exists, and no timer has ever run.**
 
 ### Recommended next operation
 
 When this increment is complete and Fabio has approved its closing report, the
-next operation is the increment-25 design session, started with
-`Run ~/continuity-handoffs/inc25-design.md`.
+next operation is the increment-26 design session, started with
+`Run ~/continuity-handoffs/inc26-design.md`.

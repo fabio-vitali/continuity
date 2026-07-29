@@ -1,6 +1,6 @@
 # ADR-0032: The Last Mile — Out of the Laboratory
 
-- Status: **Proposed** (2026-07-28, awaiting the increment-24 completion report)
+- Status: **Accepted** (2026-07-29; the increment-24 completion report was approved)
 - Date: 2026-07-28
 - Scope: increment 24 — **the first increment since 17 chosen rather than
   executed**. §6's four steps and the runtime-backed Studio have all landed, so
