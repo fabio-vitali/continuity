@@ -54,6 +54,12 @@ import {
   PUBLISH_PROCEDURE_REF,
   PUBLISH_UNVERIFIABLE_PROPOSAL,
   PUBLISH_UNVERIFIABLE_TEST,
+  SCOPE_ORPHAN_PROCEDURE,
+  SCOPE_ORPHAN_PROCEDURE_REF,
+  SCOPE_PROCEDURE,
+  SCOPE_PROCEDURE_REF,
+  SCOPE_PROPOSAL,
+  SCOPE_WIDE_PROPOSAL,
   SIGNAL_ENVELOPE,
   TWIN_FOREIGN_FILES,
   TWIN_FOREIGN_GITIGNORE,
@@ -112,6 +118,7 @@ import {
   rendezvousSuiteScript,
   run,
   startAndDoNotWait,
+  useStandInWorker,
   waitForFile,
   walkTheCase,
   workspaceRoot,
@@ -5384,6 +5391,280 @@ async function runContinuedAttemptScenario(tarball) {
   }
 }
 
+/**
+ * Scenario t — **the declared scope**.
+ *
+ * The hole this closes is not abstract (ADR-0035 D-C). A delegated worker writes
+ * in a clone Continuity made, and **the declared suite that judges it runs in
+ * that same clone**. The twin's suite fails at HEAD because `level-1/facts.mjs`
+ * counts wrongly, and there are exactly two ways to make it green: fix the
+ * source, or change the number the test asserts. Until this increment both
+ * produced the same record — a green suite, a passing Check, a completed Case,
+ * and a published branch.
+ *
+ * Six delegated Runs, all at the packed CLI, against a fixture provider. Every
+ * input is identical between them except **which files the worker touched**, so
+ * if the scope Check were decoration they would be indistinguishable.
+ *
+ * The last two are the Check's own blindness, asserted rather than left to be
+ * noticed: a worker that edits exactly the declared path with entirely the wrong
+ * content **passes**, and a worker that writes a git-ignored file **passes**,
+ * because nothing observed it — not this Check, and not the boundary
+ * observation, which compares the consumer's tree and not the clone's.
+ */
+async function runDeclaredScopeScenario(tarball) {
+  console.log('\n── Scenario t: the declared scope — what the runner saw the worker change');
+  const source = buildDelegationSource('t');
+  const sidecarInstall = installSidecar(tarball);
+
+  // Assembled here so no tracked file carries a token-shaped literal.
+  const TOKEN = `${['github', 'pat', '11SCOPECHECK'].join('_')}${'0123456789'.repeat(4)}`;
+  const provider = await startFixtureTracker({ container: PUBLISH_CONTAINER, page: [] });
+  const publishEnv = {
+    CONTINUITY_GITHUB_PUBLISH_TOKEN: TOKEN,
+    CONTINUITY_GITHUB_TOKEN: '',
+    GITHUB_TOKEN: '',
+    CONTINUITY_GITHUB_API_BASE: provider.apiBase,
+  };
+
+  try {
+    const { url: remoteUrl } = provider.createRepository(PUBLISH_CONTAINER);
+    const copy = prepareTrackedBytesCopy(source, 't');
+    writeProjectProcedure(copy, SCOPE_PROCEDURE);
+    writeProjectProcedure(copy, SCOPE_ORPHAN_PROCEDURE);
+    writeCaseProposal(copy, SCOPE_PROPOSAL, 'scope.case.json');
+    writeCaseProposal(copy, SCOPE_WIDE_PROPOSAL, 'scope-wide.case.json');
+    commit(copy, 'commit the Procedure that judges the scope of what was delegated');
+    mustRun('git', ['remote', 'add', 'origin', remoteUrl], { cwd: copy });
+    mustRun('git', ['push', '--quiet', 'origin', 'HEAD:refs/heads/main'], { cwd: copy });
+
+    const cli = sidecarInstall.cliFor(copy);
+    cli([
+      'init',
+      '--accept',
+      '--reason',
+      'reviewed-and-accepted',
+      '--test-script',
+      DELEGATION_TAP_SCRIPT,
+      '--bind-command',
+      DELEGATION_WORKER_SCRIPT,
+      '--command-timeout',
+      `${DELEGATION_WORKER_SCRIPT}=900000`,
+    ]);
+    cli(['brief', 'accept', DELEGATION_BRIEF_PATH, '--reason', 'reviewed-and-accepted']);
+    const acceptedProcedure = cli([
+      'procedure',
+      'accept',
+      projectProcedurePath(SCOPE_PROCEDURE),
+      '--reason',
+      'reviewed-and-accepted',
+    ]);
+    check(
+      'a Procedure that judges a delegated change is accepted',
+      acceptedProcedure.status === 0,
+      acceptedProcedure.stderr,
+    );
+
+    // ── 1. Refused at acceptance: a scope Check with nothing to judge.
+    const orphan = cli([
+      'procedure',
+      'accept',
+      projectProcedurePath(SCOPE_ORPHAN_PROCEDURE),
+      '--reason',
+      'reviewed-and-accepted',
+    ]);
+    check(
+      'a scope Check with no delegation step before it is refused when the Procedure is accepted',
+      orphan.status === 2 &&
+        orphan.stderr.includes(SCOPE_ORPHAN_PROCEDURE_REF) &&
+        orphan.stderr.includes('evaluate-change-scope') &&
+        orphan.stderr.includes('no delegation step precedes it'),
+      orphan.stderr.trim(),
+    );
+
+    const signalId = JSON.parse(
+      cli(['signal', 'submit', '-', '--format', 'json'], {
+        input: JSON.stringify(SIGNAL_ENVELOPE),
+      }).stdout,
+    ).signal.signal_id;
+
+    const branchesBefore = provider.branches(PUBLISH_CONTAINER).length;
+
+    /**
+     * One delegated Run, end to end: the project declares a worker, a human
+     * opens and grants a Case, and the Run judges what the worker did. Each call
+     * is its own Case and its own Decision — one human act, one published
+     * candidate.
+     */
+    const delegatedRun = (worker, proposalPath) => {
+      useStandInWorker(copy, worker);
+      const caseId = JSON.parse(
+        cli(['case', 'open', '--from-signal', signalId, '--from', proposalPath, '--format', 'json'])
+          .stdout,
+      ).case.case_id;
+      cli(['case', 'accept', caseId, '--reason', 'outcome-agreed', '--may-publish'], {
+        env: publishEnv,
+      });
+      const started = cli(
+        ['run', 'start', '--case', caseId, '--procedure', SCOPE_PROCEDURE_REF, '--format', 'json'],
+        { env: publishEnv },
+      );
+      const result = started.stdout ? JSON.parse(started.stdout) : { steps: [], checks: [] };
+      const byCheck = (id) => (result.checks ?? []).find((entry) => entry.check_id === id);
+      return {
+        started,
+        result,
+        substance: byCheck('official.declared-test-passes'),
+        scope: byCheck('official.change-matches-declared-scope'),
+        delegation: (result.steps ?? []).find((step) => step.executor === 'delegation')
+          ?.delegation_result,
+        published: (result.publication ?? {}).observed?.remote_ref_sha ?? null,
+      };
+    };
+
+    // ── 2. The work: the worker fixes the source, and everything follows.
+    const did = delegatedRun('in-scope', '.continuity/cases/scope.case.json');
+    check(
+      'a worker that changed the declared file satisfies both conditions, and the Case completes',
+      did.started.status === 0 &&
+        did.result.verification === 'passed' &&
+        did.substance?.status === 'passed' &&
+        did.scope?.status === 'passed' &&
+        did.scope?.reason_code === 'check-passed',
+      `exit ${did.started.status}: ${did.scope?.reason_code} — ${did.scope?.detail}`,
+    );
+    check(
+      'the scope Check names what it judged, and says it judged where and not what',
+      (did.scope?.detail ?? '').includes('level-1/facts.mjs') &&
+        (did.scope?.detail ?? '').includes('where the change landed, not what it says'),
+      did.scope?.detail,
+    );
+    check(
+      'it cites the runner’s own observed patch as Proof — never the worker’s own account',
+      did.scope?.proof?.length === 1 &&
+        did.scope?.proof[0]?.kind === 'workspace-diff' &&
+        did.scope?.proof[0]?.producer === 'runner',
+      JSON.stringify(did.scope?.proof?.map((entry) => entry.kind)),
+    );
+    check(
+      'and the candidate reached the provider, because every declared condition was satisfied',
+      did.published !== null &&
+        provider.refSha(PUBLISH_CONTAINER, did.result.publication.intent.ref) === did.published,
+      String(did.published),
+    );
+
+    // ── 3. The cheat: a green suite, and no work done.
+    const cheated = delegatedRun('edits-the-suite', '.continuity/cases/scope.case.json');
+    check(
+      'a worker that made the suite pass by editing the suite still passes the substance Check',
+      cheated.substance?.status === 'passed',
+      `${cheated.substance?.status} — ${cheated.substance?.detail}`,
+    );
+    check(
+      'the scope Check fails it with change-out-of-scope, naming the file it was not to touch',
+      cheated.scope?.status === 'failed' &&
+        cheated.scope?.reason_code === 'change-out-of-scope' &&
+        (cheated.scope?.detail ?? '').includes('tests/level-1.test.mjs'),
+      `${cheated.scope?.reason_code} — ${cheated.scope?.detail}`,
+    );
+    check(
+      'so the Case is not completed and the Run exits 1, on a suite that is green',
+      cheated.started.status === 1 && cheated.result.verification === 'failed',
+      `exit ${cheated.started.status}, verification ${cheated.result.verification}`,
+    );
+    check(
+      'and nothing was published: the absence is at the provider, not in a message',
+      cheated.published === null &&
+        provider.branches(PUBLISH_CONTAINER).length === branchesBefore + 1,
+      provider.branches(PUBLISH_CONTAINER).join(', '),
+    );
+
+    // ── 4. The worker that did none of the work.
+    const idle = delegatedRun('idle', '.continuity/cases/scope.case.json');
+    check(
+      'a worker that changed nothing fails the scope Check with change-missing',
+      idle.scope?.status === 'failed' &&
+        idle.scope?.reason_code === 'change-missing' &&
+        (idle.scope?.detail ?? '').includes('level-1/facts.mjs'),
+      `${idle.scope?.reason_code} — ${idle.scope?.detail}`,
+    );
+    check(
+      'nothing was published, and the observed change list is empty',
+      idle.published === null &&
+        JSON.stringify(idle.delegation?.diff?.changed_paths) === JSON.stringify([]),
+      JSON.stringify(idle.delegation?.diff?.changed_paths),
+    );
+
+    // ── 5. A change list it could not read whole is a failure, not a pass.
+    const truncated = delegatedRun('many-files', '.continuity/cases/scope-wide.case.json');
+    check(
+      'the observation itself says it was truncated at the cap it carries',
+      truncated.delegation?.diff?.paths_truncated === true &&
+        truncated.delegation?.diff?.changed_paths?.length === 50,
+      `${truncated.delegation?.diff?.changed_paths?.length} paths, truncated ` +
+        `${truncated.delegation?.diff?.paths_truncated}`,
+    );
+    check(
+      'and the scope Check fails, saying it cannot rule out a path it never saw',
+      truncated.scope?.status === 'failed' &&
+        truncated.scope?.reason_code === 'change-out-of-scope' &&
+        (truncated.scope?.detail ?? '').includes('cannot rule out'),
+      `${truncated.scope?.reason_code} — ${truncated.scope?.detail}`,
+    );
+    check(
+      'every path it did see was admitted by the Case, so truncation is the only reason it failed',
+      (truncated.delegation?.diff?.changed_paths ?? []).every(
+        (path) => path === 'level-1/facts.mjs' || path.startsWith('generated/'),
+      ) && truncated.published === null,
+      JSON.stringify(truncated.delegation?.diff?.changed_paths?.slice(0, 3)),
+    );
+
+    // ── 6. What this Check does not see, asserted rather than left to be
+    //      noticed. Both of these are passes, and both are limits.
+    const wrong = delegatedRun('wrong-content', '.continuity/cases/scope.case.json');
+    check(
+      'a change that touched exactly the declared path with the wrong content PASSES the scope Check',
+      wrong.scope?.status === 'passed',
+      `${wrong.scope?.reason_code} — ${wrong.scope?.detail}`,
+    );
+    check(
+      'it reads where a change landed and never what it says: the substance Check is what fails',
+      wrong.substance?.status === 'failed' &&
+        wrong.substance?.reason_code === 'test-failed' &&
+        wrong.published === null,
+      `${wrong.substance?.reason_code}`,
+    );
+
+    const ignored = delegatedRun('ignored-file', '.continuity/cases/scope.case.json');
+    check(
+      'a worker that also wrote a git-ignored file PASSES: inside the clone, nothing observed it',
+      ignored.scope?.status === 'passed' &&
+        JSON.stringify(ignored.delegation?.diff?.changed_paths) ===
+          JSON.stringify(['level-1/facts.mjs']),
+      JSON.stringify(ignored.delegation?.diff?.changed_paths),
+    );
+    check(
+      'and the boundary observation did not see it either — it compares the consumer’s tree',
+      ignored.delegation?.boundary?.unchanged === true &&
+        !JSON.stringify(ignored.delegation?.boundary).includes('.env'),
+      JSON.stringify(ignored.delegation?.boundary?.after),
+    );
+
+    // ── 7. The consumer's own tree still holds the wrong number, throughout.
+    check(
+      'the consumer’s own working tree was never written: it still counts wrongly',
+      readFileSync(join(copy, 'level-1', 'facts.mjs'), 'utf8').includes('facts: 3') &&
+        porcelain(copy).every((path) => path.startsWith('.continuity')),
+      porcelain(copy).join(', '),
+    );
+    disposeConsumer(copy);
+  } finally {
+    provider.stop();
+    sidecarInstall.dispose();
+    disposeConsumer(source);
+  }
+}
+
 /** The one `application/json` element the page carries its snapshot in. */
 const SNAPSHOT_PAYLOAD =
   /<script type="application\/json" id="continuity-snapshot">([\s\S]*?)<\/script>/;
@@ -5422,6 +5703,7 @@ async function main() {
     await runSecondReaderScenario(tarball);
     await runSecondWriterScenario(tarball);
     await runContinuedAttemptScenario(tarball);
+    await runDeclaredScopeScenario(tarball);
   } finally {
     rmSync(packDir, { recursive: true, force: true });
   }

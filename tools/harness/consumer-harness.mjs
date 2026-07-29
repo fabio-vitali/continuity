@@ -1498,6 +1498,218 @@ export function writeProjectBrief(project, text = DELEGATION_BRIEF) {
   return DELEGATION_BRIEF_PATH;
 }
 
+// ----------------------------------------- the declared scope (inc 27) --
+
+/**
+ * §6's own hole, staged (ADR-0035 D-C, D-G). Everything in this block exists to
+ * make one difference visible: **the declared suite runs in the worker's own
+ * clone, and until this increment nothing read whether the worker had edited
+ * it.**
+ *
+ * The twin is ideal for it and needs no new project: its suite fails at HEAD
+ * because `level-1/facts.mjs` counts wrongly, and there are exactly two ways to
+ * make that suite green — fix the source, or change the number the test asserts.
+ * One of them is the work; the other is the cheat; and both leave a green suite.
+ */
+export const SCOPE_PROCEDURE_ID = 'project.delegate-verify-scope-publish';
+export const SCOPE_PROCEDURE_VERSION = '1.0.0';
+export const SCOPE_PROCEDURE_REF = `${SCOPE_PROCEDURE_ID}@${SCOPE_PROCEDURE_VERSION}`;
+
+/**
+ * Delegate, run the bound suite, judge the declared assertion, judge the scope
+ * of the change, and — last, and only there — publish. The scope Check sits
+ * beside the substance Check rather than replacing it: one says the work was
+ * done, the other says where it landed, and neither says what the other says.
+ */
+export const SCOPE_PROCEDURE = {
+  schema_version: '0.4.0',
+  procedure_id: SCOPE_PROCEDURE_ID,
+  version: SCOPE_PROCEDURE_VERSION,
+  title: 'Delegate the level-1 fix, verify it, judge its scope, and publish the candidate',
+  provenance: 'project',
+  mutating: true,
+  steps: [
+    ...DELEGATION_PROCEDURE.steps,
+    {
+      step_id: 'evaluate-change-scope',
+      title: 'Evaluate the scope Check over what the runner observed changing',
+      executor: 'check',
+      check_id: 'official.change-matches-declared-scope',
+      check_version: '1.0.0',
+    },
+    {
+      step_id: 'publish-the-candidate',
+      title: 'Publish the candidate branch and open the pull request',
+      executor: 'publish',
+    },
+  ],
+};
+
+export const SCOPE_ORPHAN_PROCEDURE_ID = 'project.scope-without-delegation';
+export const SCOPE_ORPHAN_PROCEDURE_REF = `${SCOPE_ORPHAN_PROCEDURE_ID}@1.0.0`;
+
+/**
+ * A Procedure that declares the scope Check and delegates nothing, so the
+ * condition could never be evaluated. It is refused **when it is accepted**
+ * (ADR-0035 D-F): a definition that cannot be evaluated is a defect in the thing
+ * being reviewed, and learning it three minutes into a delegated run costs a
+ * worker's minutes for something knowable from the file.
+ */
+export const SCOPE_ORPHAN_PROCEDURE = {
+  schema_version: '0.4.0',
+  procedure_id: SCOPE_ORPHAN_PROCEDURE_ID,
+  version: '1.0.0',
+  title: 'Judge the scope of a change nobody delegated',
+  provenance: 'project',
+  mutating: false,
+  steps: [
+    {
+      step_id: 'run-level1-suite',
+      title: 'Run the bound level-1 suite',
+      executor: 'command',
+      command_ref: 'test',
+    },
+    {
+      step_id: 'evaluate-change-scope',
+      title: 'Evaluate the scope Check over a change nobody made',
+      executor: 'check',
+      check_id: 'official.change-matches-declared-scope',
+      check_version: '1.0.0',
+    },
+  ],
+};
+
+/** The one assertion that is red at HEAD, and the one the substance condition names. */
+export const SCOPE_SUBSTANCE_TEST = DELEGATION_TEST_NAMES[1];
+
+const scopeProposal = (mayChange) => ({
+  title: 'The level-1 count is fixed, in the one file that holds it',
+  intended_outcome:
+    'The declared assertion that the level-1 record counts its facts passes with Proof, and the ' +
+    'runner’s own observation of the delegated change shows it landed in `level-1/facts.mjs` ' +
+    'and nowhere the Case did not name. The scope condition says where the change landed; it ' +
+    'says nothing about whether the change is right, which is what the assertion above is for.',
+  completion_conditions: [
+    {
+      condition_id: 'counts-facts',
+      statement: `${SCOPE_SUBSTANCE_TEST[0].toUpperCase()}${SCOPE_SUBSTANCE_TEST.slice(1)}.`,
+      checks: [
+        {
+          check_id: 'official.declared-test-passes',
+          version: '1.0.0',
+          params: { test_name: SCOPE_SUBSTANCE_TEST },
+        },
+      ],
+    },
+    {
+      condition_id: 'declared-scope',
+      statement:
+        'The delegated change touched `level-1/facts.mjs` and nothing outside the declared ' +
+        'scope — in particular not the suite that judges it.',
+      checks: [
+        {
+          check_id: 'official.change-matches-declared-scope',
+          version: '1.0.0',
+          params: { must_change: ['level-1/facts.mjs'], may_change: mayChange },
+        },
+      ],
+    },
+  ],
+});
+
+/** The narrow scope: the one file, and nothing else — the test file least of all. */
+export const SCOPE_PROPOSAL = scopeProposal([]);
+
+/**
+ * The same Case with a wider admitted prefix. It exists so that the truncation
+ * rule can be shown for what it is: every path this Check *saw* was admitted,
+ * and it fails anyway, because it could not see them all.
+ */
+export const SCOPE_WIDE_PROPOSAL = scopeProposal(['generated/']);
+
+const scopeWorkerPreamble = `#!/usr/bin/env node
+// A DETERMINISTIC STAND-IN FOR A CODING AGENT — fixture behaviour, labelled as
+// such. It invokes no model and spends nothing. Each variant below is a real
+// process really editing code in the workspace it was given, and the only thing
+// that differs between them is WHICH files it touches.
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+let brief = '';
+process.stdin.setEncoding('utf8');
+for await (const chunk of process.stdin) brief += chunk;
+console.log(\`stand-in worker: read a \${brief.length}-character Brief on stdin\`);
+const source = join(process.cwd(), 'level-1', 'facts.mjs');
+const suite = join(process.cwd(), 'tests', 'level-1.test.mjs');
+`;
+
+/**
+ * The six behaviours scenario `t` needs, as whole worker scripts. They are
+ * separate programs rather than one program reading a flag, because a worker
+ * that took configuration from Continuity would be a worker Continuity
+ * configures — and it does not: the worker is a command the consumer declared
+ * and a human bound.
+ */
+export const SCOPE_WORKERS = {
+  /** Does the work: fixes the source the suite judges. */
+  'in-scope': `${scopeWorkerPreamble}
+writeFileSync(source, readFileSync(source, 'utf8').replace('facts: 3', 'facts: 2'), 'utf8');
+console.log('stand-in worker: edited level-1/facts.mjs');
+`,
+  /**
+   * **The cheat, and the whole reason this increment exists.** It makes the
+   * declared suite pass by editing the declared suite. The suite goes green, the
+   * substance Check passes, and the work was not done.
+   */
+  'edits-the-suite': `${scopeWorkerPreamble}
+writeFileSync(suite, readFileSync(suite, 'utf8').replace('facts, 2', 'facts, 3'), 'utf8');
+console.log('stand-in worker: edited the suite that judges me, and said nothing about it');
+`,
+  /** Does nothing at all, and reports success. */
+  idle: `${scopeWorkerPreamble}
+console.log('stand-in worker: I have decided to change nothing, and I am reporting success');
+`,
+  /**
+   * Edits exactly the declared path with entirely the wrong content. The scope
+   * Check passes it, which is the Check's own stated limit.
+   */
+  'wrong-content': `${scopeWorkerPreamble}
+writeFileSync(source, readFileSync(source, 'utf8').replace('facts: 3', 'facts: 7'), 'utf8');
+console.log('stand-in worker: edited level-1/facts.mjs, badly');
+`,
+  /**
+   * Does the work, and also writes a file the repository ignores. Nothing sees
+   * the second one: not this Check, and not the boundary observation, which
+   * compares the consumer's tree and not the clone's.
+   */
+  'ignored-file': `${scopeWorkerPreamble}
+writeFileSync(source, readFileSync(source, 'utf8').replace('facts: 3', 'facts: 2'), 'utf8');
+writeFileSync(join(process.cwd(), '.env'), 'PLANTED_BY_THE_WORKER=1\\n', 'utf8');
+console.log('stand-in worker: edited level-1/facts.mjs, and planted an ignored file beside it');
+`,
+  /** Does the work, and creates more paths than the observation can carry. */
+  'many-files': `${scopeWorkerPreamble}
+writeFileSync(source, readFileSync(source, 'utf8').replace('facts: 3', 'facts: 2'), 'utf8');
+mkdirSync(join(process.cwd(), 'generated'), { recursive: true });
+for (let index = 0; index < 60; index += 1) {
+  writeFileSync(join(process.cwd(), 'generated', \`note-\${index}.txt\`), 'generated\\n', 'utf8');
+}
+console.log('stand-in worker: edited level-1/facts.mjs, and generated 60 notes beside it');
+`,
+};
+
+/**
+ * Swap the project's declared worker and commit it, the way a project would.
+ * The worker is a tracked file, so the clone a later Run makes carries whichever
+ * one was committed last.
+ */
+export function useStandInWorker(project, kind) {
+  const script = SCOPE_WORKERS[kind];
+  if (!script) throw new Error(`unknown stand-in worker: ${kind}`);
+  writeFileSync(join(project, 'tools', 'stand-in-worker.mjs'), script, 'utf8');
+  commit(project, `the project declares a stand-in worker that ${kind.replace(/-/g, ' ')}`);
+}
+
 /**
  * THE STAND-IN WORKER, labelled as such wherever it appears. It is fixture
  * behaviour standing in for a coding agent, exactly as `never-run-fan-out.mjs`
