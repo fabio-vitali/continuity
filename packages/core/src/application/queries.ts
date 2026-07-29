@@ -514,6 +514,18 @@ export async function explainRun(
           ? `${action.text} (in the delegated workspace)`
           : action.text,
       duration_ms: step.durationMs,
+      // The step was not performed by this Run: its answer came from the named
+      // Run's record, at the position it held there (ADR-0034 D-H). Absent on
+      // every step this Run actually ran, which is what makes "what ran twice"
+      // readable without knowing the resume rules.
+      ...(step.replayedFrom
+        ? {
+            replayed_from: {
+              run_id: step.replayedFrom.runId,
+              step_index: step.replayedFrom.stepIndex,
+            },
+          }
+        : {}),
       effect_ids: step.effects.map((effect) => effect.effectId),
       ...(step.checkResultId
         ? {
@@ -628,7 +640,9 @@ export async function explainRun(
     // FeedbackGuard, so it omits the object rather than reporting a rate limit
     // and a circuit breaker that no code enforces (ADR-0009). 0.3.0 splits the
     // fused run status into the two facts the Run now carries (ADR-0024 D-C).
-    schema_version: '0.3.0',
+    // 0.4.0 carries the chain: which Run this attempt continues, and which of
+    // its steps were replayed rather than performed (ADR-0034 D-O).
+    schema_version: '0.4.0',
     signal_id: record.signalId,
     case_id: record.caseId,
     run_id: runId,
@@ -638,6 +652,10 @@ export async function explainRun(
       ? { source_revision: toRecord<Record<string, unknown>>(record.sourceRevision) }
       : {}),
     attempt: record.attempt,
+    // The one hop backwards. A Run without it began from nothing; a reader
+    // follows it to the Run this attempt continues, and no further (ADR-0034
+    // D-C). It replaces the never-emitted Stage-0 `prior_run_id`.
+    ...(record.resumesRunId === undefined ? {} : { resumes_run_id: record.resumesRunId }),
     decision: {
       id: decision.decisionId,
       kind: decision.kind,

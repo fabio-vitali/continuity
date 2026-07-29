@@ -99,7 +99,7 @@ describe('canonical schemas', () => {
 
   it('scopes retired and current vocabulary to the versions that wrote it', () => {
     const versionsAdmitting = (type: string) =>
-      ['0.1.0', '0.2.0', '0.3.0', '0.4.0', '0.5.0', '0.6.0', '0.7.0'].filter(
+      ['0.1.0', '0.2.0', '0.3.0', '0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0'].filter(
         (schemaVersion) =>
           validateRecord('event-envelope.schema.json', {
             schema_version: schemaVersion,
@@ -117,7 +117,13 @@ describe('canonical schemas', () => {
     // The rename is a version boundary, not a widening: neither name is valid
     // in the other's epoch, so no ledger can carry both spellings at once.
     expect(versionsAdmitting('signal.accepted')).toEqual(['0.1.0', '0.2.0', '0.3.0']);
-    expect(versionsAdmitting('signal.captured')).toEqual(['0.4.0', '0.5.0', '0.6.0', '0.7.0']);
+    expect(versionsAdmitting('signal.captured')).toEqual([
+      '0.4.0',
+      '0.5.0',
+      '0.6.0',
+      '0.7.0',
+      '0.8.0',
+    ]);
   });
 });
 
@@ -253,11 +259,12 @@ describe('additive versioning over immutable instances', () => {
     expect(validateRecord('event-envelope.schema.json', envelopeFor('0.5.0')).valid).toBe(true);
     expect(validateRecord('event-envelope.schema.json', envelopeFor('0.6.0')).valid).toBe(true);
     expect(validateRecord('event-envelope.schema.json', envelopeFor('0.7.0')).valid).toBe(true);
-    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.7.0');
+    expect(validateRecord('event-envelope.schema.json', envelopeFor('0.8.0')).valid).toBe(true);
+    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.8.0');
   });
 
   it('refuses a version it has never written', () => {
-    expect(validateRecord('event-envelope.schema.json', envelopeFor('0.8.0')).valid).toBe(false);
+    expect(validateRecord('event-envelope.schema.json', envelopeFor('0.9.0')).valid).toBe(false);
   });
 
   /**
@@ -357,7 +364,11 @@ describe('additive versioning over immutable instances', () => {
         },
       }),
     ).toEqual({ valid: true });
-    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.7.0');
+    // The literal is amended in place as the envelope moves (ADR-0034 D-R).
+    // What it pins is unchanged: **adding a reason code never moved it**, and
+    // every move it has had — 0.6.0, 0.7.0, 0.8.0 — was some other increment's
+    // addition, decided by the same rule and recorded in its own test.
+    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.8.0');
   });
 
   /**
@@ -470,10 +481,17 @@ describe('additive versioning over immutable instances', () => {
   });
 
   /**
-   * Three versions this increment deliberately does **not** move (ADR-0028
-   * D-D): a poll adds no Procedure step, no explanation field, and no span
-   * attribute. Stated as a check so that moving one becomes a decision rather
-   * than a side effect.
+   * Three versions increment 20 deliberately did **not** move (ADR-0028 D-D): a
+   * poll adds no Procedure step, no explanation field, and no span attribute.
+   * Stated as a check so that moving one becomes a decision rather than a side
+   * effect.
+   *
+   * The run-explanation literal below was `0.3.0` when this test was written and
+   * is amended in place rather than deleted (ADR-0034 D-R): the explanation
+   * moved to **0.4.0** in increment 26, for durable Run resumption and not for
+   * anything a poll does. What this test pins is unchanged — that a poll adds no
+   * field there — and the assertion is now that the version is whatever the
+   * contract currently declares, so a silent change still trips it.
    */
   it('moves the envelope version and nothing else', () => {
     expect(validateRecord('procedure-definition.schema.json', procedureFor('0.5.0')).valid).toBe(
@@ -482,7 +500,7 @@ describe('additive versioning over immutable instances', () => {
     expect(
       (canonicalSchemas['run-explanation.schema.json'] as { properties: Record<string, unknown> })
         .properties['schema_version'],
-    ).toMatchObject({ const: '0.3.0' });
+    ).toMatchObject({ const: '0.4.0' });
   });
 
   /**
@@ -564,7 +582,7 @@ describe('additive versioning over immutable instances', () => {
     });
     // Widening, not freezing: a step with none of this — every one written
     // before this increment — is still valid at every version that wrote it.
-    for (const schemaVersion of ['0.4.0', '0.5.0', '0.6.0', '0.7.0']) {
+    for (const schemaVersion of ['0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0']) {
       expect(
         validateRecord('event-envelope.schema.json', {
           ...stepFor(schemaVersion, {}),
@@ -604,12 +622,16 @@ describe('additive versioning over immutable instances', () => {
   });
 
   /**
-   * Three versions this increment deliberately does **not** move (ADR-0029
-   * D-F). The publish step adds no field to a Procedure's own version, no field
-   * to the run explanation — its `executor` is a free string and the step speaks
+   * Three versions increment 21 deliberately did **not** move (ADR-0029 D-F).
+   * The publish step adds no field to a Procedure's own version, no field to the
+   * run explanation — its `executor` is a free string and the step speaks
    * through `action` and `bounded_output`, exactly as the delegation step does —
    * and no span attribute. Stated as a check so that moving one is a decision
    * rather than a side effect.
+   *
+   * The run-explanation literal is amended in place for the reason given above:
+   * it moved to **0.4.0** in increment 26, and not because of anything a publish
+   * step does.
    */
   it('moves the envelope version, and leaves the other three where they are', () => {
     const procedureSchema = canonicalSchemas['procedure-definition.schema.json'] as {
@@ -624,20 +646,29 @@ describe('additive versioning over immutable instances', () => {
     expect(
       (canonicalSchemas['run-explanation.schema.json'] as { properties: Record<string, unknown> })
         .properties['schema_version'],
-    ).toMatchObject({ const: '0.3.0' });
+    ).toMatchObject({ const: '0.4.0' });
     expect(SEMCONV_VERSION).toBe('continuity.semconv/0.3.0');
   });
 
   /**
-   * Increment 22 moves **nothing** (ADR-0030 D-Q). C3 changes when a lock is
-   * held, not what any record contains: no new event, no new field, no new
-   * reason code, no new run state, no new span attribute. An increment that
-   * changes no contract should be able to prove it, so all four are asserted
-   * together rather than left to be inferred from four tests that each moved
-   * for a different reason.
+   * The four contract versions, asserted together.
+   *
+   * It was written in increment 22, where the claim was that C3 moved
+   * **nothing** (ADR-0030 D-Q) — an increment that changes no contract should be
+   * able to prove it, and asserting all four in one place beats inferring it
+   * from four tests that each moved for a different reason. That shape has
+   * outlived its increment: it is now the single place the current four are
+   * stated, so moving one is a decision somebody makes here rather than a side
+   * effect somebody notices later.
+   *
+   * Increment 26 moves **two** of them, both purely additively (ADR-0034 D-O):
+   * the envelope to 0.8.0 and the run explanation to 0.4.0. The Procedure
+   * definition and the semantic convention do not move — a resumed Run declares
+   * no new Procedure field, and its identity is product truth, which telemetry
+   * never carries.
    */
-  it('changes no contract version at all', () => {
-    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.7.0');
+  it('states the four contract versions together', () => {
+    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.8.0');
     expect(
       (
         canonicalSchemas['procedure-definition.schema.json'] as {
@@ -648,8 +679,216 @@ describe('additive versioning over immutable instances', () => {
     expect(
       (canonicalSchemas['run-explanation.schema.json'] as { properties: Record<string, unknown> })
         .properties['schema_version'],
-    ).toMatchObject({ const: '0.3.0' });
+    ).toMatchObject({ const: '0.4.0' });
     expect(SEMCONV_VERSION).toBe('continuity.semconv/0.3.0');
+  });
+
+  /**
+   * The same rule, applied to this increment's own addition (ADR-0034 D-O).
+   * `resumes_run_id` is reachable from `envelope_run_started` and `replayed_from`
+   * from `envelope_run_step_completed`; **both** of those branches carry a
+   * version-ranged `schema_version`, so the rule says the envelope version moves,
+   * and it moved to 0.8.0. Purely additive, so nothing froze: every 0.4.0–0.7.0
+   * event stays valid and stays exactly what it was, no ledger is converted, and
+   * both committed ledgers stay byte-identical.
+   */
+  it('decides the envelope version by the rule, for durable Run resumption', () => {
+    const envelope = canonicalSchemas['event-envelope.schema.json'] as {
+      oneOf: { $ref: string }[];
+      $defs: Record<string, Record<string, unknown>>;
+    };
+
+    /** Every `$ref` a document reaches, across files, transitively. */
+    const reaches = (start: unknown, seenFiles = new Set<string>()): Set<string> => {
+      const refs = new Set<string>();
+      const walk = (node: unknown): void => {
+        if (Array.isArray(node)) {
+          for (const item of node) walk(item);
+          return;
+        }
+        if (node === null || typeof node !== 'object') return;
+        for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
+          if (key === '$ref' && typeof value === 'string') {
+            refs.add(value);
+            const file = value.replace(/^\.\//, '').split('#')[0];
+            if (file && file.endsWith('.schema.json') && !seenFiles.has(file)) {
+              seenFiles.add(file);
+              for (const nested of reaches(canonicalSchemas[file], seenFiles)) refs.add(nested);
+            }
+            continue;
+          }
+          walk(value);
+        }
+      };
+      walk(start);
+      return refs;
+    };
+
+    /** Which version-ranged branches admit a shape carrying `property`. */
+    const versionRangedCarrying = (property: string): string[] => {
+      const carriers: string[] = [];
+      for (const branch of envelope.oneOf) {
+        const name = branch.$ref.replace('#/$defs/', '');
+        const shape = envelope.$defs[name];
+        if (shape === undefined) throw new Error(`the oneOf names a missing $def: ${name}`);
+        const properties = shape['properties'] as Record<string, unknown> | undefined;
+        if (properties?.['schema_version'] === undefined) continue;
+        // Walk the files this branch reaches and look for the new property by
+        // name, which is how an additive field is found: it defines no shared
+        // `$defs` entry of its own to reach for.
+        const files = [...reaches(shape)]
+          .map((ref) => ref.replace(/^\.\//, '').split('#')[0])
+          .filter((file): file is string => Boolean(file?.endsWith('.schema.json')));
+        const declares = files.some((file) => {
+          const document = canonicalSchemas[file] as
+            { properties?: Record<string, unknown> } | undefined;
+          return document?.properties?.[property] !== undefined;
+        });
+        if (declares) carriers.push(name);
+      }
+      return carriers;
+    };
+
+    // One current branch each, and both are what a resumed Run writes. The rule
+    // fires on either alone; it fires twice here.
+    expect(versionRangedCarrying('resumes_run_id')).toEqual(['envelope_run_started']);
+    expect(versionRangedCarrying('replayed_from')).toEqual(['envelope_run_step_completed']);
+
+    const run = (extra: Record<string, unknown> = {}) => ({
+      run_id: 'run-0123456789ab',
+      case_id: 'case-0123456789ab',
+      attempt: 2,
+      procedure_id: 'official.name-verifying-tests',
+      procedure_version: '1.0.0',
+      procedure_digest: `sha256:${'b'.repeat(64)}`,
+      resolved_checks: [
+        {
+          check_id: 'official.declared-test-passes',
+          version: '1.0.0',
+          digest: `sha256:${'c'.repeat(64)}`,
+        },
+      ],
+      execution: 'pending',
+      verification: 'pending',
+      source_revision: { head: 'a'.repeat(40), dirty: false },
+      started_at: '2026-07-29T10:00:00.000Z',
+      started_by: 'human:fabio',
+      decision_id: 'dec-0123456789ab',
+      signal_id: 'sig-0123456789ab',
+      trace_id: '0af7651916cd43dd8448eb211c80319c',
+      correlation_id: 'corr-1',
+      causation_id: 'corr-1',
+      ...extra,
+    });
+    const started = (schemaVersion: string, extra: Record<string, unknown> = {}) => ({
+      ...envelopeFor(schemaVersion),
+      type: 'run.started',
+      data: { run: run(extra) },
+    });
+
+    expect(
+      validateRecord(
+        'event-envelope.schema.json',
+        started('0.8.0', { resumes_run_id: 'run-ba9876543210' }),
+      ),
+    ).toEqual({ valid: true });
+    // Widening, not freezing: a Run naming no predecessor — every one written
+    // before this increment — is still valid at every version that wrote it.
+    for (const schemaVersion of ['0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0']) {
+      expect(
+        validateRecord('event-envelope.schema.json', started(schemaVersion)).valid,
+        schemaVersion,
+      ).toBe(true);
+    }
+
+    const replayedStep = (extra: Record<string, unknown>) => ({
+      ...envelopeFor('0.8.0'),
+      type: 'run.step.completed',
+      data: {
+        run_id: 'run-0123456789ab',
+        case_id: 'case-0123456789ab',
+        step_id: 'name-verifying-tests',
+        step_index: 2,
+        title: 'Name the assertions that bear on the intended outcome',
+        executor: 'inference',
+        status: 'passed',
+        action:
+          'Replay the recorded answer from Run run-ba9876543210, step 2. No model was invoked.',
+        started_at: '2026-07-29T10:00:00.000Z',
+        duration_ms: 0,
+        effects: [
+          {
+            effect_id: 'eff-0123456789ab',
+            type: 'none',
+            summary: 'No effect: the Procedure declares no mutation.',
+            reversible: true,
+          },
+        ],
+        ...extra,
+      },
+    });
+
+    expect(
+      validateRecord(
+        'event-envelope.schema.json',
+        replayedStep({ replayed_from: { run_id: 'run-ba9876543210', step_index: 2 } }),
+      ),
+    ).toEqual({ valid: true });
+    // Closed, and it names exactly two things. There is no field for a carried
+    // Check result, a carried report, or a workspace — the three things a
+    // continuation may never carry (ADR-0034 D-A cuts 3 and 4, D-B).
+    for (const extra of [
+      { check_result_id: 'chk-0123456789ab' },
+      { step_id: 'name-verifying-tests' },
+      { evidence: 'sha256:beef' },
+      { workspace_path: '/tmp/clone' },
+    ]) {
+      expect(
+        validateRecord(
+          'event-envelope.schema.json',
+          replayedStep({
+            replayed_from: { run_id: 'run-ba9876543210', step_index: 2, ...extra },
+          }),
+        ).valid,
+        JSON.stringify(extra),
+      ).toBe(false);
+    }
+    // Both halves are required: a replay that cannot say where it came from is
+    // not a replay, it is a claim.
+    for (const partial of [{ run_id: 'run-ba9876543210' }, { step_index: 2 }]) {
+      expect(
+        validateRecord('event-envelope.schema.json', replayedStep({ replayed_from: partial }))
+          .valid,
+        JSON.stringify(partial),
+      ).toBe(false);
+    }
+  });
+
+  /**
+   * The explanation's own move, and the vestige it disposes of (ADR-0034 D-O).
+   * Nothing ever emitted `prior_run_id`: it was an undescribed Stage-0 optional
+   * that almost meant the same thing as the field this increment needs, and
+   * leaving two of those is what this repository refuses.
+   */
+  it('replaces the never-emitted prior_run_id with a described resumes_run_id', () => {
+    const explanation = canonicalSchemas['run-explanation.schema.json'] as {
+      properties: Record<string, Record<string, unknown>>;
+    };
+    expect(explanation.properties['prior_run_id']).toBeUndefined();
+    expect(explanation.properties['resumes_run_id']).toMatchObject({ type: 'string' });
+    expect(typeof explanation.properties['resumes_run_id']?.['description']).toBe('string');
+
+    // Its two never-emitted neighbours are **observed and not touched**
+    // (ADR-0034 D-A cut 14): they were already false before this increment, and
+    // correcting them is a separate act the contract's own "avoid opportunistic
+    // refactors" rule keeps out of this one.
+    const step = (
+      explanation.properties['steps'] as { items: { properties: Record<string, unknown> } }
+    ).items.properties;
+    expect(step['retry']).toBeDefined();
+    expect(step['replayed_from']).toBeDefined();
+    const execution = step['execution'] as { properties: Record<string, unknown> };
+    expect(execution.properties['escalated']).toBeDefined();
   });
 
   it('validates the acceptance of a consumer-owned Brief, and refuses a product one', () => {

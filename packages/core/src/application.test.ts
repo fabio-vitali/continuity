@@ -2316,7 +2316,7 @@ describe('the structured Run explanation', () => {
 
     const validation = validate(explanation);
     expect(validation, JSON.stringify(validation)).toMatchObject({ valid: true });
-    expect(explanation['schema_version']).toBe('0.3.0');
+    expect(explanation['schema_version']).toBe('0.4.0');
     // No FeedbackGuard exists, so no report about one is emitted (ADR-0009).
     expect(explanation).not.toHaveProperty('feedback_safety');
     expect(explanation['diagnostics']).toMatchObject({

@@ -673,7 +673,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
     $id: 'https://continuity.local/schemas/event-envelope.schema.json',
     title: 'EventEnvelope',
     description:
-      "One accepted domain event. The ledger persists one transition per line — the complete list of envelopes one append accepted — and `seq` is assigned by the ledger and is monotonic across transitions (ADR-0024 D-B). The vocabulary is scoped by version: an event validates against the shape its own epoch wrote, so historical events stay valid forever without the current vocabulary having to admit retired names. The rule that decides whether a shape is frozen or widened (ADR-0025): a change that retires or alters an existing field freezes the old shape as its own `-through-<version>` schema; a purely additive change widens the current shape's version range instead, because nothing becomes unreadable and nothing retired becomes writable. 0.5.0 is additive throughout — `brief.accepted`, the `delegation` executor, and the fields a delegated run records. 0.6.0 is additive too, and is one field: the optional `external_ref` a polled Signal carries (ADR-0028 D-D). By the rule above it moves the version because `envelope_signal_captured` is version-ranged and reaches it; because nothing is retired or altered, no shape freezes and every writable range simply widens. 0.7.0 is additive again and is the minimal external effect (ADR-0029 D-F): a `publish` executor value, the optional `publication_result` carrying an effect's three facts, and one further `effects[].type` value, all reachable from `envelope_run_step_completed`, whose `schema_version` is version-ranged. The same rule fires, the same way: nothing is retired or altered, so no shape freezes and every writable range widens once more.",
+      "One accepted domain event. The ledger persists one transition per line — the complete list of envelopes one append accepted — and `seq` is assigned by the ledger and is monotonic across transitions (ADR-0024 D-B). The vocabulary is scoped by version: an event validates against the shape its own epoch wrote, so historical events stay valid forever without the current vocabulary having to admit retired names. The rule that decides whether a shape is frozen or widened (ADR-0025): a change that retires or alters an existing field freezes the old shape as its own `-through-<version>` schema; a purely additive change widens the current shape's version range instead, because nothing becomes unreadable and nothing retired becomes writable. 0.5.0 is additive throughout — `brief.accepted`, the `delegation` executor, and the fields a delegated run records. 0.6.0 is additive too, and is one field: the optional `external_ref` a polled Signal carries (ADR-0028 D-D). By the rule above it moves the version because `envelope_signal_captured` is version-ranged and reaches it; because nothing is retired or altered, no shape freezes and every writable range simply widens. 0.7.0 is additive again and is the minimal external effect (ADR-0029 D-F): a `publish` executor value, the optional `publication_result` carrying an effect's three facts, and one further `effects[].type` value, all reachable from `envelope_run_step_completed`, whose `schema_version` is version-ranged. The same rule fires, the same way: nothing is retired or altered, so no shape freezes and every writable range widens once more. 0.8.0 is additive again and is durable Run resumption (ADR-0034 D-O): the optional `resumes_run_id` a Run record may carry, reachable from `envelope_run_started`, and the optional `replayed_from` a replayed step carries, reachable from `envelope_run_step_completed` — both of those branches are version-ranged, so the rule says the version moves, and it moved. Purely additive once more: no shape freezes, every 0.4.0–0.7.0 event stays valid and stays exactly what it was, no ledger is converted, and the one existing seam stays one.",
     type: 'object',
     required: [
       'schema_version',
@@ -688,7 +688,9 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       'data',
     ],
     properties: {
-      schema_version: { enum: ['0.1.0', '0.2.0', '0.3.0', '0.4.0', '0.5.0', '0.6.0', '0.7.0'] },
+      schema_version: {
+        enum: ['0.1.0', '0.2.0', '0.3.0', '0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0'],
+      },
       seq: { type: 'integer', minimum: 1 },
       event_id: { $ref: './common.schema.json#/$defs/entity_id' },
       at: { $ref: './common.schema.json#/$defs/iso_date_time' },
@@ -765,7 +767,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       envelope_profile_accepted: {
         type: 'object',
         properties: {
-          schema_version: { enum: ['0.4.0', '0.5.0', '0.6.0', '0.7.0'] },
+          schema_version: { enum: ['0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0'] },
           type: { const: 'profile.accepted' },
           data: { $ref: './event-profile-accepted.schema.json' },
         },
@@ -799,7 +801,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       envelope_signal_captured: {
         type: 'object',
         properties: {
-          schema_version: { enum: ['0.4.0', '0.5.0', '0.6.0', '0.7.0'] },
+          schema_version: { enum: ['0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0'] },
           type: { const: 'signal.captured' },
           data: { $ref: './event-signal-captured.schema.json' },
         },
@@ -825,7 +827,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       envelope_case_opened: {
         type: 'object',
         properties: {
-          schema_version: { enum: ['0.4.0', '0.5.0', '0.6.0', '0.7.0'] },
+          schema_version: { enum: ['0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0'] },
           type: { const: 'case.opened' },
           data: { $ref: './event-case-opened.schema.json' },
         },
@@ -851,7 +853,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       envelope_run_started: {
         type: 'object',
         properties: {
-          schema_version: { enum: ['0.4.0', '0.5.0', '0.6.0', '0.7.0'] },
+          schema_version: { enum: ['0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0'] },
           type: { const: 'run.started' },
           data: { $ref: './event-run-started.schema.json' },
         },
@@ -869,7 +871,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       envelope_run_step_completed: {
         type: 'object',
         properties: {
-          schema_version: { enum: ['0.4.0', '0.5.0', '0.6.0', '0.7.0'] },
+          schema_version: { enum: ['0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0'] },
           type: { const: 'run.step.completed' },
           data: { $ref: './event-run-step-completed.schema.json' },
         },
@@ -895,7 +897,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       envelope_run_completed: {
         type: 'object',
         properties: {
-          schema_version: { enum: ['0.4.0', '0.5.0', '0.6.0', '0.7.0'] },
+          schema_version: { enum: ['0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0'] },
           type: { const: 'run.completed' },
           data: { $ref: './event-run-completed.schema.json' },
         },
@@ -1231,6 +1233,25 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       action: { type: 'string', minLength: 1 },
       started_at: { $ref: './common.schema.json#/$defs/iso_date_time' },
       duration_ms: { type: 'integer', minimum: 0 },
+      replayed_from: {
+        description:
+          'This step was NOT performed here: its answer was replayed from a named Run\'s record (ADR-0034 D-H). Present only on a replayed step, and absent on every step that actually ran — so "what ran twice" is every step without this field in a Run that has a predecessor, readable from the ledger alone and with no query. Only an `inference` step can carry it, because a recorded answer is the only thing this product can carry across a process boundary: a command\'s report is git-ignored local evidence, a Check result is a verification and carrying one would negate invariant 6, and a delegated clone cannot be rebuilt from any record. `step_id` is deliberately not repeated — the replayed step carries the same one.',
+        type: 'object',
+        required: ['run_id', 'step_index'],
+        properties: {
+          run_id: {
+            $ref: './common.schema.json#/$defs/entity_id',
+            description:
+              "The Run this step's answer came from — the immediate predecessor, never a chain.",
+          },
+          step_index: {
+            type: 'integer',
+            minimum: 1,
+            description: "The position that step held in the predecessor's own recorded sequence.",
+          },
+        },
+        additionalProperties: false,
+      },
       command_result: {
         type: 'object',
         required: ['exit_code', 'signal', 'timed_out', 'stdout', 'stderr'],
@@ -2067,7 +2088,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
     $id: 'https://continuity.local/schemas/run-explanation.schema.json',
     title: 'Continuity Run Explanation',
     description:
-      'Review-draft shared structured explanation for Studio, CLI, and read-only MCP inspection.',
+      'Review-draft shared structured explanation for Studio, CLI, and read-only MCP inspection. 0.4.0 carries durable Run resumption (ADR-0034 D-O): `resumes_run_id` names the interrupted Run this attempt continues, and a step may carry `replayed_from` saying it was not performed here. Both are optional and purely additive; the never-emitted, undescribed Stage-0 `prior_run_id` is replaced by the first of them.',
     type: 'object',
     required: [
       'schema_version',
@@ -2093,7 +2114,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       'diagnostics',
     ],
     properties: {
-      schema_version: { const: '0.3.0' },
+      schema_version: { const: '0.4.0' },
       signal_id: { type: 'string', minLength: 1 },
       case_id: { type: 'string', minLength: 1 },
       run_id: { type: 'string', minLength: 1 },
@@ -2112,7 +2133,12 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
         $ref: '#/$defs/source_revision',
       },
       attempt: { type: 'integer', minimum: 1 },
-      prior_run_id: { type: 'string', minLength: 1 },
+      resumes_run_id: {
+        description:
+          'The interrupted Run this attempt continues (ADR-0034 D-C, D-O). It replaces the Stage-0 `prior_run_id`, which nothing had ever emitted and which carried no description at all — leaving two fields that almost mean the same thing is precisely what this contract refuses. Absent means this Run began from nothing.',
+        type: 'string',
+        minLength: 1,
+      },
       decision: {
         type: 'object',
         required: [
@@ -2231,6 +2257,17 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
             action: { type: 'string' },
             duration_ms: { type: 'integer', minimum: 0 },
             retry: { type: 'integer', minimum: 0 },
+            replayed_from: {
+              description:
+                "This step was not performed by this Run: its answer was replayed from the named Run's record, at the position it held there (ADR-0034 D-H). Absent on every step this Run actually ran. A carried answer is never a carried verification — every Check is re-evaluated by the Run that reports it.",
+              type: 'object',
+              required: ['run_id', 'step_index'],
+              properties: {
+                run_id: { type: 'string', minLength: 1 },
+                step_index: { type: 'integer', minimum: 1 },
+              },
+              additionalProperties: false,
+            },
             check_id: { type: 'string' },
             bounded_output: { type: 'string' },
             effect_ids: { type: 'array', items: { type: 'string' } },
@@ -2566,7 +2603,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
     $id: 'https://continuity.local/schemas/run.schema.json',
     title: 'Run',
     description:
-      'One durable execution attempt bound to exact Procedure and Check definition digests, carrying its execution outcome and its verification outcome as two facts. Presentation verbosity and capture policy are deliberately absent: neither may enter product truth.',
+      'One durable execution attempt bound to exact Procedure and Check definition digests, carrying its execution outcome and its verification outcome as two facts. Presentation verbosity and capture policy are deliberately absent: neither may enter product truth. From envelope 0.8.0 a Run may name the interrupted Run it continues (`resumes_run_id`, ADR-0034 D-C); it stays one attempt either way, because a continuation is a new Run rather than a reopening of an old one.',
     type: 'object',
     required: [
       'run_id',
@@ -2621,6 +2658,11 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
         $ref: '#/$defs/source_revision',
         description:
           'The state of the tree this Run targeted (ADR-0024 D-D). Optional on the record only because the in-memory Run spans both epochs and the first epoch recorded none; the envelope requires it on every Run started at 0.4.0, so a new Run can never omit it silently.',
+      },
+      resumes_run_id: {
+        $ref: './common.schema.json#/$defs/entity_id',
+        description:
+          'The interrupted Run this attempt continues (ADR-0034 D-C). A resumed attempt is a NEW Run with its own id, its own attempt number, its own `started_at`, `started_by`, `source_revision`, `trace_id`, `correlation_id` and `decision_id` — this one field is what makes it a continuation rather than a fresh attempt, and it is written at `run.started`, before anything executes. Absent means this Run began from nothing, which is what every Run written before this field existed means. It names the IMMEDIATE predecessor and never a chain: a reader walks backwards hop by hop, and each record is locally true.',
       },
       started_at: { $ref: './common.schema.json#/$defs/iso_date_time' },
       started_by: { $ref: './common.schema.json#/$defs/actor' },

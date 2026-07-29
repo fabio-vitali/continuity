@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://continuity.local/schemas/run-explanation.schema.json",
   "title": "Continuity Run Explanation",
-  "description": "Review-draft shared structured explanation for Studio, CLI, and read-only MCP inspection.",
+  "description": "Review-draft shared structured explanation for Studio, CLI, and read-only MCP inspection. 0.4.0 carries durable Run resumption (ADR-0034 D-O): `resumes_run_id` names the interrupted Run this attempt continues, and a step may carry `replayed_from` saying it was not performed here. Both are optional and purely additive; the never-emitted, undescribed Stage-0 `prior_run_id` is replaced by the first of them.",
   "type": "object",
   "required": [
     "schema_version",
@@ -29,7 +29,7 @@
   ],
   "properties": {
     "schema_version": {
-      "const": "0.3.0"
+      "const": "0.4.0"
     },
     "signal_id": {
       "type": "string",
@@ -59,7 +59,8 @@
       "type": "integer",
       "minimum": 1
     },
-    "prior_run_id": {
+    "resumes_run_id": {
+      "description": "The interrupted Run this attempt continues (ADR-0034 D-C, D-O). It replaces the Stage-0 `prior_run_id`, which nothing had ever emitted and which carried no description at all — leaving two fields that almost mean the same thing is precisely what this contract refuses. Absent means this Run began from nothing.",
       "type": "string",
       "minLength": 1
     },
@@ -295,6 +296,22 @@
           "retry": {
             "type": "integer",
             "minimum": 0
+          },
+          "replayed_from": {
+            "description": "This step was not performed by this Run: its answer was replayed from the named Run's record, at the position it held there (ADR-0034 D-H). Absent on every step this Run actually ran. A carried answer is never a carried verification — every Check is re-evaluated by the Run that reports it.",
+            "type": "object",
+            "required": ["run_id", "step_index"],
+            "properties": {
+              "run_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "step_index": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "additionalProperties": false
           },
           "check_id": {
             "type": "string"

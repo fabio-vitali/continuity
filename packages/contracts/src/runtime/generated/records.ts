@@ -4,10 +4,10 @@
 /* eslint-disable @typescript-eslint/no-empty-object-type */
 
 /**
- * One accepted domain event. The ledger persists one transition per line — the complete list of envelopes one append accepted — and `seq` is assigned by the ledger and is monotonic across transitions (ADR-0024 D-B). The vocabulary is scoped by version: an event validates against the shape its own epoch wrote, so historical events stay valid forever without the current vocabulary having to admit retired names. The rule that decides whether a shape is frozen or widened (ADR-0025): a change that retires or alters an existing field freezes the old shape as its own `-through-<version>` schema; a purely additive change widens the current shape's version range instead, because nothing becomes unreadable and nothing retired becomes writable. 0.5.0 is additive throughout — `brief.accepted`, the `delegation` executor, and the fields a delegated run records. 0.6.0 is additive too, and is one field: the optional `external_ref` a polled Signal carries (ADR-0028 D-D). By the rule above it moves the version because `envelope_signal_captured` is version-ranged and reaches it; because nothing is retired or altered, no shape freezes and every writable range simply widens. 0.7.0 is additive again and is the minimal external effect (ADR-0029 D-F): a `publish` executor value, the optional `publication_result` carrying an effect's three facts, and one further `effects[].type` value, all reachable from `envelope_run_step_completed`, whose `schema_version` is version-ranged. The same rule fires, the same way: nothing is retired or altered, so no shape freezes and every writable range widens once more.
+ * One accepted domain event. The ledger persists one transition per line — the complete list of envelopes one append accepted — and `seq` is assigned by the ledger and is monotonic across transitions (ADR-0024 D-B). The vocabulary is scoped by version: an event validates against the shape its own epoch wrote, so historical events stay valid forever without the current vocabulary having to admit retired names. The rule that decides whether a shape is frozen or widened (ADR-0025): a change that retires or alters an existing field freezes the old shape as its own `-through-<version>` schema; a purely additive change widens the current shape's version range instead, because nothing becomes unreadable and nothing retired becomes writable. 0.5.0 is additive throughout — `brief.accepted`, the `delegation` executor, and the fields a delegated run records. 0.6.0 is additive too, and is one field: the optional `external_ref` a polled Signal carries (ADR-0028 D-D). By the rule above it moves the version because `envelope_signal_captured` is version-ranged and reaches it; because nothing is retired or altered, no shape freezes and every writable range simply widens. 0.7.0 is additive again and is the minimal external effect (ADR-0029 D-F): a `publish` executor value, the optional `publication_result` carrying an effect's three facts, and one further `effects[].type` value, all reachable from `envelope_run_step_completed`, whose `schema_version` is version-ranged. The same rule fires, the same way: nothing is retired or altered, so no shape freezes and every writable range widens once more. 0.8.0 is additive again and is durable Run resumption (ADR-0034 D-O): the optional `resumes_run_id` a Run record may carry, reachable from `envelope_run_started`, and the optional `replayed_from` a replayed step carries, reachable from `envelope_run_step_completed` — both of those branches are version-ranged, so the rule says the version moves, and it moved. Purely additive once more: no shape freezes, every 0.4.0–0.7.0 event stays valid and stays exactly what it was, no ledger is converted, and the one existing seam stays one.
  */
 export type EventEnvelope = {
-  schema_version: '0.1.0' | '0.2.0' | '0.3.0' | '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0';
+  schema_version: '0.1.0' | '0.2.0' | '0.3.0' | '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0';
   seq: number;
   event_id: string;
   at: string;
@@ -179,7 +179,7 @@ export interface ProfileAcceptedDataThrough03 {
   supersedes_profile_id?: string;
 }
 export interface EnvelopeProfileAccepted {
-  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0';
+  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0';
   type: 'profile.accepted';
   data: ProfileAcceptedData;
 }
@@ -363,7 +363,7 @@ export interface ExternalRef {
   observed_content_digest: string;
 }
 export interface EnvelopeSignalCaptured {
-  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0';
+  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0';
   type: 'signal.captured';
   data: SignalCapturedData;
 }
@@ -467,7 +467,7 @@ export interface CaseThrough03 {
   acceptance_decision_id?: string;
 }
 export interface EnvelopeCaseOpened {
-  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0';
+  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0';
   type: 'case.opened';
   data: CaseOpenedData;
 }
@@ -607,7 +607,7 @@ export interface RunThrough03 {
   causation_id: string;
 }
 export interface EnvelopeRunStarted {
-  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0';
+  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0';
   type: 'run.started';
   data: RunStartedData;
 }
@@ -618,7 +618,7 @@ export interface RunStartedData {
   run: Run;
 }
 /**
- * One durable execution attempt bound to exact Procedure and Check definition digests, carrying its execution outcome and its verification outcome as two facts. Presentation verbosity and capture policy are deliberately absent: neither may enter product truth.
+ * One durable execution attempt bound to exact Procedure and Check definition digests, carrying its execution outcome and its verification outcome as two facts. Presentation verbosity and capture policy are deliberately absent: neither may enter product truth. From envelope 0.8.0 a Run may name the interrupted Run it continues (`resumes_run_id`, ADR-0034 D-C); it stays one attempt either way, because a continuation is a new Run rather than a reopening of an old one.
  */
 export interface Run {
   run_id: string;
@@ -651,6 +651,10 @@ export interface Run {
    */
   verification: 'pending' | 'passed' | 'failed';
   source_revision?: SourceRevision;
+  /**
+   * The interrupted Run this attempt continues (ADR-0034 D-C). A resumed attempt is a NEW Run with its own id, its own attempt number, its own `started_at`, `started_by`, `source_revision`, `trace_id`, `correlation_id` and `decision_id` — this one field is what makes it a continuation rather than a fresh attempt, and it is written at `run.started`, before anything executes. Absent means this Run began from nothing, which is what every Run written before this field existed means. It names the IMMEDIATE predecessor and never a chain: a reader walks backwards hop by hop, and each record is locally true.
+   */
+  resumes_run_id?: string;
   started_at: string;
   started_by: string;
   decision_id: string;
@@ -804,7 +808,7 @@ export interface AgentAnswer {
     | [string, string, string, string, string];
 }
 export interface EnvelopeRunStepCompleted {
-  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0';
+  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0';
   type: 'run.step.completed';
   data: RunStepCompletedData;
 }
@@ -826,6 +830,19 @@ export interface RunStepCompletedData {
   action: string;
   started_at: string;
   duration_ms: number;
+  /**
+   * This step was NOT performed here: its answer was replayed from a named Run's record (ADR-0034 D-H). Present only on a replayed step, and absent on every step that actually ran — so "what ran twice" is every step without this field in a Run that has a predecessor, readable from the ledger alone and with no query. Only an `inference` step can carry it, because a recorded answer is the only thing this product can carry across a process boundary: a command's report is git-ignored local evidence, a Check result is a verification and carrying one would negate invariant 6, and a delegated clone cannot be rebuilt from any record. `step_id` is deliberately not repeated — the replayed step carries the same one.
+   */
+  replayed_from?: {
+    /**
+     * The Run this step's answer came from — the immediate predecessor, never a chain.
+     */
+    run_id: string;
+    /**
+     * The position that step held in the predecessor's own recorded sequence.
+     */
+    step_index: number;
+  };
   command_result?: {
     exit_code: number | null;
     signal: string | null;
@@ -1085,7 +1102,7 @@ export interface RunCompletedDataThrough03 {
   checks_passed: boolean;
 }
 export interface EnvelopeRunCompleted {
-  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0';
+  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0';
   type: 'run.completed';
   data: RunCompletedData;
 }

@@ -280,18 +280,21 @@ export type DomainEventType = DomainEventPayload['type'];
  * onwards declares `0.6.0`, the version at which a Signal may carry the
  * immutable external reference a poll observed — and every event written from
  * increment 21 onwards declares `0.7.0`, the version that speaks the `publish`
- * executor and the three facts of an effect. Nothing already written is
+ * executor and the three facts of an effect — and every event written from
+ * increment 26 onwards declares `0.8.0`, the version at which a Run may name the
+ * interrupted Run it continues and a step may say its answer was replayed from
+ * another Run's record. Nothing already written is
  * rewritten or re-validated against a narrower contract (ADR-0011 D6, ADR-0024
  * D-A): the envelope scopes each shape to the versions that wrote it, so retired
- * vocabulary stays readable without staying writable. 0.5.0, 0.6.0 and 0.7.0 are
- * all **additive only**, so each widened the current shapes' version range rather
- * than freezing them (ADR-0025, ADR-0028, ADR-0029): nothing became unreadable,
- * and nothing retired became writable.
+ * vocabulary stays readable without staying writable. 0.5.0, 0.6.0, 0.7.0 and
+ * 0.8.0 are all **additive only**, so each widened the current shapes' version
+ * range rather than freezing them (ADR-0025, ADR-0028, ADR-0029, ADR-0034):
+ * nothing became unreadable, and nothing retired became writable.
  */
 export type EventSchemaVersion = EventEnvelopeJson['schema_version'];
 
 /** The version every newly written event declares. */
-export const CURRENT_EVENT_SCHEMA_VERSION = '0.7.0' satisfies EventSchemaVersion;
+export const CURRENT_EVENT_SCHEMA_VERSION = '0.8.0' satisfies EventSchemaVersion;
 
 /** Envelope fields the ledger assigns, separated from the caller-supplied ones. */
 export interface EventEnvelopeHeader {

@@ -57,6 +57,23 @@
       "type": "integer",
       "minimum": 0
     },
+    "replayed_from": {
+      "description": "This step was NOT performed here: its answer was replayed from a named Run's record (ADR-0034 D-H). Present only on a replayed step, and absent on every step that actually ran — so \"what ran twice\" is every step without this field in a Run that has a predecessor, readable from the ledger alone and with no query. Only an `inference` step can carry it, because a recorded answer is the only thing this product can carry across a process boundary: a command's report is git-ignored local evidence, a Check result is a verification and carrying one would negate invariant 6, and a delegated clone cannot be rebuilt from any record. `step_id` is deliberately not repeated — the replayed step carries the same one.",
+      "type": "object",
+      "required": ["run_id", "step_index"],
+      "properties": {
+        "run_id": {
+          "$ref": "./common.schema.json#/$defs/entity_id",
+          "description": "The Run this step's answer came from — the immediate predecessor, never a chain."
+        },
+        "step_index": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The position that step held in the predecessor's own recorded sequence."
+        }
+      },
+      "additionalProperties": false
+    },
     "command_result": {
       "type": "object",
       "required": ["exit_code", "signal", "timed_out", "stdout", "stderr"],

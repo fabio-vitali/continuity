@@ -311,7 +311,7 @@ function runScenario(scenario, tarball) {
     validate('run-explanation.schema.json', explanation) === null,
     String(validate('run-explanation.schema.json', explanation)),
   );
-  check('the explanation is at schema_version 0.3.0', explanation.schema_version === '0.3.0');
+  check('the explanation is at schema_version 0.4.0', explanation.schema_version === '0.4.0');
   check(
     'the explanation omits feedback_safety, because no FeedbackGuard exists',
     !('feedback_safety' in explanation),
