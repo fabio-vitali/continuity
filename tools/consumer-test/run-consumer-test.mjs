@@ -4440,9 +4440,423 @@ async function runSecondReaderScenario(tarball) {
   }
 }
 
+/**
+ * Scenario r — **the second writer**.
+ *
+ * `continuity studio --serve` binds a loopback socket on a random port, serves
+ * the page and **one** act, and writes no file at all. A person records the
+ * Decision that accepts a Case from a browser; the floor does not move, and
+ * everything the browser may not do is refused by name.
+ *
+ * Every refusal below is the accepted request **minus exactly one thing**, and
+ * every one of them asserts the same fact twice: the response refused, and the
+ * ledger did not move by a byte. Asserted at the packed CLI, black box, in a
+ * temporary project, exactly as every scenario before it (ADR-0033 D-P).
+ */
+async function runSecondWriterScenario(tarball) {
+  console.log('\n── Scenario r: the second writer — a page that records one judgment');
+  const consumer = prepareConsumer('r-second-writer', null);
+  gitInit(consumer, 'tiny-orders fixture');
+  const cli = installPackedArtifact(consumer, tarball);
+  const cliBin = join(consumer, 'node_modules', '.bin', 'continuity');
+  const ledgerFile = join(consumer, '.continuity', 'ledger', 'events.jsonl');
+  const ledgerBytes = () => readFileSync(ledgerFile, 'utf8');
+  const continuityFiles = () => listFiles(join(consumer, '.continuity')).sort();
+
+  let server = null;
+  try {
+    // ── 1. The refusal before anything binds: no `.continuity/`, no socket.
+    const beforeOnboarding = cli(['studio', '--serve']);
+    check(
+      'a project with no .continuity/ refuses at exit 2 and binds nothing',
+      beforeOnboarding.status === 2 && /no reviewed Project Profile/.test(beforeOnboarding.stderr),
+      `exit ${beforeOnboarding.status}: ${beforeOnboarding.stderr}`,
+    );
+    check(
+      'and the refusal wrote nothing: there is still no .continuity/ directory',
+      !existsSync(join(consumer, '.continuity')),
+    );
+
+    // ── 2. The three modes are three acts, and no combination of them is one.
+    cli(['init', '--accept', '--reason', 'reviewed-and-accepted']);
+    const bothModes = cli(['studio', '--serve', '--format', 'json']);
+    check(
+      '`--serve` with `--format json` is a usage error naming both acts',
+      bothModes.status === 2 && /two different acts/.test(bothModes.stderr),
+      `exit ${bothModes.status}: ${bothModes.stderr}`,
+    );
+    const servedOut = cli(['studio', '--serve', '--out', 'page.html']);
+    check(
+      '`--serve` with `--out` is a usage error: served mode writes no file at all',
+      servedOut.status === 2 && /writes no file at all/.test(servedOut.stderr),
+      `exit ${servedOut.status}: ${servedOut.stderr}`,
+    );
+    check(
+      'and `serve` is a flag, not a verb: there is no `continuity serve`',
+      cli(['serve']).status === 2,
+    );
+
+    const signalId = JSON.parse(
+      cli(['signal', 'submit', '-', '--format', 'json'], {
+        input: JSON.stringify(SIGNAL_ENVELOPE),
+      }).stdout,
+    ).signal.signal_id;
+    const caseId = JSON.parse(
+      cli([
+        'case',
+        'open',
+        '--from-signal',
+        signalId,
+        '--title',
+        CASE.title,
+        '--outcome',
+        CASE.outcome,
+        '--condition',
+        CASE.condition,
+        '--check',
+        CASE.check,
+        ...CASE.params.flatMap((param) => ['--param', param]),
+        '--format',
+        'json',
+      ]).stdout,
+    ).case.case_id;
+
+    const filesBefore = continuityFiles();
+    const ledgerBefore = ledgerBytes();
+
+    // ── 3. It binds loopback on a port the operating system chose, and prints
+    //    one link with a one-time key in it.
+    server = startAndDoNotWait(cliBin, ['studio', '--serve', '--actor', 'human:the-operator'], {
+      cwd: consumer,
+    });
+    const deadline = Date.now() + 30_000;
+    let link = null;
+    while (link === null) {
+      link = /http:\/\/127\.0\.0\.1:\d+\/\?k=[0-9a-f]{64}/.exec(server.text())?.[0] ?? null;
+      if (link === null && Date.now() > deadline) {
+        throw new Error(`the served surface printed no link: ${server.text()}`);
+      }
+      if (link === null) await new Promise((settle) => setTimeout(settle, 25));
+    }
+    const origin = new URL(link).origin;
+    const authority = new URL(link).host;
+    check(
+      'the server binds 127.0.0.1 on a port the operating system chose, and prints one link',
+      /^http:\/\/127\.0\.0\.1:[1-9][0-9]{2,}\/\?k=[0-9a-f]{64}$/.test(link),
+      link.replace(/k=[0-9a-f]+/, 'k=<token>'),
+    );
+    check(
+      'the banner names the one act it can record, and the acts it cannot',
+      /cannot start a Run/.test(server.text()) &&
+        /cannot authorise\s+anything outside this machine/.test(server.text()) &&
+        /human:the-operator/.test(server.text()),
+      server.text().replace(/k=[0-9a-f]+/, 'k=<token>'),
+    );
+
+    /** No response, on any route, may carry a header that opens it cross-origin. */
+    const noCors = (response, what) =>
+      check(
+        `no response carries a CORS header — ${what}`,
+        ![...response.headers.keys()].some((name) => name.startsWith('access-control-')),
+        [...response.headers.keys()].join(', '),
+      );
+
+    // ── 4. The bootstrap exchange: once, and the token leaves the address bar.
+    const bootstrap = await fetch(link, { redirect: 'manual' });
+    const cookieHeader = bootstrap.headers.get('set-cookie') ?? '';
+    const cookie = cookieHeader.split(';')[0];
+    check(
+      'the bootstrap exchange sets a session and redirects to /, with the token spent',
+      bootstrap.status === 303 &&
+        bootstrap.headers.get('location') === '/' &&
+        /HttpOnly/i.test(cookieHeader) &&
+        /SameSite=Strict/i.test(cookieHeader),
+      `${bootstrap.status} ${cookieHeader.replace(/=[0-9a-f]+/, '=<session>')}`,
+    );
+    noCors(bootstrap, 'the bootstrap');
+
+    const spent = await fetch(link, { redirect: 'manual' });
+    check(
+      'the same link a second time is refused, and says to restart the command',
+      spent.status === 403 && /restart/.test(await spent.text()),
+      `exit ${spent.status}`,
+    );
+
+    const withoutSession = await fetch(`${origin}/`);
+    const withoutSessionBody = await withoutSession.text();
+    check(
+      'a browser that never opened the link is refused the page, and offered no control',
+      withoutSession.status === 403 &&
+        !withoutSessionBody.includes('continuity-snapshot') &&
+        !withoutSessionBody.includes('<form'),
+      `exit ${withoutSession.status}`,
+    );
+
+    // ── 5. `GET /` renders the Case awaiting acceptance, from a fresh snapshot.
+    const served = await fetch(`${origin}/`, { headers: { cookie } });
+    const page = await served.text();
+    noCors(served, 'the page');
+    const snapshot = JSON.parse(SNAPSHOT_PAYLOAD.exec(page)[1].replaceAll('\\u003c', '<'));
+    const surface = JSON.parse(SURFACE_PAYLOAD.exec(page)[1].replaceAll('\\u003c', '<'));
+    const csrf = surface.csrf_token;
+    const entry = snapshot.cases.find((one) => one.case_id === caseId);
+    check(
+      'the page renders the Case awaiting acceptance, and the record proposes the one act',
+      served.status === 200 &&
+        entry.acceptance === 'proposed' &&
+        entry.next_command.act === 'case-acceptance' &&
+        entry.next_command.complete === true,
+      JSON.stringify(entry?.next_command),
+    );
+    check(
+      'it says which mode it is, and that nothing on it is live',
+      surface.mode === 'served' &&
+        /navigation you cause/.test(surface.mode_note) &&
+        surface.actor === 'human:the-operator',
+      JSON.stringify({ mode: surface.mode, actor: surface.actor }),
+    );
+    check(
+      'the Content-Security-Policy admits the page by hash and permits no origin at all',
+      /default-src 'none'/.test(served.headers.get('content-security-policy') ?? '') &&
+        /connect-src 'none'/.test(served.headers.get('content-security-policy') ?? '') &&
+        /script-src 'sha256-/.test(served.headers.get('content-security-policy') ?? '') &&
+        !/unsafe-inline/.test(served.headers.get('content-security-policy') ?? ''),
+      served.headers.get('content-security-policy') ?? '',
+    );
+    check(
+      'the CSRF value is transport and never enters the snapshot `--format json` prints',
+      typeof csrf === 'string' && csrf.length >= 32 && !JSON.stringify(snapshot).includes(csrf),
+    );
+
+    /** The request the operator's own page makes. Every refusal below is this, minus one thing. */
+    const act = (overrides = {}) =>
+      fetch(`${overrides.origin ?? origin}${overrides.path ?? '/decision/case-acceptance'}`, {
+        method: overrides.method ?? 'POST',
+        redirect: 'manual',
+        headers: {
+          cookie,
+          origin,
+          'sec-fetch-site': 'same-origin',
+          'content-type': 'application/x-www-form-urlencoded',
+          ...(overrides.headers ?? {}),
+        },
+        body: overrides.body ?? `csrf_token=${csrf}&case_id=${caseId}&reason_code=outcome-agreed`,
+      });
+
+    /** A refusal is two facts: the response refused, and the ledger did not move. */
+    const refused = async (what, response, expected) => {
+      check(
+        `${what} — refused at ${expected}`,
+        response.status === expected,
+        `answered ${response.status}`,
+      );
+      check(`${what} — and nothing was recorded`, ledgerBytes() === ledgerBefore);
+      noCors(response, what);
+    };
+
+    // ── 6. The refusals, each alone, each leaving the record untouched.
+    await refused(
+      'a request carrying no session cookie',
+      await act({ headers: { cookie: '' } }),
+      403,
+    );
+    await refused(
+      'a session cookie that is not this session',
+      await act({ headers: { cookie: `continuity_studio_session=${'z'.repeat(64)}` } }),
+      403,
+    );
+    await refused(
+      'a foreign Origin',
+      await act({ headers: { origin: 'https://an-attacker.example' } }),
+      403,
+    );
+    await refused(
+      'a Host that resolves to loopback under another name',
+      await act({ origin: `http://localhost:${new URL(link).port}` }),
+      403,
+    );
+    await refused(
+      'a missing Sec-Fetch-Site',
+      await act({ headers: { 'sec-fetch-site': undefined } }),
+      403,
+    );
+    await refused(
+      'a wrong CSRF field',
+      await act({
+        body: `csrf_token=${'q'.repeat(64)}&case_id=${caseId}&reason_code=outcome-agreed`,
+      }),
+      403,
+    );
+    await refused(
+      'a missing CSRF field',
+      await act({ body: `case_id=${caseId}&reason_code=outcome-agreed` }),
+      400,
+    );
+    const askedToPublish = await act({
+      body:
+        `csrf_token=${csrf}&case_id=${caseId}&reason_code=outcome-agreed` +
+        `&${['may', 'publish'].join('_')}=true`,
+    });
+    const askedBody = await askedToPublish.text();
+    await refused(
+      'a body asking for a permission this endpoint does not have',
+      askedToPublish,
+      400,
+    );
+    check(
+      'and the refusal names the field, and says this surface authorises no effect outside this machine',
+      askedBody.includes(['may', 'publish'].join('_')) &&
+        /does not authorise an effect outside this machine|does not\s+authorise an effect outside this machine/.test(
+          askedBody.replace(/\s+/g, ' '),
+        ),
+      askedBody.slice(0, 400),
+    );
+    await refused(
+      'a body carrying any other unknown field',
+      await act({
+        body: `csrf_token=${csrf}&case_id=${caseId}&reason_code=outcome-agreed&actor=someone`,
+      }),
+      400,
+    );
+    await refused('a POST to any other route', await act({ path: '/decision/run-start' }), 404);
+    for (const path of [
+      '/../../../etc/passwd',
+      '/.continuity/ledger/events.jsonl',
+      '/assets/app.js',
+    ]) {
+      const looked = await fetch(`${origin}${path}`, { headers: { cookie } });
+      await refused(`a GET of a path that looks like a file — ${path}`, looked, 404);
+    }
+    const invalidReason = await act({
+      body: `csrf_token=${csrf}&case_id=${caseId}&reason_code=looks-good`,
+    });
+    const invalidBody = await invalidReason.text();
+    check(
+      'an invalid reason code is refused by the product’s own validator, beside the Case',
+      invalidReason.status === 200 &&
+        JSON.parse(SURFACE_PAYLOAD.exec(invalidBody)[1].replaceAll('\\u003c', '<')).refusal
+          .field === 'reason_code',
+      `exit ${invalidReason.status}`,
+    );
+    check('and the invalid reason recorded nothing', ledgerBytes() === ledgerBefore);
+
+    check(
+      'nothing was written anywhere while every one of those was refused',
+      continuityFiles().join(',') === filesBefore.join(','),
+      continuityFiles().join(', '),
+    );
+
+    // ── 7. The act itself: one Decision, recorded from a browser, with no grant.
+    const recorded = await act();
+    check(
+      'the form post records the Decision and redirects to the page',
+      recorded.status === 303 && recorded.headers.get('location') === '/',
+      `exit ${recorded.status}`,
+    );
+    const ledgerAfter = ledgerBytes();
+    const appended = ledgerEvents(ledgerAfter).slice(ledgerEvents(ledgerBefore).length);
+    check(
+      'the ledger gained exactly the events an acceptance appends, and nothing else',
+      appended.map((event) => event.type).join(',') === 'decision.recorded,case.accepted',
+      appended.map((event) => event.type).join(', '),
+    );
+    check(
+      'the committed prefix is untouched: the record grew and was never rewritten',
+      ledgerAfter.startsWith(ledgerBefore),
+    );
+    const decision = appended[0].data.decision;
+    check(
+      'the Decision names the Case, the reason a person chose, and the actor the command was started with',
+      decision.kind === 'case-acceptance' &&
+        decision.target.id === caseId &&
+        decision.reason_code === 'outcome-agreed' &&
+        decision.actor === 'human:the-operator',
+      JSON.stringify(decision.scope),
+    );
+    check(
+      'and it grants nothing: the scope names the Case and nothing else',
+      decision.scope.length === 1 && decision.scope[0] === `case:${caseId}`,
+      JSON.stringify(decision.scope),
+    );
+    check(
+      'the operator’s own console named what was recorded, and its Decision id',
+      server.text().includes('Recorded Decision') && server.text().includes(decision.decision_id),
+    );
+
+    // ── 8. The receipt is the record: the redirected page shows it.
+    const after = await fetch(`${origin}/`, { headers: { cookie } });
+    const afterPage = await after.text();
+    const afterSnapshot = JSON.parse(
+      SNAPSHOT_PAYLOAD.exec(afterPage)[1].replaceAll('\\u003c', '<'),
+    );
+    const afterEntry = afterSnapshot.cases.find((one) => one.case_id === caseId);
+    check(
+      'the redirected page shows the Case accepted, with the Decision the ledger recorded',
+      afterEntry.acceptance === 'accepted' &&
+        afterEntry.decision_ids.includes(decision.decision_id),
+      JSON.stringify({ acceptance: afterEntry.acceptance, decisions: afterEntry.decision_ids }),
+    );
+    check(
+      'and rule 14 holds on the act it may not perform: the Run start is a printed line',
+      afterEntry.next_command.act === null &&
+        /records a judgment; it does not perform work/.test(
+          afterEntry.next_command.printed_only_note,
+        ),
+      JSON.stringify(afterEntry.next_command),
+    );
+
+    // ── 9. The same act again is refused: the record no longer proposes it.
+    const twice = await act();
+    check(
+      'a second acceptance is refused, because the record no longer proposes one',
+      twice.status === 200 &&
+        /not awaiting an acceptance/.test(
+          JSON.parse(SURFACE_PAYLOAD.exec(await twice.text())[1].replaceAll('\\u003c', '<')).refusal
+            .message,
+        ),
+      `exit ${twice.status}`,
+    );
+    check(
+      'and it recorded nothing: the ledger is still what the one act left',
+      ledgerBytes() === ledgerAfter,
+    );
+
+    // ── 10. It writes no file at all, and it dies with the command.
+    check(
+      'served mode wrote no file: .continuity/ holds exactly what it held, plus the ledger it appended to',
+      continuityFiles().join(',') === filesBefore.join(','),
+      continuityFiles().join(', '),
+    );
+    check(
+      'and no page was written anywhere in the consumer’s tree',
+      !existsSync(join(consumer, '.continuity', 'diagnostics', 'studio.html')),
+    );
+    server.kill('SIGINT');
+    const stopped = await server.settled;
+    server = null;
+    check(
+      'a clean shutdown exits 0, and says nothing is listening',
+      stopped.status === 0 && /Nothing was written, and nothing is listening/.test(stopped.stdout),
+      `exit ${stopped.status}`,
+    );
+    check(
+      'the consumer’s tree still holds nothing but .continuity/',
+      porcelain(consumer, { expand: true }).every((path) => path.startsWith('.continuity')),
+      porcelain(consumer, { expand: true }).join(', '),
+    );
+  } finally {
+    server?.kill('SIGKILL');
+    disposeConsumer(consumer);
+  }
+}
+
 /** The one `application/json` element the page carries its snapshot in. */
 const SNAPSHOT_PAYLOAD =
   /<script type="application\/json" id="continuity-snapshot">([\s\S]*?)<\/script>/;
+
+/** And the transport document beside it: how the page was reached (ADR-0033 D-O). */
+const SURFACE_PAYLOAD =
+  /<script type="application\/json" id="continuity-surface">([\s\S]*?)<\/script>/;
 
 async function main() {
   console.log('Continuity — isolated consumer test (ADR-0006)\n');
@@ -4472,6 +4886,7 @@ async function main() {
     await runCandidateScenario(tarball);
     await runConcurrentOperationScenario(tarball);
     await runSecondReaderScenario(tarball);
+    await runSecondWriterScenario(tarball);
   } finally {
     rmSync(packDir, { recursive: true, force: true });
   }

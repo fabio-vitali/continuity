@@ -482,6 +482,12 @@ export function startAndDoNotWait(command, args, options = {}) {
   return {
     pid: child.pid,
     settled,
+    /**
+     * What the child has printed so far, while it is still running. A
+     * foreground command that prints something a scenario then acts on — the
+     * served surface's one-time link — needs to be read before it exits.
+     */
+    text: () => `${stdout}${stderr}`,
     /** Kill the whole group, so nothing is orphaned by a scenario's own hand. */
     kill(signal = 'SIGKILL') {
       try {
