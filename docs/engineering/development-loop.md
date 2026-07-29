@@ -58,15 +58,56 @@ which is how delegated runs already work — over the direct provider API. Use
 the direct API when the subscription route cannot do the job, and record which
 one was used.
 
-Two things this does **not** relax, because they are different in kind:
+One thing this does **not** relax, because it is different in kind: **the
+product's own human floor.** Invariant 4's per-run Decision, the acceptance of
+every Procedure, Brief and Profile, and the reviewed bounds a Decision approves
+are **product** guarantees. This section is about the development process and
+touches none of them. Nothing below moves that floor by a millimetre.
 
-- **the product's own human floor.** Invariant 4's per-run Decision, the
-  acceptance of every Procedure, Brief and Profile, and the reviewed bounds a
-  Decision approves are **product** guarantees. This section is about the
-  development process and touches none of them;
-- **publishing.** Pushing, tagging, and opening pull requests — here or in any
-  consumer repository — still require an explicit request from Fabio, every
-  time. Everything else in a working tree is reversible; publication is not.
+#### Publishing, revised 2026-07-28
+
+> Until 2026-07-28 this section read: _"publishing — pushing, tagging, and
+> opening pull requests, here or in any consumer repository — still require an
+> explicit request from Fabio, every time."_ That rule was written when
+> Continuity had never published anything. It has now published once, for real
+> (increment 24, ADR-0032), and the rule's cost had become visible: every
+> increment wanting a real external act stopped and waited for a human who works
+> alone on his own experimental repositories with nothing in production.
+>
+> **Fabio replaced it on 2026-07-28**, in his own words — _"you can definitely
+> change the development-loop.md rule yourself"_ — in reply to a proposal naming
+> exactly the bounds below.
+
+**Publishing is authorized in advance, within these bounds, and is never asked
+for again inside them.** On repositories **Fabio owns**, a session may:
+
+- **push a branch under the `continuity/` namespace**, which is the namespace the
+  product's own publication port already reserves and computes;
+- **open a pull request**;
+- **create an issue**, when the ask it carries is genuinely the owner's — his own
+  backlog, his own words — and not one a session invented to give itself
+  something to read.
+
+**What stays forbidden, and needs his explicit request every time:**
+
+- **pushing `main`**, or any default or protected branch, anywhere;
+- **tagging**, anywhere;
+- **merging, closing, deleting, commenting, reviewing, labelling**, or any other
+  provider write — these are not merely unauthorized, they are **absent from the
+  product**, and guard 14 keeps them that way;
+- **anything at all on a repository Fabio does not own**;
+- **publishing this repository.** The `continuity` repository itself has never
+  been pushed, and one of its eleven self-hosting facts asserts that the
+  increment branch has no upstream and no tag at its head. Backing this
+  repository up is a separate decision he has not taken, and a session that took
+  it silently would break a fact the product checks about itself.
+
+**The discipline survives the permission, and it is the whole of what was worth
+keeping.** A real act is still performed **deliberately, once**, after the
+hermetic chain that covers it is green, and **recorded verbatim** — the
+observations, the exit, the boundary readout, the three publish rows, and
+whatever it cost. What changed is that a session no longer stops to ask; what did
+not change is that it must still be able to say exactly what it did and why.
 
 ### 3. The destination, and the triggers that are already fired
 

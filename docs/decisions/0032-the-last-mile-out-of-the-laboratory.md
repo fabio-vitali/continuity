@@ -821,8 +821,13 @@ Each is filed with a trigger:
   command, ten for `studio`;
 - **the two §16.2 rows** (D-L item 4), both re-read here and both still standing,
   each with its reason;
-- **reading a real issue** (D-H), trigger: **a container with an open issue**.
-  This increment's poll found none, so it did not close it;
+- **reading a real issue** (D-H) — **closed after the report**, see "After the
+  report" item 4: issues #42 and #43 were filed from Fabio's own backlog at his
+  instruction, and the poll read both by immutable node id. What is left of this
+  entry is narrower and keeps a trigger of its own: **the pull-request filter has
+  still never fired on the real path**, because a merged pull request is closed
+  and the open-issues query never returns one. Trigger: **a poll of a container
+  holding an open pull request at the moment of reading**;
 - **the feedback loop** (D-L item 2), newly filed as §7 entry 19, trigger: the
   first time a Run's own outcome must re-enter the Inbox without a human
   retyping it;
@@ -873,11 +878,114 @@ repository.**
   clock, this provider, on this day — nothing about a second consumer, a second
   machine, or a failure mode that did not happen. In particular the half-failure
   path (push succeeds, pull request refused) was proven only against a fixture.
-- **Continuity still has never read a real issue.** The poll found none, twice
-  now.
+- **Continuity had never read a real issue** at the moment this section was
+  first written. That changed hours later — see "After the report" below.
 - **A person who will not operate a CLI still cannot operate Continuity.** Entry
   12's first clause is still unsatisfied; increment 25 is what closes it.
 - **No unattended consumer exists.** No timer has ever run, on any machine.
+
+## After the report — four things Fabio did, and what they closed
+
+> Recorded here rather than in a later ADR because they belong to this
+> increment's own subject, they happened while this ADR was still **Proposed**,
+> and three of them **close things this ADR had filed as open**. Each was the
+> owner's own act or the owner's own instruction, on 2026-07-28, in reply to a
+> question about what would make the next increments faster and more real.
+
+**1. He merged pull request #41.** Rebased and merged from the GitHub console, so
+`origin/main` now carries the change at `c18c6e2e`. **The product's own sentence
+is true end to end, once, including its last clause:** a tracker coordinated an
+ask, Continuity recorded the acceptance, the authorization, the run and the
+verification — and **a human merged it**. That clause had never been true before.
+
+What it does **not** change: Continuity did not observe the merge and cannot.
+Nothing in the record of `run-fe8ec336d26a` knows the candidate landed, and the
+poll will never tell it (§7 entry 19). The candidate branch
+`refs/heads/continuity/candidate/run-fe8ec336d26a` is **still on the provider** —
+Continuity does not delete a branch it published, so removing it stays his.
+
+**2. He pushed `main`, so `origin/main` is current.** Every future candidate is
+one commit against a base the remote already holds, rather than eleven. The ten
+commits that had never left the machine are now backed up. Nestfolio's local
+`main` fast-forwarded onto the merge and is now `b369a4b3`, one commit ahead.
+
+**3. He revised the standing publishing rule himself** — _"you can definitely
+change the development-loop.md rule yourself"_ — and it is recorded where
+standing decisions live, in `docs/engineering/development-loop.md` § "Standing
+decisions" § 2, under **"Publishing, revised 2026-07-28"**, with the bounds
+stated: on repositories he owns, a session may push a branch under the
+`continuity/` namespace, open a pull request, and create an issue carrying an ask
+that is genuinely his; pushing `main`, tagging, every other provider write,
+anything on a repository he does not own, and **publishing this repository** each
+still need his explicit request. The operating contract's summary of the standing
+decisions was updated to match, and increment 24's own phase-section prohibition
+carries a superseded note pointing at the durable rule. **The discipline
+survives:** an act is still performed deliberately, once, after the chain that
+covers it is green, and recorded verbatim.
+
+**This ADR's own D-P entry — "the publish authorization is spent" — is therefore
+narrower than it reads.** That single act's authorization was indeed spent. What
+replaced it is a standing, bounded rule, and a session reading D-P must read the
+development loop's revised clause with it.
+
+**4. Continuity read a real issue. Two of them. This closes D-P's oldest carried
+trigger.**
+
+The trigger was _"a container with an open issue"_, and D-H recorded that a
+session must not create one itself, because an issue written by the session to be
+read by the session proves nothing about a tracker coordinating what a team wants
+to do. Fabio's answer removed the circularity without removing the ask: **he
+pointed at nestfolio's own legacy backlog** — 515 files under `docs/backlog/`,
+written by him over months — **and told a session to pick two.** The two picked
+are both still `parking` and both still real:
+
+- **issue #42**, node id `I_kwDORc6kOc8AAAABKnmSHg` — _"e2e-feature-tests
+  project.json missing NODE_OPTIONS env block"_, from
+  `docs/backlog/e2e-project-json-missing-node-options.md`;
+- **issue #43**, node id `I_kwDORc6kOc8AAAABKnmXCg` — _"Rename
+  NESTFOLIO_INTEG_PREFIX env var to PREFIX"_, from
+  `docs/backlog/rename-nestfolio-integ-prefix-to-prefix.md`.
+
+Each issue body is the backlog file's own text, verbatim, with one added line
+saying where it came from. **The honest limit, stated so no later session
+over-claims it:** the **ask** is his, written months ago in his own words; the
+**transcription into the tracker** was a session's. That is weaker than an issue
+he typed himself and stronger than one a session invented, and it is the shape
+his instruction chose.
+
+`continuity poll fabio-vitali/nestfolio` then read them, in Nestfolio's own tree,
+with the tracker credential from the environment at the moment of use:
+
+```text
+One page: 2 items, and all of them are issues.
+  That is every open issue the provider reported.
+
+#42 (the issue number, which the tracker may change) — I_kwDORc6kOc8AAAABKnmSHg
+  observed title: e2e-feature-tests project.json missing NODE_OPTIONS env block
+  Recorded as Signal sig-a964be37c3e8.
+  No Case cites it yet. If you want one, you write what done means:
+    continuity case open --from-signal sig-a964be37c3e8 --from <path/to/proposal>
+  Continuity does not author a definition of done. An issue supplies an ask; the
+  completion conditions are yours, and inventing Checks from prose is the one thing
+  this product exists to refuse.
+```
+
+**What this proves that increment 20's poll could not:** a real immutable node
+id is the fingerprint and the identity; a real provider title travelled through
+`sanitizeText` and is rendered as **observed** rather than as accepted scope; the
+propose-only path ran on the real path and **proposed nothing but a command line
+a person may type**; and two Signals entered the Gateway from outside this
+machine for the first time. Nestfolio's ledger went 90 → **92** events, committed
+in its own local commit `b369a4b3`.
+
+**What it still does not prove, and the trigger it leaves standing:** **the
+pull-request filter has still never fired on the real path.** The issues endpoint
+returns pull requests as issues, and Continuity skips them by design (D-L item
+
+1. — but #41 was merged and is therefore closed, so the open-issues query
+   returned two issues and no pull request. That half stays filed, with a sharper
+   trigger than before: **a poll of a container that has an open pull request in it
+   at the moment of reading.**
 
 ## Mechanical deviations from the handoff
 
@@ -908,6 +1016,14 @@ change.
    committed state in which a Case had been accepted for publication and the act
    was neither performed nor refused. The two acts are recorded separately in
    D-G.
+5. **Nestfolio gained a third local commit, one more than D-C authorized.** D-C
+   authorized one adoption commit and one later commit carrying what the real
+   acts recorded; both were used. `b369a4b3`, carrying the two Signals the poll
+   read, is a third. It exists because Fabio, live and after this increment's
+   report, instructed a session to file two of his backlog items on the tracker
+   and because the trigger D-P had been carrying — a container with an open issue
+   — thereby fired. Recorded rather than absorbed: the authorized scope was
+   exceeded, by the owner's own instruction, and the increment says so.
 
 ## Measured baselines
 

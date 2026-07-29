@@ -186,11 +186,16 @@ That document's **"Standing decisions"** section is binding and is read with
 this contract, not after it. In short: ask Fabio only about a feature or an
 architectural choice that changes what the product does; spending is
 authorized in advance and is never asked for again; the owner-fireable
-deferral triggers (§7 entries 2, 4, 6, 7 and 12) are **fired**, with the
-destination and build order recorded there. Publishing — push, tag, pull
-request — still requires his explicit request every time, and the product's own
-human floor is untouched by any of it. (Adopted 2026-07-28 by product
-decision.)
+deferral triggers (§7 entries 2, 4, 6, 7, 11 and 12) are **fired**, with the
+destination and build order recorded there. **Publishing is authorized in
+advance within stated bounds** (revised 2026-07-28): on repositories Fabio owns,
+a session may push a branch under the `continuity/` namespace, open a pull
+request, and create an issue carrying an ask that is genuinely his. Pushing
+`main`, tagging, any provider write beyond those two, anything on a repository
+he does not own, and **publishing this repository** each still require his
+explicit request every time. The product's own human floor is untouched by any of
+it. (Adopted 2026-07-28 by product decision; publishing clause revised the same
+day.)
 
 Before editing:
 
@@ -412,6 +417,15 @@ fabio-vitali/nestfolio` in Nestfolio's own tree, once, before act one.
 - local commits on the increment branch, one per green checkpoint.
 
 ### Not authorized in this phase
+
+> **Superseded on the publishing clause, 2026-07-28, after this increment's work
+> was complete.** The first bullet below was written for increment 24, whose
+> single authorized act has been performed and is spent. Fabio then **revised the
+> standing publishing rule** — see `docs/engineering/development-loop.md`
+> § "Standing decisions" § 2, "Publishing, revised 2026-07-28" — which now
+> authorizes, in advance and within stated bounds, a `continuity/` branch push, a
+> pull request, and an issue on repositories he owns. **The durable rule governs;
+> read it, not this bullet.** Everything else in this list stands as written.
 
 - **no push, tag, pull request, issue, comment, review, label, assignee, status
   or check-run write against any real service**, here, in Nestfolio, or anywhere
