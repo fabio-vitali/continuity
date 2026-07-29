@@ -3241,22 +3241,20 @@ async function playScenarioS(tarball) {
     say();
     say(
       wrap(
-        '**It is a file, not a server.** Nothing is listening on this computer because of it. ' +
-          'The product has written down what that buys, in these words:',
+        '**This one is a file, not a server.** Nothing is listening on this computer because ' +
+          'of it. A page served on this machine would be reachable by every other page your ' +
+          'browser has open; a file is readable by exactly what can already read the record it ' +
+          'was built from. It also means the page is a **snapshot**: nothing on it moves, and ' +
+          'running the command again is the only refresh there is.',
         '  ',
       ),
     );
     say();
-    say('    There is no HTTP server, so there is no local-web-auth problem to solve —');
-    say('    the OS user boundary is the security model, stated plainly.');
-    say();
     say(
       wrap(
-        'That sentence was true before this page existed and it is still true now, which is the ' +
-          'whole reason the page is a file. A page served on this machine would be reachable by ' +
-          'every other page your browser has open; a file is readable by exactly what can ' +
-          'already read the record it was built from. It also means the page is a **snapshot**: ' +
-          'nothing on it moves, and running the command again is the only refresh there is.',
+        'Continuity can also serve this page, and scenario T is that. Everything said here ' +
+          'about the file stays true of the file; what changes there is that one command opens ' +
+          'a socket while you are looking at it, and the page it serves can record one thing.',
         '  ',
       ),
     );
@@ -3380,22 +3378,10 @@ async function playScenarioS(tarball) {
     say();
     say(
       wrap(
-        '**What the page will not do.** It has no button, no form, and no control of any kind, ' +
-          'because it records nothing: it cannot accept a Case, start a run, approve anything, ' +
-          'or reach outside the file it is. Where the record shows something waiting for you, it ' +
-          'prints the line you would type and leaves the typing to you. That is deliberate — the ' +
-          'decision a person makes should be a thing they typed, not a thing they clicked past.',
-        '  ',
-      ),
-    );
-    say();
-    say(
-      wrap(
-        'And the honest limit, said plainly: **somebody who will not use a command line still ' +
-          'cannot operate Continuity.** They can now read everything it has recorded, which is ' +
-          'most of what a person wants from it — but every act is still a line typed at a ' +
-          'terminal. Giving the page a way to act is a different piece of work, with its own ' +
-          'question about who is asking, and it has not been done.',
+        '**What this page will not do.** The file has no button, no form, and no control of ' +
+          'any kind, because it records nothing: it cannot accept a Case, start a run, approve ' +
+          'anything, or reach outside the file it is. Where the record shows something waiting ' +
+          'for you, it prints the line you would type and leaves the typing to you.',
         '  ',
       ),
     );
@@ -3438,7 +3424,7 @@ async function playScenarioS(tarball) {
         publishStep.publish.review_note.includes('No human review is recorded'),
     );
     expect(
-      'scenario S says in the product’s own words that the page is a file, not a server',
+      'scenario S says in the product’s own words that this page is a file, not a server',
       wrote.stdout.includes('It is a file, not a server: nothing is listening'),
     );
     expect(
@@ -3450,6 +3436,329 @@ async function playScenarioS(tarball) {
     sidecarInstall.dispose();
     disposeConsumer(consumer);
     disposeConsumer(source);
+  }
+}
+
+/** And the transport document beside it: how the page was reached. */
+const SURFACE_PAYLOAD =
+  /<script type="application\/json" id="continuity-surface">([\s\S]*?)<\/script>/;
+
+/**
+ * Scenario T — the second writer, and what it may never do.
+ *
+ * Scenario S read the record as a page. This one lets a person **act** on it
+ * from that page — and the whole of what is interesting is how narrow that act
+ * is, and how much is still refused.
+ */
+async function playScenarioT(tarball) {
+  const consumer = prepareConsumer('demo-t', null);
+  gitInit(consumer, 'tiny-orders fixture');
+  const cli = installPackedArtifact(consumer, tarball);
+  const cliBin = join(consumer, 'node_modules', '.bin', 'continuity');
+  const ledgerFile = join(consumer, '.continuity', 'ledger', 'events.jsonl');
+
+  let server = null;
+  try {
+    cli(['init', '--accept', '--reason', 'reviewed-and-accepted']);
+    const signalId = JSON.parse(
+      cli(['signal', 'submit', '-', '--format', 'json'], {
+        input: JSON.stringify(SIGNAL_ENVELOPE),
+      }).stdout,
+    ).signal.signal_id;
+    const caseId = JSON.parse(
+      cli([
+        'case',
+        'open',
+        '--from-signal',
+        signalId,
+        '--title',
+        CASE.title,
+        '--outcome',
+        CASE.outcome,
+        '--condition',
+        CASE.condition,
+        '--check',
+        CASE.check,
+        ...CASE.params.flatMap((param) => ['--param', param]),
+        '--format',
+        'json',
+      ]).stdout,
+    ).case.case_id;
+
+    const before = readFileSync(ledgerFile, 'utf8');
+
+    server = startAndDoNotWait(cliBin, ['studio', '--serve', '--actor', 'human:the-operator'], {
+      cwd: consumer,
+    });
+    const deadline = Date.now() + 30_000;
+    let link = null;
+    while (link === null) {
+      link = /http:\/\/127\.0\.0\.1:\d+\/\?k=[0-9a-f]{64}/.exec(server.text())?.[0] ?? null;
+      if (link === null && Date.now() > deadline) {
+        throw new Error(`the served surface printed no link: ${server.text()}`);
+      }
+      if (link === null) await new Promise((settle) => setTimeout(settle, 25));
+    }
+    const origin = new URL(link).origin;
+
+    say();
+    say('── Scenario T — the second writer, and what it may never do');
+    say();
+    say(
+      wrap(
+        'The same page, served instead of written. One command, running in a terminal you can ' +
+          'see, printing this:',
+        '  ',
+      ),
+    );
+    say();
+    for (const line of server.text().split('\n')) {
+      if (line.trim()) say(`    ${line.replace(/k=[0-9a-f]+/, 'k=<a one-time key>')}`);
+    }
+    say();
+
+    const bootstrap = await fetch(link, { redirect: 'manual' });
+    const cookie = (bootstrap.headers.get('set-cookie') ?? '').split(';')[0];
+    const spent = await fetch(link, { redirect: 'manual' });
+    const served = await fetch(`${origin}/`, { headers: { cookie } });
+    const page = await served.text();
+    const surface = JSON.parse(SURFACE_PAYLOAD.exec(page)[1].replaceAll('\\u003c', '<'));
+    const snapshot = JSON.parse(SNAPSHOT_PAYLOAD.exec(page)[1].replaceAll('\\u003c', '<'));
+    const csrf = surface.csrf_token;
+    const shown = snapshot.cases.find((entry) => entry.case_id === caseId);
+
+    say(
+      wrap(
+        'Opening that link once is what lets the browser in. It is spent immediately: opening ' +
+          'it a second time is refused, and the refusal tells you to restart the command. There ' +
+          'is no second key and no way to ask for one, because there is one operator and one ' +
+          'browser.',
+        '  ',
+      ),
+    );
+    say();
+    say(
+      wrap(
+        'The page shows the Case that is waiting for a judgment, and it shows **more of it than ' +
+          'a terminal does** — the identity, the outcome, and every completion condition with ' +
+          'the check that decides it, all on the screen at the moment you choose:',
+        '  ',
+      ),
+    );
+    say();
+    say(`    Case      ${shown.title}`);
+    say(`              ${shown.case_id}`);
+    say(`    Outcome   ${shown.intended_outcome}`);
+    for (const condition of shown.completion_conditions) {
+      say(`    Condition ${condition.statement}`);
+      say(`              decided by ${condition.check_ids.join(', ')}`);
+    }
+    say();
+    say(
+      wrap(
+        'The old command was `continuity case accept <id> --reason <code>`: you typed the ' +
+          "Case's identity and you named why. **Both are still there.** The identity is shown " +
+          'instead of typed, which proves more than copying an id ever did; the reason is ' +
+          'chosen from four, with none selected in advance; and the button does not exist at ' +
+          'all until you have chosen one. When it appears, it reads:',
+        '  ',
+      ),
+    );
+    say();
+    say('    [ Record this Decision ]');
+    say();
+    say(
+      wrap(
+        'Not "Approve". Not "OK". It names the thing it writes, because that is what pressing ' +
+          'it does — a Decision goes into the record, saying who, when, and why.',
+        '  ',
+      ),
+    );
+    say();
+
+    // A page from somewhere else, refused. This is the whole reason a socket
+    // needed its own increment.
+    const fromElsewhere = await fetch(`${origin}/decision/case-acceptance`, {
+      method: 'POST',
+      redirect: 'manual',
+      headers: {
+        cookie,
+        origin: 'https://a-site-you-were-reading.example',
+        'sec-fetch-site': 'cross-site',
+        'content-type': 'application/x-www-form-urlencoded',
+      },
+      body: `csrf_token=${csrf}&case_id=${caseId}&reason_code=outcome-agreed`,
+    });
+    const askedToPublish = await fetch(`${origin}/decision/case-acceptance`, {
+      method: 'POST',
+      redirect: 'manual',
+      headers: {
+        cookie,
+        origin,
+        'sec-fetch-site': 'same-origin',
+        'content-type': 'application/x-www-form-urlencoded',
+      },
+      body:
+        `csrf_token=${csrf}&case_id=${caseId}&reason_code=outcome-agreed` +
+        `&${['may', 'publish'].join('_')}=true`,
+    });
+    const afterRefusals = readFileSync(ledgerFile, 'utf8');
+
+    say(
+      wrap(
+        '**Now the part that made this worth a whole increment.** A port on your own computer ' +
+          'is reachable by every other page your browser has open. So before it will record ' +
+          'anything, this server asks five separate questions, and any one of them failing is ' +
+          'enough:',
+        '  ',
+      ),
+    );
+    say();
+    say('    did the request carry the session this server handed out?');
+    say('    did it come from exactly this address, and no other name for it?');
+    say('    did the browser say the request came from this page?');
+    say('    did it echo the value only this page has?');
+    say('    and was the key it started from used exactly once?');
+    say();
+    say('  A request from another site, with everything else right:');
+    say();
+    say(`    refused — ${fromElsewhere.status}, and the record did not move`);
+    say();
+    say(
+      wrap(
+        'And a request asking for something this page is not allowed to ask for — permission to ' +
+          'publish a branch and open a pull request — is refused too, by name, because the ' +
+          'endpoint accepts three fields and that is not one of them:',
+        '  ',
+      ),
+    );
+    say();
+    say(`    refused — ${askedToPublish.status}, and the record did not move`);
+    say();
+
+    const recorded = await fetch(`${origin}/decision/case-acceptance`, {
+      method: 'POST',
+      redirect: 'manual',
+      headers: {
+        cookie,
+        origin,
+        'sec-fetch-site': 'same-origin',
+        'content-type': 'application/x-www-form-urlencoded',
+      },
+      body: `csrf_token=${csrf}&case_id=${caseId}&reason_code=outcome-agreed`,
+    });
+    const after = readFileSync(ledgerFile, 'utf8');
+    const appended = ledgerEvents(after).slice(ledgerEvents(before).length);
+    const decision = appended[0].data.decision;
+
+    say('  And then the real thing, from the page, by hand:');
+    say();
+    say(`    Decision  ${decision.decision_id}`);
+    say(`    accepts   ${decision.target.id}`);
+    say(`    because   ${decision.reason_code}`);
+    say(`    as        ${decision.actor}`);
+    say(`    permits   ${decision.scope.join(', ')}`);
+    say();
+    say(
+      wrap(
+        'That last line is the point. The permission this Decision carries is the Case and ' +
+          'nothing else. **The page cannot grant a publish, and there is no field through which ' +
+          'it could be asked to** — the terminal keeps that, because pushing a branch to ' +
+          "somebody else's server is not something to click past.",
+        '  ',
+      ),
+    );
+    say();
+
+    const afterPage = await fetch(`${origin}/`, { headers: { cookie } });
+    const afterHtml = await afterPage.text();
+    const afterSnapshot = JSON.parse(
+      SNAPSHOT_PAYLOAD.exec(afterHtml)[1].replaceAll('\\u003c', '<'),
+    );
+    const afterCase = afterSnapshot.cases.find((entry) => entry.case_id === caseId);
+
+    say('  What the page shows next is the record, not a message:');
+    say();
+    say(`    Case      acceptance: ${afterCase.acceptance}   lifecycle: ${afterCase.lifecycle}`);
+    say(`    Decision  ${afterCase.decision_ids.join(', ')}`);
+    say();
+    say(`    ${afterCase.next_command.what}`);
+    say(`      ${afterCase.next_command.command}`);
+    say(`    ${afterCase.next_command.printed_only_note}`);
+    say();
+    say(
+      wrap(
+        'A run is work, not a judgment: it takes minutes, it spends money, and it changes ' +
+          'files. So the next act stays a **printed line** — the page tells you what to type and ' +
+          'says why it will not do it for you. The same is true of accepting a recipe, a brief, ' +
+          'or a profile.',
+        '  ',
+      ),
+    );
+    say();
+
+    server.kill('SIGINT');
+    const stopped = await server.settled;
+    server = null;
+
+    say(
+      wrap(
+        'Stopping the command ends it. The session dies with the process, the port closes, and ' +
+          '**nothing was written anywhere**: no file, no timer, no service, nothing left ' +
+          'running. It said so on the way out:',
+        '  ',
+      ),
+    );
+    say();
+    say(`    ${stopped.stdout.trim().split('\n').at(-1)}`);
+    say();
+    say(
+      wrap(
+        'And the honest limit, said plainly and in the same breath: **somebody who will not use ' +
+          'a command line can now give Continuity the judgment it asks them for — and still ' +
+          'cannot start the work.** A run is begun at a terminal, and so is every acceptance of ' +
+          'a recipe, a brief or a profile. That is half of a door, and calling it a whole one ' +
+          'would be the kind of claim this product exists to refuse.',
+        '  ',
+      ),
+    );
+
+    expect(
+      'scenario T serves the page on the loopback interface only',
+      origin.includes('127.0.0.1'),
+    );
+    expect('scenario T spends its one-time key on first use', spent.status === 403);
+    expect(
+      'scenario T refuses a request from another site, and records nothing',
+      fromElsewhere.status === 403 && afterRefusals === before,
+    );
+    expect(
+      'scenario T refuses a request asking for permission to publish, and records nothing',
+      askedToPublish.status === 400 && afterRefusals === before,
+    );
+    expect('scenario T records the Decision from the page and redirects', recorded.status === 303);
+    expect(
+      'scenario T appends exactly the two events an acceptance appends',
+      appended.map((event) => event.type).join(',') === 'decision.recorded,case.accepted',
+    );
+    expect(
+      'scenario T grants nothing: the Decision permits the Case and nothing else',
+      decision.scope.length === 1 && decision.scope[0] === `case:${caseId}`,
+    );
+    expect(
+      'scenario T keeps a run a printed line rather than a control',
+      afterCase.next_command.act === null &&
+        afterCase.next_command.printed_only_note.includes('does not perform work'),
+    );
+    expect('scenario T exits 0 when the person stops it', stopped.status === 0);
+    expect(
+      'scenario T wrote no file at all: no page anywhere in the tree',
+      !existsSync(join(consumer, '.continuity', 'diagnostics', 'studio.html')) &&
+        porcelain(consumer, { expand: true }).every((path) => path.startsWith('.continuity')),
+    );
+  } finally {
+    server?.kill('SIGKILL');
+    disposeConsumer(consumer);
   }
 }
 
@@ -3531,10 +3840,11 @@ try {
   await playScenarioQ(tarball);
   await playScenarioR(tarball);
   await playScenarioS(tarball);
+  await playScenarioT(tarball);
   playSelfRescan(tarball);
 
   say();
-  say('── All nineteen endings wrote nothing outside .continuity/.');
+  say('── All twenty endings wrote nothing outside .continuity/.');
   say(
     wrap(
       'A command that exits successfully is not a finished job, and neither is a confident ' +
@@ -3733,16 +4043,27 @@ try {
   );
   say(
     wrap(
-      'Scenario S is the last piece, and it is a different kind of thing from everything before ' +
-        'it: a second way to look at the same record. Continuity now writes a page — one file, ' +
-        'with everything it needs already inside it — and you open it in a browser. Nothing is ' +
-        'serving it; nothing is listening on your machine; nothing on it moves. It shows the ' +
-        'same Cases, runs, asks and decisions the commands above showed, and it takes the same ' +
-        'care with words: a run carries two answers rather than one, a Case with a failed run is ' +
-        'still an open Case, and a branch that was pushed is three separate facts rather than a ' +
-        'tick. It has no buttons at all — where something is waiting for you, it prints the line ' +
-        'you would type. The record has a second reader. It has no second writer, and somebody ' +
-        'who will not use a command line still cannot operate Continuity.',
+      'Scenarios S and T are the last pieces, and they are a different kind of thing from ' +
+        'everything before them: a second way to look at the same record, and then a second way ' +
+        'to act on it. Continuity writes a page — one file, with everything it needs already ' +
+        'inside it — and you open it in a browser. It shows the same Cases, runs, asks and ' +
+        'decisions the commands above showed, and it takes the same care with words: a run ' +
+        'carries two answers rather than one, a Case with a failed run is still an open Case, ' +
+        'and a branch that was pushed is three separate facts rather than a tick.',
+      '   ',
+    ),
+  );
+  say(
+    wrap(
+      'Continuity can also **serve** that page, from a command running in a terminal you can ' +
+        'see, and then it has exactly one button. It records the decision that accepts a Case — ' +
+        'the same decision the command line records, with the same two things a person supplies: ' +
+        'which Case, and why. It cannot start a run, cannot give permission to publish anything, ' +
+        'and cannot accept a recipe, a brief or a profile; where the record shows one of those ' +
+        'waiting for you, the page prints the line and says why it will not press it for you. ' +
+        'So the record has a second reader and a second writer — and somebody who will not use a ' +
+        'command line can now give Continuity the judgment it asks them for, while still not ' +
+        'being able to start the work. Half a door, and it is called half a door.',
       '   ',
     ),
   );
