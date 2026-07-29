@@ -547,3 +547,74 @@ practice now covers one: a labelled fieldset, a radio group with no default, an
 accessible name on the control that names the act, an error associated with its
 field and announced, focus reachable after a refusal, no dialog and no modal. The
 end-to-end suite chooses the reason with the keyboard. The trigger has not fired.
+
+### D-Q. Self-hosting: eleven facts, and the first Decision this repository records from a browser
+
+_Filled in at checkpoint 11._
+
+### D-R. The measurement, entry 18, and what is carried forward
+
+**Three points now exist rather than two.** Measured on this repository at the
+packed bundle, three runs each, warm, on 2026-07-29:
+
+| What                                 | Increment 23 (549) | Increment 24 (579) | Increment 25 (609) |
+| ------------------------------------ | ------------------ | ------------------ | ------------------ |
+| `continuity list runs --format json` | **0.21 s**         | **0.21 s**         | **0.24 s**         |
+| `continuity studio --format json`    | **2.24 s**         | **2.47 s**         | **2.72 s**         |
+| a served `GET /`                     | —                  | —                  | **2.39 s**         |
+
+Increment 25's corpus: **609 events across 492 transition lines**, 24 Signals, 25
+Cases, 24 Runs — seventy-three replays where `list` performs two. The served page
+is **760 KiB** from a **223 KiB** template.
+
+**The reading, and one thing in it is not what the shape predicted.** `list` and
+`studio` both moved by the amount the ADR-0031 slope predicts: the cost scales
+with the **number of records** rather than with the size of the ledger, because
+each record buys a whole replay. The new number is the interesting one — **a served
+`GET /` is measurably _faster_ than `continuity studio --format json` on the same
+corpus**, by about a third of a second, and the reason is mundane and worth saying
+rather than smoothing: the CLI pays Node's own start-up on every invocation and a
+warm server does not. It is the same replay, one process start cheaper.
+
+**Entry 18's row gains one clause and no new number.** A served page load is an
+**ordinary-loop interaction**, so it inherits the **five-second** threshold already
+recorded rather than inventing one — which matters more than it did before,
+because a person clicking around a served page pays the snapshot's cost **per
+navigation** where a file paid it once. At 2.39 s that is inside what anyone
+accepts for a page they navigated to deliberately, and **the trigger has not
+fired**: neither five seconds for the ordinary loop nor ten for `studio`.
+
+**The horizon, stated as a horizon rather than a feeling.** Extrapolating the same
+slope, a served page load reaches five seconds somewhere around fifty Runs on a
+comparable history — nearer than `studio`'s ten-second line, and still several
+increments away. **The number to watch is now the served one.**
+
+### What is carried forward, each with its trigger
+
+- **the acts this increment cut** — starting a Run from the browser (trigger: the
+  increment in which a resident process exists); granting a permission to publish
+  from one (trigger: entry 11's authentication story gaining a factor the OS user
+  boundary does not already provide); accepting a Procedure, a Brief or a Profile
+  from one (trigger: the first operator who must accept an artefact without a
+  terminal); recording a Signal from one (cut structurally — the page would be
+  constructing a domain payload, which is what guard 15 exists to refuse);
+- **entry 11's machinery half** — a versioned OpenAPI application API, a
+  server-derived principal record, MCP surfaces of any kind, run-scoped MCP,
+  capability envelopes — trigger unchanged;
+- **the Attention listing as a destination** (D-L), re-examined and cut again,
+  trigger unchanged;
+- **the snapshot DTO's schema trigger** — **decided and recorded: the local server
+  is not a second consumer.** It is the same consumer over a different transport,
+  shipping in the same binary. The trigger (a second consumer outside this
+  repository) stands **unfired**, and it is the same trigger the three routes carry
+  for earning a version prefix;
+- **the ledger replay baseline and entry 18** (D-R), now with three measurements
+  and a sharper horizon;
+- **the two §16.2 rows**, both re-read here (D-N), both still standing;
+- **the pull-request filter on the real path** (ADR-0032), trigger unchanged: a
+  poll of a container holding an open pull request at the moment of reading;
+- **the feedback loop** (§7 entry 19), trigger unchanged;
+- **Run resume** (ADR-0032 D-L item 3), **still for Fabio to settle**, and this
+  increment sharpens why it matters: the page now has a control, and a control
+  labelled "resume" would be a lie about a mechanism that does not exist. It offers
+  a fresh attempt as a printed line, exactly as it did before.
