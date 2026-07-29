@@ -682,10 +682,10 @@ increments away. **The number to watch is now the served one.**
 - **the pull-request filter on the real path** (ADR-0032), trigger unchanged: a
   poll of a container holding an open pull request at the moment of reading;
 - **the feedback loop** (§7 entry 19), trigger unchanged;
-- **Run resume** (ADR-0032 D-L item 3), **still for Fabio to settle**, and this
-  increment sharpens why it matters: the page now has a control, and a control
-  labelled "resume" would be a lie about a mechanism that does not exist. It offers
-  a fresh attempt as a printed line, exactly as it did before.
+- **Run resume** (ADR-0032 D-L item 3) — **no longer carried, because it was
+  settled after the report.** See "After the report" below. It is not a deferral
+  and never was: it is an implementation gap against a durable invariant, and it
+  is increment 26's destination.
 
 ## Mechanical deviations from the handoff
 
@@ -796,3 +796,52 @@ HEAD `b369a4b3`, working tree clean, one unpushed local commit.
   Nothing here was tested against two people, two machines, or a browser that is
   not Chromium.
 - **No unattended consumer exists, and no timer has ever run.**
+
+## After the report — the one thing Fabio settled, and the defect his answer named
+
+> Recorded here rather than in a later ADR because it closes something **this
+> ADR filed as open**, it happened while this ADR was still **Proposed**, and it
+> follows ADR-0032's own precedent for an owner's decision arriving after a
+> closing report.
+
+**He kept invariant 5 and required resume**, in his own words, on 2026-07-29:
+
+> _"I would keep invariant 5 and build resume. 'Resumable' is not incidental
+> wording here; it is part of the intended semantics of a durable Run. The fact
+> that the mechanism is still missing should be treated as an implementation gap,
+> not resolved by weakening the invariant to match the current implementation.
+> This increment makes that gap concrete: we should not expose a 'resume' control
+> until the underlying resume semantics are real, but neither should we redefine a
+> Run simply because that capability has not been implemented yet."_
+
+**What it closes.** ADR-0032 D-L item 3 recorded the discrepancy and left it "for
+Fabio to settle"; this ADR carried it forward unchanged. It is settled, and the
+answer is recorded in `docs/engineering/development-loop.md` § "Standing
+decisions" § 4, where destinations live — **not** in §7, because a deferral entry
+is something the product has decided not to build until a trigger fires, and this
+is the opposite. The build order gains a **seventh** step, and increment 26 is it.
+
+**What changed in the code, and it is small on purpose.** Nothing was built. Three
+sentences stopped saying "Resume is **deferred**" and now say "Resume is **not
+implemented yet**" — in the projection's own comment, in the run timeline, and in
+the line Studio prints for an interrupted Run. "Deferred" implied it might never
+arrive; "not implemented yet" is what is true. **No surface gained a resume
+action**, which is the second clause of his decision and is the one a future
+session is most likely to get wrong: the semantics come first, the mechanism
+second, the control last.
+
+**And the defect his answer named, which is worth more than the decision.** He
+asked why the session had not answered it itself, and he was right that it was
+obvious. The two options were never symmetric: **building a missing mechanism is
+work a session decides and records; deleting a claim so the gap disappears is the
+only one of the two that changes what the product is.** This ADR's own closing
+report offered them as a fair coin, because ADR-0032 had filed them that way and
+two sessions carried the framing without re-examining it — which the development
+loop already forbids in as many words: _"A session that finds itself about to ask
+for one of them has found a defect in this section, not a decision point."_
+
+The rule is now written where it can bind rather than left as a lesson:
+**"Standing decisions" § 1 gains "an asymmetric choice is not a question"**, with
+this as its worked example. The general form — an implementation gap is closed by
+implementing, and a durable claim is weakened only by a deliberate product
+decision that says so in those words — is the part that generalises past resume.

@@ -701,7 +701,7 @@ function describeEvent(type: string, stepId: string | undefined): string {
     case 'run.failed':
       return 'Execution could not continue and produced no verifiable report.';
     case 'run.interrupted':
-      return 'The process that owned this Run exited. Resume is deferred.';
+      return 'The process that owned this Run exited. Resume is not implemented yet.';
     case 'case.completed':
       return 'Every declared completion condition was verified with Proof.';
     case 'case.blocked':

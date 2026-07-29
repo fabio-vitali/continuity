@@ -42,6 +42,24 @@ design outcomes that become one.
 A session with nothing at that altitude to ask closes with **no questions**,
 and says so. That is the normal case, not an omission.
 
+**An asymmetric choice is not a question** (added 2026-07-29, after increment 25
+asked one that was not). When a session finds itself offering two options, it
+must check whether they are actually two. "Build the missing mechanism" and
+"delete the claim so the gap disappears" are not alternatives at the same
+altitude: the first is work, and only the second changes what the product is. A
+session decides the first and records it; it raises the second only if it is
+genuinely proposing it.
+
+Increment 25 asked Fabio to settle Run resume as though it were a fair coin —
+build it, or drop the word "resumable" from invariant 5 — because ADR-0032 had
+filed it that way and two sessions carried the framing without re-examining it.
+His reply named the defect: _"the fact that the mechanism is still missing should
+be treated as an implementation gap, not resolved by weakening the invariant to
+match the current implementation."_ **That is the general rule and not a fact
+about resume:** an implementation gap is closed by implementing, and a durable
+claim is weakened only by a deliberate product decision that says so in those
+words.
+
 ### 2. Spending is authorized, standing
 
 Model calls, a coding agent's budget, real runs against real repositories:
@@ -176,9 +194,48 @@ recorded reason but may not silently drop:
    browser, no permission to publish granted from one, no artefact accepted from
    one, and no live updates of any kind. Each of those keeps its own trigger.
 
+7. **Durable Run resumption**: invariant 5 says a Run is "one durable,
+   **resumable** attempt", and resume is not implemented. **Required, and
+   settled by the owner on 2026-07-29** — see §4 below. **Increment 26.**
+
 An increment that lands one of these lands it in the **minimal form §6
 describes**, not the catalog's full apparatus. That constraint is what makes
 the sequence fast rather than merely ambitious.
+
+### 4. Run resume: the invariant stands, and the mechanism is required
+
+> Settled 2026-07-29 by product decision, in Fabio's own words, closing a
+> discrepancy ADR-0032 recorded and ADR-0033 carried:
+>
+> _"I would keep invariant 5 and build resume. 'Resumable' is not incidental
+> wording here; it is part of the intended semantics of a durable Run. The fact
+> that the mechanism is still missing should be treated as an implementation gap,
+> not resolved by weakening the invariant to match the current implementation…
+> we should not expose a 'resume' control until the underlying resume semantics
+> are real, but neither should we redefine a Run simply because that capability
+> has not been implemented yet."_
+
+**Three things follow, and they bind:**
+
+1. **The invariant is unchanged.** The operating contract's durable list keeps
+   the word `resumable`, and no session may soften it. What was "a discrepancy
+   for the owner to settle" is now an **implementation gap with a name**;
+2. **No resume action is exposed until the semantics are real.** Every surface
+   keeps offering a **fresh attempt**, and says plainly that resume is _not
+   implemented yet_ — no longer "deferred", which implied it might never arrive.
+   A control labelled "resume" over a mechanism that does not exist is exactly
+   the class of claim wording rule 13 exists to refuse;
+3. **The semantics are defined before the control is enabled.** Increment 26's
+   design session defines what resuming a Run means — what is redone, what is
+   never redone, what a resumed attempt is bound to, what becomes of the steps
+   already recorded, and how all of it stays true on an append-only ledger — and
+   the implementation session builds to that definition. Definition first,
+   mechanism second, surface last.
+
+**It is deliberately not a §7 deferral entry.** A deferral entry is something the
+product has decided _not_ to build until a trigger fires. This is the opposite: a
+destination the product has committed to, and it belongs in the build order above
+beside the six that came before it.
 
 ## The cadence
 

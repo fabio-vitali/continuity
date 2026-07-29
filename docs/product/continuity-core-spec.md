@@ -1086,12 +1086,22 @@ mechanism that does not exist, and no report may present it as exercised.
 **Invariant 5 says a Run is "one durable, resumable attempt", and resume is not
 implemented.** A Run that loses its process is swept and recorded `interrupted`, and the
 honest next act is a **fresh attempt** — which is what Studio's printed line says and what
-every surface offers. Nothing resumes anything. This is a discrepancy between the
-operating contract's durable invariant list and the product, and increment 24 **records it
-rather than editing either**: changing a durable invariant is a product decision, and a
-session that quietly softened the word would be doing exactly what this document exists to
-refuse. It is ADR-0032 D-L item 3, and it is the owner's to settle — either resume gets
-built, or invariant 5 loses a word it never earned.
+every surface offers. Nothing resumes anything. This was recorded in increment 24 as a
+discrepancy between the operating contract's durable invariant list and the product
+rather than edited away, because changing a durable invariant is a product decision.
+
+**It was settled on 2026-07-29, and settled the harder way** (ADR-0033, "After the
+report"). The owner kept the invariant and required the mechanism: _"'Resumable' is not
+incidental wording here; it is part of the intended semantics of a durable Run. The fact
+that the mechanism is still missing should be treated as an implementation gap, not
+resolved by weakening the invariant to match the current implementation."_ So this is no
+longer a trade this document knowingly makes — **it is an implementation gap with a
+name**, and it is the destination of increment 26. Until the semantics are real, every
+surface keeps offering a fresh attempt and says that resume is **not implemented yet**;
+no surface exposes a resume action, because a control over a mechanism that does not
+exist is the class of claim wording rule 13 refuses. What remains a trade in the
+meantime is the honest one: **a Run whose process dies is lost work, and the next act
+redoes all of it.**
 
 Two of them narrowed when §5 landed: C1 made a truncated tail transition-atomic rather
 than merely line-atomic, and C6 closed the acceptance window. Neither removes the

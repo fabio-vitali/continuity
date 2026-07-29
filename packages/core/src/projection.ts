@@ -455,8 +455,11 @@ export function reduce(state: ProjectionState, event: DomainEvent): ProjectionSt
       };
     }
 
-    // Resume is deferred: an interrupted Run is terminal. Its Case was already
-    // open and accepted, and stays so — a fresh attempt needs nothing undone.
+    // Resume is **not implemented yet**, so an interrupted Run is terminal here.
+    // Its Case was already open and accepted, and stays so — a fresh attempt
+    // needs nothing undone. This is an implementation gap against invariant 5,
+    // not the shape the product means to keep: the owner settled that on
+    // 2026-07-29 by keeping the invariant and requiring the mechanism.
     case 'run.interrupted': {
       const run = requireRun(state, event.data.runId);
       return {

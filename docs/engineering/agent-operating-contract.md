@@ -501,8 +501,12 @@ structurally, on a surface that now has a command.** Invariant 3 is the source o
 every wording rule. **Invariants 1, 5, 6, 7 and 8 are untouched.**
 
 **Not demonstrated:** Run resume (invariant 5's word "resumable" is in the
-durable list above and is **not implemented** — the discrepancy ADR-0032 recorded
-is carried, unchanged, for Fabio to settle), the feedback loop and its guards
+durable list above and is **not implemented** — **settled after this increment's
+report, on 2026-07-29: the invariant stands unchanged and the mechanism is
+required**, recorded in `docs/engineering/development-loop.md` § "Standing
+decisions" § 4 and in ADR-0033's "After the report"; it is increment 26's
+destination, and no surface exposes a resume action until its semantics are
+real), the feedback loop and its guards
 (invariant 7), rescan (invariant 8 is untouched here), semantic scan suggestions,
 Context Packs or Areas, escalation, retry, promotion or learning, MCP, the SQLite
 read model, OTLP export, multi-writer concurrency. The grounding Check still

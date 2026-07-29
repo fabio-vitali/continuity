@@ -623,7 +623,9 @@ function composeRun(
 function runNextCommand(listed: ListedRun, procedure: Json): StudioNextCommand | null {
   if (listed.execution !== 'interrupted') return null;
   return {
-    what: 'The process that owned this Run exited. Resume is deferred, so a fresh attempt is the act.',
+    what:
+      'The process that owned this Run exited. Resume is not implemented yet, so a fresh ' +
+      'attempt is the act.',
     command: `continuity run start --case ${listed.caseId} --procedure ${str(procedure, 'id')}@${str(procedure, 'version')}`,
     complete: true,
     note:
