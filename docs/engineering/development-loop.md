@@ -120,21 +120,26 @@ typing each command. Getting there quickly is the standing objective, and
 The §7 entries whose triggers are **owner-fireable** are therefore **fired**, and
 no increment asks again:
 
-| Entry | What it admits                                               | State                                             |
-| ----- | ------------------------------------------------------------ | ------------------------------------------------- |
-| 4     | Delegation — §6 step 1                                       | **fired** 2026-07-27, landed (ADR-0025)           |
-| 7     | GitHub intake, polling only — §6 step 2                      | **fired** 2026-07-28, landed (ADR-0028)           |
-| 6     | Minimal external effects: branch and PR — §6 step 3          | **fired** 2026-07-28, landed (ADR-0029)           |
-| 2     | Continuous operation: a timer, then packaging — §6 step 4    | **fired** 2026-07-28, landed (ADR-0030)           |
-| 12    | The runtime-backed Studio                                    | **fired** 2026-07-28, landed (ADR-0031)           |
-| 11    | The authenticated local API, and the Studio's **write path** | **fired** 2026-07-28, increment 25 (ADR-0032 D-K) |
+| Entry | What it admits                                               | State                                   |
+| ----- | ------------------------------------------------------------ | --------------------------------------- |
+| 4     | Delegation — §6 step 1                                       | **fired** 2026-07-27, landed (ADR-0025) |
+| 7     | GitHub intake, polling only — §6 step 2                      | **fired** 2026-07-28, landed (ADR-0028) |
+| 6     | Minimal external effects: branch and PR — §6 step 3          | **fired** 2026-07-28, landed (ADR-0029) |
+| 2     | Continuous operation: a timer, then packaging — §6 step 4    | **fired** 2026-07-28, landed (ADR-0030) |
+| 12    | The runtime-backed Studio                                    | **fired** 2026-07-28, landed (ADR-0031) |
+| 11    | The authenticated local API, and the Studio's **write path** | **fired** 2026-07-28, landed (ADR-0033) |
 
 Entry 11 was fired by Fabio's own live request, in his own words: **_"I want the
 Studio to be able to act."_** That is the trigger ADR-0031 D-B filed, in the
 words it named. **No trigger's wording was rewritten** — a fired trigger keeps
 its words and gains a state, exactly as the five above it did. Increment 24
-recorded the firing and built **none** of the mechanism; increment 25 is where it
-lands.
+recorded the firing and built **none** of the mechanism; **increment 25 landed it,
+in the minimal form** (ADR-0033): `continuity studio --serve`, three exact routes,
+and **one** act — the Decision that accepts a Case, through the same application
+command the CLI calls. Entry 11's **machinery half** — a versioned OpenAPI
+application API, a server-derived principal record, MCP surfaces of any kind,
+run-scoped MCP and capability envelopes — keeps its own trigger, exactly as the
+machinery halves of entries 2 and 6 do.
 
 **What stays deferred is unchanged**, and firing these six does not touch it.
 The _machinery_ halves of entries 2 and 6 — leases, fences, queues, heartbeats;
@@ -164,8 +169,12 @@ recorded reason but may not silently drop:
 5. **the last mile**: every capability above had only ever run in a laboratory,
    and the first real publish on a real repository is what takes it out of one.
    **Landed, increment 24**;
-6. **the Studio that acts**: entry 11 in full — a local API, a session, an
-   origin story — and the write path behind it. **Increment 25.**
+6. **the Studio that acts**: entry 11 in its minimal form — a loopback server, a
+   one-time bootstrap, a session, an origin story — and **one** act behind it.
+   **Landed, increment 25** (ADR-0033). The record now has a second writer, and
+   the design is mostly what that writer may not do: no Run started from a
+   browser, no permission to publish granted from one, no artefact accepted from
+   one, and no live updates of any kind. Each of those keeps its own trigger.
 
 An increment that lands one of these lands it in the **minimal form §6
 describes**, not the catalog's full apparatus. That constraint is what makes

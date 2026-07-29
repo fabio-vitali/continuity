@@ -572,8 +572,8 @@ quality gate and is not what the Case verifies.
 
 ## Read the record as a page
 
-Continuity has a second surface, and it **reads**. `continuity studio` writes one page showing this
-project's Signals, Cases, Runs, Decisions and Check results, and prints where it went:
+Continuity has a second surface. `continuity studio` writes one page showing this project's
+Signals, Cases, Runs, Decisions and Check results, and prints where it went:
 
 ```sh
 continuity studio                  # .continuity/diagnostics/studio.html
@@ -585,9 +585,7 @@ Open it in a browser. Four things are worth knowing before you do.
 
 **It is a file, not a server.** Nothing is listening on your machine because of it, and nothing is
 serving it — the page opens over `file://`, and every byte of markup, style, script and data it needs
-is already inside it. That is why there is still no local-web-auth problem to solve here: the
-operating-system user boundary is the security model, and the page is readable by exactly what can
-already read the ledger it was built from.
+is already inside it. It is readable by exactly what can already read the ledger it was built from.
 
 **It is a snapshot.** Anything recorded after it was generated is not on it. Running the command
 again is the only refresh there is, and the page says so at the top.
@@ -599,9 +597,43 @@ something waiting for you, it prints the CLI line you would type.
 **The default location is already ignored.** `.continuity/diagnostics/` is in the ignore file
 Continuity writes, so the page never appears in your `git status`.
 
-The honest limit, said plainly: **somebody who will not use a command line still cannot operate
-Continuity.** They can read everything it has recorded; every act is still a line typed at a
-terminal.
+## Record one judgment from that page
+
+```sh
+continuity studio --serve          # serves the same page, and ONE act, until you stop it
+```
+
+This binds `127.0.0.1` on a port your operating system chooses, prints one link carrying a
+one-time key, and runs in the **foreground** until you stop it with Ctrl-C. It writes no file at
+all, and it prints a line for every act it records and every request it refuses. It is not combined
+with `--out` or `--format json`: those are different acts, and asking for two at once is a usage
+error that says so.
+
+**The one thing the served page can record is the Decision that accepts a Case** — the same act
+`continuity case accept <case-id> --reason <code>` performs, through the same application command.
+The floor did not move: you still name the target and still name why. What changed is the input
+device. The Case's identity, its outcome and every completion condition with the Checks that decide
+it are on the screen when you choose; the reason is chosen from four with none selected in advance;
+the control does not exist until you have chosen one; and it reads **"Record this Decision"**,
+because that is what it does.
+
+**What it may never do:** start a Run, grant a permission to publish, accept a Procedure, a Brief or
+a Profile, record a Signal, or reach a provider. Where the record shows one of those awaiting you,
+the page prints the line and says why it is a line rather than a control.
+
+**And what the machinery does not claim.** A port on your own machine is reachable by every other
+page your browser has open, so before recording anything the server asks five separate questions,
+any one of which failing is enough: did the request carry the session it handed out; did it come
+from exactly this address and no other name for it; did the browser say it came from this page; did
+it echo the value only this page has; and was the one-time key used exactly once. No response ever
+carries a CORS header, and the page's own script and style are admitted by hash under a policy that
+permits no origin at all. **None of that identifies a person.** It stops a web page you visited from
+becoming a confused deputy; the operating-system user boundary is still the security model, and
+anything already running as you can still read the record.
+
+The honest limit, said plainly: **somebody who will not use a command line can now give Continuity
+the judgment it asks them for — and still cannot start the work.** A Run is begun at a terminal, and
+so is every acceptance of a Procedure, a Brief or a Profile.
 
 To work on Studio itself, `pnpm dev` serves it with Vite — over this repository's own real records,
 because no Studio input is hand-authored anywhere, development included.
@@ -625,8 +657,10 @@ packages/runtime/     Typed executors, TAP parser, recorded-answer adapter, prod
                       Procedures, Checks, and Model Catalog
 packages/storage/     Ledger, lock, evidence, reviewed profile, diagnostic capture
 apps/continuity/      Composition root: the CLI and the single publishable artefact
-apps/studio/          Studio: the read-only React surface `continuity studio` renders into one
-                      self-contained page. It imports no domain package — a guard says so
+apps/studio/          Studio: the React surface `continuity studio` renders into one
+                      self-contained page. It reads, and has exactly one control — a native
+                      form that records the Decision accepting a Case. It imports no domain
+                      package and calls nothing over the network — two guards say so
 examples/tiny-orders/ Zero-dependency consumer fixture and three scenario overlays
 examples/nestfolio-shaped-consumer/
                       Fixture mirroring Nestfolio's multi-script declaration; bound test is a

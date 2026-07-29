@@ -382,17 +382,51 @@ available: there is no fixture state left to label. The Stage-0 fixture Studio
 and its whole domain model were deleted, and Studio renders real records
 (ADR-0031 D-I).
 
-**Status note added at increment 23 (ADR-0031).** The topology above is still the
-target and is not rewritten here. What shipped is narrower and deliberately so:
-Studio is **not** served. `continuity studio` writes one self-contained HTML file
-and a person opens it over `file://`; no HTTP API, no SSE, and no process serving
-assets exist, and a boundary guard refuses `node:http`, `node:https`, `node:net`
-and `fetch(` anywhere under `packages/` and `apps/`. The application boundary
-below is what the surface actually rests on, and this increment is the first time
-that claim was testable: Studio consumes one snapshot assembled from the same
+**Status note added at increment 23 (ADR-0031), revised at increment 25
+(ADR-0033).** The topology above is still the target and is not rewritten here.
+What shipped is narrower and deliberately so.
+
+Increment 23 shipped a Studio that was **not served**: `continuity studio` writes
+one self-contained HTML file and a person opens it over `file://`. That mode is
+unchanged and is still what the default command does. The application boundary
+below is what the surface actually rests on, and that increment was the first time
+the claim was testable: Studio consumes one snapshot assembled from the same
 application queries the CLI uses, and a fifteenth guard refuses a domain import in
-its bundle. When a socket is opened, §7 entry 11 fires and this section becomes
-live; until then the OS user boundary is the security model.
+its bundle.
+
+**Increment 25 opened a socket, so the parts of this section that were dormant are
+now partly live — and only partly.** `continuity studio --serve` binds **loopback
+on a random port** and serves the page and **one** act. Read the differences from
+the topology above as deliberate rather than pending:
+
+- **there is no OpenAPI application API and no versioned query/command surface.**
+  There are **three exact routes** with one client shipping in the same binary,
+  and no version prefix on any of them. Their trigger for earning a schema and a
+  version is the same one the snapshot DTO carries: a second client outside this
+  repository;
+- **there are no SSE updates and no live updates of any kind.** The write path is
+  a native HTML form post answered with a redirect, so the browser bundle gains no
+  `fetch`, no `XMLHttpRequest`, no `EventSource` and no socket. The only thing
+  that produces a newer page is a navigation a person caused;
+- **no prebuilt assets are served.** The page is assembled in memory from a
+  template and a freshly built snapshot; there is no static file tree and **no
+  request value is ever joined to a path**;
+- **the process is a foreground command, not a runtime the CLI connects to.** It
+  starts in a terminal, prints what it is doing there, writes no file, and dies
+  with that terminal. Nothing detaches;
+- **the guard boundary moved exactly one notch.** Guard 9 still refuses
+  `node:https`, `node:net` and `fetch(` under `packages/` and `apps/` with the
+  same allowlists it had; `node:http` gains an allowlist of **one** file, under
+  `apps/continuity/src/`, so no library can open a socket. A **sixteenth** guard
+  holds the served surface's own boundary: its imports from the application layer
+  are an allowlist, and it never names a permission to publish.
+
+**§7 entry 11 has therefore fired and landed in its minimal form; its machinery
+half — MCP surfaces, run-scoped MCP, capability envelopes, a server-derived
+principal record — keeps its own trigger.** And the security model is unchanged
+in substance: the OS user boundary is still it. What the socket adds is one path
+that did not exist, and what answers that path is five independent refusals and
+two absences (core spec §4.8, §9).
 
 ## Review questions, and where they were answered
 

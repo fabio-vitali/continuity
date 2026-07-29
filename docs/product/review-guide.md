@@ -1,10 +1,11 @@
 # Product Review Guide — reading the record
 
-> Status: **current**, from increment 23 (ADR-0031). It replaces the Stage-0
-> guide, which walked a **fixture** prototype through a scenario library. That
-> prototype and its whole fixture domain model were retired: they simulated
-> transitions the runtime cannot produce, so nothing seen in them was evidence
-> about the product. There is one Studio now, and it renders real records.
+> Status: **current**, from increment 23 (ADR-0031), revised at increment 25
+> (ADR-0033). It replaces the Stage-0 guide, which walked a **fixture** prototype
+> through a scenario library. That prototype and its whole fixture domain model
+> were retired: they simulated transitions the runtime cannot produce, so nothing
+> seen in them was evidence about the product. There is one Studio now, it renders
+> real records, and since increment 25 it can record **one** thing.
 
 ## What to review, and how to get it
 
@@ -15,12 +16,22 @@ is a fixture, a mock, or a scenario library.
 continuity studio                # writes .continuity/diagnostics/studio.html
 continuity studio --out ~/x.html # or anywhere else
 continuity studio --format json  # the same snapshot, printed, writing no file
+continuity studio --serve        # serves the same page, and ONE act, until you stop it
 ```
 
-Open the file in a browser. It is a **file, not a server**: nothing is
-listening, nothing is being served, and the page opens over `file://`. It is
-also a **snapshot** — running the command again is the only refresh there is,
-and the page says so at the top.
+The first three are **file mode**. Open the file in a browser: nothing is
+listening, nothing is being served, and the page opens over `file://`. It is a
+**snapshot** — running the command again is the only refresh there is, and the
+page says so at the top.
+
+`--serve` is **served mode**, and it is a different act rather than a different
+encoding, so it is not combined with the other two. It binds `127.0.0.1` on a
+port the operating system chooses, prints one link carrying a one-time key, and
+runs in the foreground until you stop it with Ctrl-C. It **writes no file at
+all**, it serves that one browser, and it prints a line for every act it records
+and every request it refuses. The page it serves is the same page, from the same
+snapshot, and it is still not live: the only thing that produces a newer one is a
+navigation you cause.
 
 The page has four views, each answering one question a person who is also the
 operator actually asks:
@@ -30,17 +41,42 @@ operator actually asks:
 3. **Signals** — what was observed, and what is an ask rather than a permission?
 4. **Project** — what is accepted, and what is it pinned to?
 
-## What the page will not do, deliberately
+## What the page can do, and what it will never do
 
-It **records nothing**. There is no button, no form, and no control of any kind:
-it cannot accept a Case, start a Run, approve anything, or reach outside the file
-it is. Where the record shows something awaiting a person, it prints the CLI line
-that would act on it — as selectable text, for that person to type.
+In **file mode** it records nothing: there is no button, no form, and no control
+of any kind.
+
+In **served mode** it has exactly one control, and it records exactly one thing:
+the **Decision that accepts a Case** the record already shows as awaiting one.
+That is the same act `continuity case accept <case-id> --reason <code>` performs,
+through the same application command, and the floor did not move — you still name
+the target and still name why. What changed is the input device:
+
+- the **target is shown, not typed**, and the page shows more of it than a
+  terminal does: the Case's id, its title, its intended outcome, and every
+  completion condition with the Checks that decide it, all on the screen when you
+  choose;
+- the **reason is chosen from four, with none selected in advance**, and the
+  control does not exist at all until you have chosen one;
+- the **control names the act it records** — _"Record this Decision"_ — and never
+  the judgment it represents.
+
+**What it may never do, on any surface, in any mode:** start a Run, grant a
+permission to publish, accept a Procedure, a Brief or a Profile, record a Signal,
+or reach a provider. Where the record shows one of those awaiting a person, the
+page prints the CLI line and says **why** it is a line rather than a control.
 
 That is the honest limit of this surface, and it is worth stating before
-reviewing it: **somebody who will not use a command line still cannot operate
-Continuity.** They can now read everything it has recorded. Every act is still a
-line typed at a terminal.
+reviewing it: **somebody who will not use a command line can now give Continuity
+the judgment it asks them for — and still cannot start the work.** A Run is begun
+at a terminal, and so is every acceptance of a Procedure, a Brief or a Profile.
+
+**And one thing the served mode does not claim.** The machinery that lets your
+browser reach it — a one-time key, a session cookie the browser will not send
+cross-site, an exact address check, and a value only that page has — does not
+identify a person. It stops a web page you happened to visit from sending the
+server a request. The operating-system user boundary is still the security model,
+and anything already running as you can still read the record.
 
 ## What to look for — the wording, not the layout
 
@@ -66,7 +102,12 @@ dashboard usually lies:
 - a **tracker item's title is observed**, its immutable node id is its identity,
   and neither is ever the Case's accepted scope;
 - every **state carries a word** beside its colour, and every **actor** carries
-  the sentence that Continuity does not authenticate it.
+  the sentence that Continuity does not authenticate it;
+- the page **says which mode it is** — a file the product wrote at a moment, or a
+  page a server produced at a moment from a record it read then — and nothing on
+  it reads as live in either;
+- the one **control names the act it records**, never the judgment it represents,
+  and no act the surface cannot perform is ever offered as one.
 
 ## Questions worth answering
 
@@ -81,8 +122,8 @@ Answer by number; a short **yes/no + correction** is enough.
    Check read? What is missing?
 4. Do the printed command lines look like something you would actually type? Is
    any of them missing an input it needs?
-5. Is it clear at every point that the page decides nothing — and that the CLI is
-   still where every act happens?
+5. In served mode, is it clear at every point which single thing the page can
+   record — and that everything else is still a line you type at a terminal?
 6. Is anything on the page a fact the product does not actually hold?
 7. Which view would you want first if you could only have one, and what would you
    cut from the other three?
@@ -93,6 +134,9 @@ Choose one outcome:
 
 - **Revise the surface**: a wording rule is wrong, or a view answers the wrong
   question.
-- **Approve it as it is**, and decide separately whether the next Studio
-  increment is the **write path** — Studio recording a Decision, which arrives
-  with §7 entry 11 in full: a local API, a session, and an origin story.
+- **Approve it as it is**, and decide separately whether any second act should
+  ever reach this surface. Each one that was cut has its own trigger on the
+  record: starting a Run waits for a resident process to exist; granting a
+  publish waits for an authentication story with a factor the operating-system
+  user boundary does not already provide; accepting an artefact waits for the
+  first operator who must do it without a terminal.

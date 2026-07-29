@@ -271,3 +271,279 @@ an already-accepted Case a second time, which would have _superseded_ a recorded
 Decision from a browser — an act D-F cuts.
 
 After the refusals landed: **33 of 33 green.**
+
+### D-E. The headline: what replaces typing the Case id
+
+**The floor did not move, and this is the sentence the increment is judged on:**
+
+> A person still names the target and still names why. What changed is the input
+> device, not the act. Nothing is "approved"; a Decision is recorded, and the
+> record says who, when, and why — exactly as it did before.
+
+The terminal act is `continuity case accept <case-id> --reason <code>`. Its three
+parts are preserved, each in a stronger form than a button and each checkable:
+
+1. **The target is shown, not typed — and the page shows more of it than a
+   terminal does.** The Case's id, its title, its intended outcome, and **every
+   completion condition with the Checks that decide it** are on the screen, in
+   the same view, when the choice is made — the disclosure that holds them is
+   rendered **open** where a control exists, because a collapsed disclosure is
+   not on the screen. Typing an id proves a person can copy an id; reading the
+   conditions is what "reviewed" was always supposed to mean. The id is
+   reproduced verbatim beside the control.
+2. **The reason is chosen deliberately, with no default and no pre-selection.**
+   All four codes are offered with their meaning in words — carried in the
+   payload, beside every other sentence the page shows, so a component cannot
+   invent them — none is selected, and **the control that records does not exist
+   until one is chosen.** The server refuses a missing or invalid code
+   independently, through `assertDecisionReasonCode`, and that path is not
+   bypassed.
+3. **The control names the act it performs, never the judgment it represents.**
+   It reads _"Record this Decision"_. This is wording rule 13, asserted over
+   rendered output in a component test, in the browser, and at the packed CLI.
+
+**And one structural bound that is worth more than all three:** the browser can
+only send an act **the record itself already proposed**. The write surface is the
+set of complete `StudioNextCommand` lines the snapshot already computes whose
+`act` is `case-acceptance` — which today is exactly one. The page cannot invent an
+act, because it can only echo one a query derived; and the server does not take
+the page's word for it, because it **re-derives the same fact from a freshly
+replayed ledger** before recording anything. A line marked `complete: false` gets
+no control at all, ever.
+
+### D-F. What the browser may record, and what it may never record
+
+**May record — exactly one act:** `case accept <case-id> --reason <code>`,
+**without a publish grant, ever.** It is invariant 4's floor, it is instantaneous,
+it is a pure ledger append, and it is the one act whose whole substance is a human
+judgment.
+
+**May never record:** a **publish grant** — not a parameter of the endpoint, not a
+field in the body, and not a word in the server module, with a guard asserting the
+last of those; a **Run start**; the acceptance of a **Procedure, Brief or
+Profile**; a **Signal**; and anything at all that reaches a provider.
+
+**Where a cut act is still awaiting a person, the page keeps printing the line to
+type and says why it is not a control** (rule 14): _this surface records a
+judgment; it does not perform work, and it does not authorise an effect outside
+this machine._
+
+### D-G. The write path is a native form post
+
+**The act is submitted by a native HTML form, and the browser bundle gains no
+`fetch`, no `XMLHttpRequest`, no `EventSource`, and no socket of any kind.** The
+form posts, the server answers **303 to `/`**, and the browser navigates —
+Post/Redirect/Get, which is also the entire refresh story.
+
+Three things follow: **guard 9's claim about the bundle survives untouched** and
+its allowlist stays at zero; **there are still no live updates**, because the page
+never fetches anything; and **the receipt is the record, not a message** — after
+the redirect the page is built from a fresh snapshot and the Case shows accepted,
+with its Decision id. There is no flash message, no toast, and no ephemeral client
+state. The only client state on the page is which reason a person has selected,
+which exists so the control can be absent until they have chosen one.
+
+**A refused act does not redirect.** Where the record refused it, the server
+answers the page (200) carrying the product's own sentence, beside the Case it
+refused, with focus reachable and the field's error associated with it. Where the
+**caller** was refused — no session, a foreign `Origin`, a bad `Host`, a missing
+`Sec-Fetch-Site`, a wrong CSRF field — the answer is a page with **no record on
+it** at all (403), because a caller this surface does not recognise is not owed a
+reading of the ledger. A malformed body is 400. HTTP status is a transport mapping
+throughout and never the exit contract.
+
+### D-H. One endpoint, one application command, and the locks
+
+**`POST /decision/case-acceptance`**, body `{csrf_token, case_id, reason_code}`,
+`application/x-www-form-urlencoded`, and **nothing else is accepted** — the fields
+are an **allowlist, not a list of things to ignore**, so an unknown field is a
+refusal naming it rather than an ignored value.
+
+It calls **`acceptCaseCommand(ports, envelope, { caseId, reasonCode })`** — the
+same application command `continuity case accept` calls, in the same package, with
+the publish parameter **absent** rather than false. There is no new application
+command, no new query, and no domain logic in the server.
+
+**The same-handler claim is proven behaviourally rather than asserted.** Given the
+same project, Case, reason, actor, idempotency key and clock, the transition the
+CLI appends and the transition the served endpoint appends are **byte-identical** —
+Decision id, scope, summary, trace and sequence number included. That is R7
+§12.10's first acceptance gate in the only form this product needs it.
+
+**Locks and concurrency, unchanged:** the server holds no lock while idle and takes
+the writer lock only for the one transition; it **never takes the run lock and
+never starts a Run**, which guard 16 makes structural; an acceptance succeeds while
+a Run executes; losing the writer-lock race is exit 3's case and nothing is
+recorded; and **each request opens its own application session with its own
+idempotency key**, because the id generator is seeded from that key and a shared
+composition would mint one Decision id for every act.
+
+### D-I. `--actor` on a surface that acts
+
+**The browser cannot name an actor.** There is no actor field on the form, in the
+body, or in any header the server reads — and a body that carries one is refused by
+the allowlist above, by name. The Decision records whatever `continuity studio
+--serve [--actor <name>]` was started with, which is **strictly narrower than the
+CLI**, where anything that can run the command can type any name.
+
+**And it is not more authenticated for being narrower.** The served page states the
+actor beside the control together with rule 12's qualification, because a page that
+can act is exactly where a reader might otherwise infer an identity. §16.2's
+`--actor` row stays disposed of; nothing here reopens it.
+
+### D-K. The wording rules: amended, and grown to fourteen
+
+Rule 10 is **amended** — the page says **which mode** it is, and the served page
+states that the only thing that produces a newer one is a navigation the person
+caused. Two rules are **added**: **rule 13**, a control names the act it records
+and never the judgment it represents, with the reason chosen with no default and
+the target's conditions on the screen; and **rule 14**, an act this surface cannot
+perform is printed rather than offered, with the reason on the page.
+
+**Rule 7 was corrected rather than left standing.** It ended _"because it has no
+controls at all"_, which stopped being true. It now says what is true instead: the
+one control the page has records a Decision, and merging, closing, commenting,
+labelling and deleting are **absent from the product** rather than merely
+unoffered — which is the stronger claim and the one guard 14 actually holds.
+
+Twelve became **fourteen**, and the count moving is a budget item.
+
+### D-L. The Attention listing, re-examined at exactly the convenient moment
+
+ADR-0031 D-J filed it with the trigger _"the first time the operator cannot find
+what needs judgment from the Cases and Runs views"_, and ADR-0032 D-P noted that a
+Studio that acts is the first increment in which it could earn itself. It was
+re-examined here and **the destination is cut again**: at one project it is still a
+filter over two views, and making it a destination is the first step of the
+catalog's information architecture. §8's deletion of the seventeen-kind taxonomy
+**stands**.
+
+**What is earned is one derived fact rather than a view:** the masthead states
+**how many things await a person**, computed from the same `StudioNextCommand`
+derivation the views already use. A surface that can act must not hide what it can
+act on. No new view, no filter UI, no taxonomy, no noun. The trigger is unchanged
+and stays filed.
+
+### D-M. Entry 12's first clause: what closes, and what does not
+
+**It does not close, and the report says so in the same breath as the headline:**
+
+> A person who will not operate a CLI can now give the judgment Continuity asks
+> them for. They still cannot start the work: a Run is begun at a terminal, and so
+> is every acceptance of a Procedure, a Brief or a Profile.
+
+Entry 12's row carries that status, precisely worded, and says **half a door**
+rather than "largely satisfied". Entry 11's row gains **landed, in its minimal
+form**, with what landed and what kept its own trigger — and **no trigger's wording
+is rewritten**.
+
+### D-N. The sentences that stop being true
+
+Two documented sentences became false, and each is **replaced with what is true
+instead**, never deleted.
+
+**1. §4.8** — _"There is no HTTP server, so there is no local-web-auth problem to
+solve — the OS user boundary is the security model, stated plainly."_ Replaced with
+the substance of D-C and D-D, including the sentence that survives all of it: **the
+OS user boundary is still the security model**. The section's title changed too —
+"one that acts, one that reads" is now **"two, and both act — at different
+altitudes"**.
+
+**2. §4.2** — _"Continuity is a CLI process that starts, does one thing, appends
+facts, and exits."_ Replaced with what is true and what survives: **one command now
+outlives its own act**, and nothing detaches, no step executes while the writer
+lock is held, every mutation is still one short transition, and the process is in
+the foreground of a terminal a person can see.
+
+**Also corrected:** §4.9 (the one-application-layer claim is now tested by a
+surface that **writes**, and the byte-identical-transition test is what makes it a
+fact); §6's Studio header note, which gains the **fifth destination**; §8's glossary
+line for Studio; §9, which gains four trades — the port, the honest bound that a
+session is not an identity, a control being a claim compressed harder than a badge,
+and D-M's limit; §7's preamble and entries **11, 12, 13 and 18**; §5's §16.2 re-read
+(below); the architecture document's status note, which now reads the shipped
+socket against the target topology line by line; `docs/product/vision.md`;
+`docs/product/review-guide.md`, rewritten around what the served page can and
+cannot record; the README, which gains a "Record one judgment from that page"
+section; `docs/engineering/development-loop.md`'s build order and fired-trigger
+table; and the CLI help.
+
+**§16.2 re-read, because this increment adds the product's first _input surface_.**
+
+- **`packages/storage/src/evidence.ts` and project paths.** **Stands, and the new
+  surface does not touch it.** No request value is ever joined to a path: three
+  exact routes, no static file tree, no path routing, no directory served — and the
+  served module imports **neither `node:fs` nor `node:path`**, which is a stronger
+  statement than any check on a particular traversal because it cannot regress by
+  accident. A unit test asserts both. The row keeps entry 1's trigger.
+- **`packages/core/src/projection.ts`.** **Stands, and gains a third measurement**
+  (D-R). A served page load is an **ordinary-loop interaction**, so it inherits
+  entry 18's five-second threshold rather than earning one of its own.
+
+### D-O. The budgets
+
+**§3 stays at eight nouns plus the Brief.** No new event, record, Decision kind,
+Check, run state, reason code, executor, or exit code. **No new CLI verb** —
+`--serve` is a flag. **No new application command and no new application query.**
+
+**No contract version moves:** envelope **0.7.0**, procedure-definition **0.4.0**,
+run-explanation **0.3.0**, semantic convention **0.3.0**, all four asserted together
+in the existing test.
+
+**The snapshot DTO gained three fields** — `awaiting_count` and `awaiting_note` on
+the header, `decision_reasons` beside them, and `act` plus `printed_only_note` on
+`StudioNextCommand` — and that is **not a schema move**: it is a typed DTO with one
+consumer shipping in the same binary, exactly as ADR-0032 D-I established.
+
+**The CSRF token is not in the snapshot, and neither is the surface mode.** Both
+travel in a **second inlined element**, `#continuity-surface`, which is transport
+rather than record. That is a deviation from the handoff's suggestion and a better
+one: it keeps the CSRF value out of any payload `--format json` prints, and it
+leaves the **snapshot byte-identical in both modes**, so "one payload, two
+renderings" stays literally true now that one of the renderings can act.
+
+**Guards: sixteen. Wording rules: fourteen. Consumer scenarios: a–r. Demo endings:
+twenty. Self-hosting facts: eleven.**
+
+### D-P. The proof set
+
+**The binding rule from ADR-0031 D-M is unchanged: no input to any Studio test is
+hand-authored.** Every snapshot a test renders is produced by the runtime. What is
+synthetic is the page shell and, in the component tests, the transport document —
+neither of which is a record.
+
+1. **Consumer scenario `r` — _the second writer_ — at the packed CLI**, in its own
+   temporary project, black box, bringing scenarios to **a–r** and the suite from
+   483 to **556** assertions. Scenarios **a–q are byte-untouched**: the diff is 415
+   insertions and **zero deletions**. Every refusal is the accepted request minus
+   exactly one thing, and each asserts twice — the response refused, and the ledger
+   did not move by a byte. It covers the eleven refusals D-P listed, plus two that
+   come from the record rather than the transport, plus the absence of any CORS
+   header on every response it makes.
+2. **`pnpm test:e2e`, in two suites, nine tests.** The file-mode spec is unchanged
+   and **the Playwright config still has no `webServer`** — that absence is the
+   proof that the file is self-contained. The served-mode spec **starts the real
+   server itself, per test, against a temporary project the runtime produced**,
+   never against this repository's own `.continuity/`.
+3. **Component tests** over snapshots the real engine produced: the reason group
+   with no default, the control's absence until a reason is chosen, the control's
+   label against the forbidden-label list, rules 13 and 14 over rendered output, the
+   file-mode page having **no form at all**, and a recorded Case title carrying both
+   `</script>` and `$&` rendering as text.
+4. **Unit tests on the server** — 37 of them: constant-time comparison, the one-shot
+   bootstrap, each refusal in isolation, exactly three routes, no filesystem or path
+   import, no CORS header, the CSP's shape and purity, and the byte-identical
+   transition of D-H.
+5. **Demo scenario `T` — _the second writer_ — bringing endings to twenty.** A–R are
+   byte-untouched; **S changed exactly where this increment made it false** and
+   nowhere else.
+
+**Hermeticity is unchanged: `pnpm verify` makes zero external network requests —
+loopback only.** Increment 23 removed a loopback server; this one adds a different
+one, and it is **the product's own rather than a fixture's**.
+
+**§7 entry 13 was re-examined because the surface gains a form, and it stands.** The
+practice now covers one: a labelled fieldset, a radio group with no default, an
+accessible name on the control that names the act, an error associated with its
+field and announced, focus reachable after a refusal, no dialog and no modal. The
+end-to-end suite chooses the reason with the keyboard. The trigger has not fired.

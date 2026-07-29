@@ -152,12 +152,16 @@ instrumentation, export, MCP server, hooks, adapters, or an actual consumer.
 Prototype interactions and diagnostics are fixture data, not claims of working
 runtime behavior.
 
-**Status note added at increment 23 (ADR-0031).** The Stage-0 Studio prototype
-named above no longer exists: it and its whole fixture domain model were deleted,
-and Studio was rebuilt over the runtime as a read-only page `continuity studio`
-writes from the project's real records. The paragraph above is kept as the
-historical record of what Stage 0 delivered, not as a description of the
-repository today.
+**Status note added at increment 23 (ADR-0031), revised at increment 25
+(ADR-0033).** The Stage-0 Studio prototype named above no longer exists: it and
+its whole fixture domain model were deleted, and Studio was rebuilt over the
+runtime as a page `continuity studio` writes from the project's real records.
+Since increment 25 `continuity studio --serve` also serves that page from a
+foreground command, and the page has **one** control: it records the Decision
+that accepts a Case, through the same application command the CLI calls. It
+starts no Run, grants no permission to publish, and accepts no artefact. The
+paragraph above is kept as the historical record of what Stage 0 delivered, not
+as a description of the repository today.
 
 ## Review standard
 

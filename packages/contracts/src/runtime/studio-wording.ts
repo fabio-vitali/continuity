@@ -93,7 +93,8 @@ export const STUDIO_WORDING_RULES: readonly StudioWordingRule[] = [
     rule:
       'The page says Continuity may not merge and did not, and that no human review is recorded. ' +
       'No link renders with a checkmark, and the page has no control that could merge, close, ' +
-      'comment, label or delete — because it has no controls at all.',
+      'comment, label or delete — the one control it has records a Decision, and those acts are ' +
+      'absent from the product rather than merely unoffered.',
   },
   {
     id: 8,

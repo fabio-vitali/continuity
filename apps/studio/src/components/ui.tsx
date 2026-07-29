@@ -12,8 +12,10 @@ import type { ReactNode } from 'react';
  *   from an exit code from a count.
  *
  * There is deliberately no `Button`, no `IconButton`, no `CheckMark`, and no
- * form control here. The page has no controls, because it records nothing; and
- * a checkmark is a verdict, which an observation never is.
+ * form control here. A checkmark is a verdict, which an observation never is —
+ * and the one control this page has is not a primitive: it is `DecisionForm`,
+ * which exists once, records one act, and would be a different thing entirely if
+ * it were a shape other views could reach for (ADR-0033 D-E).
  */
 
 export type Tone = 'neutral' | 'accent' | 'positive' | 'warning' | 'critical' | 'violet';
