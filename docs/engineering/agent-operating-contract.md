@@ -240,231 +240,219 @@ recommended next operation.
 
 ---
 
-## Current phase: Runtime increment 25 — the Studio that acts
+## Current phase: Runtime increment 26 — durable Run resumption
 
 **Replaced wholesale when a human opens the next phase.**
 
-Increment 24 is complete on its branch and ADR-0032 is Accepted. **§7 entry 11's
-trigger fired on 2026-07-28, by Fabio's own live request — _"I want the Studio to
-be able to act."_ — and this increment is that entry, in the minimal form §6
-describes.** The design outcomes are in `~/continuity-handoffs/inc25-implement.md`
-and are recorded in ADR-0033.
+Increment 25 is complete on its branch and ADR-0033 is Accepted. This increment
+is **§6's seventh build-order step**, recorded in
+`docs/engineering/development-loop.md` § "Standing decisions" § 4: invariant 5
+says a Run is "one durable, **resumable** attempt", and the mechanism was
+missing. Fabio settled it on 2026-07-29 — the invariant stands, and the gap is
+closed by implementing. The design outcomes are in
+`~/continuity-handoffs/inc26-implement.md` and are recorded in ADR-0034.
+
+**One trap, named up front, because two numbering systems collide here.** The
+durable **invariant 5** above is _"A Run is one durable, resumable attempt bound
+to exact Procedure and policy versions"_ — that is the one this increment is
+about. The core spec §1's **rule 5** is a different sentence — _"Failure is
+recorded, never erased"_ — and several code comments cite "invariant 5" meaning
+the second. Never conflate them in a report.
 
 **The honest sentence for the whole increment**, said up front and repeated in
 the closing report:
 
-> **Increment 23 gave the record a second reader; this one gives it a second
-> writer, and the whole design is about what the second writer may not do.** A
-> person can now record the Decision that authorizes a Case from a browser — the
-> human floor itself — and the floor did not move: they still name the target,
-> still name why, and the act is still the same application command the CLI
-> calls. What the browser may **never** do is start a Run, grant a publish,
-> accept an artefact, or reach a provider. It records a judgment; it performs no
-> work.
+> **Increment 25 gave the record a second writer; this one gives an interrupted
+> Run a way to be continued — and the whole design is about what a continuation
+> may not carry.** A resumed attempt is a **new Run that names the one it
+> continues**, bound to the same Case, the same Procedure version and the same
+> Check digests, and authorized by the Case's **latest** Decision read fresh. It
+> replays exactly those steps whose entire contribution to what follows is
+> already on the record — which today means a recorded inference answer, and
+> nothing else. **Every command is re-run and every Check is re-evaluated**,
+> because an observation cannot cross a process boundary without becoming a
+> claim about a moment that has passed. And a Run whose Procedure delegates or
+> publishes is **not resumable at all**, and says so by name.
 
-**The invariant statement: invariant 4 is exercised, in a form it has never been
-exercised in — a second surface standing at the floor — and invariant 2 is
-exercised structurally for the first time on a surface that has commands.**
-Invariant 4 because the Decision that authorizes a Run may now be recorded from a
-browser, while the Run itself may not be started from one, so the confirmation
-stays a separate, deliberate act performed before the work. Invariant 2 because
-the surface gains one command and gains no authority of its own: the only thing
-it can send is the acceptance of a Case the record already shows as awaiting one,
-and a sixteenth guard makes that a property of the code. Invariant 3 is the
-source of every wording rule, and the two new ones exist because a **control** is
-a claim compressed even harder than a badge. **Invariants 1, 5, 6, 7 and 8 are
-untouched.**
+**The invariant statement: invariant 5 is exercised for the first time, and in
+part.** The **resumable** half arrives for Procedures whose every step is
+`command`, `check` or `inference`; the **bound** half is enforced harder than
+before, across a continuation, against the digests the prior Run pinned. It is
+**not implemented for delegated or publishing Procedures**, which refuse by name
+— and that is said in the same breath as the headline, every time. **Invariant 6
+is exercised in a new form**: a resumed Run completes a Case only through Checks
+it ran itself, and no verification is ever carried. **Invariant 4 is exercised in
+a narrow new form**: a resumed Run cites the Case's **latest** Decision, which
+may not be the one it continues. **Invariants 1, 2, 3, 7 and 8 are untouched** —
+invariant 2 is upheld and not newly exercised, because the plan derivation is a
+pure read that appends nothing.
 
 **This increment performs no external act of any kind.**
 
 ### Authorized in this phase
 
-The design outcomes D-A through D-R, resolved in
-`~/continuity-handoffs/inc25-implement.md` and recorded in ADR-0033:
+The design outcomes D-A through D-S, resolved in
+`~/continuity-handoffs/inc26-implement.md` and recorded in ADR-0034:
 
-- **D-A, what is taken and what is cut**: taken are the transport and why it is a
-  foreground server (D-C); the origin story, answered in words before any code
-  (D-D); the headline — what replaces typing the Case id (D-E); what the browser
-  may record and what it may never record (D-F); the native form post, which is
-  why the browser bundle still calls nothing (D-G); the one endpoint, the one
-  application command, and the locks (D-H); `--actor` on a surface that acts
-  (D-I); guard 9's exact change and a **sixteenth** guard (D-J); the wording
-  rules, amended and grown to **fourteen** (D-K); the Attention listing
-  re-examined (D-L); entry 12's first clause, closed in part and honest about the
-  rest (D-M); §4.2 and §4.8's sentences replaced rather than deleted (D-N); the
-  budgets (D-O); the proof set, with consumer scenario **r** and demo **T**
-  (D-P); self-hosting at **eleven** facts, with the increment-25 Case accepted
-  **from the served page** (D-Q); and the measurement (D-R). **Cut, each with its
-  reason recorded:** starting a Run from the browser (a Run is work, not a
-  Decision, and a request that holds long work is what R7 §12.3 forbids in its
-  own words); granting a publish from the browser (`--may-publish` authorizes an
-  irreversible effect outside this machine, and at a terminal what stands behind
-  it is possession of a shell); accepting a Procedure, a Brief or a Profile from
-  the browser (each names a path, and none appears in the record as awaiting a
-  person); recording a Signal from the browser (the page would construct a domain
-  payload, which is what guard 15 exists to refuse); a versioned OpenAPI
-  application API, a server-derived principal record, MCP surfaces of any kind,
-  run-scoped MCP and capability envelopes — entry 11's machinery half; live
-  updates of any kind; any second session, second browser, project switcher,
-  `--port`, `--host`, LAN or non-loopback bind, or TLS profile; a daemon of any
-  kind; the Attention destination and the seventeen-kind taxonomy, re-examined
-  again and cut again; the SQLite read model (entry 18); the WCAG gate programme
-  (entry 13), re-examined because the surface gains a form, and standing; a
-  `surface` field on the Decision record; any external act; and any relaxation of
-  guard 14, guard 15 or guard 1. Nothing is removed from the deferral ledger.
-  **Entry 11 gains a state (landed, in its minimal form)**, entry 12's first
-  clause gains an honest status, and entry 18's row gains a clause. **No
-  trigger's wording is rewritten**;
-- **D-C, the transport: a foreground loopback server.** `continuity studio
---serve` binds **127.0.0.1 on a random port**, serves the page and one act, and
-  **writes no file at all**. It is a foreground process: it starts in a terminal,
-  prints what it is doing there, and dies with it. **No new CLI verb** — `--serve`
-  is a flag, and the three modes (default, `--format json`, `--serve`) are
-  mutually exclusive. **Three exact routes** — `GET /?k=<token>`, `GET /`,
-  `POST /decision/case-acceptance` — everything else is 404, and **no request
-  value is ever joined to a path**;
-- **D-D, the origin story.** The claim this increment may make and may not
-  exceed: the machinery does not identify a person, and **the OS user boundary is
-  still the security model**. What it does is stop a web page the operator visits
-  from being a confused deputy. **Five independent refusals**: a one-shot
-  bootstrap token in the URL, held in memory only; a `HttpOnly; SameSite=Strict`
-  session cookie never written to disk; an exact `Origin` and an exact `Host`; a
-  required `Sec-Fetch-Site: same-origin`; and a CSRF token in the page echoed in
-  a hidden field. **Two absences**: no CORS header is ever emitted, and a
-  restrictive hash-based Content-Security-Policy;
-- **D-E, the headline.** A person still names the target and still names why;
-  what changed is the input device, not the act. The target is **shown, not
-  typed** — the Case's id, title, intended outcome and every completion condition
-  with its Checks, on the screen when the choice is made. The reason is chosen
-  with **no default and no pre-selection**, and the control that records does not
-  exist until one is chosen. The control **names the act it records** — _"Record
-  this Decision"_ — never the judgment it represents. And the structural bound
-  worth more than all three: the browser can only send an act **the record itself
-  already proposed**, and the server **re-derives that fact from a freshly
-  replayed ledger** before recording anything;
-- **D-F, what the browser may record**: exactly one act, `case accept <case-id>
---reason <code>`, **without a publish grant, ever**. May never record: a publish
-  grant, a Run start, the acceptance of a Procedure, Brief or Profile, a Signal,
-  and anything that reaches a provider. Where a cut act is still awaiting a
-  person, the page keeps **printing the line to type** and says why it is not a
-  control;
-- **D-G, the write path is a native form post.** The browser bundle gains no
-  `fetch`, no `XMLHttpRequest`, no `EventSource` and no socket. Post/Redirect/Get
-  is also the entire refresh story, so **guard 9's claim about the bundle
-  survives untouched** and there are still no live updates. A refused act does
-  not redirect: the server answers the page carrying the product's own refusal
-  sentence;
-- **D-H, one endpoint, one application command.** `POST
-/decision/case-acceptance` calls **`acceptCaseCommand`** — the same application
-  command `continuity case accept` calls, with `mayPublish` **absent**. No new
-  application command, no new query, and no domain logic in the server. The
-  server holds no lock while idle, takes the writer lock only for the one
-  transition, and **never takes the run lock**;
-- **D-I, `--actor` on a surface that acts.** The browser cannot name an actor:
-  the Decision records whatever `continuity studio --serve [--actor <name>]` was
-  started with, which is strictly narrower than the CLI. It is not more
-  authenticated for being narrower, and the served page says so beside the
-  control;
-- **D-J, the guard surface.** **Guard 9 changes, narrowly**: `node:http` gains an
-  allowlist of **one** file under `apps/continuity/src/`; `node:https` and
-  `node:net` stay at **zero**; `fetch(` stays at **three**; `apps/studio` stays
-  at everything-banned. **Guard 16** — the served surface reaches nothing that
-  runs, publishes, or accepts an artefact — with two clauses: the module's named
-  imports from `@continuity/core` are a subset of an allowlist, and the module
-  never names a publish grant. **Guards go to sixteen**, guard 1 stays at **zero
-  exceptions**, guards 14 and 15 are untouched;
-- **D-K, the wording rules: fourteen.** Rule 10 amended (the page says which
-  **mode** it is), rule 13 added (a control names the act it records, never the
-  judgment it represents), rule 14 added (an act this surface cannot perform is
-  printed, not offered);
-- **D-L, the Attention listing**, re-examined at exactly the convenient moment
-  and **cut again**. What is earned is one derived fact rather than a view: the
-  masthead states **how many things await a person**, computed from the same
-  `StudioNextCommand` derivation the views already use;
-- **D-M, entry 12's first clause: it does not close**, and the report says so in
-  the same breath as the headline — a person who will not operate a CLI can now
-  give the judgment Continuity asks them for, but they still cannot start the
-  work;
-- **D-N, the sentences that stop being true**: §4.8's no-HTTP-server sentence and
-  §4.2's short-lived-CLI sentence, each **replaced with what is true instead**,
-  never deleted. Plus §4.9, §6's Studio header note, §8's glossary line, §9,
-  §7 entries 11, 12, 13 and 18, §16.2's re-read, the architecture document,
-  `docs/product/review-guide.md`, the README and the CLI help;
-- **D-O, the budgets**: **§3 stays at eight nouns plus the Brief.** No new event,
-  record, Decision kind, Check, run state, reason code, executor or exit code.
-  **No new CLI verb**, no new application command and no new application query.
-  **No contract version moves**: envelope **0.7.0**, procedure-definition
-  **0.4.0**, run-explanation **0.3.0**, semantic convention **0.3.0**. The
-  snapshot DTO may gain fields and that is not a schema move; **the CSRF token is
-  not in the snapshot**;
-- **D-P, the proof set**: consumer scenario **r** at the packed CLI with every
-  refusal asserted separately; `pnpm test:e2e` in **two suites**, with the
-  file-mode config still carrying **no `webServer`**; component tests; unit tests
-  on the server; and demo scenario **T**. **No input to any Studio test is
-  hand-authored.** Hermeticity unchanged: **zero external network requests,
-  loopback only**;
-- **D-Q, self-hosting**: **eleven** facts, no twelfth. This repository's
-  increment-25 Case, committed proposal with **eleven** conditions, opened with
-  `case open --from`, **accepted from the served page by hand** — this
-  increment's real act, performed deliberately, once, after the chain is green —
-  and run **at a terminal**, which is the increment's own honest limit
-  demonstrated on its own record. **Without any grant.** The ADR number derives
-  as increment + 8 → **33**;
-- **D-R, the measurement**: three points, on this repository at the packed
-  bundle, three runs each, warm — `list runs --format json`, `studio --format
-json`, and the new one, a served `GET /`. Entry 18's row gains one clause and no
-  new number: a served page load is an ordinary-loop interaction and inherits the
-  five-second threshold;
-- **ADR-0033**, marking **ADR-0032 Accepted**, and
-  `~/continuity-handoffs/inc26-design.md`;
+- **D-A, what is taken and what is cut.** Taken are the definition (D-B), the
+  identity of a resumed Run (D-C), what is redone and what is never redone
+  (D-D), what a resumed attempt is bound to (D-E), what authorizes it (D-F), how
+  the product knows a Run is resumable rather than merely dead (D-G), the record
+  afterwards (D-H), the third re-examination of the deleted status vocabulary
+  (D-I), the smallest honest first increment and its **eight** refusals (D-J),
+  the correction this increment owes (D-K), the surface (D-L), a **seventeenth**
+  guard (D-M), a **fifteenth** wording rule (D-N), the budgets and the schema
+  move (D-O), the proof set (D-P), self-hosting (D-Q), the sentences that stop
+  being true (D-R), and the absence of any external act (D-S). **Cut, each with
+  the kind of cut it is:** resuming a **delegated** Run (**build-order step 8**,
+  entered in the development loop § 3); resuming a **publishing** Run and the
+  candidate-ref inheritance that would make it safe (rides step 8 — a publish
+  step structurally requires a delegation step before it; **state the rule, build
+  none of it**); carrying a `command` step's report out of
+  `.continuity/evidence/` (**refusal, no trigger**); carrying a **Check result**
+  forward (**refusal, no trigger** — it is invariant 6 negated); continuing under
+  the same `run_id` (**entry 2's machinery half**, trigger unchanged); a resume
+  control on Studio (**deferral, keeping ADR-0033's own trigger unchanged**);
+  automatic resumption of anything by anything (**refusal, no trigger**); a
+  `continuity run resume` verb (**refused as a shape** — `--resume` is a flag);
+  a resumed attempt that carries nothing (**refused**, D-J refusal 8); an
+  attempt-chain noun, a `RunChain` record or a `run list --chain` query
+  (**refused**); `unknown` / `inconclusive` / `needs_reconciliation`
+  (**re-examined a third time and deleted again**); `run cancel`, pause,
+  cancellation states, a daemon, a timer, a queue (**untouched**, entry 2);
+  reaping a killed Run's orphaned command process group (**deferral, entry 2**,
+  named honestly rather than left out); and cleaning `prior_run_id`'s
+  never-emitted neighbours `retry` and `escalated` (**observed, not touched**).
+  **Nothing is removed from the deferral ledger, and no trigger's wording is
+  rewritten**;
+- **D-B, the definition, and it is one rule**: _a step is resumable exactly when
+  everything a later step needs from it is on the record._ It sorts all five
+  executors without a special case, and the code says so as an **allowlist** —
+  `command`, `check`, `inference`, `agent` — because a list of resumable
+  executors would admit a future executor by omission;
+- **D-C, a resumed Run is a new Run that names the one it continues.** Its own
+  `run_id`, `attempt`, `started_at`, `started_by`, `source_revision`, `trace_id`,
+  `correlation_id` and `decision_id`, plus one new field, `resumes_run_id`.
+  `run.interrupted` **stays terminal**, and every existing record stays exactly
+  as true as it was. **One hop, never a walk**;
+- **D-D, what is redone**: `command` **re-run, always**; `check` **re-evaluated,
+  always**; `inference` **replayed from the record, always** — carrying the prior
+  Run's recorded `execution` verbatim, with a system-authored `action` saying no
+  model was invoked; `delegation` and `publish` **refused**. A replayed answer is
+  checked against the **redone** command's report, so **resume can end worse than
+  a fresh attempt and never better than the Checks say**;
+- **D-E, what a resumed attempt is bound to**: the Run it continues, and nothing
+  that merely loads now. The Procedure digest and every resolved Check digest are
+  compared against what the prior Run pinned, and any difference **refuses by
+  name before anything runs**. The **source revision is recorded, never
+  compared**, and wording rule 3 stands;
+- **D-F, what authorizes it**: the Case's **latest** Decision, read fresh —
+  deliberately not the one the interrupted Run cited. The publish grant is
+  inherited **not at all**, and in this increment the question is answered
+  **structurally**. The interrupted-after-push-before-record window is **recorded,
+  not built**: entry 6's broker apparatus already carries its trigger, and **its
+  wording is not rewritten**;
+- **D-G, how the product knows a Run is resumable rather than merely dead**: C1,
+  and the transition as the persisted unit. There is **no half-recorded step,
+  ever**. The liveness rule is unchanged. The orphaned command process group is
+  **named, not built**, and it is a hazard resume neither creates nor fixes;
+- **D-H, the record afterwards**: **two optional fields, and no new event, record
+  or noun** — `resumes_run_id` on the Run, `replayed_from: { run_id, step_index }`
+  on `run.step.completed`. **§3 stays at eight nouns plus the Brief**;
+- **D-I**, `unknown` / `inconclusive` / `needs_reconciliation` re-examined a third
+  time and **deleted again**; §8's deletion list gains one sentence recording it;
+- **D-J, the smallest honest first increment**: the executor allowlist, the pure
+  plan derivation in **its own module**, and **eight refusals**, each naming what
+  happened and the act to take instead, recording nothing, exiting **2**.
+  Everything that cannot change is judged from the **lockless read**; everything
+  that can is judged **inside the session that appends `run.started`**;
+- **D-K, the correction this increment owes**: `alreadyRunResult` reported an
+  **interrupted** Run as succeeded, and the CLI exited 0. **Fixed, red first.**
+  The exit contract is **not reopened**;
+- **D-L, the surface**: `continuity run start --resume <run-id>`, mutually
+  exclusive with `--case` and `--procedure`, refusing `--diff-out` by name; help,
+  a readout naming replayed and re-run counts, `--format json` carrying both new
+  fields, and `inspect run` showing the chain. **`list runs` is left alone.**
+  **Studio gains no control**, and the rule keeping it off the page is
+  **ADR-0033's own cut**, not the absence of semantics;
+- **D-M, guard 17**: the resume plan is derived from the record alone — no
+  evidence payload, no filesystem, no path, no workspace, no commands, no
+  provider, no model. **Guards go to seventeen**, guard 1 stays at **zero
+  exceptions**, guards 9, 14, 15 and 16 are untouched;
+- **D-N, wording rule 15**: a resumed attempt says what it carried and what it
+  re-ran, and "resume" is never shown where it is not possible. **Fourteen become
+  fifteen**; no rule is deleted, and a rule needing a clause to stay true is
+  amended in place;
+- **D-O, the budgets and the schema move**: envelope **0.7.0 → 0.8.0** and run
+  explanation **0.3.0 → 0.4.0**, both **purely additive**, so **no shape freezes,
+  no ledger is converted, and both committed ledgers stay byte-identical**.
+  Procedure definition stays **0.4.0**; the semantic convention stays **0.3.0**.
+  Run explanation 0.4.0 replaces the never-emitted `prior_run_id` with
+  `resumes_run_id`. **No new noun, event, record, Decision kind, Check, run state,
+  reason code, executor, exit code, CLI verb, application command or application
+  query**;
+- **D-P, the proof set**: consumer scenario **s** at the packed CLI against a
+  **real SIGKILL**, with each of the eight refusals asserted by name; demo
+  scenario **U** and a **twenty-first** ending; unit tests in `packages/core`;
+  contract tests in the existing additive-widening style; `pnpm guards` at
+  **seventeen**; both E2E suites; `pnpm test:tap` at **eleven** facts; and
+  `pnpm test:runner-arc` untouched at **six** branches and **58** assertions.
+  Scenarios a–r and demo scenarios A–T stay **byte-untouched**;
+- **D-Q, self-hosting**: **eleven** facts, no twelfth, because a twelfth would be
+  vacuously true. This repository's increment-26 Case, opened with `case open
+--from` and accepted at the terminal; its **first Run deliberately
+  interrupted** — this repository's first `run.interrupted` in 25 Runs, and its
+  first Run at **attempt 2**; the resume refusal **captured verbatim**, because
+  this repository's own Procedure has nothing a resumption can carry; and a fresh
+  attempt verifying the Case. **No new Procedure version is invented to
+  manufacture a success**;
+- **D-R, the sentences that stop being true**, each **replaced with what is true
+  instead** and never deleted;
+- **ADR-0034**, marking **ADR-0033 Accepted**, and
+  `~/continuity-handoffs/inc27-design.md`;
 - local commits on the increment branch, one per green checkpoint.
 
 ### Not authorized in this phase
 
 - **no external act of any kind**: no push, tag, pull request, issue, comment,
-  review, label, or any other provider write, here, in Nestfolio, or anywhere.
-  The standing publishing rule permits some of these on repositories Fabio owns;
-  **this increment needs none of them**, and this repository may not be published
-  in any case;
+  review, label or provider write, here, in Nestfolio, or anywhere. The standing
+  publishing rule permits some of these on repositories Fabio owns; **this
+  increment needs none**, and this repository may not be published in any case;
 - **no act of any kind in Nestfolio.** Read-only for the whole increment;
-- **no merge, close, or delete, ever, by any surface.** Guard 14 stands;
-- **no Run started from the browser, no publish grant from the browser, no
-  artefact acceptance from the browser, no Signal from the browser**;
-- **no daemon, no detached process, no pid file for the server, no restart, no
-  timer, no scheduler surface, no queue, no chooser**, and no policy-based
-  auto-run. No timer is installed on any machine;
-- **no SSE, no websocket, no polling, no watcher, no live updates of any kind**,
-  and **no `fetch`, `XMLHttpRequest` or socket in the browser bundle**;
-- **no `--port`, no `--host`, no non-loopback bind, no TLS profile, no LAN
-  access, no second session, no project switcher, no search, no settings**;
-- **no MCP surface, no versioned OpenAPI application API, no server-derived
-  principal record, no capability envelope**;
-- **no leases, fences, queues, heartbeats, cancellation states or `run cancel`**;
-  no multi-writer concurrency, **no Run resume**, no widening of "one Run at a
-  time";
-- **no SQLite read model**, no Attention destination, no seventeen-kind taxonomy;
+- **no weakening of invariant 5**, no softening of it, and no proposal to soften
+  it. That question is settled;
+- **no resume control on any surface**, and **no Run started or resumed from a
+  browser**;
+- **no continuation under an existing `run_id`**, no reopening of
+  `run.interrupted`, **no execution epochs, leases, fences, queues, heartbeats,
+  supervisor, cancellation states or `run cancel`**;
+- **no resumption of a delegated or publishing Run**, and no reconstruction of a
+  delegated workspace;
+- **no reading of an evidence payload on any resume path**, ever;
+- **no carrying of a Check result, a command report, or any verification across a
+  continuation**;
 - **no `needs_reconciliation`, `unknown` or `inconclusive`**;
-- **no second seam, no ledger conversion**, no rewriting of accepted history;
 - **no new noun, event, record, Decision kind, Check, run state, reason code,
-  executor or exit code**, **no new CLI verb**, and **no schema, envelope or
-  contract version move**;
+  executor or exit code**, and **no new CLI verb**;
+- **no second seam, no ledger conversion, no rewriting of accepted history** —
+  the envelope move is purely additive and nothing may freeze;
 - **no reopening of the exit contract (0/1/2/3)** or the declared boundary (TAP
   only); no widening or removal of the frozen `agent` alias;
-- **no new allowlist entry in guard 1, ever**; guard 9's `fetch(` allowlist stays
-  at **three**, its `node:https` and `node:net` allowlists stay at **zero**, and
-  its `node:http` allowlist is **one file under `apps/continuity/src/`** and no
-  more; **guard 15 is not weakened**;
-- **no change to the `.gitignore` Continuity writes** — the served mode writes no
-  file at all;
-- **no credential in any file, record, log, prompt, commit or chat message**, and
-  **no session or bootstrap secret written to disk anywhere, ever**;
-- **nothing else from the deferral ledger**, and nothing removed from it;
-- **the wording guard is binding everywhere, and on a surface that acts most of
-  all**: the fourteen rules in `packages/contracts/src/runtime/studio-wording.ts`
-  apply to every pixel this increment adds, and no view may read as "merged",
-  "reviewed", "approved", "shipped", "ready", "safe", "automatic", "autonomous",
-  "done", or "Continuity verified this change" beyond exactly what the Checks
-  said.
+- **no new allowlist entry in guard 1, ever**; guard 9's counts are unchanged;
+  guards 14, 15 and 16 are not weakened;
+- **no merge, close, or delete, ever, by any surface.** Guard 14 stands;
+- **no daemon, no detached process, no timer, no scheduler surface, no chooser**,
+  and no policy-based auto-run. No timer is installed on any machine;
+- **no SQLite read model**, no Attention destination, no seventeen-kind taxonomy;
+- **no credential in any file, record, log, prompt, commit or chat message**;
+- **nothing else from the deferral ledger**, and **nothing removed from it**;
+  **no trigger's wording rewritten**;
+- **the wording guard is binding everywhere**: the fifteen rules in
+  `packages/contracts/src/runtime/studio-wording.ts` apply to every pixel and
+  every line this increment adds;
+- **no report presenting an invariant as exercised** because the code looks close
+  to it — invariant 5 is exercised **in part**, and the part it is not exercised
+  in is named every time.
 
 ### Expected verification set for a complete checkpoint
 
@@ -477,11 +465,10 @@ json`, and the new one, a served `GET /`. Entry 18's row gains one clause and no
 7. `pnpm test:tap` — **eleven** facts throughout
 8. `pnpm build`
 9. `pnpm test:e2e` — both suites; the file-mode config still has **no `webServer`**
-10. `pnpm test:consumer` — scenarios a–**r**; **a–q byte-untouched**
-11. `pnpm test:runner-arc` — **six** branches, green, untouched
-12. `pnpm guards` — **sixteen** guards, guard 1 at **zero** exceptions, guard 9's
-    counts as D-J states them
-13. `pnpm demo` — scenarios A–**T**, **twenty** endings
+10. `pnpm test:consumer` — scenarios a–**s**; **a–r byte-untouched**
+11. `pnpm test:runner-arc` — **six** branches, **58** assertions, untouched
+12. `pnpm guards` — **seventeen** guards, guard 1 at **zero** exceptions
+13. `pnpm demo` — scenarios A–**U**, **twenty-one** endings
 14. report the exact commands and results, plus `git status --short`, the branch,
     what was and was not pushed (**nothing**), and **Nestfolio's exact state and
     commit count, unchanged**
@@ -493,35 +480,35 @@ at any point.
 
 ### Invariants this increment exercises, and what it does not
 
-State this plainly in every report.
+State this plainly in every report, and never report an invariant as demonstrated
+because the code looks close to it.
 
-**Exercised: invariant 4, in a form it has never been exercised in — a second
-surface standing at the human floor, without the floor moving — and invariant 2
-structurally, on a surface that now has a command.** Invariant 3 is the source of
-every wording rule. **Invariants 1, 5, 6, 7 and 8 are untouched.**
+**Exercised: invariant 5, for the first time and in part.** The **resumable**
+half arrives for Procedures whose steps are `command`, `check` and `inference`;
+the **bound** half is enforced across a continuation, against the digests the
+prior Run pinned. It is **not implemented for delegated or publishing
+Procedures**, which refuse by name — say that in the same breath as the headline,
+every time.
 
-**Not demonstrated:** Run resume (invariant 5's word "resumable" is in the
-durable list above and is **not implemented** — **settled after this increment's
-report, on 2026-07-29: the invariant stands unchanged and the mechanism is
-required**, recorded in `docs/engineering/development-loop.md` § "Standing
-decisions" § 4 and in ADR-0033's "After the report"; it is increment 26's
-destination, and no surface exposes a resume action until its semantics are
-real), the feedback loop and its guards
-(invariant 7), rescan (invariant 8 is untouched here), semantic scan suggestions,
-Context Packs or Areas, escalation, retry, promotion or learning, MCP, the SQLite
-read model, OTLP export, multi-writer concurrency. The grounding Check still
-verifies quotation only.
+**Exercised: invariant 6, in a new form.** A resumed Run completes a Case only
+through Checks it ran itself. No verification is ever carried.
 
-**What this increment specifically does not prove.** **A session is not an
-identity**: the machinery stops a web page from being a confused deputy, and
-nothing more — anything running as the operator still has everything. **A person
-who will not operate a CLI still cannot operate Continuity**: they can give the
-judgment, they cannot start the work. **No Run has ever been started from a
-browser, and none can be.** **No publish has ever been granted from a browser,
-and none can be.** **No unattended consumer exists, and no timer has ever run.**
+**Exercised in a narrow new form: invariant 4.** A resumed Run cites the Case's
+**latest** Decision, which may not be the one it continues.
+
+**Untouched: invariants 1, 2, 3, 7 and 8.** Invariant 2 is upheld and not newly
+exercised: the plan derivation is a pure read and appends nothing; the Case
+Engine remains the sole transition authority.
+
+**Not demonstrated:** resumption of a delegated or publishing Run (build-order
+step 8), the feedback loop and its guards (invariant 7, §7 entry 19), rescan,
+semantic scan suggestions, Context Packs or Areas, escalation, retry, promotion
+or learning, MCP, the SQLite read model, OTLP export, multi-writer concurrency,
+cancellation or pause of any kind. The grounding Check still verifies quotation
+only. **No Run has ever been started or resumed from a browser, and none can be.**
 
 ### Recommended next operation
 
 When this increment is complete and Fabio has approved its closing report, the
-next operation is the increment-26 design session, started with
-`Run ~/continuity-handoffs/inc26-design.md`.
+next operation is the increment-27 design session, started with
+`Run ~/continuity-handoffs/inc27-design.md`.

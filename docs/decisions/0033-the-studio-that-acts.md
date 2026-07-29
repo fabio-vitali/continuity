@@ -1,6 +1,7 @@
 # ADR-0033: The Studio That Acts — A Second Writer, and What It May Not Do
 
-- Status: **Proposed** (2026-07-29, awaiting the increment-25 completion report)
+- Status: **Accepted** (2026-07-29; Fabio started increment 26, which is his
+  approval of the increment-25 report)
 - Date: 2026-07-29
 - Scope: increment 25 — **§7 entry 11**, in the minimal form §6's sixth
   destination describes. `continuity studio --serve` binds a loopback socket on
