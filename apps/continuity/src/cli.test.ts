@@ -796,6 +796,111 @@ describe('command surface and exit codes', () => {
   });
 });
 
+/**
+ * The surface a continuation gets, and everything it refuses to be combined
+ * with (ADR-0034 D-L). What a resumption *does* is proven at the packed CLI, in
+ * consumer scenario `s`, against a real SIGKILL; this is the shape of the door.
+ */
+describe('run start --resume: a flag, alone, on the verb that starts a Run', () => {
+  it('is a flag on `run start`, and there is no `run resume` verb', async () => {
+    expect(await cli(['run', 'resume', 'run-000000000001'])).toBe(2);
+    expect(stderr()).toContain('continuity run start --resume');
+    expect(stderr()).toContain('no `run resume` verb');
+  });
+
+  it('refuses --case and --procedure beside it, because the record already pins both', async () => {
+    const { caseId } = await walkToAcceptedCase('resume-args');
+    expect(await cli(['run', 'start', '--resume', 'run-000000000001', '--case', caseId])).toBe(2);
+    expect(stderr()).toContain('--case is not used with --resume');
+    expect(stderr()).toContain('what was reviewed is what runs');
+
+    expect(
+      await cli([
+        'run',
+        'start',
+        '--resume',
+        'run-000000000001',
+        '--procedure',
+        'official.verify-declared-test@1.0.0',
+      ]),
+    ).toBe(2);
+    expect(stderr()).toContain('--procedure is not used with --resume');
+  });
+
+  /**
+   * Refused by name rather than left silently inert: `--diff-out` names a
+   * delegated run's observed diff, and a delegated Procedure cannot be resumed
+   * at all — so a person who typed it has misunderstood something, and being
+   * told beats being ignored.
+   */
+  it('refuses --diff-out by name rather than accepting it and doing nothing', async () => {
+    expect(
+      await cli([
+        'run',
+        'start',
+        '--resume',
+        'run-000000000001',
+        '--diff-out',
+        join(root, 'out.patch'),
+      ]),
+    ).toBe(2);
+    expect(stderr()).toContain('cannot be resumed');
+    expect(stderr()).toContain('standalone clone');
+  });
+
+  it('refuses a Run the record does not carry, at exit 2, having written nothing', async () => {
+    await walkToAcceptedCase('resume-unknown');
+    const before = await readFile(join(root, '.continuity', 'ledger', 'events.jsonl'), 'utf8');
+    expect(await cli(['run', 'start', '--resume', 'run-ffffffffffff'])).toBe(2);
+    expect(stderr()).toContain('continuity list runs');
+    expect(await readFile(join(root, '.continuity', 'ledger', 'events.jsonl'), 'utf8')).toBe(
+      before,
+    );
+  });
+
+  /**
+   * Refusal 8, at the public surface: this repository's own shape of Procedure —
+   * a command and a Check — has nothing a resumption can carry, and the product
+   * says so instead of dressing a fresh attempt up as a resumption.
+   */
+  it('refuses a Run whose record holds nothing to carry, printing the fresh-attempt line', async () => {
+    const { caseId } = await walkToAcceptedCase('resume-nothing');
+    await cli([
+      'run',
+      'start',
+      '--case',
+      caseId,
+      '--procedure',
+      'official.verify-declared-test@1.0.0',
+      '--format',
+      'json',
+    ]);
+    const runId = JSON.parse(stdout()).run.run_id as string;
+
+    // Nothing-to-carry is judged from the **lockless** read, and "not
+    // interrupted" inside the write session — so this Run earns the first of
+    // them even though it also succeeded. That order is deliberate: a refusal
+    // that needs no lock waits for nothing.
+    expect(await cli(['run', 'start', '--resume', runId])).toBe(2);
+    expect(stderr()).toContain('Nothing on this Run’s record can be carried forward');
+    expect(stderr()).toContain('A fresh attempt is the same act, and it is the act.');
+    expect(stderr()).toContain(
+      `continuity run start --case ${caseId} --procedure official.verify-declared-test@1.0.0`,
+    );
+  });
+
+  it('says in the help what a resumption carries, what it re-runs, and what it refuses', async () => {
+    await cli(['--help']);
+    const help = stdout();
+    expect(help).toContain('continuity run start --resume <run-id>');
+    expect(help).toContain('WHAT IT CARRIES');
+    expect(help).toContain('WHAT IT RE-RUNS');
+    expect(help).toContain('WHAT IT REFUSES');
+    expect(help).toContain('delegates or publishes');
+    expect(help).toContain('LATEST');
+  });
+});
+
 describe('case open --from: a reviewed proposal with several completion conditions', () => {
   it('opens every condition, and a Run judges each on its own parameters', async () => {
     await cli([

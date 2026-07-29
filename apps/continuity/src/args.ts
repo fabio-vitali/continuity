@@ -70,13 +70,30 @@ export type Command =
     }
   | { readonly kind: 'procedure-accept'; readonly path: string; readonly reason: string }
   | { readonly kind: 'brief-accept'; readonly path: string; readonly reason: string }
-  | {
-      readonly kind: 'run-start';
-      readonly caseId: string;
-      readonly procedure: DefinitionRef;
-      /** Where a delegated run's observed diff is handed over. Unset, it evaporates. */
-      readonly diffOut: string | null;
-    }
+  | ({ readonly kind: 'run-start' } & (
+      | {
+          readonly caseId: string;
+          readonly procedure: DefinitionRef;
+          readonly resumeRunId?: undefined;
+          /** Where a delegated run's observed diff is handed over. Unset, it evaporates. */
+          readonly diffOut: string | null;
+        }
+      | {
+          /**
+           * A continuation of an interrupted Run (ADR-0034 D-L). `--resume` is a
+           * **flag on `run start`**, exactly as `--serve`, `--may-publish` and
+           * `--diff-out` are flags — there is no `run resume` verb, and the CLI
+           * verb budget does not move.
+           *
+           * It is alone: the Case and the Procedure version come from the
+           * resumed Run's own record.
+           */
+          readonly resumeRunId: string;
+          readonly caseId?: undefined;
+          readonly procedure?: undefined;
+          readonly diffOut?: undefined;
+        }
+    ))
   | { readonly kind: 'inference-brief'; readonly caseId: string; readonly procedure: DefinitionRef }
   | {
       readonly kind: 'agent-submit';
@@ -375,9 +392,48 @@ export function parseArguments(
     }
 
     case 'run': {
+      if (second === 'resume') {
+        throw new UsageError(
+          'Continuing an interrupted Run is `continuity run start --resume <run-id>`. There is ' +
+            'no `run resume` verb: a resumption starts a Run, so it is the same verb with a flag ' +
+            'on it, exactly as `--may-publish` and `--diff-out` are flags.',
+        );
+      }
       if (second !== 'start')
         throw new UsageError('Usage: continuity run start --case <id> --procedure <id@version>');
-      bag.rejectUnknown([...GLOBAL_FLAGS, 'case', 'procedure', 'diff-out']);
+      bag.rejectUnknown([...GLOBAL_FLAGS, 'case', 'procedure', 'diff-out', 'resume']);
+      const resume = bag.optional('resume');
+      if (resume !== null) {
+        // `--resume` is alone. The Case and the Procedure version come from the
+        // resumed Run's own record, which *is* "what was reviewed is what
+        // runs": asking a person to retype what the record already pins adds
+        // nothing and invites a mismatch the product would have to adjudicate
+        // (ADR-0034 D-L).
+        for (const flag of ['case', 'procedure']) {
+          if (bag.has(flag)) {
+            throw new UsageError(
+              `--${flag} is not used with --resume. A resumption is bound to the Case and the ` +
+                'Procedure version the Run it continues recorded, not to what is typed now — ' +
+                'that is what "what was reviewed is what runs" means across a continuation.',
+            );
+          }
+        }
+        // Refused by name rather than left silently inert: `--diff-out` names a
+        // delegated run's observed diff, and a delegated Procedure cannot be
+        // resumed at all.
+        if (bag.has('diff-out')) {
+          throw new UsageError(
+            '--diff-out names the file that receives the diff a delegated run observed, and a ' +
+              'Run whose Procedure declares a delegation step cannot be resumed: the standalone ' +
+              'clone is destroyed when the Run ends and nothing on the record can rebuild it. ' +
+              'There is no diff a resumption could hand over.',
+          );
+        }
+        if (resume.length === 0) {
+          throw new UsageError('--resume expects the id of the interrupted Run to continue.');
+        }
+        return { options: globals(), command: { kind: 'run-start', resumeRunId: resume } };
+      }
       return {
         options: globals(),
         command: {

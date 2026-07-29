@@ -130,6 +130,33 @@ const HELP = `continuity ${CONTINUITY_VERSION} — observe mode
        [--diff-out <path>]                         hand the diff a delegated run observed to a fresh
                                                    file outside this repository, before the clone is
                                                    destroyed; unset, it evaporates with the clone
+  continuity run start --resume <run-id>           continue an interrupted Run. It is a NEW Run that
+                                                   names the one it continues: its own id, its own
+                                                   attempt number, its own record. The interrupted
+                                                   Run stays in the ledger exactly as it is.
+                                                   WHAT IT CARRIES: a recorded answer, and nothing
+                                                   else. An inference step whose answer is on the
+                                                   record is replayed, and no model is invoked for
+                                                   it. WHAT IT RE-RUNS: every command, every time,
+                                                   and every Check, every time — an observation
+                                                   cannot cross a process boundary without becoming
+                                                   a claim about a moment that has passed, so no
+                                                   verification is ever carried. A carried answer is
+                                                   checked against the report THIS Run produced, so
+                                                   a resumption can end worse than a fresh attempt
+                                                   and can never end better than the Checks say.
+                                                   WHAT IT REFUSES, by name and before anything
+                                                   runs: a Procedure that delegates or publishes;
+                                                   a Procedure or Check whose bytes no longer match
+                                                   what that Run pinned; a Run that is not
+                                                   interrupted; a Case that is no longer open; and a
+                                                   Run with nothing on its record to carry.
+                                                   --resume is alone: the Case and the Procedure
+                                                   version come from the resumed Run's own record,
+                                                   so --case, --procedure and --diff-out are all
+                                                   refused with it. It runs under the Case's LATEST
+                                                   Decision, read fresh — which may not be the one
+                                                   the interrupted Run cited
   continuity inference brief <case-id> --procedure <id@version>
                                                    what a pending inference step needs, and how to submit
   continuity agent submit --case <id> --procedure <id@version> --reported-model <id>
@@ -822,12 +849,18 @@ async function dispatch(
     }
 
     case 'run-start': {
-      const result = await startRunCommand(ports, envelope, {
-        caseId: command.caseId,
-        procedureId: command.procedure.id,
-        procedureVersion: command.procedure.version,
-        ...(command.diffOut === null ? {} : { diffOut: resolve(deps.cwd, command.diffOut) }),
-      });
+      const result = await startRunCommand(
+        ports,
+        envelope,
+        command.resumeRunId === undefined
+          ? {
+              caseId: command.caseId,
+              procedureId: command.procedure.id,
+              procedureVersion: command.procedure.version,
+              ...(command.diffOut === null ? {} : { diffOut: resolve(deps.cwd, command.diffOut) }),
+            }
+          : { resumeRunId: command.resumeRunId },
+      );
       emit(
         {
           run: toRecord(result.run),

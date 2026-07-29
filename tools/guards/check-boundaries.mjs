@@ -287,6 +287,52 @@ const PUBLISH_GRANT_NEEDLES = [
   ['publishGrant', 'Sentence'].join(''),
 ];
 
+/**
+ * **Guard 17: the resume plan is derived from the record alone** (ADR-0034 D-M).
+ *
+ * Modelled on guard 16's two-clause shape, and it holds the load-bearing claim
+ * of the whole resumption design: **a continuation is decided by product truth
+ * and by nothing that could be missing, pruned, or on another machine.**
+ *
+ * What that rules out, in order of how badly it would bite:
+ *
+ * - **no evidence payload.** `.continuity/evidence/` is git-ignored, local,
+ *   disposable optional telemetry. The operating contract says failure to
+ *   retain it never changes a Run outcome, and the converse binds just as
+ *   hard — no Run outcome may ever depend on it;
+ * - **no filesystem and no path.** A module that cannot name `node:fs` or
+ *   `node:path` cannot read a file, so "from the record alone" is a property
+ *   rather than a habit;
+ * - **no workspace, no commands, no provider, no model.** It holds no port at
+ *   all: it is handed a projection and two definitions, and that is everything
+ *   it ever sees.
+ */
+const RESUME_PLAN_MODULE = join('packages', 'core', 'src', 'application', 'resume-plan.ts');
+
+/** Every module the plan may import, and nothing else. */
+const RESUME_PLAN_ALLOWED_IMPORTS = [
+  '@continuity/contracts/runtime',
+  '../errors.js',
+  '../projection.js',
+];
+
+/**
+ * What its source may never name. Assembled from fragments, exactly as guards 8,
+ * 11, 12, 14 and 16 assemble theirs, so this file does not match its own guard.
+ */
+const RESUME_PLAN_FORBIDDEN_NEEDLES = [
+  { needle: ['node', 'fs'].join(':'), label: 'names the filesystem' },
+  { needle: ['node', 'path'].join(':'), label: 'names path resolution' },
+  { needle: ['Application', 'Ports'].join(''), label: 'names the port surface' },
+  { needle: ['ports', ''].join('.'), label: 'reaches a port' },
+  { needle: ['evidence', 'read'].join('.'), label: 'reads an evidence payload' },
+  { needle: ['evidence', 'has'].join('.'), label: 'probes for an evidence payload' },
+  { needle: ['', 'workspace'].join('.'), label: 'names a workspace' },
+  { needle: ['', 'commands'].join('.'), label: 'names a command runner' },
+  { needle: ['', 'publication'].join('.'), label: 'names the publication port' },
+  { needle: ['', 'models'].join('.'), label: 'names the model port' },
+];
+
 let failures = 0;
 
 function guard(description, problems) {
@@ -740,6 +786,34 @@ guard(
         ),
       ],
 );
+
+// 17. The resume plan is derived from the record alone. Two clauses, exactly as
+//     guard 16 has: what the module may import is a short allowlist, and its
+//     source names none of the ways a decision could come from somewhere the
+//     record cannot vouch for. It is what makes "a resumption reads product
+//     truth and nothing else" a property of the code rather than a sentence in
+//     an ADR (ADR-0034 D-M).
+const resumePlanSource = existsSync(join(workspaceRoot, RESUME_PLAN_MODULE))
+  ? readFileSync(join(workspaceRoot, RESUME_PLAN_MODULE), 'utf8')
+  : null;
+guard(
+  'the resume plan is derived from the record alone',
+  resumePlanSource === null
+    ? [`${RESUME_PLAN_MODULE} is missing, so this guard is guarding nothing`]
+    : [
+        ...importedModules(resumePlanSource)
+          .filter((module) => !RESUME_PLAN_ALLOWED_IMPORTS.includes(module))
+          .map((module) => `${RESUME_PLAN_MODULE} imports ${module}`),
+        ...RESUME_PLAN_FORBIDDEN_NEEDLES.filter((entry) =>
+          resumePlanSource.includes(entry.needle),
+        ).map((entry) => `${RESUME_PLAN_MODULE} ${entry.label}`),
+      ],
+);
+
+/** Every module specifier a file imports from. */
+function importedModules(source) {
+  return [...source.matchAll(/\bfrom\s+'([^']+)'/g)].map((match) => match[1] ?? '');
+}
 
 /** Every named binding a module imports from one package, type imports included. */
 function importedNames(source, module) {

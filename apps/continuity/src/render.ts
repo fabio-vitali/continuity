@@ -291,11 +291,43 @@ export function renderRunOutcome(result: StartRunResult, verbosity: Presentation
     );
   }
 
+  // A continuation says what it carried and what it re-ran, in the two numbers
+  // that matter, and it never lets itself read as the Run it continues (wording
+  // rule 15). It is stated before the steps, because a reader who takes only the
+  // first lines of this readout must still know which Run they are looking at.
+  if (result.run.resumesRunId !== undefined && atLeast(verbosity, 'normal')) {
+    const replayed = result.steps.filter((step) => step.replayedFrom !== undefined).length;
+    const reRun = result.steps.length - replayed;
+    lines.push(
+      `  It continues Run ${result.run.resumesRunId}, which was interrupted. This is a NEW Run:`,
+      '    the interrupted one stays in the ledger exactly as it is, and this one is its own',
+      '    attempt with its own record.',
+      `  ${replayed} ${replayed === 1 ? 'step was' : 'steps were'} replayed from that record; ` +
+        `${reRun} ${reRun === 1 ? 'was' : 'were'} run here.`,
+      '    Every command was re-run and every Check was re-evaluated. No verification is ever',
+      '      carried across a continuation: what this Run says the Checks said, it saw itself.',
+    );
+  }
+
   // An agent step is named at every verbosity above `quiet`, because "which
   // model answered, and was one called at all" is not a detail a reader should
   // have to ask for.
   for (const step of result.steps) {
     if (!step.execution) continue;
+    // A replayed step is rendered as replayed, naming the Run and the position
+    // it came from — never as an answer this Run obtained (wording rule 15).
+    if (step.replayedFrom) {
+      lines.push(
+        `  Step ${step.stepId} carried the answer Run ${step.replayedFrom.runId} recorded at ` +
+          `step ${step.replayedFrom.stepIndex}.`,
+        `    No model was invoked here. The recorded execution — ${step.execution.modelId} at ` +
+          `${step.execution.effort} effort — is that Run's, carried verbatim, because it is what`,
+        '      actually happened.',
+        '    The carried answer is not carried verification: it was checked against the report',
+        '      this Run produced, by a Check this Run ran.',
+      );
+      continue;
+    }
     lines.push(
       `  Step ${step.stepId} was answered by ${step.execution.modelId} ` +
         `at ${step.execution.effort} effort, chosen by the versioned Procedure.`,
@@ -429,7 +461,10 @@ export function renderRunOutcome(result: StartRunResult, verbosity: Presentation
     for (const step of result.steps) {
       lines.push(
         `  step ${step.stepIndex} ${step.stepId} [${step.executor}] ${step.status}` +
-          (step.workspace === 'delegated-workspace' ? ' (in the delegated workspace)' : ''),
+          (step.workspace === 'delegated-workspace' ? ' (in the delegated workspace)' : '') +
+          (step.replayedFrom
+            ? ` (replayed from Run ${step.replayedFrom.runId}, step ${step.replayedFrom.stepIndex})`
+            : ''),
       );
       if (step.commandResult) {
         lines.push(
