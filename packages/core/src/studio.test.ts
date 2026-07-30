@@ -304,6 +304,14 @@ describe('the Studio snapshot is a reading of the record', () => {
     expect(snapshot.project.procedures[0]?.provenance_note.length).toBeGreaterThan(0);
   });
 
+  // This asserts the phrase list over the **whole** snapshot, and that is
+  // legitimate here for a reason that does not travel: every record in this
+  // snapshot was authored by the fixture above, so every word in the artifact
+  // is the product's own or this test's. Over a snapshot built from a real
+  // ledger it would not be legitimate — a record carries whatever a person
+  // typed, and this repository's own Case proposals carry two phrases from the
+  // list (ADR-0038 D-M, and `studio-wording.test.ts` pins it). There the
+  // assertion is scoped to the surface's own words instead.
   it('contains no forbidden claim of rule 11', async () => {
     const { ports } = await walkedProject();
     const snapshot = await buildStudioSnapshot(ports, OPTIONS);

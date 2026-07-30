@@ -17,8 +17,9 @@
  * - **the rules constrain the page's own words, never a record it shows.**
  *   `Decision.status` is the recorded value `approved`; a page that hid it
  *   would be lying about the ledger. Every phrase in {@link FORBIDDEN_CLAIMS}
- *   is therefore chosen so that no record can contain it — they are claims a
- *   renderer would invent, not values a record carries.
+ *   is chosen as a claim a **renderer** would invent — but see the note on
+ *   that constant: choosing them that way does not stop a person typing one
+ *   into a record, and one of them did.
  */
 
 export interface StudioWordingRule {
@@ -241,10 +242,32 @@ export interface ForbiddenClaim {
 /**
  * Rule 11, as phrases an assertion can look for.
  *
- * Each one is a **claim a renderer would have to invent**: none of them can
- * appear in a Decision, a Case title, a step action, a Check name, or any
- * bounded output, which is what makes "assert it over the whole artifact" a
- * legitimate check rather than a ban on quoting the record.
+ * Each one is a **claim a renderer would have to invent** — that is why it is
+ * on the list. **What follows from that is narrower than this comment used to
+ * say, and the correction is increment 30's** (ADR-0038 D-M).
+ *
+ * Until then it claimed that "none of them can appear in a Decision, a Case
+ * title, a step action, a Check name, or any bounded output", and concluded
+ * that asserting the list over a whole artifact is therefore always legitimate.
+ * **That property is false.** Nothing in the product enforces it and nothing
+ * ever checked it: a record carries whatever a person typed, and this
+ * repository's own committed Case proposals contain two of these phrases —
+ * increment 27's says _the ask was answered_ and increment 29's says _out of
+ * date_, each inside a sentence explaining that no surface ever says it. The
+ * ledger is append-only, so they are there for good.
+ *
+ * **The true property, which is the one to build assertions on.** The rules
+ * constrain a surface's **own words**. Asserting this list over a whole
+ * artifact is legitimate exactly when **every word in that artifact is the
+ * product's own** — a rendered CLI readout is, and a component-test snapshot
+ * over fixture-authored records is. **A page, a snapshot, or any artifact
+ * built from recorded content is not**, because the product may not edit what
+ * a person wrote; there the assertion is scoped to the surface's own words.
+ * {@link findForbiddenClaims} is unchanged and so is this list — what changed
+ * is what a caller may conclude from a clean result.
+ *
+ * `studio-wording.test.ts`, beside this file, pins the falsity against the
+ * committed proposals so that re-reading a comment cannot reinstate it.
  */
 export const FORBIDDEN_CLAIMS: readonly ForbiddenClaim[] = [
   {
