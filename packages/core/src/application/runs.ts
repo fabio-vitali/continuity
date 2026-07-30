@@ -19,7 +19,6 @@ import type {
 import {
   boundedReasonCode,
   canonicalJson,
-  isInferenceStep,
   SchemaValidationError,
   toRecord,
   validateRecord,
@@ -53,6 +52,7 @@ import {
   type CommandEnvelope,
   type MutatingSession,
 } from './context.js';
+import { unhandledExecutor } from './procedure-plan.js';
 import {
   assertRunAuthorityUnmoved,
   deriveRunAuthority,
@@ -534,18 +534,25 @@ export async function startRunCommand(
     // refused, or thrown. Continuity mutates no working tree, and the one
     // directory it does write is one it made and one it takes away.
     try {
-      for (const step of procedure.definition.steps) {
-        const stepSpan = ports.telemetry.startSpan(`continuity.run.step.${step.executor}`, {
+      // **The closed handler table** (ADR-0045 D-E). Five arms over the compiled
+      // union, each narrowing it, and a last arm that takes `never` — so a sixth
+      // executor kind fails to compile here rather than being silently skipped,
+      // which is what this chain did while its last line read
+      // `if (step.executor !== 'check') continue`.
+      for (const compiled of plan.compiled.steps) {
+        const stepSpan = ports.telemetry.startSpan(`continuity.run.step.${compiled.executor}`, {
           ...parent,
-          attributes: { 'continuity.run.id': runId, 'continuity.step.id': step.stepId },
+          attributes: { 'continuity.run.id': runId, 'continuity.step.id': compiled.stepId },
         });
         const stepStartedAt = ports.clock.now();
+        // Read before the arms narrow `compiled` away, so the last arm can name
+        // the step it could not handle.
+        const compiledStepId = compiled.stepId;
         try {
-          if (step.executor === 'command') {
-            const spec = profile.commands[step.commandRef];
-            // Unreachable: every command_ref was resolved against the profile
-            // before the Run started.
-            if (!spec) throw new UsageError(`Unbound command_ref: ${step.commandRef}`);
+          if (compiled.executor === 'command') {
+            const step = compiled.step;
+            // The reviewed bounds, resolved once when the plan was compiled.
+            const spec = compiled.spec;
             // Where this step runs is not an optimization: it is what makes
             // "the declared Checks verified the agent's work" true rather than a
             // statement about the wrong tree.
@@ -584,7 +591,9 @@ export async function startRunCommand(
               effects: [
                 {
                   effectId: ports.ids.next('effect'),
-                  type: 'none',
+                  // What this step may do outside Continuity's record, taken
+                  // from the compiled plan rather than restated per arm.
+                  type: compiled.effect,
                   summary: NO_EFFECT_SUMMARY,
                   reversible: true,
                 },
@@ -609,13 +618,23 @@ export async function startRunCommand(
             continue;
           }
 
-          if (step.executor === 'delegation') {
-            const spec = profile.commands[step.workerRef];
-            // Unreachable: every worker_ref was resolved against the profile
-            // before the Run started.
-            if (!spec) throw new UsageError(`Unbound worker_ref: ${step.workerRef}`);
+          if (compiled.executor === 'delegation') {
+            const step = compiled.step;
+            const spec = compiled.spec;
             const brief = briefs.get(`${step.briefRef.briefId}@${step.briefRef.version}`);
-            if (!brief) throw new UsageError(`Unresolved brief_ref on step "${step.stepId}"`);
+            // Unreachable: the Brief map is built from the compiled plan's own
+            // delegation steps. It fails the Run **closed** rather than throwing,
+            // because a `UsageError` may escape only before the Run record
+            // exists (ADR-0045 D-F).
+            if (!brief) {
+              return await failClosed(
+                'other',
+                `Step "${step.stepId}" delegates against Brief ${step.briefRef.briefId}@` +
+                  `${step.briefRef.version}, which this Run did not resolve. The Run is failed ` +
+                  'rather than left without an outcome.',
+                step.stepId,
+              );
+            }
 
             // The consumer's own tree, before and after. A diff of the clone
             // cannot see outside the clone, so this is the only observation that
@@ -760,7 +779,7 @@ export async function startRunCommand(
               effects: [
                 {
                   effectId: ports.ids.next('effect'),
-                  type: 'none',
+                  type: compiled.effect,
                   summary: NO_EFFECT_SUMMARY,
                   reversible: true,
                 },
@@ -823,7 +842,8 @@ export async function startRunCommand(
             continue;
           }
 
-          if (step.executor === 'publish') {
+          if (compiled.executor === 'publish') {
+            const step = compiled.step;
             // Unreachable: the preflight ran before `run.started`, and a
             // Procedure with a publish step cannot reach here without it.
             if (!publish) throw new UsageError('The publish step ran without its preflight.');
@@ -1064,7 +1084,8 @@ export async function startRunCommand(
             continue;
           }
 
-          if (isInferenceStep(step)) {
+          if (compiled.executor === 'inference') {
+            const step = compiled.step;
             // **The one thing a continuation carries** (ADR-0034 D-D). The
             // answer is on the record, whole and schema-validated, so this step
             // is replayed rather than asked — always, and not only when the
@@ -1119,7 +1140,7 @@ export async function startRunCommand(
                 effects: [
                   {
                     effectId: ports.ids.next('effect'),
-                    type: 'none',
+                    type: compiled.effect,
                     summary: NO_EFFECT_SUMMARY,
                     reversible: true,
                   },
@@ -1242,7 +1263,7 @@ export async function startRunCommand(
               effects: [
                 {
                   effectId: ports.ids.next('effect'),
-                  type: 'none',
+                  type: compiled.effect,
                   summary: NO_EFFECT_SUMMARY,
                   reversible: true,
                 },
@@ -1254,171 +1275,158 @@ export async function startRunCommand(
             continue;
           }
 
-          if (step.executor !== 'check') continue;
-          const resolved = checkDefinitions.get(`${step.checkId}@${step.checkVersion}`);
-          if (!resolved) {
-            throw new UsageError(
-              `Procedure step "${step.stepId}" evaluates ${step.checkId}@${step.checkVersion}, ` +
-                'which this Case does not declare as a completion Check.',
-              'other',
-            );
-          }
-          const readsAgentAnswer = resolved.definition.evidenceSource === 'preceding-agent-answer';
-          // A scope Check reads a delegation step's recorded change list, so it
-          // is the one Check whose evidence is not a command's report. What it
-          // requires is stated by evidence source rather than assumed of every
-          // Check alike (ADR-0035 D-D).
-          const readsDelegationDiff =
-            resolved.definition.evidenceSource === 'preceding-delegation-diff';
-          if (!readsDelegationDiff && !lastCommandOutcome) {
-            throw new UsageError(
-              `Check ${resolved.definition.checkId} reads the preceding command's report, but ` +
-                `step "${step.stepId}" has no preceding command step.`,
-              'other',
-            );
-          }
-          if (readsAgentAnswer && !lastAgentAnswer) {
-            throw new UsageError(
-              `Check ${resolved.definition.checkId} reads the preceding agent step's answer, but ` +
-                `step "${step.stepId}" has no preceding agent step.`,
-              'other',
-            );
-          }
-          // Unreachable through the public surface: a Procedure declaring a
-          // scope Check with no delegation step before it is refused when the
-          // Procedure is accepted, and again before this Run started. It is kept
-          // honest anyway, because "should be unreachable" is not a verdict.
-          if (readsDelegationDiff && !lastDelegation) {
-            throw new UsageError(
-              `Check ${resolved.definition.checkId} judges the change list a delegation step ` +
-                `recorded, but step "${step.stepId}" has no preceding delegation step in this ` +
-                'Run. A Procedure that declares it must declare a delegation step before it, ' +
-                'which is refused when the Procedure is accepted.',
-              'other',
-            );
-          }
+          if (compiled.executor === 'check') {
+            const step = compiled.step;
+            const resolved = compiled.check;
+            // Unreachable: the Run path asserts the Case declares every Check the
+            // Procedure evaluates **before** it compiles, so a compiled Run plan
+            // never carries an unresolved one. It fails the Run closed rather
+            // than throwing, because a `UsageError` may escape only before the
+            // Run record exists (ADR-0045 D-F).
+            if (!resolved) {
+              return await failClosed(
+                'other',
+                `Step "${step.stepId}" evaluates ${step.checkId}@${step.checkVersion}, which this ` +
+                  'Run did not resolve. The Run is failed rather than left without an outcome.',
+                step.stepId,
+              );
+            }
+            // What this Check reads was settled when the plan was compiled: a
+            // step reads a product an earlier step produces, or the Procedure
+            // does not compile (ADR-0045 D-B). A scope Check is the one whose
+            // evidence is not a command's report (ADR-0035 D-D).
+            const readsAgentAnswer = compiled.reads?.product === 'agent-answer';
+            const readsDelegationDiff = compiled.reads?.product === 'delegation-diff';
 
-          // One check step, one evaluation per completion condition it verifies —
-          // each reading that condition's own parameters and attributed to it
-          // alone. A Case that declares this Check names at least one condition, or
-          // the Procedure step would have been refused above.
-          const evaluations = conditionEvaluations(
-            caseRecord,
-            resolved.definition.checkId,
-            resolved.definition.version,
-          );
-          for (const target of evaluations) {
-            const evaluation = await ports.checks.evaluate({
-              definition: resolved.definition,
-              params: target.params,
-              report: lastCommandOutcome?.outcome.stdout ?? '',
-              reportTruncated: lastCommandOutcome?.outcome.stdoutTruncated ?? false,
-              // Which binding the preceding step ran, and how it exited — the
-              // exit-code Check's whole evidence.
-              ...(lastCommandOutcome
-                ? {
-                    command: {
-                      ref: lastCommandOutcome.ref,
-                      exitCode: lastCommandOutcome.outcome.exitCode,
-                    },
-                  }
-                : {}),
-              // Grounding is a comparison, so the evaluator receives the answer and
-              // the report it was composed from.
-              ...(readsAgentAnswer && lastAgentAnswer
-                ? { agentAnswer: lastAgentAnswer.answer }
-                : {}),
-              // The runner's own observation of its own clone, and only that: the
-              // patch reference is deliberately not handed over, so a Check
-              // structurally cannot decide from an evidence payload.
-              ...(readsDelegationDiff && lastDelegation
-                ? {
-                    delegationDiff: {
-                      changedPaths: lastDelegation.changedPaths,
-                      pathsTruncated: lastDelegation.pathsTruncated,
-                    },
-                  }
-                : {}),
-            });
-            const durationMs = Math.max(
-              0,
-              Date.parse(ports.clock.now()) - Date.parse(stepStartedAt),
+            // One check step, one evaluation per completion condition it verifies —
+            // each reading that condition's own parameters and attributed to it
+            // alone. A Case that declares this Check names at least one condition, or
+            // the Procedure step would have been refused above.
+            const evaluations = conditionEvaluations(
+              caseRecord,
+              resolved.definition.checkId,
+              resolved.definition.version,
             );
+            for (const target of evaluations) {
+              const evaluation = await ports.checks.evaluate({
+                definition: resolved.definition,
+                params: target.params,
+                report: lastCommandOutcome?.outcome.stdout ?? '',
+                reportTruncated: lastCommandOutcome?.outcome.stdoutTruncated ?? false,
+                // Which binding the preceding step ran, and how it exited — the
+                // exit-code Check's whole evidence.
+                ...(lastCommandOutcome
+                  ? {
+                      command: {
+                        ref: lastCommandOutcome.ref,
+                        exitCode: lastCommandOutcome.outcome.exitCode,
+                      },
+                    }
+                  : {}),
+                // Grounding is a comparison, so the evaluator receives the answer and
+                // the report it was composed from.
+                ...(readsAgentAnswer && lastAgentAnswer
+                  ? { agentAnswer: lastAgentAnswer.answer }
+                  : {}),
+                // The runner's own observation of its own clone, and only that: the
+                // patch reference is deliberately not handed over, so a Check
+                // structurally cannot decide from an evidence payload.
+                ...(readsDelegationDiff && lastDelegation
+                  ? {
+                      delegationDiff: {
+                        changedPaths: lastDelegation.changedPaths,
+                        pathsTruncated: lastDelegation.pathsTruncated,
+                      },
+                    }
+                  : {}),
+              });
+              const durationMs = Math.max(
+                0,
+                Date.parse(ports.clock.now()) - Date.parse(stepStartedAt),
+              );
 
-            const result: CheckResult = {
-              resultId: ports.ids.next('check-result'),
-              checkId: resolved.definition.checkId,
-              version: resolved.definition.version,
-              digest: resolved.digest,
-              name: resolved.definition.title,
-              status: evaluation.status,
-              completionConditionIds: [target.conditionId],
-              params: target.params,
-              // The stored answer joins the command's stdout as Proof, so what the
-              // Check compared is content-addressed on both sides. A scope Check
-              // cites the observed patch instead: the artefact a person would
-              // open to check the Check, cited by digest and read by nothing —
-              // if it has been pruned the citation dangles and the verdict is
-              // unchanged, because the verdict never read it.
-              proof: proofFor({
-                readsAgentAnswer,
-                readsDelegationDiff,
-                command: lastCommandOutcome,
-                answer: lastAgentAnswer,
-                delegation: lastDelegation,
-              }),
-              durationMs,
-              reasonCode: boundedReasonCode(evaluation.reasonCode),
-              detail: evaluation.detail,
-            };
-
-            recordedStepIndex += 1;
-            const stepData: RunStepCompletedData = {
-              runId,
-              caseId,
-              stepId: step.stepId,
-              stepIndex: recordedStepIndex,
-              title: step.title,
-              executor: 'check',
-              status: evaluation.status === 'passed' ? 'passed' : 'failed',
-              action:
-                `Evaluate ${resolved.definition.checkId}@${resolved.definition.version} ` +
-                `for completion condition "${target.conditionId}"`,
-              startedAt: stepStartedAt,
-              durationMs,
-              checkResultId: result.resultId,
-              effects: [
-                {
-                  effectId: ports.ids.next('effect'),
-                  type: 'none',
-                  summary: NO_EFFECT_SUMMARY,
-                  reversible: true,
-                },
-              ],
-            };
-
-            // One transition: the Check was evaluated and the step it belongs to
-            // completed. Both events are appended together, so no reader can
-            // observe a step that completed without its result.
-            await transition(async (session) => {
-              await session.apply([
-                ...recordCheck(session.state, session.context, {
-                  runId,
-                  caseId,
-                  stepId: step.stepId,
-                  result,
+              const result: CheckResult = {
+                resultId: ports.ids.next('check-result'),
+                checkId: resolved.definition.checkId,
+                version: resolved.definition.version,
+                digest: resolved.digest,
+                name: resolved.definition.title,
+                status: evaluation.status,
+                completionConditionIds: [target.conditionId],
+                params: target.params,
+                // The stored answer joins the command's stdout as Proof, so what the
+                // Check compared is content-addressed on both sides. A scope Check
+                // cites the observed patch instead: the artefact a person would
+                // open to check the Check, cited by digest and read by nothing —
+                // if it has been pruned the citation dangles and the verdict is
+                // unchanged, because the verdict never read it.
+                proof: proofFor({
+                  readsAgentAnswer,
+                  readsDelegationDiff,
+                  command: lastCommandOutcome,
+                  answer: lastAgentAnswer,
+                  delegation: lastDelegation,
                 }),
-                ...recordStep(session.state, session.context, { step: stepData }),
-              ]);
-            });
-            stepSpan.setAttributes({
-              'continuity.check.id': result.checkId,
-              'continuity.check.version': result.version,
-              'continuity.check.result.id': result.resultId,
-              'continuity.check.status': result.status,
-              'continuity.reason_code': result.reasonCode,
-            });
+                durationMs,
+                reasonCode: boundedReasonCode(evaluation.reasonCode),
+                detail: evaluation.detail,
+              };
+
+              recordedStepIndex += 1;
+              const stepData: RunStepCompletedData = {
+                runId,
+                caseId,
+                stepId: step.stepId,
+                stepIndex: recordedStepIndex,
+                title: step.title,
+                executor: 'check',
+                status: evaluation.status === 'passed' ? 'passed' : 'failed',
+                action:
+                  `Evaluate ${resolved.definition.checkId}@${resolved.definition.version} ` +
+                  `for completion condition "${target.conditionId}"`,
+                startedAt: stepStartedAt,
+                durationMs,
+                checkResultId: result.resultId,
+                effects: [
+                  {
+                    effectId: ports.ids.next('effect'),
+                    type: compiled.effect,
+                    summary: NO_EFFECT_SUMMARY,
+                    reversible: true,
+                  },
+                ],
+              };
+
+              // One transition: the Check was evaluated and the step it belongs to
+              // completed. Both events are appended together, so no reader can
+              // observe a step that completed without its result.
+              await transition(async (session) => {
+                await session.apply([
+                  ...recordCheck(session.state, session.context, {
+                    runId,
+                    caseId,
+                    stepId: step.stepId,
+                    result,
+                  }),
+                  ...recordStep(session.state, session.context, { step: stepData }),
+                ]);
+              });
+              stepSpan.setAttributes({
+                'continuity.check.id': result.checkId,
+                'continuity.check.version': result.version,
+                'continuity.check.result.id': result.resultId,
+                'continuity.check.status': result.status,
+                'continuity.reason_code': result.reasonCode,
+              });
+            }
+            continue;
           }
+
+          // **The last arm takes `never`** (ADR-0045 D-E). Five executor kinds
+          // have narrowed `compiled` away by here, so a sixth would fail to
+          // compile on this line. Reaching it at runtime is impossible; it fails
+          // the Run closed all the same, because a started Run says how it ended.
+          return await failClosed('other', unhandledExecutor(compiled), compiledStepId);
         } finally {
           stepSpan.end();
         }

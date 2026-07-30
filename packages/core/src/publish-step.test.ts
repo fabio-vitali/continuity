@@ -6,7 +6,7 @@ import { acceptCaseCommand, openCaseCommand } from './application/cases.js';
 import { readState } from './application/context.js';
 import { withReadSession } from './application/read-session.js';
 import { acceptProfileProposal, proposeProfile } from './application/onboarding.js';
-import { assertPublishStepRules } from './application/procedures.js';
+import { assertPublishStepRules } from './application/procedure-plan.js';
 import { inspectCase } from './application/queries.js';
 import { startRunCommand } from './application/runs.js';
 import { submitSignal } from './application/signals.js';

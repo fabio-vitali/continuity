@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { acceptCaseCommand, openCaseCommand } from './application/cases.js';
 import { acceptProfileProposal, proposeProfile } from './application/onboarding.js';
+import { unhandledExecutor, type CompiledStep } from './application/procedure-plan.js';
 import { startRunCommand } from './application/runs.js';
 import { submitSignal } from './application/signals.js';
 import { UsageError } from './errors.js';
@@ -12,11 +13,18 @@ import {
   GROUNDING_CHECK,
   NoopLock,
   OFFICIAL_CHECK,
+  PROPOSAL,
   SIGNAL_ENVELOPE,
   StubDefinitions,
+  StubScanner,
+  StubWorkspace,
   TEST_ENVELOPE,
+  WORKER_COMMAND,
   type TestPortsOverrides,
 } from './test-doubles.js';
+
+/** The reviewed bindings a delegating Procedure needs: the suite, and a worker. */
+const WORKER_PROFILE = { ...PROPOSAL, commands: { ...PROPOSAL.commands, worker: WORKER_COMMAND } };
 
 /**
  * `C06`'s proofs (ADR-0045), and the deterministic fault matrix the
@@ -37,11 +45,11 @@ import {
  * | `inference` step with **no preceding command**        | "refuses an inference step that reads a report no step produced"  |
  * | `check` step whose **predecessor is missing**         | two tests — the command report, and the agent answer              |
  * | Any structural refusal **after `run.started`**        | "fails the Run closed when a definition changes under the plan"   |
- * | A **sixth executor kind**, at type level              | the type-level fixture, which lands with the handler table itself |
+ * | A **sixth executor kind**, at type level              | "the handler table is closed over the compiled union"             |
  * | The same invalid dataflow, **both Procedure kinds**   | "refuses the same invalid dataflow identically, whoever owns it"  |
  *
  * The fourth row is stated at the type level or not at all — a runtime test
- * cannot fail for a compile-time reason — so it arrives in the same commit as
+ * cannot fail for a compile-time reason — so it arrived in the same commit as
  * the closed table it is about, and it is green from that moment. Saying so is
  * the honest report rather than an omission.
  */
@@ -126,11 +134,24 @@ const GROUNDING_WITHOUT_INFERENCE = procedure('project.grounding-without-inferen
   GROUNDING_STEP,
 ]);
 
-/** The valid shape the seam below starts from: command, inference, grounding Check. */
-const GROUNDED_INFERENCE = procedure('project.grounded-inference', 'project', [
+/**
+ * The valid shape the seam below starts from, and the one mutable thing in this
+ * file: a delegation step's `brief_ref`, which the executor resolves through a
+ * map the plan built from the compiled steps. Changing it after the plan is
+ * compiled is a structural defect the compiler cannot have seen.
+ */
+const MOVING_BRIEF_REF = { briefId: 'project.stand-in', version: '1.0.0' };
+
+const DELEGATING = procedure('project.delegate-then-verify', 'project', [
+  {
+    stepId: 'delegate',
+    title: 'Delegate to the declared worker',
+    executor: 'delegation',
+    workerRef: 'worker',
+    briefRef: MOVING_BRIEF_REF,
+  },
   COMMAND_STEP,
-  INFERENCE_STEP,
-  GROUNDING_STEP,
+  DECLARED_TEST_STEP,
 ]);
 
 // ------------------------------------------------------------------ seams --
@@ -264,7 +285,7 @@ describe('C06: a Procedure whose dataflow cannot execute never starts a Run', ()
     const error = await refusal(start(ports, caseId, INFERENCE_WITHOUT_COMMAND));
 
     expect(error.exitCode).toBe(2);
-    expect(error.message).toMatch(/preceding command/);
+    expect(error.message).toMatch(/no command step precedes it/);
     // Refused **before** `run.started`: the ledger gained nothing beyond the
     // sweep it was owed, and it was owed none.
     expect(await typesOf(ports)).toEqual(before);
@@ -279,7 +300,7 @@ describe('C06: a Procedure whose dataflow cannot execute never starts a Run', ()
     const error = await refusal(start(ports, caseId, CHECK_WITHOUT_COMMAND));
 
     expect(error.exitCode).toBe(2);
-    expect(error.message).toMatch(/preceding command/);
+    expect(error.message).toMatch(/no command step precedes it/);
     expect(await typesOf(ports)).toEqual(before);
     expect(await startedWithNoOutcome(ports)).toEqual([]);
   });
@@ -296,7 +317,7 @@ describe('C06: a Procedure whose dataflow cannot execute never starts a Run', ()
     const error = await refusal(start(ports, caseId, GROUNDING_WITHOUT_INFERENCE));
 
     expect(error.exitCode).toBe(2);
-    expect(error.message).toMatch(/answer/);
+    expect(error.message).toMatch(/no inference step precedes it/);
     expect(await typesOf(ports)).toEqual(before);
     expect(await startedWithNoOutcome(ports)).toEqual([]);
   });
@@ -341,25 +362,28 @@ describe('C06: product-owned and project-owned Procedures compile the same way',
 
 describe('C06: a structural refusal after `run.started` is a recorded outcome', () => {
   it('fails the Run closed when a definition changes under the compiled plan', async () => {
-    // The seam is a lying definition: the grounding Check resolves with the
-    // evidence source it declares, the compiler judges the Procedure against
-    // it, and then — at the instant the writer lock is first taken, after the
-    // plan is compiled and before the executor reaches the step — the object
-    // says it reads something else. That is a structural defect the compiler
-    // cannot have seen, forged into a Run that has already started.
-    const lying: CheckDefinition = { ...GROUNDING_CHECK };
+    // The seam is a definition that moves: the Brief the delegation step names
+    // is accepted and resolves, the plan builds its Brief map from the compiled
+    // steps, and then — at the instant the writer lock is first taken, after the
+    // plan is compiled and before the executor reaches the step — the step names
+    // a different Brief. That is a structural defect the compiler cannot have
+    // seen, forged into a Run that has already started.
     const base = await acceptedProject({
-      definitions: definitionsFor(GROUNDED_INFERENCE, [OFFICIAL_CHECK, lying]),
+      definitions: definitionsFor(DELEGATING),
+      scanner: new StubScanner(WORKER_PROFILE),
+      workspace: new StubWorkspace(),
     });
-    const caseId = await readyCase(base, DECLARES_GROUNDING);
+    const caseId = await readyCase(base, DECLARES_TEST);
     const ports: ApplicationPorts = {
       ...base,
       lock: new SeamedLock(new NoopLock(), () => {
-        lying.evidenceSource = 'preceding-delegation-diff';
+        // The record is bytes and a test double may lie about them. The cast is
+        // the lie: nothing in the product mutates a loaded definition.
+        (MOVING_BRIEF_REF as { briefId: string }).briefId = 'project.never-accepted';
       }),
     };
 
-    const result = await start(ports, caseId, GROUNDED_INFERENCE);
+    const result = await start(ports, caseId, DELEGATING);
 
     // The Run started, so it is a Run, and a Run says how it ended.
     expect(result.execution).toBe('failed');
@@ -367,5 +391,63 @@ describe('C06: a structural refusal after `run.started` is a recorded outcome', 
     expect(types).toContain('run.started');
     expect(types).toContain('run.failed');
     expect(await startedWithNoOutcome(ports)).toEqual([]);
+  });
+});
+
+// ------------------------------------------------ the closed handler table --
+
+/**
+ * **The table is closed over the compiled union, and this is what says so.**
+ *
+ * A sixth executor kind added to {@link CompiledStep} makes this record miss a
+ * key, and `pnpm typecheck` fails at this line — which is the whole claim
+ * ADR-0045 D-E makes. A runtime test cannot fail for a compile-time reason, so
+ * it is stated at the type level or not at all.
+ */
+const EXECUTOR_KINDS: Record<CompiledStep['executor'], true> = {
+  command: true,
+  delegation: true,
+  inference: true,
+  check: true,
+  publish: true,
+};
+
+/**
+ * The negative half, and a faithful miniature of the executor loop's own tail: a
+ * widened union reaches the last arm, and `unhandledExecutor` takes `never`. The
+ * `@ts-expect-error` **is** the assertion — take the exhaustiveness away and this
+ * line stops erroring, and `pnpm typecheck` fails because an expected error did
+ * not occur.
+ */
+function dispatchWidened(
+  step: CompiledStep | { readonly executor: 'sixth-executor-kind' },
+): string {
+  if (
+    step.executor === 'command' ||
+    step.executor === 'delegation' ||
+    step.executor === 'inference' ||
+    step.executor === 'check' ||
+    step.executor === 'publish'
+  ) {
+    return step.executor;
+  }
+  // @ts-expect-error - a sixth executor kind is not assignable to `never`
+  return unhandledExecutor(step);
+}
+
+describe('C06: the handler table is closed over the compiled union', () => {
+  it('names exactly the five executor kinds the product ships', () => {
+    expect(Object.keys(EXECUTOR_KINDS).sort()).toEqual([
+      'check',
+      'command',
+      'delegation',
+      'inference',
+      'publish',
+    ]);
+  });
+
+  it('names the step it could not handle, rather than skipping it in silence', () => {
+    expect(dispatchWidened({ executor: 'command' } as CompiledStep)).toBe('command');
+    expect(dispatchWidened({ executor: 'sixth-executor-kind' })).toMatch(/no handler claims/);
   });
 });

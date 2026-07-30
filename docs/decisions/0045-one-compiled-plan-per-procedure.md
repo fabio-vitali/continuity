@@ -34,10 +34,10 @@ and it stops there. Two more rules exist only as `throw` statements inside the
 executor loop, reached **after** `run.started` has been appended:
 
 > `Step "…" reads the preceding command's report, but it has no preceding
-> command step.` — `runs.ts:1136-1142`
+command step.` — `runs.ts:1136-1142`
 
 > `Check … reads the preceding command's report, but step "…" has no preceding
-> command step.` — `runs.ts:1273-1279`
+command step.` — `runs.ts:1273-1279`
 
 Both throw `UsageError`. A `UsageError` escaping `startRunCommand` is not a
 failed Run: it is a command that could not be carried out, exit 2, **and a
@@ -49,7 +49,7 @@ did not die. The ledger says something that is not true.
 A third rule has the same shape and no assertion anywhere:
 
 > `Check … reads the preceding agent step's answer, but step "…" has no
-> preceding agent step.` — `runs.ts:1280-1286`
+preceding agent step.` — `runs.ts:1280-1286`
 
 And the dispatch itself is open at the bottom. The loop is a chain of `if`s
 ending
@@ -115,13 +115,13 @@ export type StepProduct = 'command-stdout' | 'agent-answer' | 'delegation-diff';
 
 and the whole rule set is one table, one row per executor:
 
-| Executor     | Reads                              | Produces           | Effect                   | Continuation |
-| ------------ | ---------------------------------- | ------------------ | ------------------------ | ------------ |
-| `command`    | —                                  | `command-stdout`   | `none`                   | redone       |
-| `delegation` | —                                  | `delegation-diff`  | `none`                   | refused      |
-| `inference`  | its own `evidence_ref`             | `agent-answer`     | `none`                   | replayed     |
-| `check`      | the Check's `evidence_source`      | —                  | `none`                   | redone       |
-| `publish`    | — (its subject is the candidate)   | —                  | `external-publication`   | refused      |
+| Executor     | Reads                            | Produces          | Effect                 | Continuation |
+| ------------ | -------------------------------- | ----------------- | ---------------------- | ------------ |
+| `command`    | —                                | `command-stdout`  | `none`                 | redone       |
+| `delegation` | —                                | `delegation-diff` | `none`                 | refused      |
+| `inference`  | its own `evidence_ref`           | `agent-answer`    | `none`                 | replayed     |
+| `check`      | the Check's `evidence_source`    | —                 | `none`                 | redone       |
+| `publish`    | — (its subject is the candidate) | —                 | `external-publication` | refused      |
 
 **The rule.** A step that reads product _P_ compiles only when some **earlier**
 step in the same definition produces _P_. The compiled step then names that
@@ -158,14 +158,14 @@ can rot out of agreement with the one it depends on.
 
 ## D-C. What becomes knowable at review time, and what already was
 
-| Rule                                                     | Before                                   | After                                  |
-| -------------------------------------------------------- | ---------------------------------------- | -------------------------------------- |
-| A `check` step reading a delegation diff needs one       | acceptance and preflight (ADR-0035 D-F)  | the compiler, unchanged in effect      |
-| A publish step: at most one, last, delegation before it  | acceptance and preflight (ADR-0029 D-C)  | the compiler, unchanged in effect      |
-| Every `command_ref` and `worker_ref` is bound            | acceptance and preflight (ADR-0025 D-A)  | the compiler, unchanged in effect      |
-| An `inference` step needs a preceding command            | **mid-Run, after `run.started`**         | **the compiler, before `run.started`** |
-| A `check` step reading a command report needs one        | **mid-Run, after `run.started`**         | **the compiler, before `run.started`** |
-| A `check` step reading an agent answer needs one         | **nowhere at all**                       | **the compiler, before `run.started`** |
+| Rule                                                    | Before                                  | After                                  |
+| ------------------------------------------------------- | --------------------------------------- | -------------------------------------- |
+| A `check` step reading a delegation diff needs one      | acceptance and preflight (ADR-0035 D-F) | the compiler, unchanged in effect      |
+| A publish step: at most one, last, delegation before it | acceptance and preflight (ADR-0029 D-C) | the compiler, unchanged in effect      |
+| Every `command_ref` and `worker_ref` is bound           | acceptance and preflight (ADR-0025 D-A) | the compiler, unchanged in effect      |
+| An `inference` step needs a preceding command           | **mid-Run, after `run.started`**        | **the compiler, before `run.started`** |
+| A `check` step reading a command report needs one       | **mid-Run, after `run.started`**        | **the compiler, before `run.started`** |
+| A `check` step reading an agent answer needs one        | **nowhere at all**                      | **the compiler, before `run.started`** |
 
 Three rows move and one is new. Nothing is loosened: every refusal that exists
 today still refuses, by the same name and at the same exit code, and three of
@@ -263,13 +263,13 @@ its preflight. Each of those is a `throw new UsageError` today. Each becomes
 
 The difference, stated plainly:
 
-| | Before | After |
-| --- | --- | --- |
-| The ledger | `run.started`, then nothing | `run.started`, then `run.failed` |
-| The Run's execution | `pending`, later swept to `interrupted` | `failed`, immediately and truthfully |
-| What the sweep says | _a process that died_ — which is false | nothing; there is nothing to sweep |
-| Exit code | 2 | 1 |
-| `continuity inspect run` | a Run that never ended | a Run that failed, with its reason and its step |
+|                          | Before                                  | After                                           |
+| ------------------------ | --------------------------------------- | ----------------------------------------------- |
+| The ledger               | `run.started`, then nothing             | `run.started`, then `run.failed`                |
+| The Run's execution      | `pending`, later swept to `interrupted` | `failed`, immediately and truthfully            |
+| What the sweep says      | _a process that died_ — which is false  | nothing; there is nothing to sweep              |
+| Exit code                | 2                                       | 1                                               |
+| `continuity inspect run` | a Run that never ended                  | a Run that failed, with its reason and its step |
 
 **The exit code moves from 2 to 1 on those paths, and that is the right answer
 rather than an accepted cost.** Exit 2 means _the command could not be carried
@@ -329,13 +329,13 @@ to move, this design would be wrong.
 
 The program wrote `C06`'s five rows before this session started.
 
-| Row                                                             | Disposition                                                                                                                        |
-| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `inference` step with **no preceding command**                  | Red first. Today the Run starts and the step throws; after, the compiler refuses before `run.started`.                              |
-| `check` step whose **predecessor is missing**                   | Red first, in both forms — a command report with no command, and an agent answer with no inference step.                            |
-| Any structural refusal **after `run.started`**                  | Routed through `failRun` (D-F). Proven by a deterministic seam that forges the defect into a Run that has already started.          |
-| A **sixth executor kind**, at type level                        | A `@ts-expect-error` fixture that fails `pnpm typecheck` if the handler table stops being closed.                                   |
-| The **same invalid dataflow**, product-owned and project-owned  | One compiler, one refusal. Compared by exit code and reason code, and by the ledger delta.                                          |
+| Row                                                            | Disposition                                                                                                                |
+| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `inference` step with **no preceding command**                 | Red first. Today the Run starts and the step throws; after, the compiler refuses before `run.started`.                     |
+| `check` step whose **predecessor is missing**                  | Red first, in both forms — a command report with no command, and an agent answer with no inference step.                   |
+| Any structural refusal **after `run.started`**                 | Routed through `failRun` (D-F). Proven by a deterministic seam that forges the defect into a Run that has already started. |
+| A **sixth executor kind**, at type level                       | A `@ts-expect-error` fixture that fails `pnpm typecheck` if the handler table stops being closed.                          |
+| The **same invalid dataflow**, product-owned and project-owned | One compiler, one refusal. Compared by exit code and reason code, and by the ledger delta.                                 |
 
 ## Fail-first proofs, in order
 
@@ -367,7 +367,7 @@ publication reconciliation (`C08`), no continuation work (`C09`), no narrowing o
 `ApplicationPorts` (`C10`), no typed explanations (`C11`), no shared
 reviewed-artifact mechanics (`C12`). No scenario porting — the backlog is guard
 19's list. No new reason code, exit-code meaning, event, schema, CLI verb or
-flag. No change to what any step *does* once it runs.
+flag. No change to what any step _does_ once it runs.
 
 ## Consequences
 

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { acceptCaseCommand, openCaseFromProposal } from './application/cases.js';
 import { acceptProfileProposal, proposeProfile } from './application/onboarding.js';
-import { assertDelegationEvidenceRules } from './application/procedures.js';
+import { compileProcedure } from './application/procedure-plan.js';
 import { startRunCommand } from './application/runs.js';
 import { submitSignal } from './application/signals.js';
 import type { ApplicationPorts } from './ports.js';
@@ -22,12 +22,29 @@ import {
   WORKER_COMMAND,
 } from './test-doubles.js';
 
-/** The evidence source of every Check this fixture knows about. */
-const EVIDENCE_SOURCES = (checkId: string): string | undefined =>
+/** Every Check this fixture knows about, as the compiler resolves them. */
+const CHECKS = (checkId: string) =>
   ({
-    [SCOPE_CHECK.checkId]: 'preceding-delegation-diff',
-    [OFFICIAL_CHECK.checkId]: 'preceding-command-stdout',
+    [SCOPE_CHECK.checkId]: { definition: SCOPE_CHECK, digest: `sha256:${'a'.repeat(64)}` },
+    [OFFICIAL_CHECK.checkId]: { definition: OFFICIAL_CHECK, digest: `sha256:${'b'.repeat(64)}` },
   })[checkId];
+
+/** The reviewed bindings the delegating fixture needs: the suite, and a worker. */
+const BOUND = { ...PROPOSAL.commands, worker: WORKER_COMMAND };
+
+/**
+ * The one compiler, driven the way the acceptance path drives it. Until `C06`
+ * these assertions called `assertDelegationEvidenceRules` directly; the rule it
+ * held is now one row of the dataflow table (ADR-0045 D-B) and the refusal is
+ * the compiler's.
+ */
+const compile = (definition: ProcedureDefinition, checks: typeof CHECKS = CHECKS) =>
+  compileProcedure({
+    definition,
+    commands: BOUND,
+    checks,
+    consequence: 'so it was not accepted',
+  });
 
 const scopeCheckStep = {
   stepId: 'evaluate-change-scope',
@@ -54,56 +71,32 @@ describe('a scope Check is refused where it could never be evaluated', () => {
   if (!delegateStep || !commandStep || !declaredTestStep) throw new Error('fixture drift');
 
   it('refuses a scope Check with no delegation step before it, naming the Procedure and the step', () => {
-    expect(() =>
-      assertDelegationEvidenceRules(
-        withSteps([commandStep, declaredTestStep, scopeCheckStep]),
-        EVIDENCE_SOURCES,
-        'so it was not accepted',
-      ),
-    ).toThrow(/step "evaluate-change-scope"/);
-    expect(() =>
-      assertDelegationEvidenceRules(
-        withSteps([commandStep, scopeCheckStep]),
-        EVIDENCE_SOURCES,
-        'so it was not accepted',
-      ),
-    ).toThrow(/no delegation step precedes it/);
+    expect(() => compile(withSteps([commandStep, declaredTestStep, scopeCheckStep]))).toThrow(
+      /step "evaluate-change-scope"/,
+    );
+    expect(() => compile(withSteps([commandStep, scopeCheckStep]))).toThrow(
+      /reads what no earlier step produces/,
+    );
   });
 
   it('refuses a delegation step that comes after the Check rather than before it', () => {
-    expect(() =>
-      assertDelegationEvidenceRules(
-        withSteps([scopeCheckStep, delegateStep]),
-        EVIDENCE_SOURCES,
-        'so it was not accepted',
-      ),
-    ).toThrow(/no delegation step precedes it/);
+    expect(() => compile(withSteps([scopeCheckStep, delegateStep]))).toThrow(
+      /reads what no earlier step produces/,
+    );
   });
 
   it('accepts the shape it means: delegate, then judge what was delegated', () => {
     expect(() =>
-      assertDelegationEvidenceRules(
-        withSteps([delegateStep, commandStep, declaredTestStep, scopeCheckStep]),
-        EVIDENCE_SOURCES,
-        'so it was not accepted',
-      ),
+      compile(withSteps([delegateStep, commandStep, declaredTestStep, scopeCheckStep])),
     ).not.toThrow();
   });
 
   it('says nothing about a Check that reads something else', () => {
-    expect(() =>
-      assertDelegationEvidenceRules(
-        withSteps([commandStep, declaredTestStep]),
-        EVIDENCE_SOURCES,
-        'so it was not accepted',
-      ),
-    ).not.toThrow();
+    expect(() => compile(withSteps([commandStep, declaredTestStep]))).not.toThrow();
   });
 
   it('leaves an unresolvable Check to the rule that already refuses it by name', () => {
-    expect(() =>
-      assertDelegationEvidenceRules(withSteps([scopeCheckStep]), () => undefined, 'so it refused'),
-    ).not.toThrow();
+    expect(() => compile(withSteps([scopeCheckStep]), () => undefined)).not.toThrow();
   });
 });
 

@@ -15,11 +15,8 @@ import { pollTracker } from './application/tracker.js';
 import { acceptProfileProposal, previewProfile, proposeProfile } from './application/onboarding.js';
 import { readState } from './application/context.js';
 import { requireAcceptedProfile, withReadSession } from './application/read-session.js';
-import {
-  acceptProjectProcedure,
-  assertWorkerRefsBound,
-  TEST_COMMAND_REF,
-} from './application/procedures.js';
+import { assertWorkerRefsBound, TEST_COMMAND_REF } from './application/procedure-plan.js';
+import { acceptProjectProcedure } from './application/procedures.js';
 import {
   explainRun,
   inspectCase,

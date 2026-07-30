@@ -64,14 +64,19 @@ export {
 } from './application/briefs.js';
 export {
   acceptProjectProcedure,
-  assertCommandRefsBound,
-  assertPublishStepRules,
-  assertWorkerRefsBound,
-  TEST_COMMAND_REF,
   type AcceptProcedureInput,
   type AcceptProcedureResult,
   type ProjectProcedureValidator,
 } from './application/procedures.js';
+export {
+  assertCommandRefsBound,
+  assertPublishStepRules,
+  assertWorkerRefsBound,
+  compileProcedure,
+  TEST_COMMAND_REF,
+  type CompiledProcedure,
+  type CompiledStep,
+} from './application/procedure-plan.js';
 export {
   explainRun,
   inspectCase,

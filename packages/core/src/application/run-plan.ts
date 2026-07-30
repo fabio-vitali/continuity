@@ -18,13 +18,8 @@ import type { ProjectionState, RunState } from '../projection.js';
 import { publishedCandidateUnder, readPublishGrant, type PublishGrant } from '../publication.js';
 import { candidateBranch, candidateRef } from '../publication-text.js';
 
+import { compileProcedure, type CompiledProcedure } from './procedure-plan.js';
 import { withReadSession } from './read-session.js';
-import {
-  assertCommandRefsBound,
-  assertDelegationEvidenceRules,
-  assertPublishStepRules,
-  assertWorkerRefsBound,
-} from './procedures.js';
 import { deriveResumePlan, requireRunToResume, type ResumePlan } from './resume-plan.js';
 
 /**
@@ -140,6 +135,12 @@ export interface ResolvedRunPlan {
   readonly signalId: string;
   /** Digest-pinned: the bytes that will run, and the digest the record will cite. */
   readonly procedure: ResolvedDefinition<ProcedureDefinition>;
+  /**
+   * The step half, closed and typed: what each step is, what it reads, what it
+   * produces, what it may affect, and what a continuation does with it. It is
+   * the only thing the executor loop reads about what to do (ADR-0045 D-A).
+   */
+  readonly compiled: CompiledProcedure;
   readonly checkDefinitions: ReadonlyMap<string, ResolvedDefinition<CheckDefinition>>;
   readonly briefs: ReadonlyMap<string, ResolvedBrief>;
   /** The reviewed binding this attempt runs under: its mode, and its command bounds. */
@@ -437,28 +438,43 @@ export async function resolveRunPlan(
         })
       : null;
 
-    // Re-resolved at every Run, not only at acceptance: a later profile version
-    // may have dropped a binding this Procedure still references.
-    assertCommandRefsBound(procedure.definition, profile.commands, 'so the Run cannot start');
-    assertWorkerRefsBound(procedure.definition, profile.commands, 'so the Run cannot start');
-    // The publish step's own rules, re-checked here for the same reason: a later
-    // Profile or a hand-edited file can move (ADR-0029 D-C). It covers a
-    // product-shipped Procedure too, which the acceptance path never sees.
-    assertPublishStepRules(procedure.definition, 'so the Run cannot start');
+    // **The authority rule that makes the compiler's Check lookup total.** The
+    // Case declares every Check the Procedure evaluates — it needs a Case, so it
+    // is not the compiler's — and asking it here rather than further down is what
+    // lets every compiled `check` step carry a real evidence source. The order it
+    // moved within is layer 1, where refusal order is unspecified by design
+    // (`invariant-matrix.md` §3).
+    assertProcedureChecksAreDeclared(procedure.definition, checkDefinitions);
+
+    // **One compiler, both Procedure kinds** (ADR-0045 D-A). Bound commands,
+    // bound workers, the publish step's three rules and the whole dataflow, in
+    // one call — re-judged at every Run and not only at acceptance, because a
+    // later Profile version may have dropped a binding this Procedure still
+    // references and a product-shipped Procedure is never accepted at all.
+    const compiled = compileProcedure({
+      definition: procedure.definition,
+      commands: profile.commands,
+      checks: (checkId, version) => checkDefinitions.get(`${checkId}@${version}`),
+      consequence: 'so the Run cannot start',
+    });
 
     // Every Brief a delegation step names is resolved here, before the Run
     // record exists: a Brief that was never accepted, or whose bytes no longer
     // hash to the digest the acceptance recorded, refuses by name exactly as a
     // drifted Procedure does — and it refuses before anything is written
-    // (ADR-0025 D-B).
+    // (ADR-0025 D-B). Driven from the compiled plan, so the map it builds is
+    // complete for the steps that will run, by construction.
     const briefs = new Map<string, ResolvedBrief>();
-    const delegates = procedure.definition.steps.some((step) => step.executor === 'delegation');
-    const publishes = procedure.definition.steps.some((step) => step.executor === 'publish');
-    for (const step of procedure.definition.steps) {
+    const delegates = compiled.steps.some((step) => step.executor === 'delegation');
+    const publishes = compiled.steps.some((step) => step.executor === 'publish');
+    for (const step of compiled.steps) {
       if (step.executor !== 'delegation') continue;
-      const key = `${step.briefRef.briefId}@${step.briefRef.version}`;
+      const key = `${step.step.briefRef.briefId}@${step.step.briefRef.version}`;
       if (briefs.has(key)) continue;
-      briefs.set(key, await ports.briefs.loadBrief(step.briefRef.briefId, step.briefRef.version));
+      briefs.set(
+        key,
+        await ports.briefs.loadBrief(step.step.briefRef.briefId, step.step.briefRef.version),
+      );
     }
 
     // The diff-capture target is judged before anything runs, so a refusal can
@@ -473,19 +489,6 @@ export async function resolveRunPlan(
       }
       await ports.workspace.assertCaptureTarget(input.diffOut);
     }
-
-    assertProcedureChecksAreDeclared(procedure.definition, checkDefinitions);
-    // The same rule the acceptance path applies, re-applied here for the same
-    // reason every other definition rule is (ADR-0035 D-F). It covers a
-    // product-shipped Procedure too, which the acceptance path never sees. The
-    // Case declares every Check the Procedure evaluates — the assertion above is
-    // what makes that true — so the resolved map is a complete lookup.
-    assertDelegationEvidenceRules(
-      procedure.definition,
-      (checkId, version) =>
-        checkDefinitions.get(`${checkId}@${version}`)?.definition.evidenceSource,
-      'so the Run cannot start',
-    );
 
     // What this attempt runs against, read where every other child process now
     // runs: outside the lock. Observational, and ADR-0044 D-E is the argument.
@@ -520,6 +523,7 @@ export async function resolveRunPlan(
         caseRecord: openingCase.record,
         signalId: originSignalId,
         procedure,
+        compiled,
         checkDefinitions,
         briefs,
         profile,
