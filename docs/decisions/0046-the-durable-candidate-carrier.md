@@ -384,20 +384,20 @@ without a new entry, and no new row is added.
 The program wrote `C07`'s thirteen rows before this session started. None is
 removed.
 
-| Row                                      | Disposition                                                                                                                                                                        |
-| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Kill after the bundle, before the append | The file exists; no `delegation_result.candidate` names its digest; the retention split classifies it as an orphan; the collector leaves it inside the grace and removes it after. |
-| Kill after the append                    | The identity is on the record and a fresh adapter restores from it.                                                                                                                |
-| Restore: alter one byte                  | `candidate-artifact-altered`, before any clone is made.                                                                                                                            |
-| Restore: truncate the bundle             | `candidate-artifact-unverifiable` — and the proof records the **truncated** bytes' digest, so layer 2 passes and layer 3 is the one that speaks (D-F).                             |
-| Restore: delete the bundle               | `candidate-artifact-missing`; the delegated work is redone, exactly as today.                                                                                                      |
-| Restore: the base revision is gone       | `candidate-base-revision-missing`, before any clone: a refusal, not a partial restore.                                                                                             |
-| Creation: per-artifact cap               | The step is recorded, the Run fails closed at `candidate-artifact-not-stored`, no publication, no `.bundle` at a content-addressed name.                                           |
-| Creation: directory-total cap            | Same.                                                                                                                                                                              |
-| Creation: permission denied              | Same.                                                                                                                                                                              |
-| Creation: interrupted atomic write       | Only a staging file exists; no `.bundle` at a content-addressed name; the staging file is itself collectable after the grace.                                                      |
-| Full loss                                | A real delegated Run at the packed CLI, the clone disposed by the Run itself, and a fresh process holding the identical commit sha.                                                |
-| Substitution                             | A consumer-controlled ref at the candidate ref's own name, carrying a different commit, does not survive the forced refspec and the sha comparison.                                |
+| Row                                      | Disposition                                                                                                                                                                                                                        |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Kill after the bundle, before the append | The file exists; no `delegation_result.candidate` names its digest; nothing needs it; and no restore is possible, because there is no recorded identity to ask for. The collector leaves it inside the grace and removes it after. |
+| Kill after the append                    | The identity is on the record and a fresh adapter restores from it.                                                                                                                                                                |
+| Restore: alter one byte                  | `candidate-artifact-altered`, before any clone is made.                                                                                                                                                                            |
+| Restore: truncate the bundle             | `candidate-artifact-unverifiable` — and the proof records the **truncated** bytes' digest, so layer 2 passes and layer 3 is the one that speaks (D-F).                                                                             |
+| Restore: delete the bundle               | `candidate-artifact-missing`; the delegated work is redone, exactly as today.                                                                                                                                                      |
+| Restore: the base revision is gone       | `candidate-base-revision-missing`, before any clone: a refusal, not a partial restore.                                                                                                                                             |
+| Creation: per-artifact cap               | The step is recorded, the Run fails closed at `candidate-artifact-not-stored`, no publication, no `.bundle` at a content-addressed name.                                                                                           |
+| Creation: directory-total cap            | Same.                                                                                                                                                                                                                              |
+| Creation: permission denied              | Same.                                                                                                                                                                                                                              |
+| Creation: interrupted atomic write       | Only a staging file exists; no `.bundle` at a content-addressed name; the staging file is itself collectable after the grace.                                                                                                      |
+| Full loss                                | A real delegated Run at the packed CLI, the clone disposed by the Run itself, and a fresh process holding the identical commit sha.                                                                                                |
+| Substitution                             | A consumer-controlled ref at the candidate ref's own name, carrying a different commit, does not survive the forced refspec and the sha comparison.                                                                                |
 
 ## Fail-first proofs, in order
 
@@ -432,3 +432,114 @@ executor kind. No SQLite, supervisor, queue, daemon, scheduler, reaper, MCP,
 plugin, generic Effect Broker, or provider generalization. No new Profile field
 and no schema move for a limit. No scenario porting — the backlog is guard 19's
 list. **No provider write of any kind.**
+
+## Consequences
+
+### What is true after this session
+
+**The exact candidate a delegated Run produced survives process death and the
+deletion of the standalone clone.** It is proven where it matters most: consumer
+scenario `o` runs a real delegated, verified, publishing Run at the packed CLI
+against a fixture provider, the Run disposes its own clone before it returns, and
+a **separate OS process** — given the consumer's path, the recorded digest and
+the recorded ref, and nothing else — reconstructs the identical commit sha and
+the identical tree.
+
+| Proof                                                     | On the baseline                                             | Now                                                                        |
+| --------------------------------------------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------- |
+| A publishing delegated Run leaves a durable candidate     | Nothing at all: no directory, no artifact, no record of one | One `.bundle` at its own digest, mode `0600`, named by the delegation step |
+| A fresh process reconstructs it (packed CLI)              | Impossible; the commit exists nowhere                       | The identical sha and the identical tree                                   |
+| A fresh adapter restores it (real git)                    | No such method                                              | The identical sha, the identical tree, the base as its only parent         |
+| One altered byte                                          | —                                                           | `candidate-artifact-altered`, before any clone                             |
+| A bundle git cannot use, digest intact                    | —                                                           | `candidate-artifact-unverifiable`                                          |
+| A deleted artifact                                        | —                                                           | `candidate-artifact-missing`; the work is redone                           |
+| A base revision that has left the repository              | —                                                           | `candidate-base-revision-missing`, before any clone                        |
+| Either cap, or a directory that cannot be written         | —                                                           | The step is recorded, the Run fails closed, nothing is published           |
+| A consumer-controlled ref at the candidate ref's own name | —                                                           | Does not stand in; the restored workspace holds the recorded commit        |
+
+**The numbers.** `pnpm test:consumer` is **693/693**, up from the 686 floor
+`C01` set; the tap lane is **715**, up from 686. `pnpm demo` is **1,562 lines at
+the baseline and 1,562 at this branch, and after normalizing identifiers,
+digests, timestamps, ports, paths, pids and durations the diff is empty** — the
+normalizer was validated first by running the baseline twice and requiring the
+two normalized captures to be identical, and it caught one rule it needed (the
+narration abbreviates a digest to sixteen characters and an ellipsis). Guards stay
+at **nineteen**; `pnpm test:runner-arc` is 65/65 across seven branches;
+`pnpm test:e2e` and `pnpm build` are green. **One contract version moved**, named
+in D-J, and `pnpm contracts:check` reporting it is the intended result.
+
+**The complexity delta.** `ApplicationPorts` still has 23 members; the
+`DelegatedWorkspacePort` grows from 7 methods to 10, which `C10` will narrow.
+Reason codes go from 25 to **30**, and D-F and D-I argue each of the five against
+the matrix row that needs it. One new internal module
+(`application/candidates.ts`, 90 lines, pure). One new path under `.continuity/`.
+Full ledger replays per command: **unchanged** — the collector reads the
+projection the write session already holds. **The measured cost of collection is
+3.4 microseconds per write session** when the directory does not exist, which is
+every consumer that has never published, so a Run performing eight write sessions
+pays 28 microseconds; the demo is 82.65 s at the baseline and 82.80 s here, which
+is noise. Observation 5's measurement obligation is discharged with that number.
+
+**Invariant 5 is what this session exercises, in the half it has never held —
+and only half of that half.** The artifact exists, it is verified, and it is
+provably sufficient. **Nothing continues from it**: `resume-plan.ts`'s allowlist
+did not move, and a delegated or publishing Procedure still refuses continuation
+by name. It demonstrates no other invariant; invariant 7 is still never
+demonstrated.
+
+### What remains false
+
+**R3 is half answered.** `C09` answers the other half, and only then may
+build-order step 8 be marked landed. **R2 and R5 are untouched.** R6 stays half
+answered by `C06`. V1 is still only started: **41 bespoke scenario drivers
+remain**. P1, P2 and P3 stay proposed until `C14`.
+
+**`restoreCandidate` is proven and not wired.** It is called by this session's
+proofs and by nothing in the production path, because the only production caller
+is a continuation and continuations of delegated Procedures refuse by name. That
+is `C09`'s. Landing the write half alone would have landed an artifact nobody had
+shown to be sufficient, which is what the exit gate refuses.
+
+**Nothing shows the artifact on any surface.** Not `explainRun`, not Studio, not
+the CLI readout, not the demo — which is why the demo diff is empty. D-F bounds
+what may ever be shown to digest, size and identity; whether any of it is shown is
+`C11`'s.
+
+**Loss of the host is not covered and is not claimed.**
+
+### Deviations from the design checkpoint
+
+1. **The collector runs after the write session's lock is released, not in its
+   prologue.** ADR-0039 D-F says "at the start of a write session"; `C05` banked a
+   proof that the **whole** workspace port is unreachable while the writer lock is
+   held (`run-authority.test.ts`'s `FORBIDDEN_PORTS`), and a collector in the
+   prologue would have widened that to "unreachable except one method". Moving it
+   to the end also means the session's final state already contains whatever it
+   just appended. D-H carries the argument.
+2. **Retention lost a distinction, and the packed-CLI proof is what found it.**
+   The design had three classes — needed, finished, orphan — and released a
+   finished artifact at once. Scenario `o` then failed with the ledger naming a
+   digest and the directory holding nothing: an accepted event names its artifact
+   forever, so collecting the instant a Case completes makes "the record points at
+   nothing" ordinary rather than exceptional, which is the state D-F's atomicity
+   clause exists to prevent. One rule now — keep what the record needs, unlink
+   everything else once it is older than the grace — and an orphan and a finished
+   artifact are treated identically, because authorization is answered elsewhere.
+3. **The program's `C07` matrix has twelve rows, not thirteen.** The handoff says
+   thirteen twice. The rows are listed and satisfied above; none was removed, and
+   the count is the only thing that was wrong.
+4. **The truncation proof records the truncated bytes' own digest.** Written as
+   the matrix implies — truncate and keep the recorded digest — it would have been
+   the same proof as "alter one byte", because truncation changes the bytes. D-F
+   explains why that would have left layer 3 untested, and D-A records what `git
+bundle verify` actually does.
+5. **`candidateRetention` returns one list rather than two.** The design had it
+   answer with both "every digest the record names" and "the subset it needs"; the
+   first became unused in production the moment retention collapsed to one rule,
+   and a returned field nothing reads is the shape this repository removes. The
+   orphan property is asserted directly over the events, which is the record and
+   therefore the authority.
+6. **Checkpoints 4, 5 and 6 are one commit.** Creation, restore and collection are
+   what make the whole-loss proof green together, and committing them apart would
+   have meant committing a tree with a proof failing for a reason already
+   answered — the same judgment `C04`, `C05` and `C06` recorded.
