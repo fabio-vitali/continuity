@@ -128,17 +128,6 @@ import { engineScenario } from '../harness/scenarios.mjs';
 // one proof that the two ladders disagree (ADR-0040 D-C).
 import { narrateMultiConditionScenario, narrateWalkScenario } from './scenario-story.mjs';
 
-/**
- * Migration scaffolding for consolidation session `C01`, and nothing else.
- * `CONTINUITY_SCENARIO_ONLY` plays one scenario;
- * `CONTINUITY_SCENARIO_DRIVER` chooses the bespoke driver or the engine for a
- * scenario that currently has both. `tools/harness/prove-scenario-equivalence.mjs`
- * is the only caller, and **both variables are removed together with the bespoke
- * drivers** once that proof is green (ADR-0040 D-A).
- */
-const SCENARIO_ONLY = process.env['CONTINUITY_SCENARIO_ONLY'] || null;
-const SCENARIO_DRIVER = process.env['CONTINUITY_SCENARIO_DRIVER'] || 'engine';
-
 const say = (line = '') => console.log(line);
 
 const deviations = [];
@@ -172,198 +161,6 @@ function wrap(text, indent) {
   if (current) lines.push(current);
   return lines.map((line) => `${indent}${line}`).join('\n');
 }
-
-function playScenario(scenario, tarball) {
-  const consumer = prepareConsumer(`demo-${scenario.id}`, scenario.overlay);
-  gitInit(consumer, 'tiny-orders fixture');
-  const cli = installPackedArtifact(consumer, tarball);
-
-  const caseSpec = scenario.caseSpec ?? CASE;
-  const walk = walkTheCase(consumer, cli, caseSpec);
-  const result = walk.runResult;
-  const check = result.checks[0];
-  const commandStep = result.steps.find((step) => step.executor === 'command');
-  const agentStep = result.steps.find((step) => step.executor === 'inference');
-  const testCommand = JSON.parse(
-    readFileSync(join(consumer, '.continuity', 'profile.json'), 'utf8'),
-  ).commands.test.argv.join(' ');
-
-  say();
-  say(`── Scenario ${scenario.id.toUpperCase()} — ${scenario.headline}`);
-  say();
-  if (scenario.difference) {
-    say(wrap(scenario.difference, '  '));
-    say();
-  }
-
-  if (scenario.tellTheSetup) {
-    say(wrap(`A report arrives — Continuity calls it a Signal:`, '  '));
-    say(wrap(`"${SIGNAL_ENVELOPE.data.summary}"`, '    '));
-    say('  A Signal asks for attention. It is never allowed to change anything.');
-    say(wrap(`A person writes down what "done" means — that is a Case: ${caseSpec.title}.`, '  '));
-    say(wrap(`It is proven when: ${caseSpec.condition}`, '  '));
-    say('  The person accepts the Case. Nothing runs before a person agrees.');
-  } else if (scenario.tellTheCase) {
-    say(wrap(`The same Signal arrives, and a person writes a different Case:`, '  '));
-    say(wrap(`${caseSpec.title}.`, '    '));
-    say(wrap(`It is proven when: ${caseSpec.condition}`, '  '));
-    say('  The person accepts it. Nothing runs before a person agrees.');
-  } else {
-    say('  The same Signal arrives, the same person writes and accepts the same Case,');
-    say('  and authorises one Run — every step really happens again.');
-  }
-  say();
-  say('  One attempt is authorised. Continuity calls it a Run:');
-  say(`    it ran the project's own declared command: ${testCommand}`);
-  say(
-    `    that command exited ${commandStep.command_result.exit_code}` +
-      `${commandStep.command_result.exit_code === 0 ? ' — success, by the usual measure' : ''}.`,
-  );
-  if (agentStep) {
-    const context = agentStep.execution.composed_context;
-    say('    then it asked one question:');
-    say(wrap(`"${AGENT_OBJECTIVE}"`, '      '));
-    say(
-      wrap(
-        `No model was called. The answer was written by hand into ` +
-          `.continuity/recorded-answers.json and replayed by the catalogue entry ` +
-          `"${agentStep.execution.model_id}", so nothing was spent and nothing was invented ` +
-          `by a machine.`,
-        '      ',
-      ),
-    );
-    say(
-      wrap(
-        `It was shown only ${context.included
-          .map((slice) => slice.label.toLowerCase())
-          .join(' and ')} — not the project's source files, and not the report's ` +
-          `diagnostic blocks.`,
-        '      ',
-      ),
-    );
-    say(`    the answer named: ${agentStep.agent_result.answer.cited_assertions.join('; ')}`);
-  }
-  say(`    then Continuity checked the claim, and the check ${check.status}:`);
-  say(wrap(check.detail, '      '));
-  if (check.proof.length > 0) {
-    say(
-      `    it kept proof of exactly what it read: ` +
-        `${check.proof.map((proof) => `${proof.digest.slice(0, 23)}…`).join(', ')}`,
-    );
-  }
-  say();
-  say(`  Execution ${result.execution}; verification ${result.verification}.`);
-  say();
-
-  const touched = porcelain(consumer, { expand: true });
-  say(wrap(`git status in the example project reports: ${touched.join(', ')}`, '  '));
-  say('  Only .continuity/ was written. Tiny Orders itself is untouched.');
-
-  const label = `scenario ${scenario.id}`;
-  expect(
-    `${label} ends with verification ${scenario.expectedVerification}`,
-    result.verification === scenario.expectedVerification,
-  );
-  expect(`${label} exits ${scenario.expectedExit}`, walk.started.status === scenario.expectedExit);
-  expect(
-    `${label} check is ${scenario.expectedCheck}`,
-    check.reason_code === scenario.expectedCheck,
-  );
-  expect(
-    `${label} declared command exits ${scenario.expectedCommandExit}`,
-    commandStep.command_result.exit_code === scenario.expectedCommandExit,
-  );
-  expect(
-    `${label} writes only .continuity/ paths`,
-    touched.length > 0 && touched.every((path) => path.startsWith('.continuity')),
-  );
-  if (scenario.expectedCitations) {
-    expect(
-      `${label} replays the recorded answer without invoking a model`,
-      agentStep?.execution.model_id === 'recorded.no-model-invoked',
-    );
-    expect(
-      `${label} cites exactly what the committed file recorded`,
-      JSON.stringify(agentStep?.agent_result.answer.cited_assertions) ===
-        JSON.stringify(scenario.expectedCitations),
-    );
-    expect(
-      `${label} records no prompt, response, or reasoning`,
-      !/"(prompt|response|raw|raw_response|messages|completion|reasoning|thinking|chain_of_thought)"/.test(
-        JSON.stringify(agentStep),
-      ),
-    );
-  }
-
-  disposeConsumer(consumer);
-}
-
-const SCENARIOS = [
-  {
-    id: 'a',
-    headline: 'the declared test really runs, and passes',
-    difference: null,
-    tellTheSetup: true,
-    expectedVerification: 'passed',
-    expectedExit: 0,
-    expectedCheck: 'check-passed',
-    expectedCommandExit: 0,
-    overlay: null,
-  },
-  {
-    id: 'b',
-    headline: 'the declared test is skipped',
-    tellTheSetup: false,
-    difference:
-      `A fresh copy of the same project, with one difference: the test named ` +
-      `"${TEST_NAME}" has been marked as skipped, the way a hurried developer might ` +
-      'leave it.',
-    expectedVerification: 'failed',
-    expectedExit: 1,
-    expectedCheck: 'test-skipped',
-    expectedCommandExit: 0,
-    overlay: 'skipped-declared-test',
-  },
-  {
-    id: 'c',
-    headline: 'a step is answered from outside the product, and the answer holds up',
-    tellTheSetup: false,
-    tellTheCase: true,
-    difference:
-      'A third copy of the project, unchanged. This time the Case asks a different ' +
-      'question — not "does one named test pass?" but "which of this project\'s tests ' +
-      'actually stand behind this outcome?" That question is answered by a step outside ' +
-      'the product, and Continuity refuses to take the answer on trust.',
-    expectedVerification: 'passed',
-    expectedExit: 0,
-    expectedCheck: 'check-passed',
-    expectedCommandExit: 0,
-    overlay: 'grounded-agent-answer',
-    caseSpec: AGENT_CASE,
-    expectedCitations: [
-      'orders outbox dispatches once',
-      'orders outbox rejects an unknown message',
-    ],
-  },
-  {
-    id: 'd',
-    headline: 'the same step invents a test that does not exist',
-    tellTheSetup: false,
-    tellTheCase: false,
-    difference:
-      'A fourth copy, the same Case, and one difference in the answer: it names ' +
-      '"orders outbox retries a failed dispatch". That test does not exist. The name is ' +
-      'plausible, it is well formed, and it is wrong — which is exactly the shape a ' +
-      'confident invention takes.',
-    expectedVerification: 'failed',
-    expectedExit: 1,
-    expectedCheck: 'citation-ungrounded',
-    expectedCommandExit: 0,
-    overlay: 'invented-agent-answer',
-    caseSpec: AGENT_CASE,
-    expectedCitations: ['orders outbox dispatches once', 'orders outbox retries a failed dispatch'],
-  },
-];
 
 /**
  * The engine driver for a rung-1 scenario (ADR-0040 D-B): the drive is declared
@@ -677,133 +474,6 @@ function playScenarioF(tarball) {
   );
   expect(
     'scenario f writes only .continuity/ paths',
-    touched.length > 0 && touched.every((path) => path.startsWith('.continuity')),
-  );
-
-  disposeConsumer(consumer);
-}
-
-/**
- * Scenario G: a definition of done with several parts. The Case is not one line
- * on a command line but a file the project commits, naming three things that
- * must each be true. One is not, and Continuity names which — each part judged
- * on its own declared test, never on the first part's. The project fixes it and
- * the same definition of done verifies.
- */
-function playScenarioG(tarball) {
-  const consumer = prepareConsumer('demo-g', 'skipped-declared-test');
-  gitInit(consumer, 'tiny-orders fixture, with one test skipped');
-  const cli = installPackedArtifact(consumer, tarball);
-
-  cli(['init', '--accept', '--reason', 'reviewed-and-accepted']);
-  const signalId = JSON.parse(
-    cli(['signal', 'submit', '-', '--format', 'json'], { input: JSON.stringify(SIGNAL_ENVELOPE) })
-      .stdout,
-  ).signal.signal_id;
-
-  const proposalPath = writeCaseProposal(consumer, MULTI_CASE_PROPOSAL);
-  commit(consumer, 'commit the definition of done');
-
-  const openCaseFrom = () =>
-    JSON.parse(
-      cli(['case', 'open', '--from-signal', signalId, '--from', proposalPath, '--format', 'json'])
-        .stdout,
-    ).case.case_id;
-  const runCase = (caseId) =>
-    cli([
-      'run',
-      'start',
-      '--case',
-      caseId,
-      '--procedure',
-      MULTI_CASE_PROCEDURE,
-      '--format',
-      'json',
-    ]);
-
-  const caseA = openCaseFrom();
-  cli(['case', 'accept', caseA, '--reason', 'outcome-agreed']);
-  const startedA = runCase(caseA);
-  const resultA = JSON.parse(startedA.stdout);
-  const byConditionA = Object.fromEntries(
-    resultA.checks.map((check) => [check.completion_condition_ids[0], check]),
-  );
-  const failed = resultA.checks.find((check) => check.status === 'failed');
-
-  // The project fixes the skipped test and commits it, then asks for the same
-  // definition of done to be checked again.
-  cpSync(join(fixtureRoot, 'src', 'outbox.test.ts'), join(consumer, 'src', 'outbox.test.ts'));
-  commit(consumer, 'un-skip the declared test');
-  const caseB = openCaseFrom();
-  cli(['case', 'accept', caseB, '--reason', 'outcome-agreed']);
-  const startedB = runCase(caseB);
-  const resultB = JSON.parse(startedB.stdout);
-
-  say();
-  say('── Scenario G — a definition of done with several parts, one not yet true');
-  say();
-  say(
-    wrap(
-      'A seventh copy of the project, again with one test left skipped. This time the ' +
-        'definition of done is not one line but a file the project commits — three things that ' +
-        'must each be true, each naming the test that decides it:',
-      '  ',
-    ),
-  );
-  for (const condition of MULTI_CASE_PROPOSAL.completion_conditions) {
-    say(`    - ${condition.statement}  (test: "${condition.checks[0].params.test_name}")`);
-  }
-  say();
-  say('  Continuity checks the whole definition. Two parts held; one did not, and it');
-  say('  names exactly which, and why:');
-  say(wrap(`the part "${failed.completion_condition_ids[0]}" — ${failed.detail}`, '      '));
-  say(
-    wrap(
-      'It did not report "a check failed." Each part was judged on its own named test, so the ' +
-        'report is about the one part that was not true — the other two passed.',
-      '    ',
-    ),
-  );
-  say(`  Execution ${resultA.execution}; verification ${resultA.verification}.`);
-  say();
-  say('  The project un-skips that one test, commits the fix, and asks for the same');
-  say('  definition of done to be checked again:');
-  say('    all three parts held.');
-  say(`  Execution ${resultB.execution}; verification ${resultB.verification}.`);
-  say();
-  const touched = porcelain(consumer, { expand: true });
-  say(wrap(`git status in the example project reports: ${touched.join(', ')}`, '  '));
-  say('  Only .continuity/ was written. Tiny Orders itself is untouched.');
-
-  expect(
-    'scenario g evaluates each of the three conditions on its own parameters',
-    resultA.checks.length === 3 &&
-      resultA.checks.every(
-        (check) =>
-          check.completion_condition_ids.length === 1 &&
-          check.params.test_name ===
-            MULTI_CASE_PROPOSAL.completion_conditions.find(
-              (condition) => condition.condition_id === check.completion_condition_ids[0],
-            )?.checks[0].params.test_name,
-      ),
-  );
-  expect(
-    'scenario g blocks the first attempt and names the one false part',
-    resultA.verification === 'failed' &&
-      startedA.status === 1 &&
-      byConditionA['dispatches']?.status === 'failed' &&
-      byConditionA['rejects']?.status === 'passed' &&
-      byConditionA['sums']?.status === 'passed',
-  );
-  expect(
-    'scenario g verifies the same definition of done once the fixture is corrected',
-    resultB.verification === 'passed' &&
-      startedB.status === 0 &&
-      resultB.checks.length === 3 &&
-      resultB.checks.every((check) => check.status === 'passed'),
-  );
-  expect(
-    'scenario g writes only .continuity/ paths',
     touched.length > 0 && touched.every((path) => path.startsWith('.continuity')),
   );
 
@@ -5110,43 +4780,31 @@ try {
     ),
   );
 
-  /** Play one scenario, unless a single one was selected. */
-  const rung = async (id, play) => {
-    if (SCENARIO_ONLY !== null && SCENARIO_ONLY !== id) return;
-    await play();
-  };
-
-  for (const scenario of SCENARIOS) {
-    await rung(scenario.id, () =>
-      SCENARIO_DRIVER === 'bespoke'
-        ? playScenario(scenario, tarball)
-        : playScenarioViaEngine(scenario.id, tarball),
-    );
-  }
-  await rung('e', () => playScenarioE(tarball));
-  await rung('f', () => playScenarioF(tarball));
-  await rung('g', () =>
-    SCENARIO_DRIVER === 'bespoke' ? playScenarioG(tarball) : playMultiConditionViaEngine(tarball),
-  );
-  await rung('h', () => playScenarioH(tarball));
-  await rung('i', () => playScenarioI(tarball));
-  await rung('j', () => playScenarioJ(tarball));
-  await rung('k', () => playScenarioK(tarball));
-  await rung('l', () => playScenarioL(tarball));
-  await rung('m', () => playScenarioM(tarball));
-  await rung('n', () => playScenarioN(tarball));
-  await rung('o', () => playScenarioO(tarball));
-  await rung('p', () => playScenarioP(tarball));
-  await rung('q', () => playScenarioQ(tarball));
-  await rung('r', () => playScenarioR(tarball));
-  await rung('s', () => playScenarioS(tarball));
-  await rung('t', () => playScenarioT(tarball));
-  await rung('u', () => playScenarioU(tarball));
-  await rung('v', () => playScenarioV(tarball));
-  await rung('w', () => playScenarioW(tarball));
-  await rung('x', () => playScenarioX(tarball));
-  await rung('y', () => playScenarioY(tarball));
-  await rung('self-rescan', () => playSelfRescan(tarball));
+  // Scenarios A–D and G are declared, not written: one row each in
+  // `tools/harness/scenarios.mjs`, driven by the engine, told here.
+  for (const id of ['a', 'b', 'c', 'd']) playScenarioViaEngine(id, tarball);
+  playScenarioE(tarball);
+  playScenarioF(tarball);
+  playMultiConditionViaEngine(tarball);
+  playScenarioH(tarball);
+  playScenarioI(tarball);
+  playScenarioJ(tarball);
+  playScenarioK(tarball);
+  playScenarioL(tarball);
+  playScenarioM(tarball);
+  playScenarioN(tarball);
+  playScenarioO(tarball);
+  await playScenarioP(tarball);
+  await playScenarioQ(tarball);
+  await playScenarioR(tarball);
+  await playScenarioS(tarball);
+  await playScenarioT(tarball);
+  await playScenarioU(tarball);
+  playScenarioV(tarball);
+  await playScenarioW(tarball);
+  playScenarioX(tarball);
+  await playScenarioY(tarball);
+  playSelfRescan(tarball);
 
   say();
   say('── All twenty-five endings wrote nothing outside .continuity/.');

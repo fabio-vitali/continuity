@@ -383,6 +383,112 @@ const CHANGE_SCOPE_FORBIDDEN_NEEDLES = [
   { needle: ['', 'models'].join('.'), label: 'names the model port' },
 ];
 
+/**
+ * **Guard 19: a new scenario enters through the engine, and the bespoke list
+ * only shrinks** (ADR-0040 D-D).
+ *
+ * The two validation ladders grew from 484 lines to 12,372 in eight days, not by
+ * carelessness but by construction: a scenario was written twice as a
+ * hand-cloned function that built its own fixture before it said anything about
+ * the product. `C01` replaced that with one declarative engine and ported five
+ * scenarios; this guard is what stops the forty-one that remain from becoming
+ * forty-two.
+ *
+ * **A ratchet, not a prohibition.** The list below is the porting backlog, in
+ * code, checked at every `pnpm verify`, and it is enforced in **both**
+ * directions:
+ *
+ * - a driver the ladders define and the list does not name is a **new** bespoke
+ *   scenario, and it fails;
+ * - a name the list carries and the ladders no longer define is a **retired**
+ *   one that was not struck off, and it fails too — so the list cannot silently
+ *   go stale, and it shrinks in lockstep with the porting.
+ *
+ * **What counts as a bespoke driver** is deliberately not a naming convention:
+ * it is a top-level function in a ladder file that **builds its own fixture**.
+ * That is the work the engine now does, so a function still doing it by hand is
+ * exactly what this guard is for. The engine's own entry points
+ * (`runScenarioViaEngine` and the three beside it) build nothing and are not
+ * matched, which is why they need no exception.
+ *
+ * The terminal state — an empty list, and neither ladder defining one — is a
+ * property worth keeping, so this guard is not scaffolding awaiting a
+ * retirement path (`deferral-and-build-order-status.md` §4).
+ */
+const LADDER_FILES = [
+  join('tools', 'consumer-test', 'run-consumer-test.mjs'),
+  join('tools', 'demo', 'run-demo.mjs'),
+];
+
+/** Making one of these calls is what makes a function a scenario driver. */
+const FIXTURE_BUILDERS = [
+  'prepareConsumer(',
+  'prepareTrackedBytesCopy(',
+  'buildTwinSource(',
+  'buildDelegationSource(',
+];
+
+/**
+ * The forty-one bespoke scenario drivers `C01` did not port, and the whole of
+ * the backlog. **This list may only shrink.** A session that ports one strikes
+ * it off here in the same commit; a session that adds one has left the program.
+ */
+const BESPOKE_SCENARIO_DRIVERS = [
+  'runProjectProcedureScenario',
+  'runNestfolioOnboardingScenario',
+  'runGrownConsumerScenario',
+  'runSpecTwinScenario',
+  'runTapMoveScenario',
+  'runCommittedAcceptanceScenario',
+  'runCommittedRunHistoryScenario',
+  'runDelegatedRunScenario',
+  'runEscapingWorkerScenario',
+  'runFrontDoorScenario',
+  'runCandidateScenario',
+  'runConcurrentOperationScenario',
+  'runSecondReaderScenario',
+  'runSecondWriterScenario',
+  'runContinuedAttemptScenario',
+  'runDeclaredScopeScenario',
+  'runAskedToReviewScenario',
+  'runBodyMovedScenario',
+  'runLineThatFindsNothingScenario',
+  'runSpentGrantScenario',
+  'playScenarioE',
+  'playScenarioF',
+  'playScenarioH',
+  'playScenarioI',
+  'playScenarioJ',
+  'playScenarioK',
+  'playScenarioL',
+  'playScenarioM',
+  'playScenarioN',
+  'playScenarioO',
+  'playScenarioP',
+  'playScenarioQ',
+  'playScenarioR',
+  'playScenarioS',
+  'playScenarioT',
+  'playScenarioU',
+  'playScenarioV',
+  'playScenarioW',
+  'playScenarioX',
+  'playScenarioY',
+  'playSelfRescan',
+];
+
+/** Every top-level function in a ladder file that builds its own fixture. */
+function bespokeScenarioDrivers(source) {
+  const found = [];
+  for (const match of source.matchAll(/^(?:async )?function ([A-Za-z0-9_]+)\s*\(/gm)) {
+    const start = match.index ?? 0;
+    const length = source.slice(start).search(/\n\}\n/);
+    const body = length === -1 ? source.slice(start) : source.slice(start, start + length);
+    if (FIXTURE_BUILDERS.some((builder) => body.includes(builder))) found.push(match[1] ?? '');
+  }
+  return found;
+}
+
 let failures = 0;
 
 function guard(description, problems) {
@@ -881,6 +987,30 @@ guard(
           changeScopeSource.includes(entry.needle),
         ).map((entry) => `${CHANGE_SCOPE_MODULE} ${entry.label}`),
       ],
+);
+
+// 19. A new scenario enters through the engine, and the bespoke list only
+//     shrinks (ADR-0040 D-D). Both directions are checked, because a backlog
+//     that cannot go stale is the only kind that stays honest.
+const definedDrivers = LADDER_FILES.flatMap((file) => {
+  const path = join(workspaceRoot, file);
+  return existsSync(path) ? bespokeScenarioDrivers(readFileSync(path, 'utf8')) : [];
+});
+guard(
+  `a new scenario enters through the engine (${BESPOKE_SCENARIO_DRIVERS.length} bespoke drivers left to port)`,
+  LADDER_FILES.every((file) => existsSync(join(workspaceRoot, file)))
+    ? [
+        ...definedDrivers
+          .filter((name) => !BESPOKE_SCENARIO_DRIVERS.includes(name))
+          .map(
+            (name) =>
+              `${name} builds its own fixture and is not on the porting backlog — declare the scenario in tools/harness/scenarios.mjs instead`,
+          ),
+        ...BESPOKE_SCENARIO_DRIVERS.filter((name) => !definedDrivers.includes(name)).map(
+          (name) => `${name} is on the porting backlog but no ladder defines it — strike it off`,
+        ),
+      ]
+    : ['a ladder file is missing, so this guard is guarding nothing'],
 );
 
 /** Every module specifier a file imports from. */
