@@ -1,0 +1,129 @@
+# Documentation currency inventory
+
+> **Status: decisions recorded, edits owed.** Written by consolidation session
+> `C00` (2026-07-30); **`C02` executes every disposition in the table below.**
+> After `C02`, this file is the standing register: a document that states
+> something checkable about this repository is listed here with the mechanism
+> that keeps it true, or it does not state it.
+
+## 1. Why this exists
+
+Documentation currency in this repository was governed by **loop-wiring, not
+importance**. A surface an increment had to open stayed accurate to the day; a
+surface no trigger names rotted at a rate of about one increment per increment.
+The result is a repository whose product is trustworthy records making checkably
+false statements about its own ledger — eight of them, verified with file and
+line in
+[`../review/2026-07-30-consolidation-baseline-inventory.md` §3](../review/2026-07-30-consolidation-baseline-inventory.md),
+and three more found while writing this inventory.
+
+## 2. The three dispositions
+
+Every surface gets **exactly one**.
+
+- **Update** — the claim is worth making and worth keeping true. It is corrected,
+  and something keeps it correct: either the claims check (§4) or a named
+  trigger.
+- **Wire to a trigger** — the surface is accurate now, and a named event forces
+  it open before it can rot. The trigger is written in this table, and in the
+  surface itself where it has a status header.
+- **Demote to a dated snapshot** — the surface has value as a record of a moment
+  and none as a description of the present. It gains a status header naming its
+  date, its commit, and what has changed since. It is not corrected, and it is
+  not silently kept.
+
+**A fourth option that is not available: leave it.** A surface that is neither
+current, wired, nor dated is the defect this inventory exists to remove.
+
+## 3. The inventory
+
+| #   | Surface                                                                                                                                                                                                              | What is wrong (or what must stay right)                                                                                                                                   | Disposition                                                                                                                                                                                                                  | Kept true by                                                                                                                                                                                         |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | `README.md:574` — "records eight Signals, eight human-authored Cases, and eight authorized Runs"                                                                                                                     | False: 30 distinct Signal identities, 32 Cases, 30 Runs                                                                                                                   | **Update**                                                                                                                                                                                                                   | The claims check (§4)                                                                                                                                                                                |
+| 2   | `README.md:601-602` — "The reviewed TAP slice publishes **ten facts**"                                                                                                                                               | False: eleven                                                                                                                                                             | **Update**                                                                                                                                                                                                                   | The claims check (§4)                                                                                                                                                                                |
+| 3   | `README.md` §"Continuity watching Continuity", the narrative at `:575-595`                                                                                                                                           | Enumerates "the first / the second / the third" Case as of increment 8; fourteen increments of record are invisible                                                       | **Update** — one paragraph describing the record as it is; the frozen enumeration goes                                                                                                                                       | The claims check for its counts; otherwise trigger 3 below                                                                                                                                           |
+| 4   | `docs/architecture/target-architecture.md:117-121` — semconv "0.2.0" under a heading reading "0.1 review draft"                                                                                                      | False and internally inconsistent: shipped is `continuity.semconv/0.4.0`                                                                                                  | **Update** — one version, read from `semconv.ts`                                                                                                                                                                             | The claims check (§4)                                                                                                                                                                                |
+| 5   | `docs/product/concept-model.md` — `` `agent` `` as the executor kind (`:62`, `:73`, `:121`); zero occurrences of "inference"                                                                                         | Stale vocabulary fourteen increments after the rename; `agent` is the frozen alias                                                                                        | **Update**                                                                                                                                                                                                                   | **Trigger:** any increment that adds, renames, freezes or retires an executor kind opens this file. Not machine-checked — a regex over prose would fight the alias, which is legitimately named here |
+| 6   | `docs/diagrams/` — all ten files at commit `1000d7f` (2026-07-21); depict an MCP surface that does not exist                                                                                                         | Stale as a description of the system; still a faithful record of the Stage-0 target                                                                                       | **Demote to a dated snapshot** — a status header in `README.md` and a header comment in each `.mmd`, naming the date, the commit, and what has since changed (no MCP surface; five executors, not three; a Studio that acts) | **Trigger:** the first time a diagram is used to explain the product to somebody who is not the owner, it is redrawn or deleted. Re-drawing is explicitly outside `C02`                              |
+| 7   | `docs/product/vision.md:116-125` and `docs/architecture/target-architecture.md:62-64` — "six conceptual components" against the core spec's eight nouns                                                              | Two frames, neither superseding the other, nothing saying how they relate                                                                                                 | **Reconcile by scoping** — see §5                                                                                                                                                                                            | The maintenance obligation in `current-architecture.md`                                                                                                                                              |
+| 8   | `docs/product/vision.md:178-179` — "twenty-three increments have shipped since"                                                                                                                                      | False: thirty                                                                                                                                                             | **Update, and retire the number** — replace with a pointer to `docs/decisions/README.md`, which is maintained. A running count in prose is a claim nobody will keep                                                          | Removal                                                                                                                                                                                              |
+| 9   | `packages/runtime/src/index.ts:2` — "three typed executors"                                                                                                                                                          | False: five ship                                                                                                                                                          | **Update**                                                                                                                                                                                                                   | The claims check (§4)                                                                                                                                                                                |
+| 10  | `packages/contracts/README.md:7` — `@continuity/contracts` is "the Stage 0 **fixture** model"                                                                                                                        | False: its own entry point says the fixture was retired in increment 23 and it now exports types only                                                                     | **Update**                                                                                                                                                                                                                   | Trigger 5's shape: any increment that changes a package entry point opens its README                                                                                                                 |
+| 11  | `packages/project/src/index.ts:2-4` — "Rescans and Project Profile diffs are deferred, so only the accept branch of invariant 8 exists here"                                                                         | False since increment 8: rescans, diffs and superseding acceptance ship, and this package's scanner is what the rescan runs. **Found by `C00`; not in the review's list** | **Update**                                                                                                                                                                                                                   | Trigger 5's shape                                                                                                                                                                                    |
+| 12  | `docs/product/continuity-core-spec.md`                                                                                                                                                                               | Current. Every increment opens it                                                                                                                                         | **Wire to a trigger** (already effectively wired)                                                                                                                                                                            | Every increment; §7 status sentences are recorded in `deferral-and-build-order-status.md`                                                                                                            |
+| 13  | `docs/engineering/agent-operating-contract.md`, `development-loop.md`                                                                                                                                                | Current as of `C00`, which reconciled the publishing contradiction                                                                                                        | **Wire to a trigger**                                                                                                                                                                                                        | Every session reads both; the phase section is replaced wholesale per phase                                                                                                                          |
+| 14  | `docs/product/review-guide.md`                                                                                                                                                                                       | Current; revised at increments 23, 25, 26                                                                                                                                 | **Wire to a trigger**                                                                                                                                                                                                        | Any increment that changes a Studio surface or what a person is asked to review                                                                                                                      |
+| 15  | `docs/reference/continuity-refactor-spec.md`                                                                                                                                                                         | Makes no claim about this repository; it is a comparison catalog                                                                                                          | **Wire to a trigger**                                                                                                                                                                                                        | Consulted only for the section a fired trigger names. **Never swept for currency** — it is deliberately a description of something else                                                              |
+| 16  | `docs/evidence/increment-7-nestfolio-fact-check.md`                                                                                                                                                                  | A dated fact check from increment 7                                                                                                                                       | **Already a dated snapshot**                                                                                                                                                                                                 | Nothing; it is not updated by design                                                                                                                                                                 |
+| 17  | `docs/review/*` (the consolidated review, the baseline inventory)                                                                                                                                                    | Dated evidence snapshots with status headers                                                                                                                              | **Already dated snapshots**                                                                                                                                                                                                  | Nothing; findings are closed in the program status table, not by editing them                                                                                                                        |
+| 18  | `docs/architecture/current-architecture.md`, `docs/architecture/invariant-matrix.md`, `docs/decisions/README.md`, `docs/engineering/deferral-and-build-order-status.md`, `docs/engineering/consolidation-program.md` | New in `C00`; each states its own maintenance obligation                                                                                                                  | **Wire to a trigger**                                                                                                                                                                                                        | The obligation in each header, and `C14`'s audit gate 19                                                                                                                                             |
+
+## 4. Where the claims check lands, and what it checks
+
+**Decision: a test, not a nineteenth boundary guard.** `C02` lands it as
+`tools/self-host/doc-claims.test.ts`, inside `pnpm test:tap`.
+
+**Why a test and not a guard.** The boundary guards are a lexical scanner over
+tracked sources: they answer "does this string appear where it must not?" and
+they deliberately import nothing. Every claim worth checking here is a
+**measurement** — replay the ledger, count the Cases, read `SEMCONV_VERSION`,
+count the executor consts in the schema — which needs the real modules. Putting
+it in the guard script would mean either re-implementing a ledger reader in a
+scanner or weakening the claims to string matches. The self-host lane already
+owns "facts this repository decides about itself", and this is one more of them.
+It also keeps the guard count at eighteen, which matters: guards accrete and
+never retire (see `deferral-and-build-order-status.md` §4).
+
+**What it checks**, each as a named assertion so a failure says which document
+lies:
+
+1. `README.md`'s Signal, Case and Run counts equal the ledger's;
+2. `README.md`'s self-hosting fact count equals the self-hosted Case's
+   completion-condition count;
+3. every semantic-convention version string in `docs/` equals `SEMCONV_VERSION`;
+4. every executor tally stated in a package entry point or in `docs/` equals the
+   number of executor kinds the Procedure schema declares;
+5. every contract version in `current-architecture.md` §9 equals the constant or
+   schema that defines it;
+6. the guard count, wording-rule count and deferral-entry count stated in any
+   document equal the real ones.
+
+**The rule this creates**, and it is the point of the whole exercise: **a document
+that states a number about this repository either derives it or is listed above.**
+A session adding a countable claim adds a row and an assertion, or does not make
+the claim.
+
+**What it deliberately does not check**: prose accuracy, vocabulary drift, and
+whether a diagram still depicts the system. Those are trigger work, not guard
+work, and pretending otherwise would produce a check that passes while the
+document is wrong.
+
+## 5. The six-component frame, reconciled
+
+`vision.md:116` and `target-architecture.md:62` name **six conceptual
+components**; `continuity-core-spec.md` §3 names **eight nouns**; the code is
+**seven** packages and apps. Three lists, no statement of how they relate — which
+is what makes a reader suspect one of them is stale.
+
+**Decision: reconcile by scoping, and retire nothing.** They are three different
+kinds of statement and each is correct within its kind:
+
+- the **eight nouns** are the public vocabulary — what a user and a coding agent
+  say. They are the only one of the three that is a product contract;
+- the **six components** are logical responsibilities — what the product must
+  do. They are not packages and not nouns, and they never were;
+- the **package layout** is where the code lives, and it is coarse on purpose.
+
+`C02` adds one scoping sentence to each of the two documents that carry the
+six-component list, saying exactly that, and one mapping table in
+`current-architecture.md` §1 from each component to the packages that implement
+it. When the package layout changes, the mapping row changes with it — that is
+already `current-architecture.md`'s standing maintenance obligation, so this
+costs no new rule.
+
+**Why not retire the frame.** It carries information the noun list does not: what
+the product is responsible for, independent of how the code is arranged. Retiring
+it would leave both documents with a hole and would not make anything truer.
+**Why not retire the nouns**: they are the public contract. **Why not renumber
+the packages to six**: the package layout is deliberately coarse and answers to
+"what contains working code needed by the current increment", not to a diagram.
