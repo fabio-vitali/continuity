@@ -134,9 +134,21 @@ import {
 import { fixtureIssue, startFixtureTracker } from '../harness/fixture-tracker.mjs';
 // The wording rules live in one module, and the assertion over rendered output
 // reads them from it rather than keeping a second copy (ADR-0031 D-G).
-import { FORBIDDEN_CLAIMS } from '../../packages/contracts/src/runtime/studio-wording.ts';
+import {
+  FORBIDDEN_CLAIMS,
+  findForbiddenClaims,
+} from '../../packages/contracts/src/runtime/studio-wording.ts';
 
 const KEEP = process.env['CONTINUITY_KEEP_FIXTURE'] === '1';
+
+/**
+ * What an operator writes in their own scheduled line so the record says what
+ * started something (ADR-0038 D-C). It is a **display claim**: the product
+ * authenticates none of it, derives none of it, and says nothing at all about
+ * whether a person was present — because it cannot know, and a guess would be a
+ * claim. Scenario w asserts it is carried verbatim and qualified everywhere.
+ */
+const SCHEDULE_ACTOR = 'schedule:launchd';
 
 // ------------------------------------------------------------- assertions --
 
@@ -6431,6 +6443,435 @@ function runBodyMovedScenario(tarball) {
   }
 }
 
+/**
+ * Scenario w — **the line that finds nothing** (ADR-0038 D-O).
+ *
+ * Scenario p proved that two Continuity commands can be in flight at once and
+ * both be right. This one asks the question a schedule asks and p does not:
+ * **what does a firing cost when there is nothing to do?**
+ *
+ * The observable is the **ledger footprint**, read as a delta before and after,
+ * and the **exit code** — never a line of text. A refusal that quietly appended
+ * would show up here as a delta a test can see, which is the whole point of
+ * counting rather than reading.
+ *
+ * One precision it is built on: "a refusal appends nothing" is false as usually
+ * stated. `withWriteSession` sweeps abandoned Runs **before** a session's body,
+ * so a refusal may legitimately append `run.interrupted`. Every delta below is
+ * therefore asserted as *nothing beyond the sweep it was owed*, and no sweep is
+ * owed anywhere in this scenario, so every delta is exactly zero and says so.
+ *
+ * Nothing here is a timer. No cron entry and no launchd plist is installed by
+ * this scenario or by the product, and part 6 asserts that as an absence.
+ */
+async function runLineThatFindsNothingScenario(tarball) {
+  console.log('\n── Scenario w: the line that finds nothing');
+  const consumer = prepareConsumer('w-finds-nothing', null);
+
+  // The rendezvous lives outside the consumer, exactly as scenarios p and q do,
+  // so the project's own tree carries nothing but what a consumer would commit.
+  const rendezvous = mkdtempSync(join(tmpdir(), 'continuity-rendezvous-'));
+  const running = join(rendezvous, 'running');
+  const release = join(rendezvous, 'release');
+  const releaseNow = () => writeFileSync(release, 'go', 'utf8');
+
+  mkdirSync(join(consumer, 'tools'), { recursive: true });
+  writeFileSync(
+    join(consumer, 'tools', 'slow-suite.mjs'),
+    rendezvousSuiteScript(rendezvous),
+    'utf8',
+  );
+  const manifest = JSON.parse(readFileSync(join(consumer, 'package.json'), 'utf8'));
+  manifest.scripts.test = 'node tools/slow-suite.mjs';
+  writeFileSync(join(consumer, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+
+  gitInit(consumer, 'tiny-orders fixture, with a suite that waits to be released');
+  const cli = installPackedArtifact(consumer, tarball);
+  const cliBin = join(consumer, 'node_modules', '.bin', 'continuity');
+
+  const TOKEN = `${['github', 'pat', '11SCHEDULE'].join('_')}${'0123456789'.repeat(4)}`;
+  const tracker = await startFixtureTracker({
+    container: TRACKER_CONTAINER,
+    page: TRACKER_ISSUES.map((issue) => fixtureIssue({ ...issue, container: TRACKER_CONTAINER })),
+  });
+  const pollEnv = {
+    CONTINUITY_GITHUB_TOKEN: TOKEN,
+    GITHUB_TOKEN: '',
+    CONTINUITY_GITHUB_API_BASE: tracker.apiBase,
+  };
+
+  const ledgerFile = join(consumer, '.continuity', 'ledger', 'events.jsonl');
+  const events = () => ledgerEvents(readFileSync(ledgerFile, 'utf8'));
+  const transitions = () => readFileSync(ledgerFile, 'utf8').split('\n').filter(Boolean).length;
+  const openCase = (signalId, title) =>
+    JSON.parse(
+      cli([
+        'case',
+        'open',
+        '--from-signal',
+        signalId,
+        '--title',
+        title,
+        '--outcome',
+        CASE.outcome,
+        '--condition',
+        CASE.condition,
+        '--check',
+        CASE.check,
+        ...CASE.params.flatMap((param) => ['--param', param]),
+        '--format',
+        'json',
+      ]).stdout,
+    ).case.case_id;
+
+  try {
+    cli(['init', '--accept', '--reason', 'reviewed-and-accepted']);
+
+    // ── 1. A line that finds nothing still writes.
+    //
+    //    The first firing sees two open asks and records them. The second sees
+    //    exactly the same two, records none of them — and appends one event per
+    //    ask all the same, because remembering is an observation and this
+    //    product does not choose which observations to keep.
+    const firstPoll = cli(['poll', TRACKER_CONTAINER, '--format', 'json'], { env: pollEnv });
+    const firstCounts = firstPoll.stdout ? JSON.parse(firstPoll.stdout) : {};
+    check(
+      'a first firing reads the tracker and records what it found',
+      firstPoll.status === 0 &&
+        firstCounts.recorded === TRACKER_ISSUES.length &&
+        firstCounts.remembered === 0,
+      `exit ${firstPoll.status}: recorded ${firstCounts.recorded}, remembered ${firstCounts.remembered}`,
+    );
+
+    const beforeSecondPoll = events().length;
+    const transitionsBeforeSecondPoll = transitions();
+    const secondPoll = cli(['poll', TRACKER_CONTAINER, '--format', 'json'], { env: pollEnv });
+    const secondCounts = secondPoll.stdout ? JSON.parse(secondPoll.stdout) : {};
+    check(
+      'a firing that finds nothing new is a success: a complete observation of nothing',
+      secondPoll.status === 0 &&
+        secondCounts.recorded === 0 &&
+        secondCounts.remembered === TRACKER_ISSUES.length,
+      `exit ${secondPoll.status}: recorded ${secondCounts.recorded}, remembered ${secondCounts.remembered}`,
+    );
+    const appended = events().slice(beforeSecondPoll);
+    check(
+      'and it wrote: exactly one event per open ask, every one of them signal.deduplicated',
+      appended.length === TRACKER_ISSUES.length &&
+        appended.every((event) => event.type === 'signal.deduplicated'),
+      `${appended.length} events: ${appended.map((event) => event.type).join(', ')}`,
+    );
+    check(
+      'in one transition per ask — the poll is not atomic, and each ask is its own session',
+      transitions() - transitionsBeforeSecondPoll === TRACKER_ISSUES.length,
+      `${transitions() - transitionsBeforeSecondPoll} transitions`,
+    );
+
+    // ── 2. A second `run start` while a Run is live: exit 3, and nothing
+    //    beyond the sweep it was owed — which here is nothing at all.
+    const signalId = JSON.parse(
+      cli(['signal', 'submit', '-', '--format', 'json'], {
+        input: JSON.stringify(SIGNAL_ENVELOPE),
+      }).stdout,
+    ).signal.signal_id;
+    const caseId = openCase(signalId, CASE.title);
+    cli(['case', 'accept', caseId, '--reason', 'outcome-agreed']);
+
+    const live = startAndDoNotWait(
+      cliBin,
+      ['run', 'start', '--case', caseId, '--procedure', CASE.procedure],
+      { cwd: consumer },
+    );
+    await waitForFile(running, { what: 'the declared suite to announce it had started' });
+
+    const beforeSecondRun = events().length;
+    const secondRun = cli(['run', 'start', '--case', caseId, '--procedure', CASE.procedure]);
+    check(
+      'a second firing while the Run executes refuses at exit 3 — "not now", not a failure',
+      secondRun.status === 3,
+      `exit ${secondRun.status}: ${secondRun.stderr}`,
+    );
+    check(
+      'and it appended nothing beyond the sweep it was owed, which was nothing',
+      events().length === beforeSecondRun,
+      `${events().length - beforeSecondRun} new events`,
+    );
+
+    releaseNow();
+    const finished = await live.settled;
+    check(
+      'the Run nobody interrupted finished and its declared Check passed',
+      finished.status === 0,
+      `exit ${finished.status}: ${finished.stderr}`,
+    );
+
+    // ── 3. The ordinary reason a scheduled line stops doing anything: the Case
+    //    completed, and the line keeps firing forever at exit 2. Deleting it is
+    //    the operator's job, and Continuity will not tell them — a product that
+    //    noticed would be a product that reads their crontab.
+    const beforeCompleted = events().length;
+    const afterCompleted = cli(['run', 'start', '--case', caseId, '--procedure', CASE.procedure]);
+    check(
+      'a firing after the Case completed refuses at exit 2, and says the Case is completed',
+      afterCompleted.status === 2 && /completed and cannot start a Run/.test(afterCompleted.stderr),
+      `exit ${afterCompleted.status}: ${afterCompleted.stderr}`,
+    );
+    check(
+      'the same refusal, fired again, still records nothing — forever, for free',
+      cli(['run', 'start', '--case', caseId, '--procedure', CASE.procedure]).status === 2 &&
+        events().length === beforeCompleted,
+      `${events().length - beforeCompleted} new events`,
+    );
+
+    // ── 5. What the record says about who started it. Nothing is derived and
+    //    nothing is guessed: `--actor` is carried verbatim, and every surface
+    //    that shows one carries rule 12's qualification in the same breath.
+    const secondSignalId = JSON.parse(
+      cli(['signal', 'submit', '-', '--format', 'json'], {
+        input: JSON.stringify({
+          ...SIGNAL_ENVELOPE,
+          id: 'SIG-3000',
+          data: { ...SIGNAL_ENVELOPE.data, fingerprint: 'tiny-orders:test.regressed:unattended' },
+        }),
+      }).stdout,
+    ).signal.signal_id;
+    const scheduledCase = openCase(secondSignalId, 'Verify the outbox dispatches once, unwatched');
+    cli(['case', 'accept', scheduledCase, '--reason', 'outcome-agreed', '--actor', SCHEDULE_ACTOR]);
+    releaseNow();
+    const scheduled = cli([
+      'run',
+      'start',
+      '--case',
+      scheduledCase,
+      '--procedure',
+      CASE.procedure,
+      '--actor',
+      SCHEDULE_ACTOR,
+      '--format',
+      'json',
+    ]);
+    const scheduledRun = scheduled.stdout ? JSON.parse(scheduled.stdout) : { run: {} };
+    check(
+      'a Run started by a line carries the string the caller typed, verbatim',
+      scheduled.status === 0 && scheduledRun.run?.started_by === SCHEDULE_ACTOR,
+      `exit ${scheduled.status}: ${scheduledRun.run?.started_by}`,
+    );
+    check(
+      'and the ledger records it as recorded, with nothing derived beside it',
+      events().some(
+        (event) => event.type === 'run.started' && event.data.run.started_by === SCHEDULE_ACTOR,
+      ),
+      'the run.started event carries the caller’s own string',
+    );
+    // D-C's proof, as a runtime assertion rather than a promise: a Run has
+    // **one** field about who, and there is nowhere else it could carry one —
+    // `run.schema.json` is `additionalProperties: false`. Nothing about
+    // presence is derived, sniffed, or defaulted, because there is no field to
+    // put it in and this increment did not add one.
+    const whoFields = Object.keys(scheduledRun.run ?? {}).filter((key) =>
+      /_by$|actor|present|attend|watch|automatic|schedule/i.test(key),
+    );
+    check(
+      'and the Run record has exactly one field about who — the one that was always there',
+      whoFields.length === 1 && whoFields[0] === 'started_by',
+      whoFields.join(', '),
+    );
+
+    const page = cli(['studio']);
+    const pageBytes = readFileSync(
+      join(consumer, '.continuity', 'diagnostics', 'studio.html'),
+      'utf8',
+    );
+    check(
+      'the surface that shows it says, in the same page, that it authenticates none of it',
+      page.status === 0 &&
+        pageBytes.includes(SCHEDULE_ACTOR) &&
+        pageBytes.includes('a display claim Continuity does not authenticate'),
+      `exit ${page.status}`,
+    );
+    // Scoped to the product's own rendering of this Run — never over the whole
+    // artifact, which carries recorded content the product may not edit
+    // (ADR-0038 D-M). What is asserted is that the readout for a Run a line
+    // started reads exactly like the readout for a Run a person started.
+    const readout = cli(['inspect', 'run', scheduledRun.run?.run_id ?? 'run-none']);
+    check(
+      'and the product’s own words about that Run claim nothing about who was present',
+      readout.status === 0 &&
+        findForbiddenClaims(readout.stdout).length === 0 &&
+        !/\bunattended\b|\bnobody\b|\bautomatic(ally)?\b/i.test(readout.stdout),
+      findForbiddenClaims(readout.stdout)
+        .map((claim) => claim.phrase)
+        .join(', '),
+    );
+
+    // ── 6. Nothing was installed anywhere, by this scenario or by the product.
+    //    The plist, the wrapper and the log are the operator's, and they live
+    //    outside every repository the product can see.
+    const tree = porcelain(consumer, { expand: true });
+    check(
+      'the consumer’s tree holds nothing but .continuity/ — no plist, no crontab, no log',
+      tree.every((path) => path.startsWith('.continuity')),
+      tree.join(', '),
+    );
+  } finally {
+    releaseNow();
+    tracker.stop();
+    rmSync(rendezvous, { recursive: true, force: true });
+    disposeConsumer(consumer);
+  }
+}
+
+/**
+ * Scenario w (continued) — **the grant that is already spent**.
+ *
+ * The fourth refusal a scheduled line can meet, and the one whose ordering
+ * turned out to be the opposite of what the design expected. `preflightPublish`
+ * runs from a lockless read **before** the transition that calls the engine, so
+ * on a Case that published and completed, the **grant** refusal fires first and
+ * the Case-completed refusal never gets a turn. Both are exit 2 and both record
+ * nothing; which one a person reads is what changes.
+ *
+ * It needs its own project because a spent grant needs a real publish behind it,
+ * and a publish structurally needs a delegation step before it.
+ */
+async function runSpentGrantScenario(tarball) {
+  console.log('\n── Scenario w (continued): the grant that is already spent');
+  const source = buildDelegationSource('w');
+  const sidecarInstall = installSidecar(tarball);
+
+  const TOKEN = `${['github', 'pat', '11SPENTGRANT'].join('_')}${'0123456789'.repeat(4)}`;
+  const provider = await startFixtureTracker({ container: PUBLISH_CONTAINER, page: [] });
+  const publishEnv = {
+    CONTINUITY_GITHUB_PUBLISH_TOKEN: TOKEN,
+    CONTINUITY_GITHUB_TOKEN: '',
+    GITHUB_TOKEN: '',
+    CONTINUITY_GITHUB_API_BASE: provider.apiBase,
+  };
+
+  try {
+    const { url: remoteUrl } = provider.createRepository(PUBLISH_CONTAINER);
+    const copy = prepareTrackedBytesCopy(source, 'w');
+    writeProjectProcedure(copy, PUBLISH_PROCEDURE);
+    commit(copy, 'commit the Procedure that delegates, verifies, and publishes');
+    mustRun('git', ['remote', 'add', 'origin', remoteUrl], { cwd: copy });
+    mustRun('git', ['push', '--quiet', 'origin', 'HEAD:refs/heads/main'], { cwd: copy });
+
+    const cli = sidecarInstall.cliFor(copy);
+    const ledgerFile = join(copy, '.continuity', 'ledger', 'events.jsonl');
+    const events = () => ledgerEvents(readFileSync(ledgerFile, 'utf8'));
+
+    cli([
+      'init',
+      '--accept',
+      '--reason',
+      'reviewed-and-accepted',
+      '--test-script',
+      DELEGATION_TAP_SCRIPT,
+      '--bind-command',
+      DELEGATION_WORKER_SCRIPT,
+      '--command-timeout',
+      `${DELEGATION_WORKER_SCRIPT}=900000`,
+    ]);
+    cli(['brief', 'accept', DELEGATION_BRIEF_PATH, '--reason', 'reviewed-and-accepted']);
+    cli([
+      'procedure',
+      'accept',
+      projectProcedurePath(PUBLISH_PROCEDURE),
+      '--reason',
+      'reviewed-and-accepted',
+    ]);
+    const signalId = JSON.parse(
+      cli(['signal', 'submit', '-', '--format', 'json'], {
+        input: JSON.stringify(SIGNAL_ENVELOPE),
+      }).stdout,
+    ).signal.signal_id;
+    const caseId = JSON.parse(
+      cli([
+        'case',
+        'open',
+        '--from-signal',
+        signalId,
+        '--from',
+        '.continuity/cases/level1.case.json',
+        '--format',
+        'json',
+      ]).stdout,
+    ).case.case_id;
+    cli(['case', 'accept', caseId, '--reason', 'outcome-agreed', '--may-publish'], {
+      env: publishEnv,
+    });
+
+    // One human act, and the one published candidate it authorises.
+    const published = cli(
+      [
+        'run',
+        'start',
+        '--case',
+        caseId,
+        '--procedure',
+        PUBLISH_PROCEDURE_REF,
+        '--actor',
+        SCHEDULE_ACTOR,
+        '--format',
+        'json',
+      ],
+      { env: publishEnv },
+    );
+    check(
+      'a granted Run started by a line publishes one candidate and verifies',
+      published.status === 0,
+      `exit ${published.status}: ${published.stderr}`,
+    );
+
+    // ── 4. The next firing. The grant is spent, and the refusal happens at the
+    //      preflight — before a worker is paid, before any lock, and before the
+    //      Run record exists.
+    const beforeSpent = events().length;
+    const branchesBefore = provider.branches(PUBLISH_CONTAINER).length;
+    const pullsBefore = provider.pulls().length;
+    const requestsBefore = provider.requests().length;
+    const spent = cli(['run', 'start', '--case', caseId, '--procedure', PUBLISH_PROCEDURE_REF], {
+      env: publishEnv,
+    });
+    check(
+      'a firing whose grant is already spent refuses at exit 2, naming the Run that spent it',
+      spent.status === 2 &&
+        spent.stderr.includes('has already been used') &&
+        spent.stderr.includes('authorises **one** published candidate'),
+      `exit ${spent.status}: ${spent.stderr.trim()}`,
+    );
+    check(
+      'the grant refusal comes first — before the completed Case is ever consulted',
+      spent.status === 2 && !/completed and cannot start a Run/.test(spent.stderr),
+      spent.stderr.trim(),
+    );
+    check(
+      'it recorded nothing at all: not a sweep, not a Run, not a step',
+      events().length === beforeSpent,
+      `${events().length - beforeSpent} new events`,
+    );
+    check(
+      'and the provider was written to not at all — no branch, no pull request, no request',
+      provider.branches(PUBLISH_CONTAINER).length === branchesBefore &&
+        provider.pulls().length === pullsBefore &&
+        provider.requests().length === requestsBefore,
+      `${provider.branches(PUBLISH_CONTAINER).length - branchesBefore} branches, ` +
+        `${provider.pulls().length - pullsBefore} pull requests, ` +
+        `${provider.requests().length - requestsBefore} requests`,
+    );
+    check(
+      'the consumer’s tree still holds nothing but .continuity/',
+      porcelain(copy, { expand: true }).every((path) => path.startsWith('.continuity')),
+      porcelain(copy, { expand: true }).join(', '),
+    );
+    disposeConsumer(copy);
+  } finally {
+    provider.stop();
+    sidecarInstall.dispose();
+    disposeConsumer(source);
+  }
+}
+
 /** The one `application/json` element the page carries its snapshot in. */
 const SNAPSHOT_PAYLOAD =
   /<script type="application\/json" id="continuity-snapshot">([\s\S]*?)<\/script>/;
@@ -6472,6 +6913,8 @@ async function main() {
     await runDeclaredScopeScenario(tarball);
     await runAskedToReviewScenario(tarball);
     runBodyMovedScenario(tarball);
+    await runLineThatFindsNothingScenario(tarball);
+    await runSpentGrantScenario(tarball);
   } finally {
     rmSync(packDir, { recursive: true, force: true });
   }
