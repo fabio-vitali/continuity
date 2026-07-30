@@ -443,6 +443,34 @@ init` is already a drift monitor that cannot act. There is nothing to build, no
 entry to file, and no trigger to invent. Continuity does not install the line, read
 it, or know it exists — §6 step 4's own words.
 
+> **Note added 2026-07-30 (increment 30, ADR-0038 D-G). Nothing above is
+> rewritten, deleted or reworded; this says that one sentence is narrower than it
+> reads.**
+>
+> _"Nothing in this product spawns `continuity`"_ is **true**, and the
+> self-hosting facts hold it by name: no executor, no surface and no code path in
+> Continuity starts a `continuity` process. What it does **not** say, and a reader
+> could take it to say, is that no `continuity` process can be started during a
+> Run.
+>
+> **A declared command is not Continuity.** A `command` step runs the project's own
+> script **by name**; the script's body was never reviewed, its environment is the
+> reviewed allowlist and every real one contains `PATH` and `HOME` because a real
+> script needs them, and since **C3** the writer lock is free while the step
+> executes. So a project's own script could call `continuity case accept <id>
+--reason <code> --may-publish` and it would succeed — where before increment 22
+> it would have deadlocked on the writer lock, which was a barrier nobody designed
+> and which is gone.
+>
+> **It grants nothing that was not already available.** The script is arbitrary
+> code running as the operator, and anything running as the operator can append to
+> `.continuity/ledger/events.jsonl` with a text editor; §9 has conceded exactly
+> that from the beginning. What a schedule removes is the only thing that ever
+> watched it — a person, at a terminal, within seconds. **No mechanism is built**:
+> a marker a script can `unset` is theatre, and a re-entrancy ban would break a
+> project whose script honestly calls `continuity list`. It is recorded as a trade
+> in §9, and §7 gains no entry.
+
 ### D-L. What happens to everything the old acceptance pinned — the proof
 
 **The answer is "no new surface", and here is the proof rather than the
@@ -754,6 +782,34 @@ mechanical detail: state the property as a **rule about how a Case is written** 
 check it where Cases are authored, or narrow every phrase-list assertion to the
 surface's own words by construction. It is carried into `inc30-design.md` as a
 named finding.
+
+> **Note added 2026-07-30 (increment 30, ADR-0038 D-M). Nothing above is
+> rewritten, deleted or reworded; this says where the finding was answered.**
+>
+> **Increment 30 took the second option**, in the minimal form.
+> `studio-wording.ts`'s comment now states the **true** property: the rules
+> constrain a surface's **own words**, and asserting the phrase list over a whole
+> artifact is legitimate exactly when every word in that artifact is the product's
+> own — which a rendered CLI readout and a fixture-authored component snapshot
+> are, and a page built from a real ledger is not. `studio.test.ts`'s
+> whole-snapshot assertion keeps its shape and gains one sentence saying why it is
+> legitimate there.
+>
+> **The first option — a rule about how a Case is written, checked where Cases are
+> authored — was refused, with no trigger.** A Case's `intended_outcome` is the
+> human's own words, and a product that refused a person's sentence because it
+> contained a phrase would be deciding what they may say.
+>
+> **The falsity is now pinned against data, and the red found more than this
+> deviation did.** `studio-wording.test.ts`, beside the list, reads this
+> repository's own committed Case proposals. Written first as an assertion of the
+> **claimed** property, it failed naming **two** offenders, not one: increment
+> 29's Case says _out of date_, and **increment 27's says _the ask was
+> answered_** — which nobody had noticed. Both sit inside sentences explaining
+> that no surface ever says them, and the ledger is append-only.
+>
+> **No nineteenth wording rule, no change to `FORBIDDEN_CLAIMS`'s contents, and no
+> new guard.**
 
 **No design-level conflict arose.** No schema version moved, no flag was added, no
 noun was added, and nothing refuses on drift.

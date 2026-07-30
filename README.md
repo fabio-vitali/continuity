@@ -501,6 +501,51 @@ is not deciding. `continuity run start` is too — but it needs a Case and a Pro
 in this product chooses them**. Something that chose would be policy-based auto-run, which the
 product defers on purpose. You name them, or nothing runs.
 
+**The run half of the line, written out.** It is the same shape, with the two things you name in it:
+
+```cron
+# every half hour, do the work somebody already agreed to
+*/30 * * * *  cd /path/to/your/project && /path/to/node_modules/.bin/continuity \
+    run start --case case-xxxxxxxxxxxx --procedure your.recipe@1.0.0 --actor schedule:launchd
+```
+
+Somebody accepted that Case, and granted the publish permission if the recipe publishes, **before**
+this line ever fired. A schedule starts work that was already authorised; it authorises nothing
+itself. When the Case is finished, this line keeps firing and **exits 2 every time, recording
+nothing** — forever, for free. Deleting it is yours to do. Continuity will not remind you, because
+noticing would mean reading your scheduler, and it does not do that.
+
+**Credentials, under a scheduler.** A scheduler has no shell, so nothing your `.zshrc` exports
+exists when the line fires. Continuity reads `CONTINUITY_GITHUB_TOKEN` (the poll) and
+`CONTINUITY_GITHUB_PUBLISH_TOKEN` (the pull request) **from the environment at the moment of use**,
+so you have to put them there yourself — most simply in a small wrapper script your line calls,
+which reads them from wherever you keep secrets and exports them for that one invocation. Two
+things matter: **do not put a token in the plist or the crontab**, where it is world-readable and
+lands in backups; and the **push carries no Continuity credential at all**, so `git` has to be able
+to authenticate the way it does when you are not logged into a terminal.
+
+**What each command does when it finds nothing** — worth knowing before you pick an interval:
+
+| The line fires and…                      | It does this                                                                  |
+| ---------------------------------------- | ----------------------------------------------------------------------------- |
+| the tracker has nothing new              | exit `0`, "recorded 0" — **and it writes one event per open ask** (see below) |
+| a run is already going                   | exit `3`, naming the run. Other commands are not blocked by it                |
+| the Case is finished                     | exit `2`, nothing recorded                                                    |
+| the publish permission was already spent | exit `2`, before any work is started or paid for, nothing recorded            |
+
+**A firing that finds nothing still writes, and it is worth saying plainly.** A poll notes that it
+saw an ask again — one line in the record per open ask, every time, whether or not anything changed.
+That is deliberate: it is what lets you check later why nothing was added, and a record that went
+quiet because the news was boring would be a record choosing what to tell you. But the file has no
+size limit, so **choosing an interval is choosing a growth rate**. Every half hour against five open
+issues is roughly two hundred and forty lines a day.
+
+**`--actor` is where you say what started it.** `--actor schedule:launchd` is written into the
+record verbatim. It is a **display claim, not an identity**: Continuity does not authenticate it,
+anything that can run the command can type any name, and every screen that shows one says so. There
+is no field anywhere saying a run was unattended or that nobody was present — Continuity cannot see
+whether you are in the room, and it will not guess.
+
 **Exit codes, for a script that is reading them:**
 
 | Code | Meaning                                                                                              |

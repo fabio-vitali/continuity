@@ -874,6 +874,42 @@ a **bystander** command, not by anything watching it — nothing watches.
 started by a human at a keyboard, every commit in every tree was made by a human
 hand, and nothing has been pushed anywhere.
 
+> **Note added 2026-07-30 (increment 30, ADR-0038). Nothing above is rewritten,
+> deleted or reworded; this says when two of its sentences stopped being true.**
+>
+> **"No timer has ever run"** and **"no unattended consumer exists"** were true
+> when they were written and were true for eight increments after. They stopped
+> being true on **2026-07-30**, when a user LaunchAgent in the operator's own
+> `gui/$UID` domain — installed by hand, outside both repositories, and removed
+> afterwards — fired `continuity poll` and then `continuity run start` against
+> `fabio-vitali/nestfolio` with nobody present, followed by the same line twice
+> more. The record is in **ADR-0038**, and the firings' logs are quoted there
+> verbatim with every path redacted.
+>
+> **Three things this ADR designed for a caller that did not exist were observed
+> rather than argued**, and each is now a fact instead of a reading of the code:
+> a scheduled `run start` during a live Run refused at exit **3** by the run
+> lock; a scheduled `run start` after the grant was spent refused at exit **2**
+> at the preflight, before a worker was paid; and neither appended anything.
+>
+> **One thing this ADR got the order of, and increment 30 corrected.** On a Case
+> that published and completed, the **spent-grant** refusal fires first and the
+> completed-Case refusal never gets a turn, because `preflightPublish` runs from
+> a lockless read before the transition that consults the lifecycle. Both are
+> exit 2, both record nothing, and only the sentence a person reads differs.
+>
+> **One thing this ADR did not say, and it is increment 30's own finding.** D-M
+> reasoned about what a timer costs in _runs_ and in _publications_. It costs
+> **writes** as well: a poll that finds nothing new appends one
+> `signal.deduplicated` per open ask, every firing, into a file with no size
+> bound. Nothing about that is changed; it is now stated (§4.7, §9).
+>
+> **What did not change, and is the point:** being unattended granted Continuity
+> nothing. No field, surface, refusal or mechanism was added, no schema moved,
+> and §7 gained no entry. **The machinery half of §7 entry 2 did not fire** —
+> nobody was blocked from anything they needed, so the observation is evidence
+> against firing it (ADR-0038 D-I).
+
 ## Deviations from the handoff
 
 Mechanical, each with its reason. No design-level conflict arose.
