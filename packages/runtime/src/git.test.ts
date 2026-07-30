@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { gitChildEnvironment, STRIPPED_CREDENTIAL_VARIABLES } from './git.js';
+import {
+  gitChildEnvironment,
+  runGit,
+  STRIPPED_CREDENTIAL_VARIABLES,
+  type RunGitOptions,
+} from './git.js';
 
 /**
  * "The runner, never the agent" has a second half nobody states: the runner's
@@ -52,5 +57,56 @@ describe('the environment every git child gets', () => {
       PATH: '/usr/bin',
       GIT_TERMINAL_PROMPT: '0',
     });
+  });
+
+  /**
+   * The credential that cannot authenticate git is excluded by **rule**, not by
+   * omission (ADR-0041 D-D). Before `C02` it was absent from a hand-written list
+   * under a headline that claimed every credential Continuity reads was
+   * stripped, so the headline was false of one of the four.
+   */
+  it('strips what could authenticate a git operation, and only that', () => {
+    expect([...STRIPPED_CREDENTIAL_VARIABLES]).toEqual([
+      'CONTINUITY_GITHUB_PUBLISH_TOKEN',
+      'CONTINUITY_GITHUB_TOKEN',
+    ]);
+    const child = gitChildEnvironment({ ...source, ANTHROPIC_API_KEY: 'the-model-credential' });
+    expect(child['ANTHROPIC_API_KEY']).toBe('the-model-credential');
+  });
+});
+
+/**
+ * The stdout bound `source-revision.ts` carries (ADR-0041 D-E). It is optional
+ * and unset for every other caller: a ref, a remote URL and an `ls-remote`
+ * answer are read whole.
+ */
+describe('the stdout bound a caller may ask for', () => {
+  const echo = (bytes: number, options: Partial<RunGitOptions> = {}) =>
+    runGit({
+      cwd: process.cwd(),
+      args: ['-c', `alias.spew=!printf '%${bytes}s' ''`, 'spew'],
+      timeoutMs: 10_000,
+      ...options,
+    });
+
+  const LONG = 1_000_000;
+
+  it('reads a long answer whole when no bound is asked for', async () => {
+    const outcome = await echo(LONG);
+    expect(outcome.ok).toBe(true);
+    expect(outcome.stdout.length).toBe(LONG);
+  });
+
+  /**
+   * The bound stops accumulation once it is passed; it does not cut a chunk in
+   * half. That is the semantics the private spawner had, carried across
+   * unchanged — the point is that a runaway answer cannot be held whole in
+   * memory, not that the answer is truncated to an exact byte.
+   */
+  it('stops accumulating past the bound a caller sets', async () => {
+    const outcome = await echo(LONG, { stdoutLimit: 4096 });
+    expect(outcome.ok).toBe(true);
+    expect(outcome.stdout.length).toBeGreaterThan(0);
+    expect(outcome.stdout.length).toBeLessThan(LONG / 2);
   });
 });

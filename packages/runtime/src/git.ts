@@ -1,37 +1,53 @@
 import { spawn } from 'node:child_process';
 
+import {
+  CONTINUITY_CREDENTIAL_VARIABLES,
+  couldAuthenticateGit,
+  isContinuitysOwn,
+} from '@continuity/core';
+
 /**
- * The one place a git child process is started.
+ * The one place a git child process is started — and since `C02` that is true
+ * rather than aspirational: `source-revision.ts` spawned a second one, with no
+ * environment of its own, until ADR-0041 D-E moved it here.
  *
  * Two rules live here rather than in each caller, because a rule kept in two
  * places is a rule that drifts (ADR-0029 D-D).
  *
- * **No git child ever receives a credential variable Continuity itself reads.**
- * Continuity reads its own credentials in a composition root, at the moment of
- * use, and hands them on as opaque values; a child that inherited one would be
- * a second, unreviewed door. The publish path depends on this being structural:
- * the push must not be able to authenticate with the pull request's credential,
- * whatever the operator's shell happens to hold.
+ * **No git child ever receives a credential that could authenticate a git
+ * operation for it.** Continuity reads its own credentials in a composition
+ * root, at the moment of use, and hands them on as opaque values; a child that
+ * inherited one would be a second, unreviewed door. The publish path depends on
+ * this being structural: the push must not be able to authenticate with the
+ * pull request's credential, whatever the operator's shell happens to hold.
  *
  * **The operator's own ecosystem variables are left exactly alone.** Git's
  * credential helper is theirs, some helpers read `GITHUB_TOKEN`, and stripping
  * it would silently break a working push setup in order to defend a boundary
- * Continuity does not own. What Continuity strips is what Continuity reads.
+ * Continuity does not own.
  */
 
 /**
- * The credential variables Continuity itself reads **and therefore removes from
- * every git child's environment**.
+ * The credential variables removed from every git child's environment: the
+ * authority in `@continuity/core`, filtered by **two stated rules** rather than
+ * enumerated (ADR-0041 D-D). A fifth credential is classified when it is added,
+ * not forgotten.
  *
- * `GITHUB_TOKEN` is deliberately absent: the poll may read it (ADR-0028 D-G),
- * but it is the ecosystem's own de facto variable and git's own helpers may use
- * it. Removing someone else's working configuration is not a boundary, it is a
- * surprise.
+ * The headline above used to read "every credential variable Continuity itself
+ * reads", and the list carried two of the four. One exclusion had a recorded
+ * reason and one did not:
+ *
+ * - `GITHUB_TOKEN` is the **ecosystem's own** de facto variable. The poll may
+ *   read it (ADR-0028 D-G) and git's own helpers may use it, so removing
+ *   someone else's working configuration is not a boundary, it is a surprise;
+ * - `ANTHROPIC_API_KEY` **cannot authenticate anything git does**. It was
+ *   excluded silently; it is excluded by rule now, and the headline says what is
+ *   actually true.
  */
-export const STRIPPED_CREDENTIAL_VARIABLES: readonly string[] = [
-  'CONTINUITY_GITHUB_PUBLISH_TOKEN',
-  'CONTINUITY_GITHUB_TOKEN',
-];
+export const STRIPPED_CREDENTIAL_VARIABLES: readonly string[] =
+  CONTINUITY_CREDENTIAL_VARIABLES.filter(
+    (name) => couldAuthenticateGit(name) && isContinuitysOwn(name),
+  );
 
 export interface GitOutcome {
   readonly ok: boolean;
@@ -48,6 +64,14 @@ export interface RunGitOptions {
   readonly source?: Readonly<Record<string, string | undefined>>;
   /** How much of stderr to keep for a refusal message. */
   readonly stderrLimit?: number;
+  /**
+   * How much of stdout to keep, for a caller whose answer is known to be tiny.
+   * Unset means unbounded, which is what every caller reading a ref or a remote
+   * URL wants. `source-revision.ts` sets it, because it asks `git status
+   * --porcelain` a question it answers with `length > 0` and a runaway answer is
+   * not worth reading (ADR-0041 D-E).
+   */
+  readonly stdoutLimit?: number;
 }
 
 /**
@@ -102,7 +126,7 @@ export function runGit(options: RunGitOptions): Promise<GitOutcome> {
 
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', (chunk: string) => {
-      stdout += chunk;
+      if (options.stdoutLimit === undefined || stdout.length < options.stdoutLimit) stdout += chunk;
     });
     child.stderr.setEncoding('utf8');
     child.stderr.on('data', (chunk: string) => {

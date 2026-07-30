@@ -5,6 +5,11 @@
  * package that implements one of the ports declared here.
  */
 export {
+  CONTINUITY_CREDENTIAL_VARIABLES,
+  couldAuthenticateGit,
+  isContinuitysOwn,
+} from './credentials.js';
+export {
   assertDecisionReasonCode,
   DECISION_REASON_CODES,
   engineContext,

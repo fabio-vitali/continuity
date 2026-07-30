@@ -1,7 +1,7 @@
-import { spawn } from 'node:child_process';
-
 import type { SourceRevision } from '@continuity/contracts/runtime';
 import type { SourceRevisionPort } from '@continuity/core';
+
+import { runGit } from './git.js';
 
 /**
  * What the workspace a Run targets can say about itself (ADR-0024 D-D).
@@ -36,10 +36,14 @@ const DEFAULT_TIMEOUT_MS = 5000;
  */
 const HEAD_PATTERN = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 
-interface GitOutcome {
-  readonly ok: boolean;
-  readonly stdout: string;
-}
+/**
+ * Both answers are tiny; a runaway one is not worth reading. The bound moved
+ * from a private spawner into `runGit`'s `stdoutLimit` when this class stopped
+ * starting its own git child (ADR-0041 D-E) — carried across rather than
+ * dropped, because dropping it would have been a resource regression sold as a
+ * simplification.
+ */
+const STDOUT_LIMIT = 4096;
 
 export class GitSourceRevisionReader implements SourceRevisionPort {
   readonly #cwd: string;
@@ -64,35 +68,25 @@ export class GitSourceRevisionReader implements SourceRevisionPort {
     return { head: revision, dirty };
   }
 
-  #git(args: readonly string[]): Promise<GitOutcome> {
-    return new Promise((resolve) => {
-      const child = spawn('git', [...args], {
-        cwd: this.#cwd,
-        // Read-only, argv verbatim, no shell — the same rules the declared
-        // command executor works under.
-        shell: false,
-        stdio: ['ignore', 'pipe', 'ignore'],
-      });
-      let stdout = '';
-      let settled = false;
-      const settle = (outcome: GitOutcome) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        resolve(outcome);
-      };
-      const timer = setTimeout(() => {
-        child.kill('SIGKILL');
-        settle({ ok: false, stdout: '' });
-      }, this.#timeoutMs);
-
-      child.stdout.setEncoding('utf8');
-      child.stdout.on('data', (chunk: string) => {
-        // Both answers are tiny; a runaway one is not worth reading.
-        if (stdout.length < 4096) stdout += chunk;
-      });
-      child.on('error', () => settle({ ok: false, stdout: '' }));
-      child.on('close', (code) => settle({ ok: code === 0, stdout }));
+  /**
+   * Through `runGit`, which is what makes `git.ts`'s "the one place a git child
+   * process is started" true (ADR-0041 D-E).
+   *
+   * This class spawned its own child until `C02`, with **no environment of its
+   * own**: every credential Continuity reads was inherited by a git process,
+   * and `GIT_TERMINAL_PROMPT=0` was absent, so a missing credential could hold
+   * the child until its own timeout instead of failing closed. Both questions
+   * below are read-only and need no credential, so the tightening removes
+   * nothing this reader could legitimately do.
+   */
+  #git(args: readonly string[]): Promise<{ ok: boolean; stdout: string }> {
+    // Read-only, argv verbatim, no shell — the same rules the declared command
+    // executor works under, and now the same spawner every other caller uses.
+    return runGit({
+      cwd: this.#cwd,
+      args,
+      timeoutMs: this.#timeoutMs,
+      stdoutLimit: STDOUT_LIMIT,
     });
   }
 }

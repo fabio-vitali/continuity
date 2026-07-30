@@ -8,4 +8,4 @@
  * (increment 8, ADR-0016). This header said rescans and diffs were deferred for
  * twenty-two increments after they landed.
  */
-export { DeterministicProjectScanner } from './scanner.js';
+export { CONTINUITY_CREDENTIAL_VARIABLES, DeterministicProjectScanner } from './scanner.js';

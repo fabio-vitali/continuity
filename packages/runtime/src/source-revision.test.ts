@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -107,6 +107,21 @@ describe('GitSourceRevisionReader', () => {
     roots.push(root);
     const revision = await new GitSourceRevisionReader({ cwd: root }).read();
     expect(revision).toEqual({ untracked: true });
+  });
+
+  /**
+   * The tightening `C02` made (ADR-0041 D-E). This class started its **own** git
+   * child until then, with no `env` of its own: every credential Continuity
+   * reads was inherited, and `GIT_TERMINAL_PROMPT=0` was absent, under a comment
+   * in `git.ts` that called itself "the one place a git child process is
+   * started". The property is structural, so the assertion is: this module
+   * starts no child, and the environment rules are `git.ts`'s to prove.
+   */
+  it('starts no git child of its own — runGit is the one place (ADR-0041 D-E)', () => {
+    const source = readFileSync(new URL('./source-revision.ts', import.meta.url), 'utf8');
+    expect(source).not.toContain('node:child_process');
+    expect(source).not.toContain('spawn(');
+    expect(source).toContain("from './git.js'");
   });
 
   it('reports a repository with no commit yet as untracked', async () => {
