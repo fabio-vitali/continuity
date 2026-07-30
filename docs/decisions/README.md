@@ -71,6 +71,7 @@ What is deferred and what fired:
 | [0038](0038-the-pass-nobody-watched-start.md)                | The pass nobody watched start — the first unattended dispatch              | 30        | **Proposed**, **amended by 0040**      | active; **stays `Proposed` for the whole consolidation program** (ADR-0039 D-C); its byte-untouched reporting convention is replaced by ADR-0040 D-A |
 | [0039](0039-the-consolidation-program.md)                    | The consolidation program: cadence, entry-6 adjudication, the carrier      | `C00`     | **Proposed**                           | active                                                                                                                                               |
 | [0040](0040-one-scenario-engine-under-both-ladders.md)       | One scenario engine under both ladders; behaviour replaces byte immobility | `C01`     | **Proposed**                           | active; **amends ADR-0038**'s byte-untouched reporting convention (D-A) and extends ADR-0006                                                         |
+| [0041](0041-documents-that-can-be-checked.md)                | Documents that can be checked; the lists that had no authority             | `C02`     | **Proposed**                           | active; executes `C00`'s currency dispositions and lands the claims check as a self-host assertion rather than a guard (D-A)                         |
 
 ## Errata in immutable records
 

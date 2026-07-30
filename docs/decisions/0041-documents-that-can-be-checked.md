@@ -325,3 +325,155 @@ explanation. Exit codes do not move — both stay `UsageError`, exit 2.
 it one is a schema move, which this session may not make. It is recorded for
 `C11`, which owns typed explanations, and for `C12`, which owns shared
 registries.
+
+## Consequences
+
+### What is true after this session
+
+**No maintained document makes a checkably false claim about this repository, and
+a test keeps it that way.** `tools/self-host/doc-claims.test.ts` was red on the
+untouched baseline once per inventoried claim, each failure naming the file and
+what it asserts:
+
+| Claim                                     | Stated                     | Measured                                      |
+| ----------------------------------------- | -------------------------- | --------------------------------------------- |
+| `README.md`'s Signal, Case and Run counts | 8, 8, 8                    | **30, 32, 30**, replayed from the ledger      |
+| `README.md`'s self-hosting fact count     | ten                        | **eleven**, from `increment-30.case.json`     |
+| the semantic convention, in two documents | `continuity.semconv/0.2.0` | **`0.4.0`**, from `SEMCONV_VERSION`           |
+| `packages/runtime`'s executor tally       | three                      | **five**, from the Procedure schema's `$defs` |
+
+All four are green, and so are the two standing assertions the check adds:
+every contract version in `current-architecture.md` §9 equals its source, and
+every stated guard, wording-rule and deferral-entry **population** equals the
+real one.
+
+**Every disposition in the currency inventory is executed.** README's frozen
+eight-Case enumeration is gone and its counts derive; the concept model says
+`inference` and names the frozen alias; the diagrams are a dated snapshot that
+says what has changed since `1000d7f`; the six-component frame is scoped in both
+documents that carry it and mapped in `current-architecture.md` §1.1;
+`vision.md`'s increment count is removed rather than corrected; three package
+entry-point headers say what their packages do. Four wired surfaces carry their
+trigger in their own status header.
+
+**Every cross-cutting list has one authority.** The credential variables are one
+exported list with two derived subsets and a relation test; `runGit` is the one
+git spawner; the GitHub adapters share one plumbing module; `isInferenceStep` is
+the one alias comparison; the served-mode capability sentence is one constant
+both surfaces render; `poll-real-tracker.mjs` imports its exit code.
+
+### What remains false
+
+**Every runtime finding is still open**: R1 through R6, and V2 through V4. V1 is
+only started — **41 bespoke scenario drivers remain**, and guard 19 carries the
+backlog. P1, P2 and P3 stay proposed and unadopted until `C14`. This session
+changed no schema, no event, no record, no command, no executor, no exit code,
+no official Check, no CLI verb, no flag, no application command and no
+application query, and **no contract version moved**.
+
+**No invariant is exercised.** `C02` is documents and plumbing; it demonstrates
+nothing about the product it did not already demonstrate, and saying so is the
+honest report rather than an omission.
+
+**Three behaviour changes exist, and they are the whole list**: the
+`source-revision` git environment (D-E), two reason codes (D-I), and one word in
+the served banner (D-G). Nothing else a person or a consumer can observe moved.
+
+### Deviations from the design checkpoint
+
+1. **The capability sentence could not live where D-G said it would.** The design
+   put it in a dependency-free leaf inside `apps/studio/src`, with the CLI
+   importing it. Nx's module-boundary rule refuses that in one line — **"Imports
+   of apps are forbidden"** — and it is right: an app is a composition root. The
+   reverse direction is refused identically. So the leaf lives at
+   `packages/contracts/src/studio-capability.ts`, behind **its own subpath
+   export**, `@continuity/contracts/studio-capability`, which imports nothing;
+   the Studio bundle gains one string and still carries no wording rule and no
+   Ajv, verified against the built bundle. D-G's two refusals stand exactly as
+   written — this is a third home neither of them covered.
+2. **The rule-population assertion is anchored, not scanned.** `C00` specified
+   "stated in **any** document"; four sentences in this repository state a
+   **subset** count correctly ("two guards say so", "Three boundary guards keep
+   the other halves", "Four deferral entries are…", "twelve wording rules in
+   one…"), and nothing lexical separates those from a population claim. The check
+   reads the two sentences that state the populations, by name, and fails loudly
+   if either is edited away.
+3. **The diagrams' header is in `docs/diagrams/README.md` only.** The disposition
+   asked for a header comment in each `.mmd` as well. `render-manifest.json` pins
+   each source's SHA-256 to the SHA-256 of the SVG rendered from it; editing a
+   source without re-rendering makes that manifest false, and re-rendering needs
+   the pinned external Mermaid CLI a hermetic session does not fetch. One true
+   record was not traded for another.
+4. **The characterization test is green before and after, not red first.** The
+   handoff's fail-first list said each proof "must fail for the reason it names".
+   A characterization test that failed before the refactor would be asserting the
+   post-refactor behaviour and would not be characterizing anything. Its teeth
+   are elsewhere and are real: it asserts the **divergence**, so collapsing the
+   two error modes into one turns it red.
+5. **The lane's `unwrapLedger` was single-sourced too**, which the work package
+   did not ask for. Three copies existed in `tools/self-host/`; writing a fourth
+   for the claims check would have been the session committing the defect it was
+   named after. `records.test.ts`'s sentence about the unwrap being "their own"
+   is sharpened rather than dropped: it is still the lane's own, and never the
+   product's decoder.
+6. **`git.ts`'s headline was false of one of the four credentials.** It claimed
+   every credential Continuity reads was stripped from a git child; the list
+   carried two, one excluded for a recorded reason and one — `ANTHROPIC_API_KEY`
+   — for none. The list does not move: the exclusion is now a **rule** (it cannot
+   authenticate a git operation), so the headline says what is true and a fifth
+   credential is classified when it is added.
+7. **`runGit` gained one optional field**, `stdoutLimit`, unset for every
+   existing caller. Without it the migration in D-E would have silently dropped a
+   4,096-byte bound that `source-revision.ts` had stated in a comment.
+
+### One finding recorded and not acted on
+
+**`duplicate-fingerprint` is in `REASON_CODE_VALUES` and is emitted nowhere.**
+Deduplication records a `signal.deduplicated` event whose schema has no
+reason-code field at all, so giving the code an emitter is a schema move this
+session may not make. It is recorded for `C11`, which owns typed explanations,
+and `C12`, which owns shared registries.
+
+### Complexity delta
+
+Against the baseline inventory's §4 and `C01`'s closing numbers:
+
+- **Checkable documentation claims failing the claims check: 4 → 0**, and the
+  check that decides it did not exist before. Documentation surfaces carrying a
+  wrong or stale claim: **10 → 0** — seven corrected, one removed, two demoted or
+  scoped.
+- **Cross-cutting hand-maintained lists: 5 → 1 + 2 derived + 1 related.** One
+  credential authority; the scanner **is** it; `git.ts` derives its subset by
+  rule; the guard script's two lists are related by a test because it imports
+  nothing by design.
+- **Git spawners: 2 → 1.** `git.ts`'s "the one place a git child process is
+  started" is now true.
+- **Duplicated GitHub plumbing: 6 pairs → 0.** `github-issues-source.ts` 318 →
+  249 (−69), `github-publication.ts` 536 → 495 (−41), new
+  `github-plumbing.ts` +139 with its characterization +153.
+- **Hand-written alias comparisons: 5 → 1**, and one of the five was dead.
+- **Lexical guards: 19 → 19. Wording rules: 18 → 18. Deferral entries: 20 → 20.**
+  Nothing accreted; the claims check is a self-host assertion.
+- **Consumer assertions: 686 → 686.** Non-decreasing, and not equal-by-deletion:
+  every assertion is present with its original wording. Unit and contract tests
+  **635 → 790** in the vitest lane, the rise being this session's own proofs.
+- **Demo: twenty-five endings, exit 0**, and the narration is byte-identical to
+  the baseline once per-run identifiers are normalized, **except the four banner
+  lines D-G names** — one word, and the re-wrap that composing the sentence
+  causes. Proven by running the demo at `af542e8` and diffing.
+- **Contract versions moved: 0. Schemas changed: 0. Events, commands, executors,
+  exit codes, official Checks: 0.** Reason codes: **2 sites re-pointed**, no code
+  added or removed.
+- **Lines: +2,093 / −349 across 50 files** — `docs/` +544/−24, `packages/` and
+  `apps/` +793/−266, `tools/` +713/−24. The rise is proofs and stated reasons,
+  and it is the honest shape of a session whose subject is that things were not
+  written down.
+
+### What this session deliberately did not do
+
+It did not open a Case for itself: `C02` changes no product behaviour a Case
+could decide about, and the eleven self-hosting facts stay the facts of the
+increment-30 Case. It ported no scenario — the backlog is guard 19's and it is
+later sessions' normal work. It added no reason code, no schema field, no guard,
+no wording rule, and no deferral entry. It performed **no provider write of any
+kind**, and this repository is not published.

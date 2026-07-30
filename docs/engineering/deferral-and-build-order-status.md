@@ -96,3 +96,11 @@ backlog as a list that may only shrink. It is recorded here rather than left for
 a reader to count, and it is the one rule this program adds. Its terminal state —
 an empty backlog — is a property worth keeping, so it is not waiting on the
 retirement path above.
+
+**`C02` added no rule** (ADR-0041 D-A). It owed a checkable-claims mechanism, and
+`C00` had already decided where it lands: a **self-host assertion**, not a
+twentieth guard, because every claim it decides is a measurement that needs the
+real modules and the guard script deliberately imports nothing. Guards stay
+**nineteen**, wording rules **eighteen**, deferral entries **twenty**. That the
+count did not move is recorded here for the same reason the increase was: this
+index exists so a reader never has to count.
