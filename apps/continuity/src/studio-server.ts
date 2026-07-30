@@ -5,11 +5,12 @@ import type { CapturePolicy, StudioSnapshot, StudioSurface } from '@continuity/c
 import {
   acceptCaseCommand,
   assertDecisionReasonCode,
-  buildStudioSnapshot,
   ContinuityError,
-  withReadSession,
+  readStudioCaseAct,
+  readStudioSnapshot,
   type ApplicationPorts,
   type CommandEnvelope,
+  type StudioSnapshotOptions,
 } from '@continuity/core';
 
 import { assembleStudioPage, SERVED_MODE_NOTE } from './studio-page.js';
@@ -396,9 +397,8 @@ export function createStudioHandler(options: StudioHandlerOptions): StudioHandle
       // The page cannot invent an act, because it can only echo one a query
       // derived — and the server does not take the page's word for it. This is
       // the freshly replayed ledger, read again, at the moment of the act.
-      const snapshot = await snapshotOf(session.ports, options);
-      const entry = snapshot.cases.find((one) => one.case_id === caseId);
-      if (!entry) {
+      const proposal = await readStudioCaseAct(session.ports, caseId, snapshotOptions(options));
+      if (proposal.outcome === 'unknown-case') {
         return refusalPage(
           caseId,
           null,
@@ -406,8 +406,7 @@ export function createStudioHandler(options: StudioHandlerOptions): StudioHandle
             'surface can only act on what the record itself proposes.',
         );
       }
-      const next = entry.next_command;
-      if (next === null || !next.complete || next.act !== 'case-acceptance') {
+      if (proposal.outcome !== 'proposes') {
         return refusalPage(
           caseId,
           null,
@@ -539,23 +538,23 @@ export function createStudioHandler(options: StudioHandlerOptions): StudioHandle
 }
 
 /**
- * One read session per request (ADR-0042 D-F): each request composes its own
- * ports and opens its own look at the record, and neither outlives the request.
- * The served accept path builds a **second** snapshot before acting, which is
- * deliberate — the page is never authority — and reducing it to one reading of
- * one session is `C04`'s work.
+ * One read session per request (ADR-0042 D-F), through the one construction
+ * both modes share (ADR-0043 D-A): each request composes its own ports and opens
+ * its own look at the record, and neither outlives the request.
  */
 async function snapshotOf(
   ports: ApplicationPorts,
   options: StudioHandlerOptions,
 ): Promise<StudioSnapshot> {
-  return withReadSession(ports, (session) =>
-    buildStudioSnapshot(session, {
-      capturePolicy: options.capturePolicy,
-      projectRoot: options.projectRoot,
-      continuityVersion: options.continuityVersion,
-    }),
-  );
+  return readStudioSnapshot(ports, snapshotOptions(options));
+}
+
+function snapshotOptions(options: StudioHandlerOptions): StudioSnapshotOptions {
+  return {
+    capturePolicy: options.capturePolicy,
+    projectRoot: options.projectRoot,
+    continuityVersion: options.continuityVersion,
+  };
 }
 
 export interface RunningStudioServer {

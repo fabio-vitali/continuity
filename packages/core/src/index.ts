@@ -90,6 +90,9 @@ export { startRunCommand, type StartRunInput, type StartRunResult } from './appl
 export {
   buildStudioSnapshot,
   composeStudioSnapshot,
+  readStudioCaseAct,
+  readStudioSnapshot,
+  type StudioCaseAct,
   type StudioSnapshotInputs,
   type StudioSnapshotOptions,
 } from './application/studio.js';

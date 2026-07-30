@@ -116,6 +116,14 @@ already distinguishes, its two refusal sentences are unchanged word for word, an
 **What changes is what is read to answer.** The whole document, with every Run's
 explanation, becomes one projection and one list.
 
+**The extraction lands first, verbatim**, so that the failing proof and the fix
+name the same function rather than the proof being rewritten between red and
+green. Its only signature difference is a third argument, `StudioSnapshotOptions`,
+which exists because a whole document needs a capture policy and a project root
+and which **disappears with the whole document** — a question about one Case's
+acceptance never needed either, and the argument going away is part of what is
+demonstrated.
+
 ## D-C. A stale page is never authority, and the lock is where that is decided
 
 The lockless preflight **stays**. Refusal precedence is a durable rule —

@@ -10,7 +10,6 @@ import {
   acceptProjectProcedure,
   inferenceBrief,
   assertDecisionReasonCode,
-  buildStudioSnapshot,
   ContinuityError,
   explainRun,
   inspectCase,
@@ -24,6 +23,7 @@ import {
   previewProfile,
   publishGrantSentence,
   publishScopeEntry,
+  readStudioSnapshot,
   PUBLISH_GRANT_LIMIT_NOTE,
   PUBLISH_GRANT_STANDING_NOTE,
   startRunCommand,
@@ -941,13 +941,13 @@ async function dispatch(
       // appended, so it succeeds while a Run executes (ADR-0031 D-F). In served
       // mode the same holds while it is idle — the writer lock is taken for the
       // one transition the one act records, and for nothing else (ADR-0033 D-H).
-      const snapshot = await withReadSession(ports, (session) =>
-        buildStudioSnapshot(session, {
-          capturePolicy: options.capture,
-          projectRoot,
-          continuityVersion: CONTINUITY_VERSION,
-        }),
-      );
+      // The one construction both modes share (ADR-0043 D-A): file mode and
+      // served mode differ in the surface they render, never in the document.
+      const snapshot = await readStudioSnapshot(ports, {
+        capturePolicy: options.capture,
+        projectRoot,
+        continuityVersion: CONTINUITY_VERSION,
+      });
       if (command.serve) {
         // The preflight is the snapshot above: a project with no accepted
         // Profile refuses at exit 2 having bound nothing at all.

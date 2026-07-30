@@ -1,6 +1,7 @@
 import type {
   CapturePolicy,
   ProjectProfile,
+  StudioActKind,
   StudioCase,
   StudioCheck,
   StudioCommand,
@@ -25,7 +26,8 @@ import type {
 } from '@continuity/contracts/runtime';
 
 import { DECISION_REASON_CODES } from './context.js';
-import type { ReadSession } from './read-session.js';
+import type { ApplicationPorts } from '../ports.js';
+import { withReadSession, type ReadSession } from './read-session.js';
 import {
   explainRun,
   inspectCase,
@@ -992,4 +994,61 @@ export async function buildStudioSnapshot(
     explainedRuns,
     procedureExecutors,
   });
+}
+
+// ------------------------------------------------ the two composed entries --
+
+/**
+ * **One document, from one reading, for every mode** (ADR-0043 D-A).
+ *
+ * File mode and served mode ask the same question of the same application
+ * layer, and until this existed they each opened their own session and composed
+ * their own option object — two constructions that happened to agree. This is
+ * the one construction; a mode differs from a mode in the {@link StudioSurface}
+ * it renders the document with, which is transport rather than domain data, and
+ * a test compares the two documents field for field.
+ */
+export async function readStudioSnapshot(
+  ports: ApplicationPorts,
+  options: StudioSnapshotOptions,
+): Promise<StudioSnapshot> {
+  return withReadSession(ports, (session) => buildStudioSnapshot(session, options));
+}
+
+/**
+ * What the record proposes for **one** Case: the served endpoint's own
+ * authority preflight, and the three answers it distinguishes.
+ *
+ * It is deliberately not a `StudioNextCommand`: the endpoint needs the act and
+ * the absence of the Case, and giving it the rendered line would invite it to
+ * read a sentence for a verdict.
+ */
+export type StudioCaseAct =
+  | { readonly outcome: 'unknown-case' }
+  | { readonly outcome: 'no-act' }
+  | { readonly outcome: 'proposes'; readonly act: StudioActKind };
+
+/**
+ * Ask the record whether it proposes an act for one Case (ADR-0043 D-B).
+ *
+ * **This is the extraction, not yet the answer.** It is what the served accept
+ * endpoint did inline until 2026-07-30, moved here unchanged so that the proof
+ * and the fix name the same function: it builds the **whole** document — every
+ * Signal inspected, every Case inspected, every Run explained, every Procedure
+ * definition loaded — and then performs one `find` over the result. The
+ * `options` argument exists only because a whole document needs one, and it
+ * disappears when the question is asked of one Case instead.
+ */
+export async function readStudioCaseAct(
+  ports: ApplicationPorts,
+  caseId: string,
+  options: StudioSnapshotOptions,
+): Promise<StudioCaseAct> {
+  const snapshot = await readStudioSnapshot(ports, options);
+  const entry = snapshot.cases.find((one) => one.case_id === caseId);
+  if (!entry) return { outcome: 'unknown-case' };
+  const next = entry.next_command;
+  if (next === null || !next.complete || next.act !== 'case-acceptance')
+    return { outcome: 'no-act' };
+  return { outcome: 'proposes', act: next.act };
 }

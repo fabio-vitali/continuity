@@ -254,16 +254,19 @@ const SERVED_ALLOWED_IMPORTS = {
   '@continuity/core': [
     'acceptCaseCommand',
     'assertDecisionReasonCode',
-    'buildStudioSnapshot',
-    // The read session the snapshot is built from (ADR-0042 D-F). It is a
-    // constructor for one look at the record: it takes no lock, appends
-    // nothing, and reaches no capability the snapshot could not already reach.
-    'withReadSession',
+    // The two composed reads this surface performs (ADR-0043 D-A, D-B): one
+    // whole document for a page, and one Case's proposed act for the endpoint's
+    // own preflight. Each opens its own read session, takes no lock and appends
+    // nothing; the surface no longer constructs a session of its own, so
+    // `buildStudioSnapshot` and `withReadSession` left this list in `C04`.
+    'readStudioSnapshot',
+    'readStudioCaseAct',
     'ContinuityError',
     'UsageError',
     'PersistenceError',
     'ApplicationPorts',
     'CommandEnvelope',
+    'StudioSnapshotOptions',
   ],
   // The infrastructure packages hold the live adapters, the publication port
   // and the scanner. The served surface reaches none of them: it is handed
