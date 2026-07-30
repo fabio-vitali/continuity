@@ -8,6 +8,14 @@ import {
   type TrackerObservationPort,
 } from '@continuity/core';
 
+import {
+  bounded,
+  CONTAINER_PATTERN,
+  GITHUB_PUBLIC_API_BASE as PUBLIC_API_BASE,
+  readBoundedJson,
+  resolveApiBase as resolveSharedApiBase,
+} from './github-plumbing.js';
+
 /**
  * The tracker adapter: **one bounded, authenticated `GET`** of a repository's
  * open issues, made with the platform's own `fetch`. It is the second of the
@@ -38,33 +46,16 @@ import {
  * and nowhere for one to be added: writing a tracker is §6 step 3's, and a poll
  * that could write would be that increment arriving by accident.
  */
-export const GITHUB_PUBLIC_API_BASE = 'https://api.github.com';
+export const GITHUB_PUBLIC_API_BASE = PUBLIC_API_BASE;
 
 /** The provider's own maximum page size. One page, and the readout says so. */
 const PAGE_SIZE = 100;
-
-/** How much of a response body this adapter will read before refusing. */
-const MAX_RESPONSE_BYTES = 1_048_576;
 
 /** One bounded request. No retries, no backoff, no streaming. */
 const REQUEST_TIMEOUT_MS = 30_000;
 
 /** How much of an observed title survives into a Signal's summary. */
 const MAX_TITLE_LENGTH = 300;
-
-/** How much sanitized provider text an error message may carry. */
-const ERROR_DETAIL_LIMIT = 300;
-
-/**
- * `<owner>/<repo>`, in the characters the provider permits: an owner of letters,
- * digits and single hyphens, and a repository of letters, digits, `.`, `_` and
- * `-`. `.` and `..` are refused outright, because a path segment is not a name.
- */
-const CONTAINER_PATTERN =
-  /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}\/[A-Za-z0-9._-]{1,100}$/;
-
-/** Where an `http://` API base may point. Everything else must be `https://`. */
-const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1']);
 
 export interface GitHubIssuesSourceOptions {
   /** The owner's credential, handed in as an opaque value by a composition root. */
@@ -78,10 +69,6 @@ export interface GitHubIssuesSourceOptions {
   readonly apiBase?: string;
   /** Injected by tests; defaults to the platform fetch. */
   readonly fetchImpl?: typeof globalThis.fetch;
-}
-
-function bounded(text: string): string {
-  return sanitizeText(text, { maxLength: ERROR_DETAIL_LIMIT }).text;
 }
 
 const sha256 = (input: string) => `sha256:${createHash('sha256').update(input).digest('hex')}`;
@@ -150,7 +137,10 @@ export class GitHubIssuesSource implements TrackerObservationPort {
       );
     }
 
-    const payload = await readBoundedJson(response, base.host);
+    const payload = await readBoundedJson(response, {
+      kind: 'refuse',
+      subject: `The tracker at ${base.host}`,
+    });
     if (!Array.isArray(payload)) {
       throw new UsageError(
         `The tracker at ${base.host} answered with something that is not a page of issues, so ` +
@@ -230,34 +220,8 @@ function toObservedIssue(entry: Record<string, unknown>, host: string): Observed
   };
 }
 
-/**
- * The API base, judged before anything is built: an absolute `https://` URL, or
- * `http://` restricted to a loopback host. Anything else is refused by name.
- *
- * This is the one place the hermetic chain reaches into the product's own
- * configuration, and the trade is stated rather than hidden: a configurable
- * base is what lets a fake tracker over a real socket prove this adapter end to
- * end, and it is also the one place an operator can point their own credential
- * at their own deployment.
- */
-function resolveApiBase(value: string): URL {
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    throw new UsageError(
-      `CONTINUITY_GITHUB_API_BASE is not an absolute URL ("${value}"). It must be an ` +
-        'https:// endpoint, or http:// on a loopback host. Nothing was read.',
-    );
-  }
-  if (url.protocol === 'https:') return url;
-  if (url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname)) return url;
-  throw new UsageError(
-    `CONTINUITY_GITHUB_API_BASE points at ${url.protocol}//${url.host}, and a credential is ` +
-      'only ever sent over https:// — or over http:// to a loopback host, which is how a local ' +
-      'fixture is reached. Nothing was read.',
-  );
-}
+/** The shared rule, with this command's own closing sentence. */
+const resolveApiBase = (value: string): URL => resolveSharedApiBase(value, 'Nothing was read.');
 
 function assertContainer(container: string): void {
   if (CONTAINER_PATTERN.test(container)) return;
@@ -272,39 +236,6 @@ function assertContainer(container: string): void {
 function hasNextLink(response: Response): boolean {
   const link = response.headers.get('link');
   return link !== null && /<[^>]+>;\s*rel="next"/.test(link);
-}
-
-/**
- * Read the body as text under a named cap, then parse it. Reading text first is
- * what makes the cap real: `response.json()` would parse an unbounded body
- * before anything could refuse it.
- */
-async function readBoundedJson(response: Response, host: string): Promise<unknown> {
-  let text: string;
-  try {
-    text = await response.text();
-  } catch (error) {
-    throw new UsageError(
-      `The tracker at ${host} answered with a body that could not be read: ` +
-        `${bounded((error as Error).message)}. Nothing was recorded.`,
-    );
-  }
-  const bytes = Buffer.byteLength(text, 'utf8');
-  if (bytes > MAX_RESPONSE_BYTES) {
-    throw new UsageError(
-      `The tracker at ${host} answered with a body larger than this command reads ` +
-        `(${bytes} bytes against a cap of ${MAX_RESPONSE_BYTES}). It was discarded unparsed, ` +
-        'and nothing was recorded.',
-    );
-  }
-  try {
-    return JSON.parse(text);
-  } catch {
-    throw new UsageError(
-      `The tracker at ${host} answered with a body that is not JSON, so nothing could be read. ` +
-        'The malformed body was discarded, not recorded.',
-    );
-  }
 }
 
 /** The provider's own message, sanitized and bounded — never the headers. */

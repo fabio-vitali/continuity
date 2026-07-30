@@ -1,4 +1,3 @@
-import { sanitizeText } from '@continuity/contracts/runtime';
 import {
   CANDIDATE_REF_PREFIX,
   UsageError,
@@ -12,6 +11,14 @@ import {
 } from '@continuity/core';
 
 import { runGit, type GitOutcome } from './git.js';
+import {
+  bounded as boundedText,
+  CONTAINER_PATTERN,
+  GITHUB_PUBLIC_API_BASE,
+  LOOPBACK_HOSTS,
+  readBoundedJson,
+  resolveApiBase as resolveSharedApiBase,
+} from './github-plumbing.js';
 
 /**
  * The publication adapter: the **only** file in this product that can change
@@ -44,12 +51,10 @@ import { runGit, type GitOutcome } from './git.js';
  *   error message, and no URL.
  */
 
-/** Where a candidate may be pushed. Everything else is refused by name. */
-const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1']);
-
-/** The provider's own public host, and the default the poll already uses. */
+/** The provider's own public host. Where a candidate may be pushed is bounded
+ * by {@link LOOPBACK_HOSTS} and the configured API base, both shared with the
+ * tracker adapter (`github-plumbing.ts`). */
 const GITHUB_HOST = 'github.com';
-const GITHUB_PUBLIC_API_BASE = 'https://api.github.com';
 
 /** Bounded so a wedged git can never hold a Run open. */
 const DEFAULT_GIT_TIMEOUT_MS = 60_000;
@@ -57,22 +62,14 @@ const DEFAULT_GIT_TIMEOUT_MS = 60_000;
 /** One bounded request. No retries, no backoff, no streaming. */
 const REQUEST_TIMEOUT_MS = 30_000;
 
-/** How much of a response body this adapter will read before discarding it. */
-const MAX_RESPONSE_BYTES = 1_048_576;
-
-/** How much sanitized provider or git text a record may carry. */
-const DETAIL_LIMIT = 300;
-
-function bounded(text: string): string {
-  return sanitizeText(text, { maxLength: DETAIL_LIMIT }).text.trim();
-}
-
 /**
- * `<owner>/<repo>`, in the characters the provider permits — the same shape the
- * tracker adapter judges a polled container by.
+ * Provider or git text, sanitized, bounded and **trimmed** — the one difference
+ * from the tracker's call, and it is a parameter rather than a second function:
+ * this text lands inside a recorded sentence.
  */
-const CONTAINER_PATTERN =
-  /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}\/[A-Za-z0-9._-]{1,100}$/;
+function bounded(text: string): string {
+  return boundedText(text, { trim: true });
+}
 
 /** `git@host:owner/repo(.git)` — the scp-like form git accepts and `URL` does not. */
 const SCP_LIKE = /^(?:[A-Za-z0-9._-]+@)?([A-Za-z0-9._:-]+):(.+)$/;
@@ -324,7 +321,9 @@ export class GitHubPublicationSource implements PublicationPort {
     }
 
     const durationMs = Math.max(0, Date.now() - startedAt);
-    const payload = await readBoundedJson(response);
+    // A body that cannot be read or parsed answers `null`: the status and the
+    // read-back are what the record leans on, not the prose.
+    const payload = await readBoundedJson(response, { kind: 'answer-null' });
     if (!response.ok) {
       const message =
         payload !== null && typeof payload === 'object' && 'message' in payload
@@ -450,49 +449,9 @@ function toPullRequest(payload: unknown): { number: number; url: string; state: 
   return { number, url, state };
 }
 
-/**
- * The API base, judged before anything is built — the tracker adapter's rule,
- * verbatim, because it is the same rule: an absolute `https://` URL, or
- * `http://` restricted to a loopback host.
- */
-function resolveApiBase(value: string): URL {
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    throw new UsageError(
-      `CONTINUITY_GITHUB_API_BASE is not an absolute URL ("${value}"). It must be an https:// ` +
-        'endpoint, or http:// on a loopback host. Nothing was published.',
-    );
-  }
-  if (url.protocol === 'https:') return url;
-  if (url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname)) return url;
-  throw new UsageError(
-    `CONTINUITY_GITHUB_API_BASE points at ${url.protocol}//${url.host}, and a credential is only ` +
-      'ever sent over https:// — or over http:// to a loopback host, which is how a local ' +
-      'fixture is reached. Nothing was published.',
-  );
-}
-
-/**
- * Read the body as text under a named cap, then parse it. Reading text first is
- * what makes the cap real. A body that cannot be read or parsed answers `null`:
- * the status and the read-back are what the record leans on, not the prose.
- */
-async function readBoundedJson(response: Response): Promise<unknown> {
-  let text: string;
-  try {
-    text = await response.text();
-  } catch {
-    return null;
-  }
-  if (Buffer.byteLength(text, 'utf8') > MAX_RESPONSE_BYTES) return null;
-  try {
-    return JSON.parse(text);
-  } catch {
-    return null;
-  }
-}
+/** The shared rule, with this adapter's own closing sentence. */
+const resolveApiBase = (value: string): URL =>
+  resolveSharedApiBase(value, 'Nothing was published.');
 
 /**
  * A git remote URL, reduced to the two facts a publication needs: the host, and
