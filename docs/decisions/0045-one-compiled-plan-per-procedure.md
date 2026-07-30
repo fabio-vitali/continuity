@@ -399,8 +399,8 @@ Dispatch sites that can silently miss an executor kind go from **one to zero**.
 The lexical count of `executor === '…'` comparisons in tracked source rises from
 24 to 29, and that is the closed table rather than drift: the executor loop now
 names five kinds explicitly where it named three plus a predicate plus a
-negation, and the negation was the hole. `procedures.ts` loses 247 lines;
-`procedure-plan.ts` adds 490, of which the four moved assertions are most.
+negation, and the negation was the hole. `procedures.ts` goes from 370 lines to
+171; `procedure-plan.ts` is 490, of which the three moved assertions are most.
 
 **Nothing a reader sees moved.** `pnpm demo` is **1,562 lines at the baseline and
 1,562 at this branch, and after normalizing identifiers, digests, timestamps,
