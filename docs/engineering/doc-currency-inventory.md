@@ -11,11 +11,16 @@
 Documentation currency in this repository was governed by **loop-wiring, not
 importance**. A surface an increment had to open stayed accurate to the day; a
 surface no trigger names rotted at a rate of about one increment per increment.
-The result is a repository whose product is trustworthy records making checkably
-false statements about its own ledger — eight of them, verified with file and
-line in
-[`../review/2026-07-30-consolidation-baseline-inventory.md` §3](../review/2026-07-30-consolidation-baseline-inventory.md),
-and three more found while writing this inventory.
+The result is a repository whose product is trustworthy records making false
+statements about its own ledger. Eight surfaces are verified with file and line
+in
+[`../review/2026-07-30-consolidation-baseline-inventory.md` §3](../review/2026-07-30-consolidation-baseline-inventory.md);
+**two more were found while writing this inventory** — `vision.md`'s increment
+count and `packages/project`'s entry-point header. Of the ten, **seven state a
+number or a version a check can falsify**; the other three — the concept model's
+executor vocabulary, the diagrams, and the six-component frame — are stale or
+unreconciled in ways no check can see, which is why §4 says plainly what the
+claims check does not cover.
 
 ## 2. The three dispositions
 

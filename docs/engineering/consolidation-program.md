@@ -1052,8 +1052,116 @@ the nineteen audit gates.
 
 ## 6. Deterministic fault and interleaving matrices
 
-Placeholder for `C00` work-package item 17; written in the same session, below
-this line, before its exit gate.
+**What this section is for.** `C03`–`C09` are the sessions that touch a
+concurrency or a crash boundary, and the failure mode of such a session is
+writing the proofs it happened to think of. These matrices are written **before**
+any of them starts, by a session with no stake in how hard they are, so that a
+later session's proof set is a checklist it satisfies rather than a list it
+invents. A session may **add** a case; removing one requires a recorded reason in
+its own ADR.
+
+**How to read a row.** _Boundary_ — where the fault or the interleaving is
+injected. _Injected_ — what happens there. _Required outcome_ — the single
+deterministic result. _Decided by_ — the observable that judges it, and it is
+never prose: an exit code, a ledger delta, a file's presence or digest, or the
+fixture provider's own state. **Verify by exit code, never by grepping output.**
+
+**Two rules every matrix below inherits.** Faults are injected by a deterministic
+seam — a test double, an injected failure point, a killed child — never by
+timing or sleeping. And every "nothing was appended" assertion is stated as
+**"nothing beyond the sweep it was owed"**, because `withWriteSession` sweeps
+abandoned Runs before the body runs.
+
+### C03 — command-scoped `ReadSession`
+
+| Boundary                                     | Injected                                                                            | Required outcome                                                                | Decided by                                                                 |
+| -------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| Read-only query, missing materialization     | Delete `.continuity/profile.json`                                                   | One deterministic read result; **no file written, no event appended**           | Ledger delta 0; the file is still absent afterwards                        |
+| Read-only query, drifted materialization     | Replace `profile.json` with bytes whose digest no acceptance recorded               | Refusal by name, exit 2, nothing written                                        | Exit code; ledger delta 0; file unchanged                                  |
+| Read-only query, interrupted materialization | The accepted digest is newer than the file, and the ledger holds the accepted bytes | The repair is **not** performed on the read path; it happens on the locked path | Ledger delta 0 on the read; the file changes only after the locked command |
+| One command, many queries                    | A Studio-shaped command running four list queries                                   | **Exactly one** projection is constructed                                       | An instrumented replay counter                                             |
+| Between two commands                         | A Profile is accepted between command A and command B                               | B sees the new Profile; A's session is unchanged for its whole life             | The two commands' rendered Profile identity                                |
+| Inside one command                           | A write session commits between session construction and query execution            | The session's view is the one it constructed                                    | The command's own output against the pre-write projection                  |
+
+### C04 — atomic Studio snapshot
+
+| Boundary                                     | Injected                                                 | Required outcome                                                                                                   | Decided by                                              |
+| -------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- |
+| Between the old snapshot's independent reads | Append a `run.step.completed` at a deterministic barrier | **Old code**: a demonstrably mixed document (the characterization). **New code**: one coherent document            | The snapshot's counters and objects against one another |
+| One snapshot                                 | Any snapshot build, file mode                            | Exactly one replay                                                                                                 | An instrumented replay counter                          |
+| One snapshot                                 | Any snapshot build, served POST path                     | Exactly one replay; **no second full snapshot** before the act                                                     | The same counter across the POST                        |
+| Snapshot build                               | A port write attempted through any allowed port          | The port-surface proof **fails**                                                                                   | The proof's own verdict, at read/write granularity      |
+| Served accept                                | State changes between snapshot render and the POST       | The **act** re-derives authority under the lock and refuses if it no longer holds; a stale page is never authority | Exit/HTTP status and the ledger delta                   |
+| Rendering                                    | A ledger with 595 transitions and 790 accepted events    | The rendered number and its label agree                                                                            | The rendered string against both counts                 |
+
+### C05 — resolved Run authority
+
+| Boundary                                 | Injected                                          | Required outcome                                                                                                                          | Decided by                                                             |
+| ---------------------------------------- | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| After preflight, before the locked start | Accept a **new Profile**                          | Deterministic stale refusal; **no `run.started`**, no executor invoked                                                                    | Exit code; ledger delta beyond the sweep = 0; no child process spawned |
+| After preflight, before the locked start | Record a **new Decision** on the Case             | Same                                                                                                                                      | Same                                                                   |
+| After preflight, before the locked start | Another process takes the **run lock**            | Exit **3**, nothing beyond the sweep                                                                                                      | Exit code; ledger delta                                                |
+| After preflight, before the locked start | The Case **completes**                            | Engine refusal, exit 2, nothing beyond the sweep                                                                                          | Exit code; ledger delta                                                |
+| After preflight, before the locked start | The **source revision** moves                     | Classified explicitly: recorded as read (observational) or refused (authoritative). Whichever `C05` chooses, it is stated once and proven | The Run record's `source_revision`, or the refusal                     |
+| After the Procedure is loaded            | Its bytes change on disk                          | Digest-drift refusal by name                                                                                                              | Exit code; refusal reason code                                         |
+| Under the writer lock                    | Any expensive read, compilation, or executor call | **None occurs**                                                                                                                           | An assertion over what runs inside the lock                            |
+
+### C06 — the Procedure compiler
+
+| Boundary               | Injected                                                                   | Required outcome                                                                                                                    | Decided by                                                     |
+| ---------------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| Acceptance / preflight | Schema-valid Procedure whose `inference` step has no preceding command     | **Old code**: fails mid-run, leaving `execution: 'pending'` and **no `run.failed`**. **New code**: refused **before** `run.started` | The Run record's absence; the ledger delta                     |
+| Acceptance / preflight | Schema-valid Procedure whose Check lacks its predecessor                   | Same                                                                                                                                | Same                                                           |
+| After `run.started`    | Any structural refusal that can still occur                                | Routed through `failRun`: the Run has a **recorded outcome**                                                                        | A `run.failed` event exists; `execution` is not left `pending` |
+| Compilation            | A hypothetical sixth executor kind, at type level                          | Compilation fails; the closed handler table is exhaustive                                                                           | The type-level fixture                                         |
+| Both Procedure kinds   | The same invalid dataflow in a product-owned and a project-owned Procedure | Identical refusal                                                                                                                   | Exit code and reason code, compared                            |
+
+### C07 — the durable candidate carrier
+
+| Boundary                                              | Injected                                                                      | Required outcome                                                                      | Decided by                                                                     |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| After the bundle is written, before the ledger append | Kill the process                                                              | The file is an **orphan**: identifiable, collectable, **never treated as authorized** | The file exists; no ledger event names its digest; a later Run does not use it |
+| After the ledger append                               | Kill the process                                                              | The artifact is claimed and restorable                                                | A fresh process restores it                                                    |
+| Restore                                               | Alter **one byte** of the bundle                                              | Digest refusal, fail closed, continuation refused by name                             | The refusal's reason code; no restore attempted                                |
+| Restore                                               | Truncate the bundle                                                           | Bundle-verification refusal                                                           | Same                                                                           |
+| Restore                                               | Delete the bundle                                                             | Refusal by name; the delegated work is **redone**, exactly as today                   | Same                                                                           |
+| Restore                                               | The recorded `base_revision` is no longer in the consumer repository          | Refusal by name, not a partial restore                                                | Same                                                                           |
+| Creation                                              | Exceed the per-artifact cap                                                   | The **delegation step fails closed**; no publication; no half-written artifact        | Step status; ledger; the directory's contents                                  |
+| Creation                                              | Exceed the directory-total cap                                                | Same                                                                                  | Same                                                                           |
+| Creation                                              | Permission denied on the candidates directory                                 | Same                                                                                  | Same                                                                           |
+| Creation                                              | Interrupt the atomic write                                                    | Only a staging file exists; **no `.bundle` at a content-addressed name**              | The directory's contents                                                       |
+| Full loss                                             | Complete a delegation, delete the standalone clone, start a **fresh process** | The **identical candidate commit** is reconstructed                                   | The commit sha, compared byte-for-byte with the recorded one                   |
+| Substitution                                          | Offer a consumer-controlled ref carrying different bytes                      | It cannot substitute for the recorded digest                                          | The digest check                                                               |
+
+### C08 — publication reconciliation
+
+Five crash points, then the cases that are not crashes. **All of it against
+simulated or hermetic adapters — a real provider act is outside this program.**
+
+| Boundary                                                | Injected                                                     | Required outcome                                                                                | Decided by                                                               |
+| ------------------------------------------------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Before the claim or reservation point                   | Kill                                                         | Nothing at the provider; the grant stands; a fresh Run may proceed normally                     | Provider state; the derived grant                                        |
+| After the claim, before the push                        | Kill                                                         | Provider still empty; reconciliation observes nothing and pushes                                | Provider state after reconciliation                                      |
+| After the push, before the local append                 | Kill                                                         | Reconciliation observes the branch and opens **only** the pull request — it does not push again | Provider branch count = 1; pull request count = 1                        |
+| After the pull request, before the local append         | Kill                                                         | Reconciliation observes both and **records observations only**                                  | Branch count = 1; pull request count = 1; ledger records the observation |
+| After every local transition in the reconciliation path | Kill, one point at a time                                    | Deterministic: repeated reconciliation converges on the same state                              | Provider state and ledger, compared across restarts                      |
+| Grant, across a crash                                   | A crashed publish, then a **fresh Run under the same grant** | Refused or reconciled — **never a second branch**                                               | Provider branch count stays 1                                            |
+| Conflict                                                | A branch at the candidate ref with a **different** sha       | Fail closed and explain; **no force-push, no retarget**                                         | Exit code; provider unchanged                                            |
+| Conflict                                                | A pull request with a different head or base                 | Fail closed and explain                                                                         | Same                                                                     |
+| Idempotence                                             | Reconcile three times in three fresh processes               | Identical final state, and no additional provider write                                         | Provider request count                                                   |
+| Append failure                                          | The final ledger append fails                                | The observation is not lost: the next reconciliation re-observes it from the provider           | Ledger after the next run                                                |
+
+### C09 — delegated and publishing continuation
+
+| Boundary         | Injected                                                             | Required outcome                                                                                                              | Decided by                                                     |
+| ---------------- | -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| After delegation | Interrupt, delete the clone, continue in a **fresh process**         | A **new Run** naming the interrupted one; the workspace restored from the artifact; commands re-run; every Check re-evaluated | The new Run's `resumes_run_id`; fresh `check.evaluated` events |
+| Verification     | A command's result changes so a previously passing Check now fails   | The continuation **fails**; nothing is published                                                                              | Exit code; provider unchanged                                  |
+| Carrier          | The artifact is missing or corrupt                                   | Refuses honestly by name; the work is redone                                                                                  | Exit code; reason code                                         |
+| Authority        | The Procedure, Brief or Check digest changes across the continuation | Refusal by name                                                                                                               | Reason code                                                    |
+| Authority        | The Case's latest Decision changes across the continuation           | Revalidated through the `C05` path; refused if it no longer authorizes                                                        | Exit code                                                      |
+| Identity         | A publishing Run is continued                                        | The candidate ref is **inherited from the origin Run**, so the existing `ls-remote` preflight refuses a second branch         | The pushed ref name; provider branch count                     |
+| Old verification | Any recorded Check result from the interrupted Run                   | **Never** carried into the continuation                                                                                       | The new Run's own `check.evaluated` events                     |
 
 ## 7. Program-wide risks and controls
 

@@ -209,13 +209,139 @@ the three refusals covers, and records the design. `C07` implements it, `C09`
 uses it, and only then may step 8 be marked landed. Nothing about step 8's
 wording moves, and it stays blocked until `C09` closes.
 
-## D-F. The durable candidate carrier
+## D-F. The durable candidate carrier: a git bundle inside `.continuity/`
 
-_(recorded in checkpoint 6 of this session)_
+**What has to survive, stated exactly.** A delegation step runs the consumer's
+own declared worker in a standalone `mkdtemp` clone; Continuity computes the diff
+itself; and **when the Procedure declares a publish step**, it commits the
+observed tree in that clone with the base revision as its **only** parent
+(`runs.ts:1013-1024`, `commitObserved`, ADR-0029 D-E and ADR-0036 D-E). The
+candidate is therefore **a git commit that exists only inside a temporary
+directory**, and it dies with the Run. Today the ledger does not even record its
+sha until the publish step's `intent` — so a Run interrupted between delegation
+and publish leaves no trace of the candidate at all.
 
-## D-G. The shared candidate identity
+**The decision: a single-commit git bundle, content-addressed, at
+`.continuity/candidates/<sha256>.bundle`, git-ignored, named by the ledger and
+verified before every use.**
 
-_(recorded in checkpoint 6 of this session)_
+Created with the candidate commit as the tip and the base revision as the
+prerequisite, so it contains **exactly the one commit the base does not have** —
+the same property `commitObserved` already guarantees, inherited rather than
+re-argued. Restored by cloning the consumer repository at the recorded base
+revision and fetching from the bundle, which reproduces **the identical commit
+sha**: a bundle carries the object, it does not re-derive it.
+
+### Why a bundle and not the two obvious alternatives
+
+- **Not a patch.** Re-applying a patch produces a _different_ commit — new
+  timestamps, new sha — so the candidate's identity would change across an
+  interruption, and `C08`'s "one grant, one candidate" would have to be argued
+  over a moving target. A patch also drops modes and binary content unless
+  carefully coaxed, and it is one small step from the refused evidence patch.
+- **Not a tarball of the tree.** Same defect: the identity has to be
+  re-manufactured, and git's own content addressing is discarded for nothing.
+
+### Why this is not any of the three sources ADR-0035 D-B refused
+
+This is the fourth source build-order step 8 has been blocked on, and it is only
+admissible because it is **none** of them:
+
+1. **Not the observed patch.** The refusal there is not about the shape of a
+   patch — it is about the **contract of evidence**. Evidence is optional and
+   disposable by design, and the operating contract says in as many words that
+   failure to retain optional telemetry _never changes a Run outcome_. A
+   dependency on it would break a durable rule. The carrier has the **opposite**
+   contract: required, digest-pinned in the ledger, bounded, fail-closed on
+   absence or corruption, and retained under a stated rule. It shares a directory
+   root with evidence and nothing else. **ADR-0034 D-A cut 3 stands, unchanged.**
+2. **Not the clone kept and found again.** The clone's path is never persisted,
+   it lives in space the OS may reap, and it carries no digest. The carrier lives
+   at a path derived from its own content hash, inside `.continuity/`, which no
+   reaper touches, and the ledger records the digest that proves the bytes.
+3. **Not a durable git object in the consumer's repository.** The bundle is a
+   **file**, not a ref and not an object in the consumer's store. Nothing enters
+   the consumer's git history; the operator cannot push it by accident; `git gc`
+   cannot see it; and the worker's own commits are unreachable from the candidate
+   commit, so they are not in the bundle at all. The publication port's
+   sentence — that Continuity never writes to the clone's own `origin` — is
+   untouched.
+
+**And the sentence that decides it.** _No Run outcome depends on the carrier's
+presence._ A missing or corrupt artifact produces exactly one consequence: the
+**continuation is refused by name**, and the delegated work is redone — which is
+precisely what happens today, every time. Absence can never produce a different
+verdict, only a refusal. That is the line the evidence dependency would have
+crossed and this one does not.
+
+### The nine things the decision must cover
+
+| Concern                                       | Decision                                                                                                                                                                                                                                                                                                                                                                                    |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Authority**                                 | **None.** The carrier is not accepted truth and grants nothing. The ledger names it by digest, and the ledger is the only thing that says an artifact is a given Run's candidate. An artifact nothing names is an **orphan**: collectable, never authorized.                                                                                                                                |
+| **Placement**                                 | `.continuity/candidates/<sha256>.bundle`, git-ignored by a line `C07` adds to `.continuity/.gitignore`. Inside `.continuity/` and nowhere else, so the product's "writes nothing outside `.continuity/`" rule is untouched. Content-addressed naming means identical bytes collapse to one file.                                                                                            |
+| **Atomicity**                                 | Write to a staging name in the **same directory**, flush, then `rename` — atomic on one filesystem. **Persist before recording**, so the only failure mode is an orphan file, never a ledger entry pointing at nothing.                                                                                                                                                                     |
+| **Retention**                                 | Retained while the Case it belongs to is open, or while any publication under its grant is unreconciled. Collectable once the Case is completed **and** no publication remains unreconciled. Orphans are collectable after a 24-hour grace period, which costs nothing and leaves a crash diagnosable.                                                                                      |
+| **Confidentiality**                           | Mode `0600`. It holds the consumer's own source, produced by the consumer's own worker, on the operator's own machine, inside a directory the operator already owns — no new exposure class. It is never uploaded, exported, printed, or placed in an explanation, a log, a prompt or an agent's environment. Only its **digest, size and identity** appear on any surface.                 |
+| **Corruption**                                | The recorded SHA-256 is verified, and the bundle's own prerequisites are verified, **before every use**. Any mismatch fails closed with a typed reason and refuses the continuation by name. A restore whose base revision is no longer in the consumer's repository refuses the same way.                                                                                                  |
+| **Quota**                                     | A per-artifact cap and a directory-total cap, both product constants with recorded defaults — **64 MiB** and **256 MiB** — which `C07` may move once, with a measurement and a recorded reason. **No new Profile field and no schema move for a limit.** Exceeding either at creation time **fails the delegation step closed**; it never silently produces a Run that cannot be continued. |
+| **Cleanup**                                   | Unlink, and nothing more. Collection runs at the start of a write session that already sweeps abandoned Runs, is bounded to a small number of deletions per session, and **never runs during a read**. No daemon, no reaper, no background process.                                                                                                                                         |
+| **Recovery after process and workspace loss** | A fresh process reads the ledger, finds the candidate identity, verifies the artifact, clones the consumer repository at the recorded base revision, fetches the bundle, and holds the **identical** candidate commit. **Loss of the host is explicitly not covered** and is not claimed.                                                                                                   |
+
+### What `C07` will have to move, predicted here so it is not a surprise
+
+The candidate identity has to be recorded **on the delegation step**, at the
+moment the commit is made — not on the publish step, where it lives today. That
+is an **additive** field on `delegation_result` and therefore a new event-envelope
+version, with every historical version still decoding. It is the only contract
+move this design implies, and `C07`'s handoff names it in advance. `C00` moves no
+version.
+
+### What this does not admit
+
+**Not deferral entry 1**: nothing about where accepted truth lives changes, and
+no private bare-Git state channel appears. **Not entry 15**: this is one artefact
+kind for one purpose, with one cap and one retention rule — not a general
+content-addressed blob store, not retention profiles, not quotas as policy, and
+neither of that entry's trigger clauses has fired. Both were examined, and the
+examination is recorded in the spec's §7 preamble rather than left as a silence.
+**No generic artifact framework**: the carrier is used by delegation immediately
+in `C07`, or it is not landed.
+
+## D-G. The shared candidate identity, anchored to the origin Run
+
+`C07` produces the candidate and `C08` publishes it; they must mean the same
+thing by "this candidate", and `C09` must not create a second one.
+
+**The identity, in five parts, all of them already derivable or newly recorded:**
+
+| Part               | Where it comes from                                                                                                           |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| `origin_run_id`    | The Run whose delegation step produced the candidate — see the anchoring rule below                                           |
+| `candidate_commit` | The sha `commitObserved` returned; git's own content address for the tree, its single parent, and the system-authored message |
+| `artifact_digest`  | `sha256:` of the bundle bytes, recorded by `C07`                                                                              |
+| `base_revision`    | The source revision the clone was made at, already recorded on the Run                                                        |
+| `candidate_ref`    | `refs/heads/continuity/candidate/<origin_run_id>`                                                                             |
+
+**The anchoring rule, and it is the whole point.** The candidate ref is today a
+pure function of _the current Run's_ id. A continuation is a **new Run with a new
+id** (ADR-0034), so a resumed publishing Run would compute a **new** ref, push a
+**second** branch, and the `ls-remote` preflight would have no reason to refuse
+it — one human grant, two branches. So the identity is anchored to the **origin
+Run of the continuation chain**: the first Run in the chain, found by following
+`resumes_run_id` back.
+
+**Today every Run is its own origin, so this changes nothing until `C09`** — and
+that is exactly why it is decided now rather than then: it makes `C08`'s
+reservation and `C09`'s inheritance the **same fact**, discovered once. The rule
+build-order step 8 already carries in words — _a resumed attempt of a publishing
+Run inherits the candidate ref of the Run it continues_ — becomes a property of
+the identity rather than a special case in the resume path.
+
+**What `C08` adds to this, and may not change:** target repository, base branch,
+the step, and the grant. `C08` decides _how_ the reservation is held — a persisted
+claim or a derived observation over deterministic refs — but it decides it over
+**this** identity, and it may not invent a second one.
 
 ## D-H. Refusal precedence is stated, once — by layer, and only by layer
 
@@ -285,4 +411,93 @@ would have had to resolve against the source.
 
 ## Consequences
 
-_(recorded at the end of this session)_
+### What is true after this session
+
+A contributor can identify the implemented architecture, the active decisions,
+the fired triggers, the open gaps, and the next session from repository documents
+alone: `current-architecture.md`, `invariant-matrix.md`,
+`docs/decisions/README.md`, `deferral-and-build-order-status.md`, and
+`consolidation-program.md`. Invariant 5 and deferral entry 6 have unambiguous
+status. The spec quotes entry 6's trigger in full everywhere it cites it. The
+publishing permission is stated once and contradicted nowhere. Every
+documentation surface has one recorded disposition. No unattended schedule is
+armed. The durable candidate carrier and the candidate identity have an accepted
+local design. `C03`–`C09` have deterministic proof matrices written before they
+start.
+
+### What remains false
+
+**Every runtime finding of the consolidated review is still open.** R1 through
+R6, V1 through V4 — this session closed none of them and could not: it changed no
+behaviour. D1's _edits_ are owed to `C02`; only its dispositions are recorded.
+The process amendments P1, P2 and P3 are proposed and **not adopted**; `C14` is
+where they are put to the owner. Nothing in `docs/` became more true about the
+code than the code is.
+
+Two claims this session must not be read as making. It did **not** decide that
+delegated resumption works — it decided what would carry it. And it did **not**
+accept increment 30: ADR-0038 stays `Proposed`.
+
+### Deviations from the handoff, and premise corrections
+
+1. **The truncated citation is in §9, not §4.5** (baseline inventory §2). The
+   line numbers the review and the plan gave were right; the section label was
+   wrong. Corrected in place, and recorded rather than silently fixed.
+2. **Three checkably false claims were found that the review's inventory did not
+   have**: `README.md`'s fact count, `vision.md`'s increment count, and
+   `packages/project/src/index.ts`'s header, which says rescans and Profile diffs
+   are deferred twenty-two increments after they shipped. All three joined the
+   `C02` sweep.
+3. **Two lane-7 facts had to be discovered rather than read** — the phase
+   heading's machine-checked form and ADR-0038's required status (D-C). The
+   handoff warned that item 3's phase edit must keep the self-hosting facts
+   green; it did not name the mechanism, and a session that replaced the heading
+   would have turned lane 7 red for a reason that looks nothing like its cause.
+4. **One drafting slip corrected in the operative grant** (D-I): "beyond those
+   **two**" where the source authorizes three.
+5. **The plan's `C13` did not carry V4** (`verify-history` as a product command).
+   The review assigns it, the plan's session list dropped it; it is restored to
+   `C13`'s work package, since no other session would have taken it.
+6. **The two input documents left the repository root.** The consolidated review
+   is a dated snapshot under `docs/review/`; the plan's content **is** the program
+   document, and the file was removed rather than kept as a second, diverging copy
+   — ADR-0023's warning about "one document too many" applies exactly here. The
+   original bytes hash to
+   `40916a785f5f4a83e1e175485de9f1bdb60819d5143e487263cb5c6f65be8c43`.
+
+### Complexity delta
+
+Against the baseline inventory's §4, and it is the honest accounting this program
+asks of every session:
+
+- **Active architecture and status sources: 2 → 7**, and that is an _increase_
+  this record has to justify. Before: two overlapping Review Drafts, plus
+  thirty-eight ADRs and a phase section that a reader had to assemble. After:
+  five maintained records with one subject each, and the two drafts unchanged.
+  The claim is not that fewer documents exist — it is that **exactly one document
+  answers each question**, and each of the five states the obligation that keeps
+  it true. `C14`'s gate 19 is where that claim is tested rather than asserted.
+- **Operating contract phase section: 388 → 158 lines**, with the design
+  triplicate collapsed to a pointer.
+- **Lexical guards: 18 → 18. Wording rules: 18 → 18. Deferral entries: 20 → 20.**
+  Nothing accreted.
+- **Contract versions moved: 0. Schemas changed: 0. Events, commands, executors,
+  exit codes, reason codes, Checks: 0.**
+- **Source lines changed: 7**, all of them one comment in
+  `tools/consumer-test/run-consumer-test.mjs`, re-pointing a pinning assertion at
+  the rule it pins. No assertion's logic, description or position moved.
+- **Documentation surfaces carrying a wrong or stale claim: 10 identified, 0
+  fixed** — seven of them stating a number or a version a check can falsify.
+  `C02` fixes them; `C00` only decided how each is kept true afterwards, and
+  where the check that keeps seven of them true will live.
+
+### What this session deliberately did not do
+
+It did not open a Case for itself. `C00` changes no behaviour, so there is
+nothing for Continuity to decide about it, and the eleven self-hosting facts stay
+the facts of the increment-30 Case. The next session that changes behaviour is
+`C01`, and self-hosting resumes being a live question there.
+
+It added no ADR status change, no trigger firing beyond D-D, no guard, no wording
+rule, and no test. The claims check it specifies is `C02`'s to write, at the
+location and with the assertions §4 of the doc-currency inventory names.
