@@ -458,7 +458,7 @@ the identical tree.
 | A consumer-controlled ref at the candidate ref's own name | —                                                           | Does not stand in; the restored workspace holds the recorded commit        |
 
 **The numbers.** `pnpm test:consumer` is **693/693**, up from the 686 floor
-`C01` set; the tap lane is **715**, up from 686. `pnpm demo` is **1,562 lines at
+`C01` set; the tap lane is **715**, up from 686, and `pnpm test` is green across all seven nx projects. `pnpm demo` is **1,562 lines at
 the baseline and 1,562 at this branch, and after normalizing identifiers,
 digests, timestamps, ports, paths, pids and durations the diff is empty** — the
 normalizer was validated first by running the baseline twice and requiring the
@@ -543,3 +543,11 @@ bundle verify` actually does.
    what make the whole-loss proof green together, and committing them apart would
    have meant committing a tree with a proof failing for a reason already
    answered — the same judgment `C04`, `C05` and `C06` recorded.
+7. **One assertion stayed red for three checkpoints in a lane this session was
+   not reaching for.** `apps/continuity/src/cli.test.ts` pins the envelope version
+   a fresh Run writes, and `apps/` runs only under `pnpm test` while
+   `pnpm test:tap` covers `packages` and `tools`. **That is finding V2's lane
+   overlap seen from its other side**: the recorded problem is that 29 files run
+   twice, and the cost that actually bit here is that some files run _once_, in
+   the lane a session working on packages does not habitually run. `C13` owns the
+   lane assignment; the observation is recorded rather than acted on.
