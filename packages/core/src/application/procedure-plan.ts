@@ -348,9 +348,10 @@ function missingProducer(
       : product === 'agent-answer'
         ? 'It reads the answer an inference step recorded, and no inference step precedes it. ' +
           'There is no answer to read, so the step could never be carried out.'
-        : 'It reads the change list a delegation step recorded, computed by the runner in its ' +
-          'own clone after the worker exited. A Procedure that delegates nothing produces no ' +
-          'such observation, so the step could never be carried out.';
+        : 'It reads the change list a delegation step recorded, and no delegation step ' +
+          'precedes it. The Check judges what Continuity observed a delegated worker change ' +
+          'in its own clone; a Procedure that delegates nothing produces no such observation, ' +
+          'so the step could never be carried out.';
   throw new UsageError(
     `${identity} step "${stepId}" reads what no earlier step produces, ${consequence}. ${why} ` +
       'Declare a step that produces it before this one, or remove this step.',
