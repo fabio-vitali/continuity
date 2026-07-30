@@ -171,8 +171,13 @@ export function compose(options: CompositionOptions): Composition {
     commands: new ChildProcessCommandRunner({ cwd: options.projectRoot, env: options.env }),
     // The delegated workspace: a standalone clone this product makes in
     // temporary space and destroys, plus the two bounded read-only questions it
-    // asks of the consumer's own repository before and after a worker runs.
-    workspace: new GitCloneWorkspace({ root: options.projectRoot }),
+    // asks of the consumer's own repository before and after a worker runs —
+    // and, since C07, the one directory where a candidate outlives that clone.
+    // Both caps take their recorded defaults; nothing here overrides them.
+    workspace: new GitCloneWorkspace({
+      root: options.projectRoot,
+      candidatesDir: paths.candidatesDir,
+    }),
     checks: new OfficialCheckEvaluators(),
     reports: new TapTestReport(),
     sourceRevision: new GitSourceRevisionReader({ cwd: options.projectRoot }),

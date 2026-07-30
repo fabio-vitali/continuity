@@ -37,6 +37,7 @@ import type {
   CommandOutcome,
   CommandRunnerPort,
   CommandRunOptions,
+  CollectCandidatesRequest,
   DefinitionSourcePort,
   DelegatedWorkspace,
   DelegatedWorkspacePort,
@@ -64,8 +65,11 @@ import type {
   PushCandidateRequest,
   PushOutcome,
   ResolvedBrief,
+  RestoreCandidateRequest,
   SourceObservation,
   SpanHandle,
+  StoreCandidateRequest,
+  StoredCandidate,
   TelemetryPort,
   TestReportPort,
   TrackerObservation,
@@ -647,6 +651,10 @@ export class StubWorkspace implements DelegatedWorkspacePort {
   readonly captured: { path: string; patch: string }[] = [];
   /** Every candidate commit message. Empty means no publish step asked for one. */
   readonly commits: string[] = [];
+  /** Every artifact this stub was asked to store, keyed by the digest it answered with. */
+  readonly stored = new Map<string, StoreCandidateRequest & { artifact: StoredCandidate }>();
+  /** Every collection this stub was asked for, in order. */
+  readonly collections: CollectCandidatesRequest[] = [];
 
   constructor(
     private readonly options: {
@@ -654,6 +662,15 @@ export class StubWorkspace implements DelegatedWorkspacePort {
       readonly before?: SourceObservation;
       readonly after?: SourceObservation;
       readonly refuseCapture?: string;
+      /**
+       * Refuse to store the candidate, with this sentence. It is how a proof
+       * reaches the four creation failures from the application side without a
+       * filesystem: what the delegation step does about a cap, a permission and
+       * an interrupted write is one code path (ADR-0046 D-I).
+       */
+      readonly refuseStore?: string;
+      /** Refuse to restore, with this reason code and sentence. */
+      readonly refuseRestore?: { readonly reasonCode: string; readonly message: string };
     } = {},
   ) {}
 
@@ -704,6 +721,45 @@ export class StubWorkspace implements DelegatedWorkspacePort {
   async commitObserved(_workspace: DelegatedWorkspace, message: string): Promise<string> {
     this.commits.push(message);
     return 'c'.repeat(40);
+  }
+
+  /**
+   * A durable artifact that exists only in this object. The digest is a
+   * deterministic function of the commit, exactly as the real one is a function
+   * of the bundle's bytes, so a test can predict it without hashing anything.
+   */
+  async storeCandidate(request: StoreCandidateRequest): Promise<StoredCandidate> {
+    if (this.options.refuseStore !== undefined) {
+      throw new UsageError(this.options.refuseStore, 'candidate-artifact-not-stored');
+    }
+    const artifact: StoredCandidate = {
+      kind: 'git-bundle',
+      digest: `sha256:${`${request.commit}${'d'.repeat(64)}`.slice(0, 64)}`,
+      bytes: 512,
+    };
+    this.stored.set(artifact.digest, { ...request, artifact });
+    return artifact;
+  }
+
+  async restoreCandidate(request: RestoreCandidateRequest): Promise<DelegatedWorkspace> {
+    const refusal = this.options.refuseRestore;
+    if (refusal) throw new UsageError(refusal.message, refusal.reasonCode);
+    if (!this.stored.has(request.artifact.digest)) {
+      throw new UsageError(
+        `No artifact at ${request.artifact.digest}.`,
+        'candidate-artifact-missing',
+      );
+    }
+    this.#created += 1;
+    return {
+      path: `/tmp/continuity-restored-${this.#created}`,
+      baseRevision: request.baseRevision,
+    };
+  }
+
+  async collectCandidates(request: CollectCandidatesRequest): Promise<number> {
+    this.collections.push(request);
+    return 0;
   }
 }
 

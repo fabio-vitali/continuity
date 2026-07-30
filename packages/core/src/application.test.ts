@@ -862,6 +862,12 @@ describe('no long work under the writer lock, and a run lock that carries the Ru
             note('workspace-commit');
             return workspace.commitObserved(space, message);
           },
+          storeCandidate: async (request) => {
+            note('workspace-store-candidate');
+            return workspace.storeCandidate(request);
+          },
+          restoreCandidate: (request) => workspace.restoreCandidate(request),
+          collectCandidates: (request) => workspace.collectCandidates(request),
         },
         publication: {
           resolveTarget: () => publication.resolveTarget(),
@@ -1351,6 +1357,12 @@ describe('two things at once, and the record stays right', () => {
           note('workspace'),
           base.workspace.commitObserved(space, message)
         ),
+        storeCandidate: (request) => (note('workspace'), base.workspace.storeCandidate(request)),
+        restoreCandidate: (request) => (
+          note('workspace'),
+          base.workspace.restoreCandidate(request)
+        ),
+        collectCandidates: (request) => base.workspace.collectCandidates(request),
       },
       publication: {
         resolveTarget: () => (note('publication'), base.publication.resolveTarget()),

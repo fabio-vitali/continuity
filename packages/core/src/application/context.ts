@@ -7,6 +7,7 @@ import type { ApplicationPorts, SpanHandle } from '../ports.js';
 import type { ProjectionState } from '../projection.js';
 import { project } from '../projection.js';
 
+import { candidateRetention } from './candidates.js';
 import { isInterruptedMaterialization } from './read-session.js';
 
 /**
@@ -162,6 +163,75 @@ async function completeInterruptedMaterialization(
   );
 }
 
+/**
+ * How long an artifact nothing needs is left alone before it is unlinked
+ * (ADR-0039 D-F, ADR-0046 D-H).
+ *
+ * **It is load-bearing rather than kind, and the reason is the record.** An
+ * accepted event is immutable and names its artifact by digest forever. Without a
+ * grace, an artifact would be unlinked in the very write session that completes
+ * its Case — so a Run that succeeded would end with the ledger naming a file that
+ * had already gone, and "the record points at nothing" would be the ordinary case
+ * rather than the exceptional one. D-F's atomicity clause exists to make that
+ * state impossible; a grace is what keeps it that way once collection exists.
+ *
+ * D-F's own stated reason — a crash stays diagnosable — is true as well, and so
+ * is the third: it is what makes it safe for a collector to run on the write path
+ * at all.
+ */
+const RETENTION_GRACE_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * How many artifacts one write session may unlink. Cleanup never becomes a job:
+ * a backlog drains over successive commands instead of in one burst.
+ */
+const COLLECTION_LIMIT = 8;
+
+/**
+ * Remove candidate artifacts nothing on the record needs (ADR-0046 D-H).
+ *
+ * **It runs on the write path and never on a read path.** `C03` and `C04` proved
+ * "a read appends no event and writes no file" at read/write granularity, and a
+ * collector reachable from a query would break a proof this program already
+ * holds.
+ *
+ * **And it runs after the lock is released, not in the prologue.** ADR-0039 D-F
+ * said "at the start of a write session"; running it at the end is better on two
+ * counts and worse on none. `C05` banked a proof that the **whole** workspace
+ * port is unreachable while the writer lock is held, and a collector in the
+ * prologue would have widened that to "unreachable except one method" — an
+ * opening this program exists to close rather than make. And the session's
+ * *final* state already contains whatever it just appended, so an artifact the
+ * session claimed is claimed before the collector ever looks at it: the orphan
+ * grace becomes a backstop for a genuine crash rather than something normal
+ * operation leans on. Nothing is lost, because the collector needs no lock — it
+ * unlinks, `force`, which is idempotent between processes, and one Run at a time
+ * is the run lock's job.
+ *
+ * **It can never fail a transition.** Cleanup is not product truth: a directory
+ * that cannot be listed, or a file that cannot be unlinked, leaves the artifact
+ * where it is and the command carries on. A collector that could fail a write
+ * would have authority over a transition, which is precisely what the artifact
+ * does not have.
+ */
+async function collectCandidateArtifacts(
+  ports: ApplicationPorts,
+  state: ProjectionState,
+  at: string,
+): Promise<void> {
+  try {
+    await ports.workspace.collectCandidates({
+      retain: candidateRetention(state),
+      cutoff: new Date(Date.parse(at) - RETENTION_GRACE_MS).toISOString(),
+      limit: COLLECTION_LIMIT,
+    });
+  } catch {
+    // Deliberately silent. See above: nothing a Run does depends on it, and a
+    // warning on every write session of a project whose directory is unwritable
+    // would be noise about something no reader can act on mid-command.
+  }
+}
+
 export interface MutatingSession {
   readonly state: ProjectionState;
   readonly context: EngineContext;
@@ -201,6 +271,8 @@ export async function withWriteSession<T>(
       : { parentTraceparent: spanOptions.parentTraceparent }),
     attributes: { 'continuity.correlation.id': envelope.correlationId },
   });
+  /** What this session ends holding, for the one piece of work that happens after the lock. */
+  const closing: { state: ProjectionState | null; at: string | null } = { state: null, at: null };
   try {
     const replayed = project(await ports.ledger.read());
     const context = engineContext(envelope, span, ports.clock.now());
@@ -212,6 +284,8 @@ export async function withWriteSession<T>(
     await completeInterruptedMaterialization(ports, recovered.state);
 
     let state = recovered.state;
+    closing.state = state;
+    closing.at = context.at;
     const session: MutatingSession = {
       get state() {
         return state;
@@ -223,12 +297,18 @@ export async function withWriteSession<T>(
         if (events.length === 0) return;
         const appended = await ports.ledger.append(events);
         state = project([...state.events, ...appended]);
+        closing.state = state;
       },
     };
     return await body(session);
   } finally {
     span.end();
     await handle.release();
+    // The one piece of maintenance that happens **after** the lock, and it
+    // appends nothing, decides nothing, and cannot fail this session.
+    if (closing.state !== null && closing.at !== null) {
+      await collectCandidateArtifacts(ports, closing.state, closing.at);
+    }
   }
 }
 

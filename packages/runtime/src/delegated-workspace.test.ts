@@ -27,6 +27,9 @@ const git = (args: string[], cwd: string) => {
   return result.stdout.trim();
 };
 
+/** Exactly where the composition root points it: inside the consumer's own `.continuity/`. */
+const candidatesDir = (): string => join(source, '.continuity', 'candidates');
+
 beforeEach(async () => {
   source = await mkdtemp(join(tmpdir(), 'continuity-source-'));
   await writeFile(join(source, '.gitignore'), 'ignored.txt\nnode_modules/\n', 'utf8');
@@ -48,7 +51,7 @@ afterEach(async () => {
 
 describe('the delegated workspace is a standalone clone, and the source is only read', () => {
   it('clones the tracked bytes at HEAD and leaves ignored files behind', async () => {
-    const port = new GitCloneWorkspace({ root: source });
+    const port = new GitCloneWorkspace({ root: source, candidatesDir: candidatesDir() });
     const workspace = await port.create();
     created.push(workspace.path);
 
@@ -64,7 +67,7 @@ describe('the delegated workspace is a standalone clone, and the source is only 
   });
 
   it('observes what a worker changed, including a file it created', async () => {
-    const port = new GitCloneWorkspace({ root: source });
+    const port = new GitCloneWorkspace({ root: source, candidatesDir: candidatesDir() });
     const workspace = await port.create();
     created.push(workspace.path);
 
@@ -85,7 +88,7 @@ describe('the delegated workspace is a standalone clone, and the source is only 
     // A coding agent that commits its own work is normal, and a diff taken
     // against `HEAD` would report nothing at all. The baseline is the Run's own
     // source revision, so committing changes nothing about what is observed.
-    const port = new GitCloneWorkspace({ root: source });
+    const port = new GitCloneWorkspace({ root: source, candidatesDir: candidatesDir() });
     const workspace = await port.create();
     created.push(workspace.path);
 
@@ -99,7 +102,7 @@ describe('the delegated workspace is a standalone clone, and the source is only 
   });
 
   it('bounds the patch it keeps, and says that it did', async () => {
-    const port = new GitCloneWorkspace({ root: source });
+    const port = new GitCloneWorkspace({ root: source, candidatesDir: candidatesDir() });
     const workspace = await port.create();
     created.push(workspace.path);
     await writeFile(join(workspace.path, 'huge.txt'), `${'x'.repeat(20000)}\n`, 'utf8');
@@ -112,7 +115,10 @@ describe('the delegated workspace is a standalone clone, and the source is only 
   it('refuses to work in a directory that is not a git repository', async () => {
     const plain = await mkdtemp(join(tmpdir(), 'continuity-not-a-repo-'));
     created.push(plain);
-    const port = new GitCloneWorkspace({ root: plain });
+    const port = new GitCloneWorkspace({
+      root: plain,
+      candidatesDir: join(plain, '.continuity', 'candidates'),
+    });
     await expect(port.create()).rejects.toThrow(/not a git repository with a commit to clone/);
   });
 });
@@ -129,7 +135,7 @@ describe('the delegated workspace is a standalone clone, and the source is only 
  */
 describe('the candidate commit is built on the base revision and on nothing else', () => {
   it('carries the observed tree, on the base revision, when the worker committed nothing', async () => {
-    const port = new GitCloneWorkspace({ root: source });
+    const port = new GitCloneWorkspace({ root: source, candidatesDir: candidatesDir() });
     const workspace = await port.create();
     created.push(workspace.path);
 
@@ -161,7 +167,7 @@ describe('the candidate commit is built on the base revision and on nothing else
    * one commit, and the worker's narration of its own work stays in the clone.
    */
   it('leaves every commit the worker made behind, however many it made', async () => {
-    const port = new GitCloneWorkspace({ root: source });
+    const port = new GitCloneWorkspace({ root: source, candidatesDir: candidatesDir() });
     const workspace = await port.create();
     created.push(workspace.path);
 
@@ -210,7 +216,7 @@ describe('the candidate commit is built on the base revision and on nothing else
 
 describe('the boundary observation: what a diff of the clone cannot see', () => {
   it('reports the source unchanged, and reports it changed when something crosses back', async () => {
-    const port = new GitCloneWorkspace({ root: source });
+    const port = new GitCloneWorkspace({ root: source, candidatesDir: candidatesDir() });
     const before = await port.observeSource();
     expect(before.head).toBe(git(['rev-parse', 'HEAD'], source));
     expect([...before.changedPaths]).toEqual([]);
@@ -227,14 +233,14 @@ describe('the boundary observation: what a diff of the clone cannot see', () => 
   it('excludes .continuity/, because a change there is the Run’s own record', async () => {
     await mkdir(join(source, '.continuity', 'ledger'), { recursive: true });
     await writeFile(join(source, '.continuity', 'ledger', 'events.jsonl'), '{}\n', 'utf8');
-    const port = new GitCloneWorkspace({ root: source });
+    const port = new GitCloneWorkspace({ root: source, candidatesDir: candidatesDir() });
     expect([...(await port.observeSource()).changedPaths]).toEqual([]);
   });
 });
 
 describe('handing the observed diff to the operator', () => {
   it('refuses a target inside the repository it is reading', async () => {
-    const port = new GitCloneWorkspace({ root: source });
+    const port = new GitCloneWorkspace({ root: source, candidatesDir: candidatesDir() });
     await expect(port.assertCaptureTarget(join(source, 'observed.patch'))).rejects.toThrow(
       UsageError,
     );
@@ -249,7 +255,7 @@ describe('handing the observed diff to the operator', () => {
     const target = join(outside, 'observed.patch');
     await writeFile(target, 'an earlier observation\n', 'utf8');
 
-    const port = new GitCloneWorkspace({ root: source });
+    const port = new GitCloneWorkspace({ root: source, candidatesDir: candidatesDir() });
     await expect(port.assertCaptureTarget(target)).rejects.toThrow(/never overwrites/);
     await expect(port.captureDiff(target, 'a second observation\n')).rejects.toThrow();
     expect(await readFile(target, 'utf8')).toBe('an earlier observation\n');
@@ -260,14 +266,14 @@ describe('handing the observed diff to the operator', () => {
     created.push(outside);
     const target = join(outside, 'observed.patch');
 
-    const port = new GitCloneWorkspace({ root: source });
+    const port = new GitCloneWorkspace({ root: source, candidatesDir: candidatesDir() });
     await port.assertCaptureTarget(target);
     await port.captureDiff(target, 'diff --git a/kept.txt b/kept.txt\n');
     expect(await readFile(target, 'utf8')).toBe('diff --git a/kept.txt b/kept.txt\n');
   });
 
   it('never echoes the path it refused', async () => {
-    const port = new GitCloneWorkspace({ root: source });
+    const port = new GitCloneWorkspace({ root: source, candidatesDir: candidatesDir() });
     const secret = join(source, 'a-path-the-operator-typed.patch');
     const message = await port.assertCaptureTarget(secret).then(
       () => '',

@@ -75,11 +75,11 @@ delegation step, named by the ledger, verified before every use.
 | **Authority**       | None. The artifact grants nothing and authorizes nothing. The ledger's `delegation_result.candidate` is the only thing that says an artifact belongs to a Run; a file no event names is an **orphan** (D-G).                                                                                                                                                                                                              |
 | **Placement**       | `.continuity/candidates/`, created by Continuity, mode `0700`. Git-ignored — **not** by the line D-F predicted (D-E).                                                                                                                                                                                                                                                                                                     |
 | **Atomicity**       | `git bundle create` writes a **staging file in the same directory**; the bytes are read back, hashed, `chmod 0600`, `fsync`ed, and `rename`d to `<hex>.bundle`. Persist before recording, so the only failure mode is an orphan file and never a ledger entry pointing at nothing. Every failure path unlinks the staging file.                                                                                           |
-| **Retention**       | Retained while the Case that owns the origin Run is **open** (D-H). Released when that Case completes. Orphans are collectable after a **24-hour grace**, which is load-bearing rather than kind (D-G).                                                                                                                                                                                                                   |
+| **Retention**       | Needed while the Case that owns the origin Run is **open** (D-H). Everything else — an artifact the record has finished with, an artifact no record ever named, the residue of an interrupted write — is unlinked once it is older than a **24-hour grace**, which is load-bearing rather than kind (D-G).                                                                                                                |
 | **Confidentiality** | Mode `0600`; directory `0700`. It holds the consumer's own source, produced by the consumer's own worker, on the operator's own machine, in a directory the operator already owns. **It appears on no surface in this session at all** — not in `explainRun`, not in Studio, not in the CLI readout, not in the demo. D-F bounds what may ever be shown to digest, size and identity; `C11` decides whether any of it is. |
 | **Corruption**      | Three layers, in order, and the second is not the one D-F named (D-F below).                                                                                                                                                                                                                                                                                                                                              |
 | **Quota**           | 64 MiB per artifact, 256 MiB per directory — **unmoved**, as adapter constants with the shape `maxPaths` and `timeoutMs` already have. Exceeding either fails the delegation step **closed**, through `failClosed`, never through a throw (ADR-0045 D-F). No Profile field, no schema move.                                                                                                                               |
-| **Cleanup**         | `unlink`, and nothing more, at the start of a write session that already sweeps abandoned Runs, bounded to **8** deletions per session. Never on a read path (D-H).                                                                                                                                                                                                                                                       |
+| **Cleanup**         | `unlink`, and nothing more, in the write session that already sweeps abandoned Runs — **after its lock is released**, and bounded to **8** deletions per session. Never on a read path (D-H).                                                                                                                                                                                                                             |
 | **Recovery**        | A fresh process reads the ledger, finds the identity, verifies the artifact, clones the consumer repository, checks the base revision, fetches the bundle, and holds the identical candidate commit. **Loss of the host is not covered and is not claimed.**                                                                                                                                                              |
 
 ## D-C. The identity, and the ref the artifact carries
@@ -232,14 +232,21 @@ right**: nothing authorizes that file, no continuation may restore from it, and
 The reverse order would have been the unrecoverable one — a ledger entry naming
 an artifact that does not exist — which is exactly why D-F fixed this one.
 
-**The 24-hour grace is load-bearing rather than kind.** Every write session's
-prologue runs the collector, and a Run performs many write sessions. The
-delegation step's own `recordStep` opens a write session whose prologue runs
-_before_ its body appends — so at that instant the bundle this Run wrote seconds
-ago is, by the definition above, an orphan. Without a grace period the collector
-would delete the artifact of the Run that is currently making it. The grace is
-what makes the collector safe, and D-F's stated reason — that it leaves a crash
-diagnosable — is the second reason rather than the first.
+**The 24-hour grace is load-bearing rather than kind, and the reason is the
+record.** An accepted event is immutable and names its artifact by digest
+forever. Collection runs in every write session, and a Run performs many — so
+without a grace, the artifact of a Run that succeeded would be unlinked in the
+very session that completes its Case, and the ledger would end that command
+naming a file that had already gone. **"The record points at nothing" would be
+the ordinary case rather than the exceptional one**, which is precisely the state
+D-F's atomicity clause exists to make impossible. D-F's own stated reason — that
+it leaves a crash diagnosable — is true as well, and so is a third: it is what
+makes it safe for a collector to run on the write path at all.
+
+This was found rather than designed. The first implementation released a claimed
+artifact the moment its Case completed, and the packed-CLI proof caught it: a
+successful publishing Run left a ledger naming a digest and a directory holding
+nothing.
 
 Nothing in this session ever treats an orphan as authorized, because nothing in
 this session restores from anything but a recorded identity: `restoreCandidate`
@@ -249,19 +256,25 @@ for one to be added.
 
 ## D-H. Retention, and the collector that never runs on a read
 
-**The retention rule, as one sentence:** an artifact is retained while the Case
+**The retention rule, as one sentence:** an artifact is needed while the Case
 that owns its origin Run is open.
 
 That is derived from the projection, purely, by `application/candidates.ts`,
-which walks recorded delegation steps and produces two sets — every digest the
-record **names**, and the subset it still **needs**. Everything on disk falls into
-exactly three classes:
+which walks recorded delegation steps and answers with the digests something
+still needs. The collector's rule is then one line, and everything on disk falls
+into exactly two classes:
 
-| On disk                  | Classification                | The collector                      |
-| ------------------------ | ----------------------------- | ---------------------------------- |
-| in `retain`              | claimed, and still needed     | keeps it                           |
-| in `named`, not `retain` | claimed, and no longer needed | removes it                         |
-| in neither               | **orphan**                    | removes it if older than the grace |
+| On disk       | The collector                      |
+| ------------- | ---------------------------------- |
+| in `retain`   | keeps it, whatever its age         |
+| anything else | removes it if older than the grace |
+
+**Retention deliberately does not distinguish an orphan from a finished
+artifact.** They are identical in the only way a collector cares about — nothing
+needs either — and treating them alike is what keeps the rule to one line.
+Authorization is a different question with a different answer, and D-G is it:
+`restoreCandidate` takes a **recorded identity**, so there is no path from "a
+bundle is in the directory" to "a Run may use it" for either kind.
 
 **Why "the Case is open" is sufficient for what `C08` and `C09` need**, argued
 rather than asserted. A publish step is the last step of its Procedure and
@@ -272,14 +285,27 @@ construction, and its Case may complete. There is today no state in which a Case
 is completed and a publication under it is unreconciled. `C08` introduces
 reconciliation state, and this predicate is the one place its second clause goes.
 
-**The collector runs in `withWriteSession`'s prologue**, beside the two recoveries
-already there, and **never on a read path**. `C03` and `C04` banked "a read
-appends no event and writes no file" at read/write granularity, and
-`read-session.test.ts` is where it is asserted; a collector on a read path would
-break a proof this program already holds. It is bounded to 8 deletions per
-session, so a backlog drains over successive commands and never in one burst, and
-it returns immediately when the directory does not exist — which is every
-consumer that has never published.
+**The collector runs in `withWriteSession`, after the lock is released, and never
+on a read path.** ADR-0039 D-F said "at the start of a write session"; running it
+at the end is better on two counts and worse on none.
+
+- **`C05` banked a proof that the whole workspace port is unreachable while the
+  writer lock is held** (`run-authority.test.ts`'s `FORBIDDEN_PORTS`). A collector
+  in the prologue would have widened that to "unreachable except one method" — an
+  opening this program exists to close rather than to make.
+- **The session's final state already contains whatever it just appended**, so an
+  artifact a session claims is claimed before the collector ever looks at it.
+
+Nothing is lost by moving it, because the collector needs no lock: it unlinks
+with `force`, which is idempotent between processes, and one Run at a time is the
+run lock's job. And the read-path rule is untouched — `C03` and `C04` banked "a
+read appends no event and writes no file" at read/write granularity, and a
+collector reachable from a query would break a proof this program already holds.
+
+It is bounded to 8 deletions per session, so a backlog drains over successive
+commands and never in one burst, it cannot fail a transition, and it returns
+immediately when the directory does not exist — which is every consumer that has
+never published.
 
 ## D-I. What the delegation step does now, and what it does when it cannot
 

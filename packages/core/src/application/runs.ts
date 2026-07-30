@@ -681,7 +681,7 @@ export async function startRunCommand(
               JSON.stringify([...before.changedPaths].sort()) ===
                 JSON.stringify([...after.changedPaths].sort());
 
-            const delegationResult: DelegationResult = {
+            const observed: DelegationResult = {
               workerRef: step.workerRef,
               brief: {
                 briefId: brief.briefId,
@@ -730,8 +730,8 @@ export async function startRunCommand(
             // own observation, and the patch reference is the artefact a person
             // would open to check the Check.
             lastDelegation = {
-              changedPaths: delegationResult.diff.changedPaths,
-              pathsTruncated: delegationResult.diff.pathsTruncated,
+              changedPaths: observed.diff.changedPaths,
+              pathsTruncated: observed.diff.pathsTruncated,
               patch,
             };
 
@@ -742,17 +742,56 @@ export async function startRunCommand(
             // exactly the tree the declared commands were executed against, by
             // construction rather than by a comparison somebody has to get
             // right. A worker that changed nothing produces no candidate.
+            //
+            // **And it is made durable here too** (ADR-0039 D-F, ADR-0046 D-I).
+            // The order is forced rather than chosen: the commit message reads
+            // the observation, so the observation is built first; the commit's
+            // sha is part of the identity, so the commit precedes it; and the
+            // artifact must exist before the event that claims it, so the bundle
+            // precedes the append below. A process killed between them leaves an
+            // orphan file, which is the recoverable direction — a ledger entry
+            // naming an artifact that does not exist is not.
+            let identity: DelegationResult['candidate'];
+            let notStored: string | null = null;
             if (publish && boundaryHeld && diff.filesChanged > 0) {
-              candidate = {
-                commit: await ports.workspace.commitObserved(
-                  workspace,
-                  candidateCommitMessage({
-                    runId,
-                    caseId,
-                    caseTitle: caseRecord.title,
-                    delegation: delegationResult,
+              const commit = await ports.workspace.commitObserved(
+                workspace,
+                candidateCommitMessage({
+                  runId,
+                  caseId,
+                  caseTitle: caseRecord.title,
+                  delegation: observed,
+                }),
+              );
+              try {
+                identity = {
+                  producer: 'runner',
+                  // Anchored to the origin Run of the continuation chain, not to
+                  // this Run (ADR-0039 D-G). Today they are the same id.
+                  originRunId: plan.originRunId,
+                  commit,
+                  ref: publish.ref,
+                  artifact: await ports.workspace.storeCandidate({
+                    workspace,
+                    commit,
+                    ref: publish.ref,
+                    stagingKey: `${runId}.${step.stepId}`,
                   }),
-                ),
+                };
+              } catch (error) {
+                notStored = error instanceof Error ? error.message : String(error);
+              }
+            }
+
+            // The observation, plus the identity when there is one. A delegation
+            // that made no candidate carries no `candidate`, and so does one
+            // whose artifact could not be written — the Run fails below, and the
+            // record never names something that is not there.
+            const delegationResult: DelegationResult =
+              identity === undefined ? observed : { ...observed, candidate: identity };
+            if (identity) {
+              candidate = {
+                commit: identity.commit,
                 diffDigest: patch.digest,
                 delegation: delegationResult,
               };
@@ -813,6 +852,19 @@ export async function startRunCommand(
               // after the fact. The code names what was observed (ADR-0026 D-J).
               stepSpan.recordFailure('workspace-boundary-crossed', message);
               return await failClosed('workspace-boundary-crossed', message, step.stepId);
+            }
+
+            // A candidate with no durable form fails the Run **closed**, and the
+            // step above is recorded first (ADR-0046 D-I). Both halves are
+            // deliberate: the observation is true and a person needs to see it,
+            // and the Run must not carry on to a publish step with a candidate
+            // that could never be continued from. The same shape the boundary
+            // refusal above has, for the same reason — and never a `throw`,
+            // because a `UsageError` may escape only before the Run record
+            // exists (ADR-0045 D-F).
+            if (notStored !== null) {
+              stepSpan.recordFailure('candidate-artifact-not-stored', notStored);
+              return await failClosed('candidate-artifact-not-stored', notStored, step.stepId);
             }
 
             // The one place an observed diff may leave, and only after the

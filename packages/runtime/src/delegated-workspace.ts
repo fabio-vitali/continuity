@@ -1,13 +1,29 @@
+import { createHash } from 'node:crypto';
 import { existsSync, realpathSync } from 'node:fs';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  open,
+  readFile,
+  readdir,
+  rename,
+  rm,
+  stat,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 
 import {
   UsageError,
+  type CollectCandidatesRequest,
   type DelegatedWorkspace,
   type DelegatedWorkspacePort,
+  type RestoreCandidateRequest,
   type SourceObservation,
+  type StoreCandidateRequest,
+  type StoredCandidate,
   type WorkspaceDiff,
 } from '@continuity/core';
 
@@ -39,27 +55,79 @@ import { runGit, type GitOutcome } from './git.js';
 export interface GitCloneWorkspaceOptions {
   /** The consumer repository. Read-only to this class, always. */
   readonly root: string;
+  /**
+   * Where durable candidate artifacts live: `.continuity/candidates/`, derived
+   * by the storage package with every other path this product may write. It is
+   * passed in rather than computed here because that derivation has one home,
+   * and this package does not depend on it.
+   */
+  readonly candidatesDir: string;
   /** Bounded so a wedged git can never hold a Run open. */
   readonly timeoutMs?: number;
   /** How many changed paths a record may name before it says it stopped counting. */
   readonly maxPaths?: number;
+  /** The per-artifact cap. See {@link CANDIDATE_ARTIFACT_MAX_BYTES}. */
+  readonly maxArtifactBytes?: number;
+  /** The directory-total cap. See {@link CANDIDATES_DIRECTORY_MAX_BYTES}. */
+  readonly maxCandidatesBytes?: number;
 }
 
 const DEFAULT_TIMEOUT_MS = 60000;
 const DEFAULT_MAX_PATHS = 50;
 
+/**
+ * The two candidate caps: **product constants with recorded defaults**
+ * (ADR-0039 D-F). A candidate is one commit's worth of a consumer's own source,
+ * so 64 MiB is generous by a wide margin and 256 MiB holds many of them.
+ *
+ * They are constructor options for exactly one reason — a proof that a cap
+ * refuses must be able to reach one without writing 64 MiB — and the composition
+ * root overrides neither. **Neither is a Profile field and neither is in a
+ * schema:** a limit is not reviewed configuration, and making it one would put
+ * an operational number into portable truth.
+ */
+export const CANDIDATE_ARTIFACT_MAX_BYTES = 64 * 1024 * 1024;
+export const CANDIDATES_DIRECTORY_MAX_BYTES = 256 * 1024 * 1024;
+
 /** The directory whose change during a Run is Continuity's own, not the worker's. */
 const RECORD_DIR = '.continuity/';
 
+const BUNDLE_SUFFIX = '.bundle';
+const STAGING_SUFFIX = '.staging';
+
+/**
+ * The candidates directory ignores **itself**, and that is a decision rather
+ * than a trick (ADR-0046 D-E).
+ *
+ * ADR-0039 D-F expected a line in `.continuity/.gitignore`. That file is written
+ * if absent and **never rewritten**, its bytes are frozen, and a consumer may own
+ * it outright — so a line added to the template would reach no consumer that
+ * already exists, and every one of them would carry an untracked
+ * `.continuity/candidates/` in `git status` forever. A `*` inside the directory
+ * matches every file in it including this one, is created with the directory, and
+ * therefore reaches every consumer, old and new.
+ */
+const CANDIDATES_GITIGNORE = `# Written by Continuity with the directory itself.
+# Durable candidate artifacts are local, verified by digest, and collected when
+# nothing on the record needs them. Nothing here ever enters a git history.
+*
+`;
+
 export class GitCloneWorkspace implements DelegatedWorkspacePort {
   readonly #root: string;
+  readonly #candidatesDir: string;
   readonly #timeoutMs: number;
   readonly #maxPaths: number;
+  readonly #maxArtifactBytes: number;
+  readonly #maxCandidatesBytes: number;
 
   constructor(options: GitCloneWorkspaceOptions) {
     this.#root = options.root;
+    this.#candidatesDir = options.candidatesDir;
     this.#timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.#maxPaths = options.maxPaths ?? DEFAULT_MAX_PATHS;
+    this.#maxArtifactBytes = options.maxArtifactBytes ?? CANDIDATE_ARTIFACT_MAX_BYTES;
+    this.#maxCandidatesBytes = options.maxCandidatesBytes ?? CANDIDATES_DIRECTORY_MAX_BYTES;
   }
 
   async create(): Promise<DelegatedWorkspace> {
@@ -233,6 +301,267 @@ export class GitCloneWorkspace implements DelegatedWorkspacePort {
   }
 
   /**
+   * Persist the candidate as a **single-commit git bundle**, content-addressed
+   * (ADR-0039 D-F, ADR-0046 D-B).
+   *
+   * The bundle's tip is the candidate commit and its only prerequisite is the
+   * base revision, so it carries **exactly the one commit the base does not
+   * have** — the property {@link commitObserved} already guarantees, inherited
+   * rather than re-argued. The worker's own commits are unreachable from the
+   * candidate, so they are not in it at all.
+   *
+   * `git bundle create` requires a **ref**, not a sha, so the candidate commit is
+   * given one — and the one it is given is the candidate ref itself, which makes
+   * the file self-describing: `git bundle list-heads` prints the ref and the
+   * commit, the two halves of the identity, without the ledger. The ref is
+   * written in the clone, which is Continuity's own directory and is destroyed
+   * with the Run; HEAD is not moved, and nothing enters the consumer repository.
+   *
+   * **Atomic, and persisted before it is claimed.** git writes a staging file in
+   * the same directory; the bytes are then hashed, given mode `0600`, flushed to
+   * disk, and renamed to their own digest. A process killed anywhere in here
+   * leaves either nothing or a staging file, and never a `.bundle` at a
+   * content-addressed name that is not what its name says.
+   */
+  async storeCandidate(request: StoreCandidateRequest): Promise<StoredCandidate> {
+    const staging = join(this.#candidatesDir, `${request.stagingKey}${STAGING_SUFFIX}`);
+    try {
+      await mkdir(this.#candidatesDir, { recursive: true, mode: 0o700 });
+      await writeFile(join(this.#candidatesDir, '.gitignore'), CANDIDATES_GITIGNORE, {
+        encoding: 'utf8',
+        flag: 'wx',
+      });
+    } catch (error) {
+      // An existing ignore file is the normal case and is left exactly as it is;
+      // anything else means the directory cannot be prepared.
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
+        throw notStored('the candidates directory could not be prepared', error);
+      }
+    }
+
+    try {
+      await rm(staging, { force: true });
+      const named = await this.#git(request.workspace.path, [
+        'update-ref',
+        request.ref,
+        request.commit,
+      ]);
+      if (!named.ok) {
+        throw notStored('the candidate commit could not be named in the workspace', named.stderr);
+      }
+      const created = await this.#git(request.workspace.path, [
+        'bundle',
+        'create',
+        '--quiet',
+        staging,
+        request.ref,
+        '--not',
+        request.workspace.baseRevision,
+      ]);
+      if (!created.ok) throw notStored('git could not write the bundle', created.stderr);
+
+      const bytes = (await stat(staging)).size;
+      if (bytes > this.#maxArtifactBytes) {
+        throw notStored(
+          `it is ${bytes} bytes and the per-artifact limit is ${this.#maxArtifactBytes}`,
+        );
+      }
+      const held = await this.#candidatesDirectoryBytes();
+      if (held + bytes > this.#maxCandidatesBytes) {
+        throw notStored(
+          `the candidates directory already holds ${held} bytes and the total limit is ` +
+            `${this.#maxCandidatesBytes}`,
+        );
+      }
+
+      const payload = await readFile(staging);
+      const hex = createHash('sha256').update(payload).digest('hex');
+      await chmod(staging, 0o600);
+      // Flushed before the rename, so the name a later process finds is the name
+      // of bytes that reached the disk.
+      const handle = await open(staging, 'r');
+      try {
+        await handle.sync();
+      } finally {
+        await handle.close();
+      }
+      await rename(staging, join(this.#candidatesDir, `${hex}${BUNDLE_SUFFIX}`));
+      return { kind: 'git-bundle', digest: `sha256:${hex}`, bytes };
+    } catch (error) {
+      // No half-written artifact, whichever way this failed.
+      await rm(staging, { force: true });
+      throw error instanceof UsageError
+        ? error
+        : notStored('the artifact could not be written', error);
+    }
+  }
+
+  /**
+   * Rebuild the exact candidate from the record and the artifact, in a fresh
+   * workspace, and verify at every step that it is the recorded one
+   * (ADR-0046 D-F).
+   *
+   * The layers are ordered so that the cheapest and most decisive comes first
+   * and nothing is half-done: the file, then its digest, then the consumer's own
+   * possession of the base revision — all three **before** a clone is made — and
+   * only then the unbundling and the sha comparison.
+   *
+   * `git bundle verify` is deliberately not the integrity check. It reads the
+   * header and answers whether a repository holds the prerequisites; a bundle
+   * truncated into its pack passes it. The recorded SHA-256 is the integrity
+   * answer, and the fetch plus the comparison is what closes the rest.
+   */
+  async restoreCandidate(request: RestoreCandidateRequest): Promise<DelegatedWorkspace> {
+    const hex = request.artifact.digest.slice('sha256:'.length);
+    const artifact = join(this.#candidatesDir, `${hex}${BUNDLE_SUFFIX}`);
+
+    let payload: Buffer;
+    try {
+      payload = await readFile(artifact);
+    } catch {
+      throw new UsageError(
+        `The durable artifact this candidate was recorded against (${request.artifact.digest}) is ` +
+          'not in this project’s candidates directory, so the candidate cannot be rebuilt. It ' +
+          'grants nothing and it is not required for anything already recorded: the delegated ' +
+          'work is redone instead, exactly as it is when no artifact was ever made.',
+        'candidate-artifact-missing',
+        { digest: request.artifact.digest },
+      );
+    }
+    const actual = createHash('sha256').update(payload).digest('hex');
+    if (actual !== hex) {
+      throw new UsageError(
+        `The durable artifact at ${request.artifact.digest} does not hash to the digest the ` +
+          `record pinned: its bytes are sha256:${actual}. Something changed the file after it was ` +
+          'recorded, so nothing is restored from it and the delegated work is redone. Continuity ' +
+          'never trusts an artifact by its name.',
+        'candidate-artifact-altered',
+        { digest: request.artifact.digest, observed: `sha256:${actual}` },
+      );
+    }
+
+    const base = await this.#git(this.#root, [
+      'cat-file',
+      '-e',
+      `${request.baseRevision}^{commit}`,
+    ]);
+    if (!base.ok) {
+      throw new UsageError(
+        `The revision the candidate was built on (${request.baseRevision}) is no longer in this ` +
+          'repository, so the artifact — which carries only the one commit that revision does ' +
+          'not have — has nothing to be applied to. This refuses rather than restoring part of a ' +
+          'candidate. The delegated work is redone.',
+        'candidate-base-revision-missing',
+        { baseRevision: request.baseRevision },
+      );
+    }
+
+    const into = await mkdtemp(join(tmpdir(), 'continuity-delegated-'));
+    try {
+      const cloned = await this.#git(this.#root, [
+        'clone',
+        '--quiet',
+        '--no-hardlinks',
+        '--local',
+        '--',
+        this.#root,
+        into,
+      ]);
+      if (!cloned.ok) throw unverifiable(request, 'the repository could not be cloned', cloned);
+      const verified = await this.#git(into, ['bundle', 'verify', artifact]);
+      if (!verified.ok) throw unverifiable(request, 'git refused the bundle', verified);
+      const fetched = await this.#git(into, [
+        'fetch',
+        '--quiet',
+        artifact,
+        `+${request.ref}:${request.ref}`,
+      ]);
+      if (!fetched.ok) throw unverifiable(request, 'the bundle could not be unpacked', fetched);
+      const at = await this.#git(into, ['rev-parse', request.ref]);
+      if (!at.ok || at.stdout.trim() !== request.commit) {
+        throw unverifiable(
+          request,
+          `it produced ${at.ok ? at.stdout.trim() : 'nothing'} rather than the recorded commit`,
+          at,
+        );
+      }
+      const checkedOut = await this.#git(into, ['checkout', '--quiet', request.ref]);
+      if (!checkedOut.ok)
+        throw unverifiable(request, 'the candidate could not be checked out', checkedOut);
+      // The same identity {@link create} configures, for the same reason: this is
+      // Continuity's own directory and no provider account is ever implied.
+      await this.#git(into, ['config', 'user.email', 'delegated-worker@continuity.invalid']);
+      await this.#git(into, ['config', 'user.name', 'Continuity delegated worker']);
+      return { path: into, baseRevision: request.baseRevision };
+    } catch (error) {
+      await rm(into, { recursive: true, force: true });
+      throw error;
+    }
+  }
+
+  /**
+   * Unlink what nothing needs, and nothing more (ADR-0039 D-F, ADR-0046 D-H).
+   *
+   * **One rule:** an artifact something on the record still needs is kept, and
+   * everything else goes once it is older than the grace. An artifact the record
+   * has finished with, an artifact no record ever named, and the staging residue
+   * of an interrupted write are treated identically, because they are identical
+   * in the only way that matters — nothing needs any of them, and none of them
+   * may be restored from.
+   *
+   * The directory's own `.gitignore` is none of those and is never touched.
+   */
+  async collectCandidates(request: CollectCandidatesRequest): Promise<number> {
+    let entries: string[];
+    try {
+      entries = await readdir(this.#candidatesDir);
+    } catch {
+      // No directory is the normal state of every consumer that has never
+      // published, and it is not a failure.
+      return 0;
+    }
+    const retain = new Set(request.retain.map((digest) => digest.replace(/^sha256:/, '')));
+    const cutoff = Date.parse(request.cutoff);
+
+    let removed = 0;
+    for (const entry of [...entries].sort()) {
+      if (removed >= request.limit) break;
+      const isBundle = entry.endsWith(BUNDLE_SUFFIX);
+      if (!isBundle && !entry.endsWith(STAGING_SUFFIX)) continue;
+      if (isBundle && retain.has(entry.slice(0, -BUNDLE_SUFFIX.length))) continue;
+      const path = join(this.#candidatesDir, entry);
+      try {
+        if ((await stat(path)).mtimeMs >= cutoff) continue;
+      } catch {
+        continue;
+      }
+      await rm(path, { force: true });
+      removed += 1;
+    }
+    return removed;
+  }
+
+  /** What the candidates directory already holds, counting artifacts alone. */
+  async #candidatesDirectoryBytes(): Promise<number> {
+    let entries: string[];
+    try {
+      entries = await readdir(this.#candidatesDir);
+    } catch {
+      return 0;
+    }
+    let total = 0;
+    for (const entry of entries) {
+      if (!entry.endsWith(BUNDLE_SUFFIX)) continue;
+      try {
+        total += (await stat(join(this.#candidatesDir, entry))).size;
+      } catch {
+        // A file that vanished between the listing and the stat counts as gone.
+      }
+    }
+    return total;
+  }
+
+  /**
    * ADR-0022's capture rules, reused verbatim and for the same reasons: the
    * target must not resolve inside the source repository — the product never
    * gains a way to write into the tree it is reading — and it must not already
@@ -283,4 +612,50 @@ export class GitCloneWorkspace implements DelegatedWorkspacePort {
   #git(cwd: string, args: readonly string[]): Promise<GitOutcome> {
     return runGit({ cwd, args, timeoutMs: this.#timeoutMs });
   }
+}
+
+/**
+ * One code for every way creation can fail, and ADR-0046 D-I says why: the
+ * program's own fault matrix judges those rows by the step's status, the ledger
+ * and the directory's contents rather than by a code, and splitting a quota from
+ * a permission would put an operational condition into product truth. The
+ * sentence says which; the code says that no artifact exists.
+ */
+function notStored(why: string, detail?: unknown): UsageError {
+  const said =
+    typeof detail === 'string'
+      ? detail.trim()
+      : detail instanceof Error
+        ? detail.message
+        : detail === undefined
+          ? ''
+          : String(detail);
+  return new UsageError(
+    `The candidate this delegation produced could not be stored durably: ${why}` +
+      `${said ? `. ${said}` : ''}. The Run is failed rather than continuing to a publish step ` +
+      'with a candidate that has no durable form, and nothing was left half-written.',
+    'candidate-artifact-not-stored',
+  );
+}
+
+/**
+ * The artifact is the bytes the record pinned and git still cannot produce the
+ * recorded commit from them. That is a different fact from "somebody changed the
+ * file": it points at the creation path or at the disk, and it is the more
+ * alarming of the two.
+ */
+function unverifiable(
+  request: RestoreCandidateRequest,
+  why: string,
+  outcome?: GitOutcome,
+): UsageError {
+  const said = outcome?.stderr.trim() ?? '';
+  return new UsageError(
+    `The durable artifact at ${request.artifact.digest} hashes to exactly the digest the record ` +
+      `pinned, and the candidate still could not be rebuilt from it: ${why}` +
+      `${said ? `. ${said}` : ''}. Nothing is restored from an artifact that cannot produce ` +
+      `${request.commit}, so the delegated work is redone.`,
+    'candidate-artifact-unverifiable',
+    { digest: request.artifact.digest, commit: request.commit },
+  );
 }

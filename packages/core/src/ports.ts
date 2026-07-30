@@ -197,6 +197,66 @@ export interface SourceObservation {
 }
 
 /**
+ * The durable form of a candidate: a single-commit git bundle, content-addressed
+ * (ADR-0039 D-F, ADR-0046 D-B). Exactly the `artifact` object the delegation step
+ * records, so the port's answer is the record's field and nothing has to be
+ * assembled from it.
+ */
+export interface StoredCandidate {
+  readonly kind: 'git-bundle';
+  /** `sha256:<hex>` of the artifact's bytes, which is also its file name. */
+  readonly digest: string;
+  readonly bytes: number;
+}
+
+export interface StoreCandidateRequest {
+  /** The clone the candidate commit was made in. Read; never modified beyond one ref. */
+  readonly workspace: DelegatedWorkspace;
+  /** The candidate commit, exactly as {@link DelegatedWorkspacePort.commitObserved} returned it. */
+  readonly commit: string;
+  /**
+   * The one ref the artifact carries, anchored to the **origin** Run of the
+   * continuation chain (ADR-0039 D-G). A bundle must contain a ref rather than a
+   * bare sha, so giving it the identity's own name makes the file
+   * self-describing: `git bundle list-heads` prints both halves.
+   */
+  readonly ref: string;
+  /**
+   * What distinguishes this step's staging file from any other's. Filename-safe
+   * by construction — a Run id and a step id, both of which are.
+   */
+  readonly stagingKey: string;
+}
+
+export interface RestoreCandidateRequest {
+  readonly artifact: StoredCandidate;
+  /** What the restored workspace must hold. Compared, never assumed. */
+  readonly commit: string;
+  readonly ref: string;
+  /** The revision the bundle is a delta against, and which the consumer must still hold. */
+  readonly baseRevision: string;
+}
+
+export interface CollectCandidatesRequest {
+  /** Artifact digests something on the record still needs. Never removed. */
+  readonly retain: readonly string[];
+  /**
+   * Everything else is removed **only if it is older than this** — an artifact
+   * the record has finished with, an artifact no record ever named, and the
+   * staging residue of an interrupted write alike (ADR-0046 D-H).
+   *
+   * The grace is what keeps a record from naming a file that is not there. An
+   * event is immutable and names its artifact forever; collecting the instant a
+   * Case completes would make "the ledger points at nothing" ordinary rather than
+   * exceptional. It also leaves a crash diagnosable, and it is what makes it safe
+   * for a collector to run on the write path at all.
+   */
+  readonly cutoff: string;
+  /** At most this many deletions per session. Cleanup never becomes a job. */
+  readonly limit: number;
+}
+
+/**
  * The delegated workspace: a standalone clone Continuity makes and destroys,
  * what it observed about it, and the one place an observed diff may leave.
  *
@@ -255,6 +315,45 @@ export interface DelegatedWorkspacePort {
    * of it.
    */
   commitObserved(workspace: DelegatedWorkspace, message: string): Promise<string>;
+  /**
+   * Persist the candidate commit durably, and answer with what the ledger will
+   * record about it (ADR-0039 D-F, ADR-0046).
+   *
+   * **This is what makes a delegated Run's product outlive its workspace.** The
+   * commit exists only inside a clone that is destroyed when the Run ends, so
+   * until this existed a Run interrupted between the delegation step and the
+   * publish step left no trace of the candidate at all.
+   *
+   * The artifact is written to a staging name in its own directory, hashed,
+   * given mode `0600`, flushed and renamed — **persisted before the event that
+   * claims it**, so the only failure mode is an orphan file and never a ledger
+   * entry pointing at nothing. It refuses, by name, when a product cap or the
+   * filesystem says no; the caller fails the delegation step closed.
+   */
+  storeCandidate(request: StoreCandidateRequest): Promise<StoredCandidate>;
+  /**
+   * Rebuild the exact candidate in a fresh workspace, from the record and the
+   * artifact and nothing else.
+   *
+   * Three verifications, in order, each with its own refusal (ADR-0046 D-F): the
+   * artifact is there; its bytes are the ones the record pinned; and git accepts
+   * the pack and produces **the recorded commit**. The recorded base revision is
+   * checked in the consumer repository first, so a base that has left the
+   * repository refuses rather than half-restoring.
+   *
+   * The returned workspace is disposed by its caller, exactly as
+   * {@link create}'s is.
+   */
+  restoreCandidate(request: RestoreCandidateRequest): Promise<DelegatedWorkspace>;
+  /**
+   * Remove artifacts nothing needs, and answer with how many went.
+   *
+   * Called from the prologue of a write session that already sweeps abandoned
+   * Runs, **never from a read path**, and bounded so that cleanup never becomes
+   * a job. It unlinks and does nothing else: no daemon, no reaper, no background
+   * process.
+   */
+  collectCandidates(request: CollectCandidatesRequest): Promise<number>;
 }
 
 export interface ResolvedDefinition<T> {

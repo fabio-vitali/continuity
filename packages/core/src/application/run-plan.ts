@@ -18,6 +18,7 @@ import type { ProjectionState, RunState } from '../projection.js';
 import { publishedCandidateUnder, readPublishGrant, type PublishGrant } from '../publication.js';
 import { candidateBranch, candidateRef } from '../publication-text.js';
 
+import { originRunId } from './candidates.js';
 import { compileProcedure, type CompiledProcedure } from './procedure-plan.js';
 import { withReadSession } from './read-session.js';
 import { deriveResumePlan, requireRunToResume, type ResumePlan } from './resume-plan.js';
@@ -129,6 +130,14 @@ export type RunStartPlan =
 
 export interface ResolvedRunPlan {
   readonly runId: string;
+  /**
+   * The first Run of this attempt's continuation chain (ADR-0039 D-G).
+   * Immutable: it is derived from records that are already written, and today it
+   * is always `runId` itself. It is what the candidate ref is a function of, and
+   * what the candidate identity is anchored to, so that a continuation can never
+   * mint a second candidate for one human grant.
+   */
+  readonly originRunId: string;
   readonly caseId: string;
   /** Immutable: an opened Case's record is never rewritten. */
   readonly caseRecord: Case;
@@ -166,7 +175,13 @@ async function preflightPublish(
   ports: ApplicationPorts,
   state: ProjectionState,
   decision: Decision | undefined,
-  runId: string,
+  /**
+   * The **origin** Run of the continuation chain, not this Run (ADR-0039 D-G).
+   * Today they are the same string, and `C09` is when they stop being: a
+   * continuation is a new Run with a new id, and a ref computed from *that*
+   * would be a second branch under one grant.
+   */
+  originRun: string,
 ): Promise<PublishPreflight> {
   if (!decision) {
     throw new UsageError(
@@ -228,14 +243,14 @@ async function preflightPublish(
   }
   ports.publication.assertPublishCredential();
 
-  const ref = candidateRef(runId);
+  const ref = candidateRef(originRun);
   const existing = await ports.publication.remoteRefSha(target, ref);
   if (existing !== null) {
     throw new UsageError(
       `The candidate branch this Run would create already exists at ${target.host}/` +
-        `${target.container} (${ref}). The ref is a pure function of the Run id, so this should ` +
-        'be unreachable; Continuity never force-pushes and never replaces a branch it did not ' +
-        'create. Nothing ran, and nothing was recorded.',
+        `${target.container} (${ref}). The ref is a pure function of the origin Run's id, so this ` +
+        'should be unreachable; Continuity never force-pushes and never replaces a branch it did ' +
+        'not create. Nothing ran, and nothing was recorded.',
     );
   }
 
@@ -244,7 +259,7 @@ async function preflightPublish(
     target,
     baseBranch: target.baseBranch,
     ref,
-    branch: candidateBranch(runId),
+    branch: candidateBranch(originRun),
     decisionId: decision.decisionId,
   };
 }
@@ -511,14 +526,21 @@ export async function resolveRunPlan(
     // Everything a granted publish step depends on, judged before the first step
     // executes, before `run.started`, and before any lock — so a Run that could
     // never publish fails having recorded nothing, and having waited for nothing.
+    // The candidate identity's anchor, derived from the record before anything
+    // depends on it (ADR-0039 D-G). Today it is `runId`: a Procedure with a
+    // delegation step refuses continuation by name, so a Run that publishes is
+    // always its own origin.
+    const origin = originRunId(opening, runId, resume?.resumesRunId ?? null);
+
     const publish = publishes
-      ? await preflightPublish(ports, opening, opening.decisions.get(authority.decisionId), runId)
+      ? await preflightPublish(ports, opening, opening.decisions.get(authority.decisionId), origin)
       : null;
 
     return {
       kind: 'plan' as const,
       plan: {
         runId,
+        originRunId: origin,
         caseId,
         caseRecord: openingCase.record,
         signalId: originSignalId,

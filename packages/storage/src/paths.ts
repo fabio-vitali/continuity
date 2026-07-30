@@ -12,6 +12,21 @@ export interface ContinuityPaths {
   readonly ledgerDir: string;
   readonly ledgerFile: string;
   readonly evidenceDir: string;
+  /**
+   * Where a delegated Run's candidate durably lives (ADR-0039 D-F, ADR-0046).
+   *
+   * It shares a root with evidence and **nothing else**. Evidence is optional
+   * and disposable by design, and the operating contract says failure to retain
+   * it never changes a Run outcome; a candidate artifact has the opposite
+   * contract — required for a continuation, digest-pinned in the ledger, bounded,
+   * fail-closed on absence or corruption, and retained under a stated rule.
+   *
+   * Continuity writes the directory's own `.gitignore` when it creates it, so
+   * every consumer gets the rule — including the ones that onboarded before this
+   * directory existed and whose frozen `.continuity/.gitignore` can never
+   * mention it (ADR-0046 D-E).
+   */
+  readonly candidatesDir: string;
   readonly diagnosticsDir: string;
   /**
    * Where both locks live. It is a **directory** rather than a file, and that is
@@ -81,6 +96,7 @@ export function continuityPaths(projectRoot: string): ContinuityPaths {
     ledgerDir,
     ledgerFile: join(ledgerDir, 'events.jsonl'),
     evidenceDir: join(continuityDir, 'evidence'),
+    candidatesDir: join(continuityDir, 'candidates'),
     diagnosticsDir: join(continuityDir, 'diagnostics'),
     lockDir,
     lockFile: join(lockDir, 'writer'),
