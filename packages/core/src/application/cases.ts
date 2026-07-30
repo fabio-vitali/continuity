@@ -227,6 +227,20 @@ export async function acceptCaseCommand(
     readonly reasonCode: string;
     /** A human typed `--may-publish`. There is no other way for a grant to exist. */
     readonly mayPublish?: boolean;
+    /**
+     * Record the acceptance only while the record still **proposes** one
+     * (ADR-0043 D-C).
+     *
+     * The served surface passes it, because a page is a snapshot: between the
+     * reading that proposed the act and the moment the writer lock is taken,
+     * another command may have accepted the Case, and a supersession the page
+     * never proposed is not the act a person authorised.
+     *
+     * **The CLI does not pass it**, and that is deliberate rather than an
+     * omission: `continuity case accept` a second time is how a publication
+     * grant is withdrawn, and the supersession below is what makes that work.
+     */
+    readonly onlyWhileProposed?: boolean;
   },
 ): Promise<AcceptCaseResult> {
   const reasonCode = assertDecisionReasonCode(input.reasonCode);
@@ -246,6 +260,18 @@ export async function acceptCaseCommand(
     const recorded = session.state.decisions.get(decisionId);
     if (recorded) {
       return { case: caseState.record, decision: recorded, alreadyAccepted: true };
+    }
+
+    // Authority, re-derived from the writer's own replay (ADR-0043 D-C). It sits
+    // after the idempotency short-circuit on purpose: a retry under the same key
+    // is one act observed twice, and it is answered as one.
+    if (input.onlyWhileProposed === true && caseState.acceptance !== 'proposed') {
+      throw new UsageError(
+        `Case ${input.caseId} is not awaiting an acceptance, so nothing was recorded. An ` +
+          'acceptance is recorded only where the record itself proposes one, and by the moment ' +
+          'this was read under the lock, this Case proposed none.',
+        'other',
+      );
     }
 
     // The acceptance this one replaces, if any. `run start` reads the last

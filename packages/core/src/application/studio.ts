@@ -25,7 +25,7 @@ import type {
   StudioTimelineEntry,
 } from '@continuity/contracts/runtime';
 
-import { DECISION_REASON_CODES } from './context.js';
+import { DECISION_REASON_CODES, type DecisionReasonCode } from './context.js';
 import type { ApplicationPorts } from '../ports.js';
 import { withReadSession, type ReadSession } from './read-session.js';
 import {
@@ -198,7 +198,7 @@ const PROJECT_BRIEF_NOTE =
  * product model. None is a default: the order is canonical, and a page that
  * pre-selected one would have removed the choice it pretends to offer.
  */
-const DECISION_REASON_MEANINGS: Readonly<Record<string, string>> = {
+const DECISION_REASON_MEANINGS: Readonly<Record<DecisionReasonCode, string>> = {
   'reviewed-and-accepted': 'I read what this proposes, and I accept it as it stands.',
   'matches-observed-facts': 'What this proposes matches what I can see is true of the project.',
   'outcome-agreed': 'The outcome this names is the outcome I want, and the conditions are right.',
@@ -238,6 +238,12 @@ const RUN_START_PRINTED_ONLY_NOTE =
 export interface StudioSnapshotInputs {
   readonly generatedAt: string;
   readonly continuityVersion: string;
+  /**
+   * How many accepted **events** the reading this document was composed from
+   * replayed (ADR-0043 D-D). The accepted **transitions** that appended them are
+   * a different and smaller number, which the session also carries and which no
+   * surface renders — a count nothing shows would be a dormant field.
+   */
   readonly eventCount: number;
   readonly profile: ProjectProfile;
   /** The digest the acceptance Decision pinned, as the ledger recorded it. */
@@ -327,7 +333,7 @@ export function composeStudioSnapshot(inputs: StudioSnapshotInputs): StudioSnaps
       awaiting_note: AWAITING_NOTE,
       decision_reasons: DECISION_REASON_CODES.map((code) => ({
         code,
-        meaning: DECISION_REASON_MEANINGS[code] ?? '',
+        meaning: DECISION_REASON_MEANINGS[code],
       })),
     },
     project: composeProject(
@@ -529,8 +535,24 @@ function composeCase(
  * derived from the record rather than chosen by a renderer, and a browser can
  * only send an act the record itself already proposed.
  */
+/**
+ * **The one place an act is decided** (ADR-0043 D-B).
+ *
+ * The page's printed line and the served endpoint's own authority preflight
+ * both read this function, so a surface cannot offer an act the endpoint would
+ * refuse and the endpoint cannot refuse one the page offered. Before `C04` the
+ * two agreed because two pieces of code tested the same field.
+ *
+ * A Case awaiting its acceptance is the only state that names one, and adding a
+ * second act is a product decision with its own increment (ADR-0033 D-F).
+ */
+export function caseAct(listed: ListedCase): StudioActKind | null {
+  return listed.acceptance === 'proposed' ? 'case-acceptance' : null;
+}
+
 function caseNextCommand(listed: ListedCase, runs: readonly StudioRun[]): StudioNextCommand | null {
-  if (listed.acceptance === 'proposed') {
+  const act = caseAct(listed);
+  if (act !== null) {
     return {
       what: 'This Case is open and has not been accepted. Nothing may run under it yet.',
       command: `continuity case accept ${listed.caseId} --reason outcome-agreed`,
@@ -543,7 +565,7 @@ function caseNextCommand(listed: ListedCase, runs: readonly StudioRun[]): Studio
       // its whole substance is a human judgment — which is exactly why the
       // Decision behind it may be recorded from a second surface without the
       // floor moving. A grant is never part of it, on any surface.
-      act: 'case-acceptance',
+      act,
       printed_only_note: null,
     };
   }
@@ -935,7 +957,6 @@ export async function buildStudioSnapshot(
 ): Promise<StudioSnapshot> {
   const ports = session.ports;
   const profile = session.profile;
-  const state = session.state;
 
   const signals = await listSignals(session);
   const cases = await listCases(session);
@@ -982,9 +1003,13 @@ export async function buildStudioSnapshot(
   return composeStudioSnapshot({
     generatedAt: ports.clock.now(),
     continuityVersion: options.continuityVersion,
-    eventCount: state.events.length,
+    // Both from the session rather than re-derived from the projection
+    // (ADR-0043 D-E): the session states what it read, and it refused before a
+    // body ran if there was no accepted Profile — so the optional chain that
+    // stood here guarded a state this line cannot be reached in.
+    eventCount: session.ledger.eventCount,
     profile,
-    profileDigest: state.profile?.digest ?? '',
+    profileDigest: session.profileIdentity.digest,
     signals,
     cases,
     runs,
@@ -1029,26 +1054,28 @@ export type StudioCaseAct =
   | { readonly outcome: 'proposes'; readonly act: StudioActKind };
 
 /**
- * Ask the record whether it proposes an act for one Case (ADR-0043 D-B).
+ * Ask the record whether it proposes an act for **one** Case (ADR-0043 D-B).
  *
- * **This is the extraction, not yet the answer.** It is what the served accept
- * endpoint did inline until 2026-07-30, moved here unchanged so that the proof
- * and the fix name the same function: it builds the **whole** document — every
- * Signal inspected, every Case inspected, every Run explained, every Procedure
- * definition loaded — and then performs one `find` over the result. The
- * `options` argument exists only because a whole document needs one, and it
- * disappears when the question is asked of one Case instead.
+ * One reading, one list, and {@link caseAct} — the same function the page's own
+ * printed line is derived by, so a surface cannot offer an act this would
+ * refuse. Until 2026-07-30 the served endpoint answered this by building the
+ * whole document — every Signal inspected, every Case inspected, every Run
+ * explained, every Procedure definition loaded — and then performing one
+ * `find`; the option object it needed for that went with it.
+ *
+ * **It is a reading, and a reading is never authority.** What it decides is
+ * whether to refuse before the writer lock is taken, which is where refusal
+ * precedence puts a lockless judgment (`invariant-matrix.md` §3). The act
+ * itself re-derives the same fact under the lock, and ADR-0043 D-C says why.
  */
 export async function readStudioCaseAct(
   ports: ApplicationPorts,
   caseId: string,
-  options: StudioSnapshotOptions,
 ): Promise<StudioCaseAct> {
-  const snapshot = await readStudioSnapshot(ports, options);
-  const entry = snapshot.cases.find((one) => one.case_id === caseId);
-  if (!entry) return { outcome: 'unknown-case' };
-  const next = entry.next_command;
-  if (next === null || !next.complete || next.act !== 'case-acceptance')
-    return { outcome: 'no-act' };
-  return { outcome: 'proposes', act: next.act };
+  return withReadSession(ports, async (session): Promise<StudioCaseAct> => {
+    const listed = (await listCases(session)).find((entry) => entry.caseId === caseId);
+    if (!listed) return { outcome: 'unknown-case' };
+    const act = caseAct(listed);
+    return act === null ? { outcome: 'no-act' } : { outcome: 'proposes', act };
+  });
 }

@@ -56,7 +56,7 @@ export default function App({
         </h1>
         <p className="masthead__meta">
           generated {when(snapshot.snapshot.generated_at)} · {snapshot.snapshot.event_count}{' '}
-          recorded transitions · Continuity {snapshot.snapshot.continuity_version} ·{' '}
+          recorded events · Continuity {snapshot.snapshot.continuity_version} ·{' '}
           <b>{served ? 'served' : 'file'}</b>
         </p>
         <p className="masthead__awaiting">

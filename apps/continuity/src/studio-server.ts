@@ -396,8 +396,10 @@ export function createStudioHandler(options: StudioHandlerOptions): StudioHandle
     try {
       // The page cannot invent an act, because it can only echo one a query
       // derived — and the server does not take the page's word for it. This is
-      // the freshly replayed ledger, read again, at the moment of the act.
-      const proposal = await readStudioCaseAct(session.ports, caseId, snapshotOptions(options));
+      // the freshly replayed ledger, asked about **this Case**, before the lock:
+      // everything judgeable without one is judged first (ADR-0043 D-B), and the
+      // act re-derives the same fact under it (D-C).
+      const proposal = await readStudioCaseAct(session.ports, caseId);
       if (proposal.outcome === 'unknown-case') {
         return refusalPage(
           caseId,
@@ -419,6 +421,10 @@ export function createStudioHandler(options: StudioHandlerOptions): StudioHandle
       const accepted = await acceptCaseCommand(session.ports, session.envelope, {
         caseId,
         reasonCode,
+        // The reading above is a reading. Under the writer lock the record is
+        // asked again, and an acceptance that arrived in between is refused
+        // rather than superseded (ADR-0043 D-C).
+        onlyWhileProposed: true,
       });
       options.print(
         `Recorded Decision ${accepted.decision.decisionId} — Case ${caseId} accepted, reason ` +

@@ -233,7 +233,7 @@ export function RunsView({ runs, actorNote }: { runs: readonly StudioRun[]; acto
               </Panel>
             ) : null}
 
-            <Disclosure summary={`Timeline (${run.timeline.length} recorded transitions)`}>
+            <Disclosure summary={`Timeline (${run.timeline.length} recorded events)`}>
               <table>
                 <thead>
                   <tr>

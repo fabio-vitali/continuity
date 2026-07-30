@@ -22,13 +22,22 @@ export interface CommandEnvelope {
   readonly idempotencyKey: string;
 }
 
-/** Decision reason codes a human may cite. Anything else is a usage error. */
-export const DECISION_REASON_CODES: readonly ReasonCode[] = [
+/**
+ * Decision reason codes a human may cite. Anything else is a usage error.
+ *
+ * The four are literals rather than a widened `ReasonCode[]` so that anything
+ * keyed by them is exhaustive at compile time — the Studio payload carries a
+ * meaning per code, and a missing one was an empty string on a control until
+ * `C04` (ADR-0043 D-E).
+ */
+export const DECISION_REASON_CODES = [
   'reviewed-and-accepted',
   'matches-observed-facts',
   'outcome-agreed',
   'scope-confirmed',
-];
+] as const satisfies readonly ReasonCode[];
+
+export type DecisionReasonCode = (typeof DECISION_REASON_CODES)[number];
 
 export function assertDecisionReasonCode(code: string): ReasonCode {
   if ((DECISION_REASON_CODES as readonly string[]).includes(code)) return code as ReasonCode;

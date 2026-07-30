@@ -32,7 +32,15 @@ export type StudioRegister = 'recorded' | 'observed' | 'derived';
 export interface StudioSnapshotHeader {
   readonly generated_at: string;
   readonly continuity_version: string;
-  /** Derived: how many accepted transitions this reading replayed. */
+  /**
+   * Derived: how many accepted **events** this reading replayed.
+   *
+   * The accepted **transitions** that appended them are a different and smaller
+   * number — one `append`, one line in the JSONL ledger — and no surface renders
+   * it. This field carried the event count under the transitions' name until
+   * `C04` (ADR-0043 D-D); the name, the type and the value are what they were,
+   * and the word beside them on every surface is what changed.
+   */
   readonly event_count: number;
   /** The line that produces a newer one. There is no other refresh. */
   readonly refresh_command: string;

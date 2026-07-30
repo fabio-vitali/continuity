@@ -383,7 +383,7 @@ describe('C04: the served act asks about one Case', () => {
     const walked = await walkedOpenProject();
     const watched = watchPorts(walked.ports);
 
-    const answer = await readStudioCaseAct(watched.ports, walked.caseId, OPTIONS);
+    const answer = await readStudioCaseAct(watched.ports, walked.caseId);
 
     expect(answer).toEqual({ outcome: 'no-act' });
     expect([...watched.called].sort()).toEqual(['digest.sha256', 'ledger.replay', 'profiles.read']);
@@ -393,7 +393,7 @@ describe('C04: the served act asks about one Case', () => {
     const project = await proposedCaseProject();
     const watched = watchPorts(project.ports);
 
-    const answer = await readStudioCaseAct(watched.ports, project.caseId, OPTIONS);
+    const answer = await readStudioCaseAct(watched.ports, project.caseId);
 
     expect(answer).toEqual({ outcome: 'proposes', act: 'case-acceptance' });
     expect([...watched.called].sort()).toEqual(['digest.sha256', 'ledger.replay', 'profiles.read']);
@@ -408,7 +408,7 @@ describe('C04: the served act asks about one Case', () => {
   it('answers unknown-case for a Case the record does not carry', async () => {
     const project = await proposedCaseProject();
 
-    expect(await readStudioCaseAct(project.ports, 'case-000000000000', OPTIONS)).toEqual({
+    expect(await readStudioCaseAct(project.ports, 'case-000000000000')).toEqual({
       outcome: 'unknown-case',
     });
   });

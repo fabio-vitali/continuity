@@ -1011,7 +1011,7 @@ async function dispatch(
       deps.stdout(
         `${file}\n` +
           `A snapshot of this project's record as of ${snapshot.snapshot.generated_at}, from ` +
-          `${snapshot.snapshot.event_count} recorded transitions. Open it in a browser; run this ` +
+          `${snapshot.snapshot.event_count} recorded events. Open it in a browser; run this ` +
           'command again to refresh it. It is a file, not a server: nothing is listening, and the ' +
           'page decides nothing.\n',
       );
