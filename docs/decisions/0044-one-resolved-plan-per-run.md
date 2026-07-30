@@ -114,7 +114,7 @@ authority and freshness rule per input, stated once.**
 | Case lifecycle                           | the ledger                             | **revalidated** — engine                  | A completed Case refuses a Run, exit 2. Unchanged by this session.                                                                    |
 | Latest applicable Decision               | the ledger                             | **revalidated** — engine (new)            | The Run must cite the Case's **latest** Decision, not merely a recorded one. D-D.                                                     |
 | Publication grant                        | that Decision's `scope`                | **revalidated with it**                   | A Decision is immutable once recorded, so the grant is a pure function of the id the engine revalidates. Re-derived again at the act. |
-| Grant already spent                      | the ledger (`publishedCandidateUnder`) | **revalidated** — the stamp               | One human act, one published candidate (ADR-0030 D-H), re-derived from the writer's replay.                                           |
+| Grant already spent                      | the ledger (`publishedCandidateUnder`) | **immutable across this window**          | It cannot move here without a crash, and the crash is `C08`'s row by name. D-C.                                                       |
 | Accepted Profile identity                | the ledger, materialized on disk       | **revalidated** — the stamp               | The digest the plan resolved must still be the governing accepted digest. D-C.                                                        |
 | `profile.mode`                           | the accepted Profile's bytes           | **derived**                               | Same bytes, same mode. Covered by the digest above.                                                                                   |
 | Command and worker bindings              | the accepted Profile's bytes           | **derived**                               | Same bytes, same bindings. Covered by the digest above.                                                                               |
@@ -150,15 +150,29 @@ Four classes, and each one carries its own obligation:
 export interface RunAuthority {
   readonly profileDigest: string;
   readonly decisionId: string;
-  readonly grantSpent: boolean;
 }
 
 export function deriveRunAuthority(state: ProjectionState, caseId: string): RunAuthority | null;
 ```
 
-**It costs nothing.** Every field is already in the projection the write session
+**It costs nothing.** Both fields are already in the projection the write session
 replayed; the derivation is pure and there is no I/O of any kind. That is what
 makes it compatible with the matrix's last row rather than in tension with it.
+
+**Two fields, and the third one this design first carried is deliberately not
+here.** A spent publication grant looks like a third: `publishedCandidateUnder`
+is derived from the ledger, and re-deriving it under the lock would cost nothing.
+It is left out because the window does not exist without a crash. A publish that
+reaches the provider is the last step of its Procedure, every declared Check has
+passed by then — the gate requires it — and so the Run completes the Case. A
+completed Case refuses the next Run **at the engine**. The only state in which a
+grant is spent and the Case is still open is the one `preflightPublish`'s own
+comment names: _a Run that published and was then interrupted._ That is a crash
+boundary, and it is `C08`'s matrix row verbatim — "a crashed publish, then a
+fresh Run under the same grant … never a second branch". Re-deriving it here
+would be an untested half of a mechanism `C08` has to choose between two forms
+of, and this session does not pre-empt that choice. **It is named here so that
+`C08` inherits it stated rather than rediscovered.**
 
 **Where it sits in the write session** is load-bearing, and the order is the one
 `C04` established for the same reason (ADR-0043 D-C):
