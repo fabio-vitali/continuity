@@ -11,7 +11,7 @@ import { startRunCommand } from './application/runs.js';
 import { submitSignal } from './application/signals.js';
 import { DomainOutcomeError, UsageError } from './errors.js';
 import { assertProcedureAllowed } from './policy.js';
-import type { ApplicationPorts, LedgerPort } from './ports.js';
+import type { ApplicationPorts, LedgerPort, LedgerReplay } from './ports.js';
 import { publishedCandidateUnder, readPublishGrant } from './publication.js';
 import { candidateRef } from './publication-text.js';
 import {
@@ -578,6 +578,9 @@ describe('a grant authorises one published candidate, and the ledger is what say
     constructor(private readonly delegate: LedgerPort) {}
     read(): Promise<DomainEvent[]> {
       return this.delegate.read();
+    }
+    replay(): Promise<LedgerReplay> {
+      return this.delegate.replay();
     }
     async append(events: readonly PendingEvent[]): Promise<DomainEvent[]> {
       if (this.armed && events.some((event) => event.type === 'run.completed')) {

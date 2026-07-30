@@ -13,12 +13,10 @@ import type { ApplicationPorts, ProjectScanOptions, ReviewedCommandBounds } from
 import { boundScriptName, diffProfile, summarizeProfileDiff } from '../profile-diff.js';
 import {
   assertDecisionReasonCode,
-  profileDigest,
-  profileDriftError,
-  requireAcceptedProfile,
   withWriteSession,
   type CommandEnvelope,
 } from './context.js';
+import { profileDigest, profileDriftError, requireAcceptedProfile } from './read-session.js';
 
 /**
  * `continuity init` — scan and propose. It writes nothing: before acceptance

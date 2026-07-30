@@ -14,6 +14,7 @@ import { acceptCaseCommand, openCaseCommand, openCaseFromProposal } from './appl
 import { pollTracker } from './application/tracker.js';
 import { acceptProfileProposal, previewProfile, proposeProfile } from './application/onboarding.js';
 import { readState } from './application/context.js';
+import { requireAcceptedProfile } from './application/read-session.js';
 import {
   acceptProjectProcedure,
   assertWorkerRefsBound,
@@ -39,6 +40,7 @@ import type {
   CommandRunnerPort,
   DefinitionSourcePort,
   LedgerPort,
+  LedgerReplay,
   ModelInvocationPort,
 } from './ports.js';
 import { project } from './projection.js';
@@ -790,6 +792,9 @@ describe('no long work under the writer lock, and a run lock that carries the Ru
     ) {}
     read(): Promise<DomainEvent[]> {
       return this.delegate.read();
+    }
+    replay(): Promise<LedgerReplay> {
+      return this.delegate.replay();
     }
     async append(events: readonly PendingEvent[]): Promise<DomainEvent[]> {
       for (const event of events) {
@@ -1978,6 +1983,11 @@ describe('invariant 8, enforced: the profile drift refusal and the digest-aware 
    * crash in that window used to leave the *previous* profile on disk beside a
    * newer accepted digest, and the next command refused with drift, blaming an
    * edit nobody made.
+   *
+   * Since `C03` the completion happens under the writer lock (ADR-0042 D-C).
+   * What C6b decided is unchanged and is asserted in both halves here: a read
+   * **proceeds** rather than refusing, and the file is finished from the record
+   * that authorized it.
    */
   it('finishes an interrupted acceptance from the record that authorized it', async () => {
     const ports = await acceptedProject();
@@ -2001,25 +2011,34 @@ describe('invariant 8, enforced: the profile drift refusal and the digest-aware 
     });
     store.profile = first;
 
-    // It proceeds rather than refusing, and the disk now holds what was
-    // accepted: the write the acceptance already authorized, finished.
+    // It proceeds rather than refusing, and it answers from the accepted
+    // bytes — the record is the authority, and it already carries them.
     await expect(listSignals(ports)).resolves.toEqual([]);
+    expect((await requireAcceptedProfile(ports)).profileId).toBe(accepted.profile.profileId);
+    // The read left the file where it found it. The next write session finishes
+    // it, from the same record, holding the lock.
+    expect(store.profile?.profileId).toBe(first.profileId);
+    await submitSignal(ports, FRESH_ENVELOPE, { envelope: SIGNAL_ENVELOPE });
     expect(store.profile?.profileId).toBe(accepted.profile.profileId);
   });
 
   /**
-   * F3 (ADR-0026 D-C), written down and pinned rather than "fixed". The
-   * completion above is the one write this product performs outside a write
-   * session: `requireAcceptedProfile` runs on read-only queries too, and is not
-   * wrapped in `withWriteSession`. This test states exactly what that costs and
-   * exactly what it does not — the file is written without the lock, and
-   * nothing else happens: no lock is taken, and not one event is appended.
+   * F3 (ADR-0026 D-C) **closed**, and this test is where it was pinned open.
    *
-   * Refusing on read paths is the obvious wrong answer: it would put the
-   * product back to accusing a user of an edit they did not make, on a command
-   * as innocent as listing Cases.
+   * Until 2026-07-30 the completion above was the one write this product
+   * performed outside a write session: `requireAcceptedProfile` ran on
+   * read-only queries too and was not wrapped in `withWriteSession`, so
+   * `continuity list cases` wrote `profile.json` without the lock. The
+   * behaviour was documented rather than fixed, and this test stated exactly
+   * what it cost.
+   *
+   * `C03` moved it (ADR-0042 D-C). Everything F3 argued for is unchanged — the
+   * bytes are the ones an acceptance already pinned, nothing is appended, and
+   * refusing on a read path is still the obvious wrong answer, which the test
+   * above asserts. What moved is **who writes**: the read observes, and the
+   * next write session finishes the file while holding the lock.
    */
-  it('completes an interrupted acceptance on a read-only query, without the lock and without appending', async () => {
+  it('leaves the completion to the writer lock, and appends nothing either way', async () => {
     const lock = new RecordingLock();
     const ports = await acceptedProject({ lock });
     const store = ports.profiles as InMemoryProfileStore;
@@ -2046,14 +2065,25 @@ describe('invariant 8, enforced: the profile drift refusal and the digest-aware 
 
     await expect(listCases(ports)).resolves.toEqual([]);
 
-    // The file was written from the acceptance record…
-    expect(store.profile?.profileId).toBe(accepted.profile.profileId);
-    // …with no lock taken for it — the hole, stated rather than implied…
+    // The read wrote nothing and took nothing…
+    expect(store.profile).toEqual(first);
     expect(lock.operations).toEqual(operationsBefore);
     expect(lock.held).toBe(false);
-    // …and no product truth written without one: the bytes were already
-    // accepted, so the completion appends nothing and can re-accept nothing.
+    // …and appended nothing, which was always true and stays true.
     expect((await ledger.read()).length).toBe(eventsBefore);
+
+    // The next write session finishes it, holding the lock for the whole of
+    // it, and still appends nothing but the transition its own command asked
+    // for — the bytes were already accepted, so the completion can re-accept
+    // nothing.
+    const eventsAtSubmission = (await ledger.read()).length;
+    await submitSignal(ports, FRESH_ENVELOPE, { envelope: SIGNAL_ENVELOPE });
+    expect(store.profile?.profileId).toBe(accepted.profile.profileId);
+    expect(lock.operations.slice(operationsBefore.length)).toEqual([
+      'acquire:continuity.signal.submit',
+      'release:continuity.signal.submit',
+    ]);
+    expect((await ledger.read()).length).toBe(eventsAtSubmission + 1);
   });
 
   it('still refuses bytes matching no accepted revision — that is a human edit', async () => {

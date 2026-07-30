@@ -1,7 +1,8 @@
 import type { DomainEvent, PendingEvent, ProjectProfile } from '@continuity/contracts/runtime';
 import { describe, expect, it } from 'vitest';
 
-import { profileDigest, readState } from './application/context.js';
+import { readState } from './application/context.js';
+import { profileDigest } from './application/read-session.js';
 import { acceptCaseCommand, openCaseCommand } from './application/cases.js';
 import { acceptProfileProposal, proposeProfile } from './application/onboarding.js';
 import {
@@ -16,7 +17,7 @@ import {
 import { startRunCommand } from './application/runs.js';
 import { submitSignal } from './application/signals.js';
 import { buildStudioSnapshot } from './application/studio.js';
-import type { ApplicationPorts, LedgerPort } from './ports.js';
+import type { ApplicationPorts, LedgerPort, LedgerReplay } from './ports.js';
 import {
   createTestPorts,
   RecordingLock,
@@ -66,25 +67,35 @@ class InstrumentedLedger implements LedgerPort {
     private readonly afterRead?: (count: number) => Promise<void>,
   ) {}
 
+  async replay(): Promise<LedgerReplay> {
+    const replayed = await this.delegate.replay();
+    await this.#counted();
+    return replayed;
+  }
+
   async read(): Promise<DomainEvent[]> {
     const events = await this.delegate.read();
-    if (this.#suspended) return events;
-    this.reads += 1;
-    if (this.afterRead) {
-      // The interleaved command reads this same ledger. Suspending keeps its
-      // reads out of the count and stops the seam from re-entering itself.
-      this.#suspended = true;
-      try {
-        await this.afterRead(this.reads);
-      } finally {
-        this.#suspended = false;
-      }
-    }
+    await this.#counted();
     return events;
   }
 
   async append(events: readonly PendingEvent[]): Promise<DomainEvent[]> {
     return this.delegate.append(events);
+  }
+
+  /** Count this replay, then run the seam — with the seam's own replays uncounted. */
+  async #counted(): Promise<void> {
+    if (this.#suspended) return;
+    this.reads += 1;
+    if (!this.afterRead) return;
+    // The interleaved command reads this same ledger. Suspending keeps its
+    // reads out of the count and stops the seam from re-entering itself.
+    this.#suspended = true;
+    try {
+      await this.afterRead(this.reads);
+    } finally {
+      this.#suspended = false;
+    }
   }
 }
 

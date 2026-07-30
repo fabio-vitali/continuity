@@ -2,7 +2,8 @@ import type { SignalRecordJson } from '@continuity/contracts/runtime';
 
 import type { ObservedIssue, ApplicationPorts } from '../ports.js';
 import type { ProjectionState } from '../projection.js';
-import { readState, requireAcceptedProfile, type CommandEnvelope } from './context.js';
+import { readState, type CommandEnvelope } from './context.js';
+import { requireAcceptedProfile } from './read-session.js';
 import { submitSignal } from './signals.js';
 
 /**

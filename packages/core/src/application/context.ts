@@ -1,18 +1,13 @@
-import type {
-  PendingEvent,
-  ProjectMode,
-  ProjectProfile,
-  ReasonCode,
-} from '@continuity/contracts/runtime';
-import { canonicalJson, toRecord } from '@continuity/contracts/runtime';
+import type { PendingEvent, ReasonCode } from '@continuity/contracts/runtime';
 
 import type { EngineContext } from '../engine.js';
 import { interruptRun } from '../engine.js';
 import { UsageError } from '../errors.js';
-import { assertModeSupported } from '../policy.js';
 import type { ApplicationPorts, SpanHandle } from '../ports.js';
 import type { ProjectionState } from '../projection.js';
 import { project } from '../projection.js';
+
+import { isInterruptedMaterialization } from './read-session.js';
 
 /**
  * Every ingress — CLI today, HTTP or MCP later — normalizes into these
@@ -56,105 +51,6 @@ export function engineContext(
     traceId: span.traceId,
     at,
   };
-}
-
-/** The canonical digest of a profile's bytes — the same recipe acceptance pins. */
-export function profileDigest(ports: ApplicationPorts, profile: ProjectProfile): string {
-  return ports.digest.sha256(canonicalJson(toRecord(profile)));
-}
-
-/** The refusal a drifted profile earns: the same shape accepted Procedures have had since increment 5. */
-export function profileDriftError(acceptedAt: string): UsageError {
-  return new UsageError(
-    `The Project Profile has changed since it was accepted on ${acceptedAt}, so it does not ` +
-      'load. What was reviewed is what runs. Restore the accepted bytes, or review the change ' +
-      'as a rescan: run `continuity init` to see the diff, then `continuity init --accept ' +
-      '--reason <code>` to accept a new profile version.',
-    'other',
-  );
-}
-
-/**
- * Read the reviewed binding, refusing a mode this version cannot honour and a
- * profile whose bytes no longer match the latest `profile.accepted` event's
- * digest. Invariant 8, enforced rather than described: after this, the only
- * way to change reviewed configuration is a reviewed rescan — a hand-edited,
- * schema-valid profile stops loading.
- *
- * **One write happens outside every write session, deliberately** (ADR-0026
- * D-C, F3). This function is called from read-only queries as well as from
- * commands, and it is not itself wrapped in `withWriteSession`, so the
- * interrupted-acceptance completion below can write `profile.json` **without
- * holding the writer lock**. That is documented rather than fixed, and the
- * reasons are worth stating because "refuse on read paths" is the obvious
- * wrong answer:
- *
- * - the bytes written are not a decision. They are the exact bytes an
- *   acceptance event already pinned; the completion writes what a human
- *   already accepted and appends nothing to the ledger. It cannot invent,
- *   supersede, or re-accept configuration, so no product truth can be
- *   written without the lock;
- * - refusing on read paths would reintroduce exactly the accusation C6
- *   removed — the product telling a user their profile drifted, about the
- *   product's own half-finished write, on a command as innocent as
- *   `continuity list cases`;
- * - the concurrent-writer race it leaves is two processes writing the same
- *   bytes to the same path, which is the one race whose outcome does not
- *   depend on who wins.
- *
- * It is a real hole all the same: a lockless write is a lockless write, and
- * the honest place for it to close is the supervisor (deferral entry 2), where
- * a write path that does not hold the lock is a design question rather than a
- * footnote. `application.test.ts` pins the behaviour — the completion happens
- * on a read-only query, and nothing is appended.
- */
-export async function requireAcceptedProfile(ports: ApplicationPorts) {
-  const profile = await ports.profiles.read();
-  if (!profile) {
-    throw new UsageError(
-      'This project has no reviewed Project Profile. Run `continuity init` to review one, then ' +
-        '`continuity init --accept --reason <code>` to accept it.',
-      'other',
-    );
-  }
-  assertModeSupported(profile.mode as ProjectMode);
-
-  const state = project(await ports.ledger.read());
-  const accepted = state.profile;
-  if (!accepted) {
-    throw new UsageError(
-      'A Project Profile exists on disk, but the ledger records no acceptance behind it. ' +
-        'Reviewed configuration takes its authority from the recorded Decision, so this file ' +
-        'is not honoured. Remove it and onboard again with `continuity init`.',
-      'other',
-    );
-  }
-  const onDisk = profileDigest(ports, profile);
-  if (onDisk === accepted.digest) return profile;
-
-  // The acceptance event is persisted before the file it authorises, so a
-  // crash in that window leaves the *previous* accepted revision on disk
-  // beside a newer accepted digest. That is not drift: it is a projection this
-  // product interrupted, and the record that authorized the write says exactly
-  // what to write (ADR-0024 D-F). Finishing it changes no configuration —
-  // the human already accepted these bytes.
-  const interrupted =
-    state.acceptedProfileDigests.has(onDisk) &&
-    accepted.profile !== undefined &&
-    profileDigest(ports, accepted.profile) === accepted.digest;
-  if (interrupted && accepted.profile) {
-    await ports.profiles.write(accepted.profile);
-    ports.warn?.(
-      `The Project Profile accepted on ${accepted.acceptedAt} had not finished reaching disk: ` +
-        'the previously accepted revision was still there. The accepted bytes have been written ' +
-        'from the acceptance record, and nothing was re-accepted.',
-    );
-    return accepted.profile;
-  }
-
-  // Bytes matching no accepted revision are a human edit, and the human
-  // decides. This refusal is unchanged.
-  throw profileDriftError(accepted.acceptedAt);
 }
 
 /**
@@ -222,6 +118,41 @@ async function recordInterruptedRuns(
   return { state: current, interrupted: stale.map((run) => run.record.runId) };
 }
 
+/**
+ * Finish a `profile.json` an acceptance authorized and a crash interrupted —
+ * **the one repair path, and it holds the writer lock** (ADR-0042 D-C).
+ *
+ * Until 2026-07-30 this happened wherever the Profile was first resolved,
+ * including on `continuity list cases`, without the lock (ADR-0026 D-C, F3).
+ * Nothing about the write itself has changed: the bytes are the ones an
+ * acceptance event already pinned, nothing is appended, and nothing can be
+ * invented, superseded or re-accepted here. What changed is that a read no
+ * longer does it, so every write to `.continuity/` now happens under the lock.
+ *
+ * **It runs in the prologue of every write session**, before the body, and that
+ * position is load-bearing: `acceptProfileProposal` re-reads the file inside
+ * its own session and refuses drift against the accepted digest, which an
+ * interrupted materialization would otherwise trip. Before this session, the
+ * only reason `continuity init --accept` survived an interrupted acceptance was
+ * that some earlier read had quietly repaired the file first.
+ */
+async function completeInterruptedMaterialization(
+  ports: ApplicationPorts,
+  state: ProjectionState,
+): Promise<void> {
+  const accepted = state.profile;
+  if (!accepted?.profile) return;
+  const onDisk = await ports.profiles.read();
+  if (!onDisk) return;
+  if (!isInterruptedMaterialization(ports, state, onDisk)) return;
+  await ports.profiles.write(accepted.profile);
+  ports.warn?.(
+    `The Project Profile accepted on ${accepted.acceptedAt} had not finished reaching disk: ` +
+      'the previously accepted revision was still there. The accepted bytes have been written ' +
+      'from the acceptance record, and nothing was re-accepted.',
+  );
+}
+
 export interface MutatingSession {
   readonly state: ProjectionState;
   readonly context: EngineContext;
@@ -265,6 +196,11 @@ export async function withWriteSession<T>(
     const replayed = project(await ports.ledger.read());
     const context = engineContext(envelope, span, ports.clock.now());
     const recovered = await recordInterruptedRuns(ports, replayed, context);
+    // Two recoveries, both owed by the lock rather than by the command: a Run
+    // an earlier process abandoned, and a materialization an earlier process
+    // did not finish. Neither appends anything the command asked for, and the
+    // second appends nothing at all.
+    await completeInterruptedMaterialization(ports, recovered.state);
 
     let state = recovered.state;
     const session: MutatingSession = {
@@ -287,7 +223,18 @@ export async function withWriteSession<T>(
   }
 }
 
-/** Replay portable truth for a read-only query. No lock, no writes. */
+/**
+ * Replay portable truth, once, with no lock and no writes.
+ *
+ * **This is not how a query reads any more** — a query answers from a
+ * {@link ReadSession}, which replays once for the whole command (ADR-0042).
+ * What is left here are the reads a *write* command takes deliberately at a
+ * moment of its own choosing: the publish gate re-deriving the grant at the
+ * instant of acting, the poll's picture of the record before it begins, and
+ * `run start`'s lockless preflight. Each is documented at its call site, and
+ * none of them may be folded into a session — a session's whole value is that
+ * it does not move, and these have to.
+ */
 export async function readState(ports: ApplicationPorts): Promise<ProjectionState> {
   return project(await ports.ledger.read());
 }

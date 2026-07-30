@@ -5,10 +5,10 @@ import { UsageError } from '../errors.js';
 import type { ApplicationPorts } from '../ports.js';
 import {
   assertDecisionReasonCode,
-  requireAcceptedProfile,
   withWriteSession,
   type CommandEnvelope,
 } from './context.js';
+import { requireAcceptedProfile } from './read-session.js';
 
 /**
  * `continuity procedure accept` — the review gate in front of a consumer-owned

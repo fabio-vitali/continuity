@@ -58,11 +58,11 @@ import {
 } from '../publication-text.js';
 import {
   readState,
-  requireAcceptedProfile,
   withWriteSession,
   type CommandEnvelope,
   type MutatingSession,
 } from './context.js';
+import { requireAcceptedProfile } from './read-session.js';
 import {
   assertCommandRefsBound,
   assertDelegationEvidenceRules,

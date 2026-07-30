@@ -9,7 +9,8 @@ import {
 import { captureSignal } from '../engine.js';
 import { UsageError } from '../errors.js';
 import type { ApplicationPorts } from '../ports.js';
-import { requireAcceptedProfile, withWriteSession, type CommandEnvelope } from './context.js';
+import { withWriteSession, type CommandEnvelope } from './context.js';
+import { requireAcceptedProfile } from './read-session.js';
 
 /** The CloudEvents 1.0-compatible fields Continuity reads from a submitted envelope. */
 interface SignalEnvelopeShape {

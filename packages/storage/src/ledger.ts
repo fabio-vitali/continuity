@@ -7,7 +7,13 @@ import {
   decodeEvent,
   encodeEvent,
 } from '@continuity/contracts/runtime';
-import { PersistenceError, type Clock, type IdGenerator, type LedgerPort } from '@continuity/core';
+import {
+  PersistenceError,
+  type Clock,
+  type IdGenerator,
+  type LedgerPort,
+  type LedgerReplay,
+} from '@continuity/core';
 
 const NEWLINE = 0x0a;
 
@@ -112,6 +118,8 @@ export interface JsonlLedgerOptions {
 
 interface ReplayResult {
   readonly events: DomainEvent[];
+  /** Transition lines read: the header is not one, and a torn tail is not one. */
+  readonly transitionCount: number;
   /** Bytes up to and including the last complete line. */
   readonly validBytes: number;
   readonly truncatedTailBytes: number;
@@ -150,6 +158,11 @@ export class JsonlLedger implements LedgerPort {
   async read(): Promise<DomainEvent[]> {
     const result = await this.#replay();
     return result.events;
+  }
+
+  async replay(): Promise<LedgerReplay> {
+    const result = await this.#replay();
+    return { events: result.events, transitionCount: result.transitionCount };
   }
 
   async append(events: readonly PendingEvent[]): Promise<DomainEvent[]> {
@@ -233,7 +246,7 @@ export class JsonlLedger implements LedgerPort {
         this.#validBytes = 0;
         this.#nextSeq = 1;
         this.#replayed = true;
-        return { events: [], validBytes: 0, truncatedTailBytes: 0 };
+        return { events: [], transitionCount: 0, validBytes: 0, truncatedTailBytes: 0 };
       }
       throw new PersistenceError(
         `The ledger could not be read. ${(error as Error).message}`,
@@ -242,6 +255,7 @@ export class JsonlLedger implements LedgerPort {
     }
 
     const events: DomainEvent[] = [];
+    let transitionCount = 0;
     let offset = 0;
     let line = 0;
     let sawHeader = false;
@@ -312,13 +326,14 @@ export class JsonlLedger implements LedgerPort {
         }
         events.push(event);
       }
+      transitionCount += 1;
       this.#validBytes = offset;
     }
 
     if (!sawHeader) this.#validBytes = 0;
     this.#nextSeq = events.length + 1;
     this.#replayed = true;
-    return { events, validBytes: this.#validBytes, truncatedTailBytes };
+    return { events, transitionCount, validBytes: this.#validBytes, truncatedTailBytes };
   }
 
   #corrupt(line: number, detail: string): PersistenceError {

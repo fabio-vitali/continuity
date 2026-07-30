@@ -14,7 +14,8 @@ import {
 
 import { UsageError } from '../errors.js';
 import type { ApplicationPorts } from '../ports.js';
-import { readState, requireAcceptedProfile, type CommandEnvelope } from './context.js';
+import { readState, type CommandEnvelope } from './context.js';
+import { requireAcceptedProfile } from './read-session.js';
 
 /**
  * The agent surface: how an external coding agent — the architecture's named

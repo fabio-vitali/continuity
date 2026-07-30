@@ -7,7 +7,8 @@ import type { ApplicationPorts } from '../ports.js';
 import type { CaseState, ProjectionState, RunState } from '../projection.js';
 import { baseBranchRelationLines } from '../publication-text.js';
 import { publishedCandidateUnder, readPublishGrant } from '../publication.js';
-import { readState, requireAcceptedProfile } from './context.js';
+import { readState } from './context.js';
+import { requireAcceptedProfile } from './read-session.js';
 
 /**
  * Queries read projections and immutable accepted records; none of them

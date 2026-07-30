@@ -25,7 +25,8 @@ import type {
 } from '@continuity/contracts/runtime';
 
 import type { ApplicationPorts } from '../ports.js';
-import { DECISION_REASON_CODES, readState, requireAcceptedProfile } from './context.js';
+import { DECISION_REASON_CODES, readState } from './context.js';
+import { requireAcceptedProfile } from './read-session.js';
 import {
   explainRun,
   inspectCase,

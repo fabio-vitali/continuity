@@ -47,6 +47,7 @@ import type {
   IdGenerator,
   IdKind,
   LedgerPort,
+  LedgerReplay,
   LockHolder,
   LockPort,
   ModelInvocationPort,
@@ -113,6 +114,8 @@ export class FakeDigest implements DigestPort {
 
 export class InMemoryLedger implements LedgerPort {
   readonly records: unknown[] = [];
+  /** One per accepted transition, exactly as the JSONL ledger writes one line per append. */
+  private transitions = 0;
   private readonly ids: IdGenerator;
   private readonly clock: Clock;
 
@@ -125,7 +128,12 @@ export class InMemoryLedger implements LedgerPort {
     return this.records.map((record) => decodeEvent(record));
   }
 
+  async replay(): Promise<LedgerReplay> {
+    return { events: await this.read(), transitionCount: this.transitions };
+  }
+
   async append(events: readonly PendingEvent[]): Promise<DomainEvent[]> {
+    if (events.length === 0) return [];
     const at = this.clock.now();
     const encoded = events.map((event, index) =>
       encodeEvent({
@@ -137,6 +145,7 @@ export class InMemoryLedger implements LedgerPort {
       }),
     );
     this.records.push(...encoded);
+    this.transitions += 1;
     return encoded.map((record) => decodeEvent(record));
   }
 }
@@ -146,6 +155,9 @@ export class FailingLedger implements LedgerPort {
   constructor(private readonly delegate: LedgerPort) {}
   read(): Promise<DomainEvent[]> {
     return this.delegate.read();
+  }
+  replay(): Promise<LedgerReplay> {
+    return this.delegate.replay();
   }
   async append(): Promise<DomainEvent[]> {
     throw new PersistenceError('The ledger is unavailable.');

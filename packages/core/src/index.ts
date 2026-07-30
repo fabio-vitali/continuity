@@ -14,11 +14,22 @@ export {
   DECISION_REASON_CODES,
   engineContext,
   readState,
-  requireAcceptedProfile,
   withWriteSession,
   type CommandEnvelope,
   type MutatingSession,
 } from './application/context.js';
+export {
+  profileDigest,
+  profileDriftError,
+  requireAcceptedProfile,
+  resolveAcceptedProfile,
+  withReadSession,
+  type AcceptedProfileIdentity,
+  type LedgerIdentity,
+  type ProfileMaterialization,
+  type ReadSession,
+  type ResolvedProfile,
+} from './application/read-session.js';
 export {
   acceptCaseCommand,
   openCaseCommand,
@@ -183,6 +194,7 @@ export type {
   IdGenerator,
   IdKind,
   LedgerPort,
+  LedgerReplay,
   LockHandle,
   LockHolder,
   LockPort,

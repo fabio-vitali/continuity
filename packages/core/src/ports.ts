@@ -39,9 +39,27 @@ export interface IdGenerator {
   next(kind: IdKind): string;
 }
 
+/**
+ * One replay, with the two counts that are different facts about it: how many
+ * accepted **events** the ledger holds, and how many accepted **transitions**
+ * appended them (ADR-0042 D-D). A transition is one `append` — one line in the
+ * JSONL ledger — and the events inside it carry nothing that distinguishes them
+ * from the events of the append that followed, so the count cannot be derived
+ * downstream and the ledger has to say it.
+ */
+export interface LedgerReplay {
+  readonly events: readonly DomainEvent[];
+  readonly transitionCount: number;
+}
+
 export interface LedgerPort {
   /** Replay every accepted event in `seq` order. */
   read(): Promise<DomainEvent[]>;
+  /**
+   * The same replay, with the transition count. `read()` stays because almost
+   * every caller wants the events alone; both are one implementation.
+   */
+  replay(): Promise<LedgerReplay>;
   /**
    * Append one accepted transition. All events of a transition are serialized
    * into a single buffer and written with one append plus `fsync`, so a
