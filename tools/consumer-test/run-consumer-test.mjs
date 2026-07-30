@@ -429,12 +429,17 @@ function runScenarioViaEngine(scenarioId, tarball) {
   console.log(`\n── Scenario ${declared.id}: ${declared.consumerTitle}`);
   const observation = driveScenario(declared, { tarball, mode: 'assert', keepFixture: KEEP });
   assertWalkScenario(declared, observation, check);
-  // The scenario that also proves the two ladders are two judges, not one.
+  console.log(`  fixture revision ${observation.fixtureRevision.slice(0, 12)}`);
+  // A section of its own, because it is not part of any scenario: the proof
+  // that the two ladders are two judges over one observation, and not one
+  // oracle read twice (ADR-0040 D-C). It runs over the observation scenario `a`
+  // has just produced, while that scenario's fixture is still on disk.
   if (declared.id === 'a') {
+    console.log('\n── The two ladders: one observation, two verdicts');
     assertVerdictIndependence(declared, observation, check, narrateWalkScenario);
   }
-  console.log(`  fixture revision ${observation.fixtureRevision.slice(0, 12)}`);
   if (KEEP) console.log(`  CONTINUITY_KEEP_FIXTURE=1 — preserved at ${observation.consumer}`);
+  else observation.dispose();
   return observation.fixtureRevision;
 }
 
@@ -445,6 +450,7 @@ function runMultiConditionViaEngine(tarball) {
   const observation = driveScenario(declared, { tarball, mode: 'assert', keepFixture: KEEP });
   assertMultiConditionScenario(declared, observation, check);
   if (KEEP) console.log(`  CONTINUITY_KEEP_FIXTURE=1 — preserved at ${observation.consumer}`);
+  else observation.dispose();
 }
 
 const SCENARIOS = [

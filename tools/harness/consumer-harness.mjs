@@ -597,7 +597,12 @@ export function createValidator(schemasDir) {
 
 /** Build the public bundle and pack it exactly as `npm publish` would. */
 export function packArtifact() {
-  mustRun('node', [join(appRoot, 'build.mjs')], { cwd: workspaceRoot });
+  // Migration scaffolding for consolidation session `C01`, removed with the
+  // bespoke drivers (ADR-0040 D-A). The broken-product proof builds once,
+  // patches the **git-ignored** bundle, and needs the pack to use that bundle
+  // rather than rebuild over it. Nothing in the product reads this.
+  if (process.env['CONTINUITY_SKIP_BUILD'] !== '1')
+    mustRun('node', [join(appRoot, 'build.mjs')], { cwd: workspaceRoot });
   const packDir = mkdtempSync(join(tmpdir(), 'continuity-pack-'));
   const packed = mustRun('npm', ['pack', '--json', '--pack-destination', packDir], {
     cwd: appRoot,

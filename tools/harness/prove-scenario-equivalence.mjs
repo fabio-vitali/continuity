@@ -21,9 +21,30 @@
 //
 // Exit 0: every ported scenario is output-equivalent under both drivers.
 // Exit 1: at least one divergence, printed line by line.
-import { relative } from 'node:path';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
 
-import { run, workspaceRoot } from './consumer-harness.mjs';
+import { mustRun, run, workspaceRoot } from './consumer-harness.mjs';
+
+/**
+ * The second proof this session owes: **a deliberately broken product change
+ * fails identically under both drivers**, which is what "the engine did not
+ * weaken the net" means.
+ *
+ * The break is applied to the built bundle, which is git-ignored — no tracked
+ * file is ever modified, so a crash cannot leave the working tree dirty. The
+ * bundle is rebuilt cleanly afterwards either way.
+ *
+ * The break itself: the declared-test Check stops noticing a `# SKIP`
+ * directive and reports the skipped assertion as passing. That is the exact
+ * property scenario `b` exists to hold — a command that exits 0 while the Case
+ * does not complete — so a ladder that stopped watching it would go quiet.
+ */
+const BUNDLE = join('apps', 'continuity', 'dist', 'continuity.js');
+const BREAK = {
+  from: '        status: "failed",\n        reasonCode: "test-skipped",',
+  to: '        status: "passed",\n        reasonCode: "check-passed",',
+};
 
 /**
  * The scenarios this session ports, and where each is told in each ladder.
@@ -33,10 +54,12 @@ import { run, workspaceRoot } from './consumer-harness.mjs';
  */
 const PORTED = [
   { consumer: 'a', demo: 'a' },
-  { consumer: 'b', demo: 'b' },
+  // `b` and `f`/`g` are the scenarios whose whole subject is a skipped
+  // assertion, so they are the ones the deliberate break must not slip past.
+  { consumer: 'b', demo: 'b', noticesTheBreak: true },
   { consumer: 'c', demo: 'c' },
   { consumer: 'd', demo: 'd' },
-  { consumer: 'f', demo: 'g' },
+  { consumer: 'f', demo: 'g', noticesTheBreak: true },
 ];
 
 const LADDERS = {
@@ -64,7 +87,9 @@ const LADDERS = {
  * difference would hide it in that comparison too.
  */
 const RUN_TO_RUN = [
-  [/\bsha256:[0-9a-f]{64}\b/g, 'sha256:<digest>'],
+  // Whole and abbreviated alike: a digest of a test report covers the report's
+  // own timings, so it moves between two runs of the same driver.
+  [/\bsha256:[0-9a-f]{7,64}/g, 'sha256:<digest>'],
   [/\b(sig|case|dec|run|prof|brief)-[0-9a-f]{12,}\b/g, '$1-<id>'],
   [/\b[0-9a-f]{40}\b/g, '<sha1>'],
   [/\b[0-9a-f]{12}\b/g, '<abbrev>'],
@@ -78,6 +103,25 @@ function normalize(text) {
   for (const [pattern, replacement] of RUN_TO_RUN)
     normalized = normalized.replace(pattern, replacement);
   return normalized.split('\n');
+}
+
+/**
+ * The lines belonging to **this scenario**, from its own heading to the next
+ * one. What ADR-0040 D-A calls the contract is a scenario's observed behaviour,
+ * so a scenario's section is what this proof compares. A ladder's preamble,
+ * totals, isolation checks and — from this session — the section proving the
+ * two ladders judge independently, are not part of any scenario, and a port
+ * that adds one of them has added an assertion rather than changed a scenario.
+ *
+ * A section that cannot be found is a divergence, not a pass: an empty
+ * transcript would otherwise match another empty one.
+ */
+function section(lines, scenarioId) {
+  const heading = new RegExp(`^── Scenario ${scenarioId}(?![\\w])`, 'i');
+  const start = lines.findIndex((line) => heading.test(line));
+  if (start === -1) return [`<no section headed "── Scenario ${scenarioId}" was printed>`];
+  const rest = lines.slice(start + 1).findIndex((line) => line.startsWith('── '));
+  return rest === -1 ? lines.slice(start) : lines.slice(start, start + 1 + rest);
 }
 
 /**
@@ -95,7 +139,7 @@ function transcript(ladder, scenarioId, driver) {
   });
   return {
     status: result.status,
-    lines: normalize(result.stdout ?? ''),
+    lines: section(normalize(result.stdout ?? ''), scenarioId),
     stderr: (result.stderr ?? '').trim(),
   };
 }
@@ -129,6 +173,7 @@ function report(label, left, right, leftName, rightName) {
 
 const wanted = process.argv.slice(2).filter((argument) => !argument.startsWith('--'));
 const soundnessToo = process.argv.includes('--sound');
+const brokenProduct = process.argv.includes('--broken');
 const scenarios = wanted.length > 0 ? PORTED.filter((s) => wanted.includes(s.consumer)) : PORTED;
 
 console.log('Continuity — scenario output-equivalence (ADR-0040 D-A)\n');
@@ -139,41 +184,87 @@ console.log(`Repository: ${relative(process.cwd(), workspaceRoot) || '.'}\n`);
 
 let failures = 0;
 
-for (const scenario of scenarios) {
-  for (const ladder of Object.values(LADDERS)) {
-    const id = scenario[ladder.key];
-    const label = `${ladder.label} scenario ${id} is output-equivalent under both drivers`;
+/** Break the built bundle, and refuse to proceed if the break did not land. */
+function breakTheProduct() {
+  mustRun('node', [join('apps', 'continuity', 'build.mjs')], { cwd: workspaceRoot });
+  const bundlePath = join(workspaceRoot, BUNDLE);
+  const source = readFileSync(bundlePath, 'utf8');
+  const occurrences = source.split(BREAK.from).length - 1;
+  if (occurrences !== 1) {
+    throw new Error(
+      `the deliberate break expected exactly one site in ${BUNDLE} and found ${occurrences}`,
+    );
+  }
+  writeFileSync(bundlePath, source.replace(BREAK.from, BREAK.to), 'utf8');
+  process.env['CONTINUITY_SKIP_BUILD'] = '1';
+  console.log(`  … the product is deliberately broken: ${BUNDLE} no longer notices a # SKIP.\n`);
+}
 
-    const bespoke = transcript(ladder, id, 'bespoke');
+/** Put it back, whatever happened. The bundle is git-ignored either way. */
+function repairTheProduct() {
+  delete process.env['CONTINUITY_SKIP_BUILD'];
+  mustRun('node', [join('apps', 'continuity', 'build.mjs')], { cwd: workspaceRoot });
+  console.log(`\n  … ${BUNDLE} rebuilt from source.`);
+}
 
-    if (soundnessToo) {
-      const again = transcript(ladder, id, 'bespoke');
-      if (JSON.stringify(bespoke.lines) !== JSON.stringify(again.lines)) {
+if (brokenProduct) breakTheProduct();
+
+try {
+  for (const scenario of scenarios) {
+    for (const ladder of Object.values(LADDERS)) {
+      const id = scenario[ladder.key];
+      const label = `${ladder.label} scenario ${id} is output-equivalent under both drivers`;
+
+      const bespoke = transcript(ladder, id, 'bespoke');
+
+      if (soundnessToo) {
+        const again = transcript(ladder, id, 'bespoke');
+        if (JSON.stringify(bespoke.lines) !== JSON.stringify(again.lines)) {
+          failures += 1;
+          report(
+            `${ladder.label} scenario ${id}: the normalizer is unsound — two bespoke runs differ`,
+            bespoke,
+            again,
+            'first',
+            'second',
+          );
+          continue;
+        }
+        console.log(`  ✓ ${ladder.label} scenario ${id}: two bespoke runs normalize identically`);
+      }
+
+      const engine = transcript(ladder, id, 'engine');
+
+      if (
+        bespoke.status !== engine.status ||
+        JSON.stringify(bespoke.lines) !== JSON.stringify(engine.lines)
+      ) {
         failures += 1;
-        report(
-          `${ladder.label} scenario ${id}: the normalizer is unsound — two bespoke runs differ`,
-          bespoke,
-          again,
-          'first',
-          'second',
-        );
+        report(label, bespoke, engine, 'bespoke', 'engine');
         continue;
       }
-      console.log(`  ✓ ${ladder.label} scenario ${id}: two bespoke runs normalize identically`);
-    }
-
-    const engine = transcript(ladder, id, 'engine');
-
-    if (
-      bespoke.status === engine.status &&
-      JSON.stringify(bespoke.lines) === JSON.stringify(engine.lines)
-    ) {
       console.log(`  ✓ ${label} (${bespoke.lines.length} lines, exit ${bespoke.status})`);
-      continue;
+
+      // Under a broken product the transcripts must still agree — that is the
+      // claim — **and** the ladder must have noticed. An identical pair of
+      // silences would prove only that the mutation was inert. Judged by exit
+      // code, never by grepping the output.
+      if (brokenProduct && scenario.noticesTheBreak) {
+        if (bespoke.status === 0) {
+          failures += 1;
+          console.log(
+            `  ✗ ${ladder.label} scenario ${id}: the broken product exited 0 — the net did not notice`,
+          );
+          continue;
+        }
+        console.log(
+          `  ✓ ${ladder.label} scenario ${id}: the break is caught identically, exit ${bespoke.status}`,
+        );
+      }
     }
-    failures += 1;
-    report(label, bespoke, engine, 'bespoke', 'engine');
   }
+} finally {
+  if (brokenProduct) repairTheProduct();
 }
 
 console.log(

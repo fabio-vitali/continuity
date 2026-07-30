@@ -374,6 +374,7 @@ function playScenarioViaEngine(scenarioId, tarball) {
   const declared = engineScenario(scenarioId);
   const observation = driveScenario(declared, { tarball, mode: 'narrate' });
   narrateWalkScenario(declared, observation, { say, expect, wrap });
+  observation.dispose();
 }
 
 /** The engine driver for the multi-condition scenario (ADR-0040 D-E). */
@@ -381,6 +382,7 @@ function playMultiConditionViaEngine(tarball) {
   const declared = engineScenario('f');
   const observation = driveScenario(declared, { tarball, mode: 'narrate' });
   narrateMultiConditionScenario(declared, observation, { say, expect, wrap });
+  observation.dispose();
 }
 
 /** What the demo reports itself as when it submits: honest, and displayed as a claim. */

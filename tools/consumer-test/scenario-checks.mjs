@@ -5,7 +5,7 @@
 // and the two share no comparison, no helper that decides anything, and no
 // oracle. They share observations and expectation values, which is what lets
 // them disagree — and a proof in the ladder demonstrates that they do.
-import { readFileSync, readdirSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 
 import { AGENT_OBJECTIVE, createValidator, workspaceRoot } from '../harness/consumer-harness.mjs';
 
@@ -205,9 +205,7 @@ export function assertWalkScenario(scenario, observation, check) {
     );
   }
 
-  const leakingFile = observation.producedFiles.find((file) =>
-    readFileSync(file, 'utf8').includes(workspaceRoot),
-  );
+  const leakingFile = steps.producedFiles.find((file) => file.text.includes(workspaceRoot))?.path;
   check('no produced file contains a monorepo path', !leakingFile, leakingFile ?? '');
 
   // 7. The structured explanation, through the public surface.

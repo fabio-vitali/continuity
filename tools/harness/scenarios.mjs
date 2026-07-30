@@ -47,7 +47,7 @@ const walkTheCaseDrive = (caseSpec) => [
   { kind: 'porcelain', as: 'touched', modes: ['assert'] },
   { kind: 'read-profile', as: 'profile' },
   { kind: 'read-ledger', as: 'ledger', modes: ['assert'] },
-  { kind: 'list-produced-files', as: 'producedFiles', modes: ['assert'] },
+  { kind: 'read-produced-files', as: 'producedFiles', modes: ['assert'] },
   { kind: 'inspect', as: 'inspected', target: 'run', ref: 'started', modes: ['assert'] },
   { kind: 'list', as: 'firstList', what: 'cases', format: 'json', modes: ['assert'] },
   { kind: 'list', as: 'secondList', what: 'cases', format: 'json', modes: ['assert'] },
