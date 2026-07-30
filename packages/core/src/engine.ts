@@ -401,6 +401,27 @@ export function startRun(
       'other',
     );
   }
+  // C05: a Run acts under the Case's **latest** Decision, not merely under a
+  // recorded one (ADR-0044 D-D). Until 2026-07-30 existence was the whole test,
+  // and a plan prepared before a superseding acceptance could start a Run whose
+  // record named a Decision the Case had already replaced — which is exactly how
+  // a publication grant is withdrawn (`application/cases.ts`).
+  //
+  // It is here, in the transition authority, so that it holds for **every**
+  // caller rather than for the one application function that checks it today.
+  // `startRunCommand` refuses earlier and with an actionable sentence
+  // (`application/run-plan.ts`), so this is the durable statement behind that
+  // refusal rather than the message a person usually reads.
+  const latestDecisionId = caseState.decisionIds.at(-1);
+  if (input.run.decisionId !== latestDecisionId) {
+    throw new TransitionRejectedError(
+      `Run ${input.run.runId} cites Decision ${input.run.decisionId}, which Case ` +
+        `${input.run.caseId} has superseded with ${latestDecisionId ?? 'none'}. A Run acts under ` +
+        'the latest Decision on its Case.',
+      'other',
+      { decisionId: input.run.decisionId, latestDecisionId: latestDecisionId ?? 'none' },
+    );
+  }
 
   assertProcedureAllowed(input.mode, input.procedure, input.authority);
 

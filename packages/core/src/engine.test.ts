@@ -212,6 +212,43 @@ describe('Case Engine transitions', () => {
   });
 
   /**
+   * `C05`'s engine rule (ADR-0044 D-D). Until 2026-07-30 the engine asked only
+   * whether the cited Decision was **recorded**, so a Run prepared before a
+   * superseding acceptance could be started citing the Decision that acceptance
+   * replaced — which is exactly how a publication grant is withdrawn.
+   *
+   * The application layer refuses earlier and with an actionable sentence
+   * (`application/run-plan.ts`); this is the durable statement behind it, and it
+   * holds for every caller of `startRun` rather than for that one.
+   */
+  it('refuses a Run citing a Decision the Case has superseded', () => {
+    const withSecondAcceptance = applied((state) =>
+      acceptCase(state, CONTEXT, {
+        caseId: CASE.caseId,
+        decision: { ...CASE_DECISION, decisionId: 'dec-00000000000a' },
+      }),
+    );
+    const state = stateAfter(
+      withProfile,
+      withSignal,
+      withCase,
+      withAcceptedCase,
+      withSecondAcceptance,
+    );
+    expect(() =>
+      startRun(state, CONTEXT, { run: RUN, procedure: OFFICIAL_PROCEDURE, mode: 'observe' }),
+    ).toThrow(/has superseded/);
+    // And the Run that cites the latest one starts.
+    expect(
+      startRun(state, CONTEXT, {
+        run: { ...RUN, decisionId: 'dec-00000000000a' },
+        procedure: OFFICIAL_PROCEDURE,
+        mode: 'observe',
+      }),
+    ).toHaveLength(1);
+  });
+
+  /**
    * A second acceptance of an open Case is a **supersession**, not a rewrite:
    * it appends, and `run start` reads the last Decision (ADR-0029 D-B). It
    * exists because an acceptance can now carry a publish grant, and a permission

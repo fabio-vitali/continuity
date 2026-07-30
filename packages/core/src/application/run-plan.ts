@@ -1,0 +1,534 @@
+import type {
+  Case,
+  CheckDefinition,
+  Decision,
+  ProcedureDefinition,
+  ProjectProfile,
+  SourceRevision,
+} from '@continuity/contracts/runtime';
+
+import { UsageError } from '../errors.js';
+import type {
+  ApplicationPorts,
+  PublicationTarget,
+  ResolvedBrief,
+  ResolvedDefinition,
+} from '../ports.js';
+import type { ProjectionState, RunState } from '../projection.js';
+import { publishedCandidateUnder, readPublishGrant, type PublishGrant } from '../publication.js';
+import { candidateBranch, candidateRef } from '../publication-text.js';
+
+import { withReadSession } from './read-session.js';
+import {
+  assertCommandRefsBound,
+  assertDelegationEvidenceRules,
+  assertPublishStepRules,
+  assertWorkerRefsBound,
+} from './procedures.js';
+import { deriveResumePlan, requireRunToResume, type ResumePlan } from './resume-plan.js';
+
+/**
+ * **What a Run start is allowed to start from** (ADR-0044).
+ *
+ * Everything in this module runs **before any lock is taken**, and nothing in it
+ * runs after — that is what the module boundary is for. The plan is resolved
+ * from one reading of the record, judged, and handed to a short write session
+ * that re-derives the two values another command can move and refuses if either
+ * did.
+ *
+ * The four classes every input falls into are stated once, in ADR-0044 D-B:
+ * **immutable**, **digest-pinned**, **revalidated under the writer session**, and
+ * **deliberately observational**. A field added here belongs to one of them, and
+ * an ADR says which.
+ */
+
+interface StartRunCommon {
+  /**
+   * A fresh file, outside the consumer repository, to receive the diff a
+   * delegated run observed, before the clone is disposed (ADR-0025 D-K). Unset,
+   * the diff evaporates with the clone, and that stays the default. It is not
+   * an external effect of any kind: no branch, no push, no pull request. The
+   * human applies the patch by hand or does not.
+   */
+  readonly diffOut?: string;
+}
+
+/** A fresh attempt: the human names the Case and the Procedure version. */
+export interface StartFreshRunInput extends StartRunCommon {
+  readonly caseId: string;
+  readonly procedureId: string;
+  readonly procedureVersion: string;
+  readonly resumeRunId?: undefined;
+}
+
+/**
+ * A continuation of an interrupted Run (ADR-0034 D-C, D-L).
+ *
+ * It names **only** the Run it continues. The Case and the Procedure version
+ * come from that Run's own record, which *is* "what was reviewed is what runs":
+ * asking a person to retype what the record already pins adds nothing and
+ * invites a mismatch the product would then have to adjudicate.
+ */
+export interface ResumeRunInput extends StartRunCommon {
+  readonly resumeRunId: string;
+  readonly caseId?: undefined;
+  readonly procedureId?: undefined;
+  readonly procedureVersion?: undefined;
+}
+
+export type StartRunInput = StartFreshRunInput | ResumeRunInput;
+
+/**
+ * Everything a granted publish step needs, resolved before the first step runs
+ * (ADR-0029 D-H).
+ *
+ * A Run that cannot publish must fail **before** an agent spends minutes doing
+ * work, so every knowable refusal happens here: the grant, the container it
+ * names, the base branch, the credential, and whether the candidate ref already
+ * exists on the remote. Each refuses by name, records nothing, and exits 2 —
+ * "the command could not be carried out; no state changed", which is exactly
+ * true.
+ */
+export interface PublishPreflight {
+  readonly grant: PublishGrant;
+  readonly target: PublicationTarget;
+  readonly baseBranch: string;
+  readonly ref: string;
+  readonly branch: string;
+  readonly decisionId: string;
+}
+
+/**
+ * The two values a Run's authority rests on that **another command can move**
+ * between the moment the plan is resolved and the moment `run.started` is
+ * appended (ADR-0044 D-C).
+ *
+ * Both are derived by one function from a projection, so the plan's reading and
+ * the writer's replay answer the same question the same way, and the comparison
+ * costs no I/O at all. Everything else a Run start depends on is immutable,
+ * digest-pinned, revalidated by the engine, or deliberately observational — the
+ * table in ADR-0044 D-B is the whole list, and it is the list.
+ */
+export interface RunAuthority {
+  /**
+   * Which accepted Project Profile governs. Its bytes decide the reviewed mode
+   * and every command and worker binding, so one digest revalidates all of them.
+   */
+  readonly profileDigest: string;
+  /**
+   * The Case's latest Decision. Re-accepting a Case supersedes it, and that is
+   * how a publication grant is withdrawn (`cases.ts`), so the grant carried by
+   * this id is revalidated with it — a Decision is immutable once recorded.
+   */
+  readonly decisionId: string;
+}
+
+/** What one reading resolved: an immutable plan, or a Run that already landed. */
+export type RunStartPlan =
+  | { readonly kind: 'plan'; readonly plan: ResolvedRunPlan }
+  | {
+      readonly kind: 'already';
+      readonly landed: RunState;
+      readonly procedure: ResolvedDefinition<ProcedureDefinition>;
+    };
+
+export interface ResolvedRunPlan {
+  readonly runId: string;
+  readonly caseId: string;
+  /** Immutable: an opened Case's record is never rewritten. */
+  readonly caseRecord: Case;
+  readonly signalId: string;
+  /** Digest-pinned: the bytes that will run, and the digest the record will cite. */
+  readonly procedure: ResolvedDefinition<ProcedureDefinition>;
+  readonly checkDefinitions: ReadonlyMap<string, ResolvedDefinition<CheckDefinition>>;
+  readonly briefs: ReadonlyMap<string, ResolvedBrief>;
+  /** The reviewed binding this attempt runs under: its mode, and its command bounds. */
+  readonly profile: ProjectProfile;
+  readonly authority: RunAuthority;
+  readonly resume: ResumePlan | null;
+  /** Observational: read once, here, and recorded exactly as read (ADR-0044 D-E). */
+  readonly sourceRevision: SourceRevision;
+  readonly publish: PublishPreflight | null;
+  readonly diffOut?: string;
+}
+
+/**
+ * Resolve and judge everything a publish step depends on. It runs **before any
+ * lock is taken**, from a lockless read, so a refusal leaves the ledger
+ * untouched and nothing waits on it.
+ *
+ * ADR-0029 recorded a cost here: "one `ls-remote` happens inside the writer
+ * lock". C3 **repairs** that rather than moving it — the whole preflight, the
+ * network read included, now happens outside the lock entirely (ADR-0030 D-E).
+ */
+async function preflightPublish(
+  ports: ApplicationPorts,
+  state: ProjectionState,
+  decision: Decision | undefined,
+  runId: string,
+): Promise<PublishPreflight> {
+  if (!decision) {
+    throw new UsageError(
+      'This Procedure publishes a candidate branch, and the Decision that authorises this Case ' +
+        'could not be read. Nothing ran.',
+    );
+  }
+  const grant = readPublishGrant(decision);
+  if (!grant) {
+    throw new UsageError(
+      'This Procedure publishes a candidate branch and opens a pull request, and the Decision ' +
+        `that authorises this Case (${decision.decisionId}) does not permit it. The permission is ` +
+        'recorded before the Run and names the effect in words — it is never inferred from a ' +
+        'Procedure, a flag, or a passing Check. Accept the Case again, granting it:\n' +
+        '  continuity case accept <case-id> --reason <code> --may-publish\n' +
+        'Nothing ran, and nothing was recorded.',
+    );
+  }
+
+  // One human act, one published candidate (ADR-0030 D-H). Derived from the
+  // ledger rather than stored: a publish step under this Decision that the
+  // provider confirmed it holds. The hole this closes is narrow and real — a Run
+  // that published and was then interrupted leaves the Case open, and a timer
+  // would simply run it again.
+  //
+  // It is **not** in {@link RunAuthority}, and ADR-0044 D-C says why: the only
+  // state in which a grant is spent and the Case is still open is a crashed
+  // publish, and that is `C08`'s row rather than a window this session can close
+  // without pre-empting the mechanism `C08` has to choose.
+  const spent = publishedCandidateUnder(state, decision.decisionId);
+  if (spent) {
+    throw new UsageError(
+      `The permission this Case's Decision (${decision.decisionId}) carries has already been ` +
+        `used: Run ${spent.runId} published ${spent.ref}, and the provider confirmed it. A grant ` +
+        'authorises **one** published candidate, so that a schedule can fire as often as it ' +
+        'likes and Continuity still publishes once per human act. Publishing again is a new ' +
+        'decision:\n' +
+        '  continuity case accept <case-id> --reason <code> --may-publish\n' +
+        'Nothing ran, and nothing was recorded.',
+    );
+  }
+
+  const target = await ports.publication.resolveTarget();
+  if (target.container !== grant.container) {
+    throw new UsageError(
+      `The Decision that authorises this Case permits publishing to ${grant.container}, and this ` +
+        `repository’s remote resolves to ${target.container}. A grant is not portable to a ` +
+        'repository the approver never saw. Accept the Case again from the repository you mean ' +
+        'to publish to. Nothing ran, and nothing was recorded.',
+    );
+  }
+  if (target.baseBranch === null) {
+    throw new UsageError(
+      'This repository’s HEAD is detached, so there is no branch to open a candidate against. ' +
+        'The base is the branch the work was based on and is not configurable: opening a ' +
+        'candidate against anything else would silently retarget the change. Check out the ' +
+        'branch you mean, then start the Run. Nothing ran, and nothing was recorded.',
+    );
+  }
+  ports.publication.assertPublishCredential();
+
+  const ref = candidateRef(runId);
+  const existing = await ports.publication.remoteRefSha(target, ref);
+  if (existing !== null) {
+    throw new UsageError(
+      `The candidate branch this Run would create already exists at ${target.host}/` +
+        `${target.container} (${ref}). The ref is a pure function of the Run id, so this should ` +
+        'be unreachable; Continuity never force-pushes and never replaces a branch it did not ' +
+        'create. Nothing ran, and nothing was recorded.',
+    );
+  }
+
+  return {
+    grant,
+    target,
+    baseBranch: target.baseBranch,
+    ref,
+    branch: candidateBranch(runId),
+    decisionId: decision.decisionId,
+  };
+}
+
+/**
+ * The Checks a Case declares, deduplicated by identity. The Run pins their
+ * definition digests at start so it stays explainable after the definitions
+ * evolve.
+ */
+function declaredChecks(caseRecord: Case): { checkId: string; version: string }[] {
+  const seen = new Map<string, { checkId: string; version: string }>();
+  for (const condition of caseRecord.completionConditions) {
+    for (const check of condition.checks) {
+      seen.set(`${check.checkId}@${check.version}`, {
+        checkId: check.checkId,
+        version: check.version,
+      });
+    }
+  }
+  return [...seen.values()];
+}
+
+export function assertProcedureChecksAreDeclared(
+  procedure: ProcedureDefinition,
+  resolved: ReadonlyMap<string, ResolvedDefinition<CheckDefinition>>,
+): void {
+  for (const step of procedure.steps) {
+    if (step.executor !== 'check') continue;
+    if (resolved.has(`${step.checkId}@${step.checkVersion}`)) continue;
+    throw new UsageError(
+      `Procedure ${procedure.procedureId}@${procedure.version} evaluates ` +
+        `${step.checkId}@${step.checkVersion}, which this Case does not declare as a ` +
+        'completion Check. A Run may only verify what the Case declares.',
+      'other',
+    );
+  }
+}
+
+/**
+ * A Run at this id that has already **landed**.
+ *
+ * A `pending` Run has not landed and has not been swept, so there is nothing
+ * honest to report about it yet — and reporting one was half of the defect
+ * ADR-0034 D-K names. It is decided one step later instead: `withWriteSession`
+ * sweeps before the body, so a dead Run is already `interrupted` when this is
+ * asked again inside the session, and a live one refuses the run lock at exit 3
+ * by name. Neither answer is available from a lockless read.
+ */
+export function landedRun(state: ProjectionState, runId: string): RunState | null {
+  const existing = state.runs.get(runId);
+  if (!existing) return null;
+  return existing.execution === 'pending' ? null : existing;
+}
+
+/**
+ * The two authority values, derived from one projection.
+ *
+ * `null` means this Case has no acceptance Decision, which the plan turns into
+ * the refusal it always did. Under the writer lock it would mean the Case is
+ * gone, and the comparison refuses.
+ */
+export function deriveRunAuthority(state: ProjectionState, caseId: string): RunAuthority | null {
+  const profileDigest = state.profile?.digest;
+  const decisionId = state.cases.get(caseId)?.decisionIds.at(-1);
+  if (profileDigest === undefined || decisionId === undefined) return null;
+  return { profileDigest, decisionId };
+}
+
+/**
+ * Refuse a plan whose authority moved while it was being prepared.
+ *
+ * **The comparison is over what the plan depends on, not over what happened.** A
+ * Profile re-accepted with identical bytes has an identical digest and does not
+ * refuse: the mode and every binding are the ones the plan resolved. A
+ * superseding acceptance that moves the bytes does refuse, and so does a second
+ * `continuity case accept`, which is how a publication grant is withdrawn.
+ *
+ * It is deterministic, it appends nothing beyond the sweep the write session was
+ * owed, and it happens before the run lock is taken and before the engine is
+ * asked — the engine would otherwise report a Profile that moved to `observe` as
+ * `mode-forbids-mutation` at exit **1**, a typed domain outcome, when the honest
+ * answer is a stale plan at exit **2**.
+ */
+export function assertRunAuthorityUnmoved(
+  planned: RunAuthority,
+  now: RunAuthority | null,
+  caseId: string,
+): void {
+  if (now === null) {
+    throw new UsageError(
+      `Case ${caseId} is no longer on this project’s record, so the attempt prepared for it was ` +
+        'not started. Nothing was recorded.',
+      'other',
+      { caseId },
+    );
+  }
+  if (now.profileDigest !== planned.profileDigest) {
+    throw new UsageError(
+      'The Project Profile was accepted again while this Run was being prepared, so the reviewed ' +
+        'configuration this attempt was planned under is no longer the one that governs. What a ' +
+        'Run may do — its mode, and the exact bounds of every command it runs — comes from the ' +
+        'Profile that governs at the moment it starts, never from the one a preflight read. ' +
+        'Nothing was recorded; start the Run again and it will be prepared under the Profile ' +
+        'that governs now.',
+      'other',
+      { caseId, plannedProfileDigest: planned.profileDigest, profileDigest: now.profileDigest },
+    );
+  }
+  if (now.decisionId !== planned.decisionId) {
+    throw new UsageError(
+      `Case ${caseId} was accepted again while this Run was being prepared, so Decision ` +
+        `${planned.decisionId}, which this attempt was planned under, has been superseded by ` +
+        `${now.decisionId}. A Run acts under the latest Decision on its Case — accepting a Case ` +
+        'a second time is how a publication grant is withdrawn — so an attempt prepared under a ' +
+        'superseded one does not start. Nothing was recorded; start the Run again and it will be ' +
+        'prepared under the Decision that authorises the Case now.',
+      'other',
+      { caseId, plannedDecisionId: planned.decisionId, decisionId: now.decisionId },
+    );
+  }
+}
+
+/**
+ * Resolve one immutable plan from **one reading** of the record.
+ *
+ * Until `C05` this preflight took two: `requireAcceptedProfile` replayed to
+ * resolve the reviewed binding, and `readState` replayed again to read the Case.
+ * Two replays are two moments, and a plan assembled across two moments is the
+ * defect this session is about, in miniature (ADR-0044 D-A). One `ReadSession`
+ * answers both, and every refusal below keeps the order it had.
+ *
+ * No lock is taken here, and none may be: everything judgeable without one is
+ * judged before one is taken, because a refusal that waits for a lock is a
+ * refusal that made somebody wait for nothing (ADR-0030 D-E).
+ */
+export async function resolveRunPlan(
+  ports: ApplicationPorts,
+  input: StartRunInput,
+): Promise<RunStartPlan> {
+  return withReadSession(ports, async (session) => {
+    const profile = session.profile;
+    const opening = session.state;
+
+    // Refusal 1, and the whole of what a resumption is bound to. A continuation
+    // takes its Case and its Procedure version from the record of the Run it
+    // continues; nothing about them is retyped, so nothing about them can drift
+    // between what a person meant and what the record says (ADR-0034 D-E).
+    let priorRun: RunState | null = null;
+    let caseId: string;
+    let procedureId: string;
+    let procedureVersion: string;
+    if (input.resumeRunId === undefined) {
+      caseId = input.caseId;
+      procedureId = input.procedureId;
+      procedureVersion = input.procedureVersion;
+    } else {
+      priorRun = requireRunToResume(opening, input.resumeRunId);
+      caseId = priorRun.record.caseId;
+      procedureId = priorRun.record.procedureId;
+      procedureVersion = priorRun.record.procedureVersion;
+    }
+
+    const procedure = await ports.definitions.loadProcedure(procedureId, procedureVersion);
+
+    const openingCase = opening.cases.get(caseId);
+    if (!openingCase) throw new UsageError(`Unknown Case: ${caseId}`, 'other');
+
+    const checkDefinitions = new Map<string, ResolvedDefinition<CheckDefinition>>();
+    for (const declared of declaredChecks(openingCase.record)) {
+      checkDefinitions.set(
+        `${declared.checkId}@${declared.version}`,
+        await ports.definitions.loadCheck(declared.checkId, declared.version),
+      );
+    }
+
+    // Refusals 3, 4, 7, 5 and 8, in that order, and the plan when none fires. It
+    // is derived here — before the bound-command assertions, before any Brief is
+    // resolved, and before anything is written — so that a Run whose Procedure
+    // cannot be continued says so by name rather than by whatever else happens to
+    // refuse first.
+    const resume = priorRun
+      ? deriveResumePlan({
+          run: priorRun,
+          procedure: { definition: procedure.definition, digest: procedure.digest },
+          checkDigests: new Map(
+            [...checkDefinitions.values()].map((resolved) => [
+              `${resolved.definition.checkId}@${resolved.definition.version}`,
+              resolved.digest,
+            ]),
+          ),
+        })
+      : null;
+
+    // Re-resolved at every Run, not only at acceptance: a later profile version
+    // may have dropped a binding this Procedure still references.
+    assertCommandRefsBound(procedure.definition, profile.commands, 'so the Run cannot start');
+    assertWorkerRefsBound(procedure.definition, profile.commands, 'so the Run cannot start');
+    // The publish step's own rules, re-checked here for the same reason: a later
+    // Profile or a hand-edited file can move (ADR-0029 D-C). It covers a
+    // product-shipped Procedure too, which the acceptance path never sees.
+    assertPublishStepRules(procedure.definition, 'so the Run cannot start');
+
+    // Every Brief a delegation step names is resolved here, before the Run
+    // record exists: a Brief that was never accepted, or whose bytes no longer
+    // hash to the digest the acceptance recorded, refuses by name exactly as a
+    // drifted Procedure does — and it refuses before anything is written
+    // (ADR-0025 D-B).
+    const briefs = new Map<string, ResolvedBrief>();
+    const delegates = procedure.definition.steps.some((step) => step.executor === 'delegation');
+    const publishes = procedure.definition.steps.some((step) => step.executor === 'publish');
+    for (const step of procedure.definition.steps) {
+      if (step.executor !== 'delegation') continue;
+      const key = `${step.briefRef.briefId}@${step.briefRef.version}`;
+      if (briefs.has(key)) continue;
+      briefs.set(key, await ports.briefs.loadBrief(step.briefRef.briefId, step.briefRef.version));
+    }
+
+    // The diff-capture target is judged before anything runs, so a refusal can
+    // never arrive after a worker has already done its work.
+    if (input.diffOut !== undefined) {
+      if (!delegates) {
+        throw new UsageError(
+          `--diff-out names the file that receives the diff a delegated run observed, and ` +
+            `${procedure.definition.procedureId}@${procedure.definition.version} has no delegation ` +
+            'step. There is no diff to hand over.',
+        );
+      }
+      await ports.workspace.assertCaptureTarget(input.diffOut);
+    }
+
+    assertProcedureChecksAreDeclared(procedure.definition, checkDefinitions);
+    // The same rule the acceptance path applies, re-applied here for the same
+    // reason every other definition rule is (ADR-0035 D-F). It covers a
+    // product-shipped Procedure too, which the acceptance path never sees. The
+    // Case declares every Check the Procedure evaluates — the assertion above is
+    // what makes that true — so the resolved map is a complete lookup.
+    assertDelegationEvidenceRules(
+      procedure.definition,
+      (checkId, version) =>
+        checkDefinitions.get(`${checkId}@${version}`)?.definition.evidenceSource,
+      'so the Run cannot start',
+    );
+
+    // What this attempt runs against, read where every other child process now
+    // runs: outside the lock. Observational, and ADR-0044 D-E is the argument.
+    const sourceRevision = await ports.sourceRevision.read();
+
+    const runId = ports.ids.next('run');
+    const landed = landedRun(opening, runId);
+    if (landed) return { kind: 'already' as const, landed, procedure };
+
+    const authority = deriveRunAuthority(opening, caseId);
+    const originSignalId = openingCase.record.signalIds[0];
+    if (!authority || !originSignalId) {
+      throw new UsageError(
+        `Case ${caseId} has no acceptance Decision. Record one with ` +
+          '`continuity case accept` before starting a Run.',
+        'other',
+      );
+    }
+
+    // Everything a granted publish step depends on, judged before the first step
+    // executes, before `run.started`, and before any lock — so a Run that could
+    // never publish fails having recorded nothing, and having waited for nothing.
+    const publish = publishes
+      ? await preflightPublish(ports, opening, opening.decisions.get(authority.decisionId), runId)
+      : null;
+
+    return {
+      kind: 'plan' as const,
+      plan: {
+        runId,
+        caseId,
+        caseRecord: openingCase.record,
+        signalId: originSignalId,
+        procedure,
+        checkDefinitions,
+        briefs,
+        profile,
+        authority,
+        resume,
+        sourceRevision,
+        publish,
+        ...(input.diffOut === undefined ? {} : { diffOut: input.diffOut }),
+      },
+    };
+  });
+}
