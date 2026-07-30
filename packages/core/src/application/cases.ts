@@ -11,11 +11,7 @@ import { acceptCase, openCase } from '../engine.js';
 import { UsageError } from '../errors.js';
 import type { ApplicationPorts, PublicationTarget } from '../ports.js';
 import { publishGrantSentence, publishScopeEntry } from '../publication.js';
-import {
-  assertDecisionReasonCode,
-  withWriteSession,
-  type CommandEnvelope,
-} from './context.js';
+import { assertDecisionReasonCode, withWriteSession, type CommandEnvelope } from './context.js';
 import { requireAcceptedProfile } from './read-session.js';
 
 export interface OpenCaseInput {

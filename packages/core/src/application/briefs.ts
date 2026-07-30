@@ -4,11 +4,7 @@ import { utf8ByteLength } from '../bytes.js';
 import { acceptBrief } from '../engine.js';
 import { UsageError } from '../errors.js';
 import type { ApplicationPorts } from '../ports.js';
-import {
-  assertDecisionReasonCode,
-  withWriteSession,
-  type CommandEnvelope,
-} from './context.js';
+import { assertDecisionReasonCode, withWriteSession, type CommandEnvelope } from './context.js';
 import { requireAcceptedProfile } from './read-session.js';
 
 /**

@@ -11,11 +11,7 @@ import { UsageError } from '../errors.js';
 import { assertModeSupported } from '../policy.js';
 import type { ApplicationPorts, ProjectScanOptions, ReviewedCommandBounds } from '../ports.js';
 import { boundScriptName, diffProfile, summarizeProfileDiff } from '../profile-diff.js';
-import {
-  assertDecisionReasonCode,
-  withWriteSession,
-  type CommandEnvelope,
-} from './context.js';
+import { assertDecisionReasonCode, withWriteSession, type CommandEnvelope } from './context.js';
 import { profileDigest, profileDriftError, requireAcceptedProfile } from './read-session.js';
 
 /**
