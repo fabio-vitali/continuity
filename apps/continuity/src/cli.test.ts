@@ -1387,7 +1387,11 @@ describe('the three planes stay separate', () => {
     // and the answer's own content address is compared rather than elided.
     expect(ledgers[0]).toContain('"executor":"inference"');
     expect(ledgers[0]).toContain('"kind":"agent-answer"');
-    expect(ledgers[0]).toContain('"schema_version":"0.9.0"');
+    // The literal is amended in place as the envelope moves, exactly as
+    // `canonical-schemas.test.ts` amends its own: what it pins is that a Run
+    // writes the current version, and a move that did not mean to happen fails
+    // here rather than passing quietly.
+    expect(ledgers[0]).toContain('"schema_version":"0.10.0"');
     expect(new Set(ledgers.map(withoutExecutionTiming)).size).toBe(1);
   }, 120000);
 
