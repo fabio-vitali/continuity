@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { canonicalJson, validateRecord } from '@continuity/contracts/runtime';
 import { describe, expect, it } from 'vitest';
 
+import { unwrapLedger } from './ledger.js';
+
 /**
  * Continuity watching Continuity.
  *
@@ -24,21 +26,15 @@ import { describe, expect, it } from 'vitest';
  *
  * The committed ledger is a format-2 file (increment 16, ADR-0024): its first
  * line is the format header, and every subsequent line carries one transition
- * — a JSON array of envelopes. These readers parse the file directly, never
- * through the runtime, so the unwrap below is their own.
+ * — a JSON array of envelopes. These readers parse the file directly, **never
+ * through the runtime**, so that a defect in the product's own decoder cannot
+ * make this lane agree with it. The unwrap is therefore the lane's own, and
+ * since `C02` it is the lane's **one** unwrap, in `ledger.ts`, rather than the
+ * same four lines written in three files.
  */
 
 const repositoryRoot = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 const continuityDir = join(repositoryRoot, '.continuity');
-
-/** Unwrap a format-2 ledger file: skip the header line, flatten transitions. */
-function unwrapLedger(content: string): unknown[] {
-  return content
-    .split('\n')
-    .filter((line) => line.trim().length > 0)
-    .slice(1)
-    .flatMap((line) => JSON.parse(line) as unknown[]);
-}
 
 interface RevisionVerdict {
   readonly ok: boolean;

@@ -11,6 +11,8 @@ import { boundScriptName, diffProfile, summarizeProfileDiff } from '@continuity/
 import { DeterministicProjectScanner } from '@continuity/project';
 import { describe, expect, it } from 'vitest';
 
+import { unwrapLedger } from './ledger.js';
+
 /**
  * The increment's own facts, published as named TAP assertions.
  *
@@ -183,15 +185,6 @@ export function rescanProposesNoChange(diff: ProfileDiff): Verdict {
 }
 
 // ----------------------------------------------------------- real-repo reads --
-
-/** Unwrap a format-2 ledger file: skip the header line, flatten transitions. */
-function unwrapLedger(content: string): unknown[] {
-  return content
-    .split('\n')
-    .filter((line) => line.trim().length > 0)
-    .slice(1)
-    .flatMap((line) => JSON.parse(line) as unknown[]);
-}
 
 async function readOrThrow(path: string, what: string): Promise<string> {
   try {

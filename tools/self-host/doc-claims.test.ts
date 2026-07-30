@@ -1,0 +1,537 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
+import { CURRENT_EVENT_SCHEMA_VERSION, SEMCONV_VERSION } from '@continuity/contracts/runtime';
+import { describe, expect, it } from 'vitest';
+
+import { repositoryRoot, unwrapLedger } from './ledger.js';
+
+/**
+ * The checkable-claims check (ADR-0041 D-A, D-B), executing the disposition
+ * `doc-currency-inventory.md` §4 recorded.
+ *
+ * **The rule it creates:** a document that states a number or a version about
+ * this repository either **derives** it, is **listed** in the currency
+ * inventory, or does not state it. A session adding a countable claim adds a
+ * row and an assertion, or does not make the claim.
+ *
+ * **Why a test and not a twentieth guard.** The boundary guards are a lexical
+ * scanner that deliberately imports nothing: they answer "does this string
+ * appear where it must not?". Every claim here is a **measurement** — replay
+ * the ledger and count the Cases, read `SEMCONV_VERSION`, count the executor
+ * kinds the Procedure schema declares, read the writable version out of each
+ * schema — which needs the real modules. The self-host lane already owns "facts
+ * this repository decides about itself", and this is one more of them.
+ *
+ * It inherits `increment-facts.test.ts`'s two rules unchanged: it **reads and
+ * never writes**, and it **never spawns a `continuity` command**. Every
+ * decision below is a pure function with a negative test over a fixture, so an
+ * assertion that cannot be shown to fail is not shipped.
+ *
+ * **What it deliberately does not check**: prose accuracy, vocabulary drift, and
+ * whether a diagram still depicts the system. Those are trigger work, and a
+ * check that pretended to cover them would pass while the document was wrong.
+ */
+
+// ------------------------------------------------------------ what is scanned --
+
+/**
+ * Maintained documents: the ones that describe the repository **as it is**, so
+ * a false number in one of them is a defect rather than a record.
+ */
+function maintainedDocuments(): string[] {
+  const paths: string[] = ['README.md', 'docs/diagrams/README.md'];
+  for (const area of ['architecture', 'product', 'engineering']) {
+    const dir = join(repositoryRoot, 'docs', area);
+    for (const name of readdirSync(dir)) {
+      if (name.endsWith('.md')) paths.push(`docs/${area}/${name}`);
+    }
+  }
+  for (const name of readdirSync(join(repositoryRoot, 'packages'))) {
+    for (const file of [`packages/${name}/README.md`, `packages/${name}/src/index.ts`]) {
+      try {
+        readFileSync(join(repositoryRoot, file));
+        paths.push(file);
+      } catch {
+        // A package without a README or an entry point states nothing.
+      }
+    }
+  }
+  return paths.filter((path) => !EXEMPT.includes(path)).sort();
+}
+
+/**
+ * Exempt, and each exemption is a stated reason rather than a convenience.
+ *
+ * `docs/decisions/` and `docs/review/` are not listed because they are never
+ * scanned: ADRs are immutable and the reviews are dated snapshots the program
+ * does not update (consolidation program §0, §4.1). The baseline inventory's
+ * "Boundary guards: 18" is stale on purpose, and the fix is to leave it alone.
+ *
+ * The currency inventory is the one maintained document that is exempt, and the
+ * reason is that it **quotes the claims it inventories**: a check that read its
+ * own register's quotations would refuse the register for recording the defect.
+ */
+const EXEMPT: readonly string[] = ['docs/engineering/doc-currency-inventory.md'];
+
+/**
+ * Markdown emphasis is removed and whitespace is flattened before a number is
+ * read, so that `**nineteen** guards` and `nineteen guards` are the same claim,
+ * and so is a claim a line wrap fell through the middle of. A document that
+ * bolds its number, or that prettier rewrapped, is not making a different
+ * statement — and every claim this check reads is wrapped somewhere.
+ */
+function plainText(markdown: string): string {
+  return markdown.replace(/[*_`]/g, '').replace(/\s+/g, ' ');
+}
+
+// ------------------------------------------------------- decision functions --
+
+const NUMBER_WORDS: Readonly<Record<string, number>> = {
+  zero: 0,
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+  eleven: 11,
+  twelve: 12,
+  thirteen: 13,
+  fourteen: 14,
+  fifteen: 15,
+  sixteen: 16,
+  seventeen: 17,
+  eighteen: 18,
+  nineteen: 19,
+  twenty: 20,
+};
+
+/** A stated count, in the two forms this repository's prose uses. */
+export function statedNumber(token: string): number | null {
+  if (/^\d+$/.test(token)) return Number(token);
+  const word = NUMBER_WORDS[token.toLowerCase()];
+  return word === undefined ? null : word;
+}
+
+export interface StatedRecordCounts {
+  readonly signals: number | null;
+  readonly cases: number | null;
+  readonly runs: number | null;
+}
+
+/** README's sentence about its own ledger, read in the shape it is written in. */
+export function statedRecordCounts(readme: string): StatedRecordCounts | null {
+  const match =
+    /records ([A-Za-z0-9-]+) Signals?, ([A-Za-z0-9-]+) human-authored Cases?, and ([A-Za-z0-9-]+) authorized Runs?/.exec(
+      plainText(readme),
+    );
+  if (!match) return null;
+  return {
+    signals: statedNumber(match[1] ?? ''),
+    cases: statedNumber(match[2] ?? ''),
+    runs: statedNumber(match[3] ?? ''),
+  };
+}
+
+/** README's claim about how many facts the reviewed TAP slice publishes. */
+export function statedFactCount(readme: string): number | null {
+  const match = /The reviewed TAP slice publishes ([A-Za-z0-9-]+) facts/.exec(plainText(readme));
+  return match ? statedNumber(match[1] ?? '') : null;
+}
+
+/** Every `continuity.semconv/<version>` a document states. */
+export function statedSemconvVersions(text: string): string[] {
+  return [...plainText(text).matchAll(/continuity\.semconv\/(\d+\.\d+\.\d+)/g)].map(
+    (match) => `continuity.semconv/${match[1]}`,
+  );
+}
+
+/** Every executor tally a document states: `five typed executors`, `three executors`. */
+export function statedExecutorTallies(text: string): (number | null)[] {
+  return [...plainText(text).matchAll(/\b([A-Za-z0-9-]+)\s+(?:typed\s+)?executors\b/g)]
+    .map((match) => match[1] ?? '')
+    .filter((token) => /^\d+$/.test(token) || token.toLowerCase() in NUMBER_WORDS)
+    .map((token) => statedNumber(token));
+}
+
+/**
+ * The rule-population claims, read at **anchored sites** rather than by scanning
+ * prose for a number beside a noun.
+ *
+ * `C00` specified this assertion as "the guard count, wording-rule count and
+ * deferral-entry count stated in **any document**". A free-text scan cannot
+ * hold that shape, and finding out why is a result: three sentences in this
+ * repository count a **subset** and are correct — "two guards say so"
+ * (`README.md:723`), "Three boundary guards keep the other halves"
+ * (`continuity-core-spec.md:441`), "Four deferral entries are…" (`:877`),
+ * "twelve wording rules in one…" (`:1309`). Nothing lexical distinguishes
+ * "three of the guards do X" from "there are three guards".
+ *
+ * So the check reads the two sentences that state the **populations**, by name.
+ * A missing anchor is a failure, not a silent pass: a check that stops checking
+ * when its subject is edited away is worse than no check.
+ */
+export interface RuleCountClaim {
+  readonly site: string;
+  readonly noun: string;
+  readonly stated: number | null;
+}
+
+export function anchoredRuleCounts(
+  deferralStatus: string,
+  operatingContract: string,
+): RuleCountClaim[] {
+  const claims: RuleCountClaim[] = [];
+  const accumulated =
+    /([A-Za-z0-9-]+) guards, ([A-Za-z0-9-]+) wording rules and ([A-Za-z0-9-]+) deferral entries have accumulated/.exec(
+      plainText(deferralStatus),
+    );
+  const site = 'deferral-and-build-order-status.md §4';
+  if (!accumulated) {
+    claims.push({ site, noun: 'the accumulation sentence', stated: null });
+  } else {
+    claims.push({ site, noun: 'guards', stated: statedNumber(accumulated[1] ?? '') });
+    claims.push({ site, noun: 'wording rules', stated: statedNumber(accumulated[2] ?? '') });
+    claims.push({ site, noun: 'deferral entries', stated: statedNumber(accumulated[3] ?? '') });
+  }
+
+  const verification = /pnpm guards — ([A-Za-z0-9-]+) guards/.exec(plainText(operatingContract));
+  claims.push({
+    site: 'agent-operating-contract.md, the phase verification set',
+    noun: verification ? 'guards' : 'the `pnpm guards` verification item',
+    stated: verification ? statedNumber(verification[1] ?? '') : null,
+  });
+  return claims;
+}
+
+/** The contract-version table in `current-architecture.md` §9. */
+export function statedContractVersions(
+  architecture: string,
+): { contract: string; version: string }[] {
+  const section = architecture.split('## 9. Contract versions')[1]?.split('\n## ')[0] ?? '';
+  const rows: { contract: string; version: string }[] = [];
+  for (const line of section.split('\n')) {
+    const cells = line.split('|').map((cell) => cell.trim());
+    if (cells.length < 4) continue;
+    const contract = (cells[1] ?? '').replace(/`/g, '');
+    const version = (cells[2] ?? '').replace(/`/g, '');
+    if (contract.length === 0 || /^-+$/.test(contract) || contract === 'Contract') continue;
+    rows.push({ contract, version });
+  }
+  return rows;
+}
+
+// -------------------------------------------------------- the real measurements --
+
+interface LedgerEvent {
+  readonly type: string;
+  readonly data: Record<string, unknown>;
+}
+
+async function ledgerEvents(): Promise<LedgerEvent[]> {
+  const content = await readFile(
+    join(repositoryRoot, '.continuity', 'ledger', 'events.jsonl'),
+    'utf8',
+  );
+  return unwrapLedger(content) as LedgerEvent[];
+}
+
+/**
+ * What the ledger holds. Signals are counted by **identity**, across both
+ * vocabularies: the first epoch called the event `signal.accepted` and the
+ * current one calls it `signal.captured` (ADR-0024 D-E), and a Signal recorded
+ * under the historical name is still one Signal.
+ */
+export function recordCounts(events: readonly LedgerEvent[]): {
+  signals: number;
+  cases: number;
+  runs: number;
+} {
+  const signals = new Set<string>();
+  for (const event of events) {
+    if (event.type !== 'signal.accepted' && event.type !== 'signal.captured') continue;
+    const signal = event.data['signal'] as { signal_id?: string } | undefined;
+    if (signal?.signal_id) signals.add(signal.signal_id);
+  }
+  return {
+    signals: signals.size,
+    cases: events.filter((event) => event.type === 'case.opened').length,
+    runs: events.filter((event) => event.type === 'run.started').length,
+  };
+}
+
+/**
+ * The facts the reviewed TAP slice publishes: the completion conditions of the
+ * self-hosted Case, which is the highest-numbered increment Case this
+ * repository has committed. Each condition names one assertion by its
+ * description, so the count of conditions **is** the count of published facts.
+ */
+async function selfHostedFactCount(): Promise<{ count: number; file: string }> {
+  const dir = join(repositoryRoot, '.continuity', 'cases');
+  const numbered = readdirSync(dir)
+    .map((name) => ({ name, increment: Number(/^increment-(\d+)\.case\.json$/.exec(name)?.[1]) }))
+    .filter((entry) => Number.isInteger(entry.increment))
+    .sort((left, right) => left.increment - right.increment);
+  const latest = numbered.at(-1);
+  if (!latest) throw new Error('No increment Case is committed under .continuity/cases/.');
+  const document = JSON.parse(await readFile(join(dir, latest.name), 'utf8')) as {
+    completion_conditions?: readonly unknown[];
+  };
+  return { count: document.completion_conditions?.length ?? 0, file: latest.name };
+}
+
+/** The executor kinds the Procedure schema declares. The frozen alias is one kind, not two. */
+function declaredExecutorKinds(): number {
+  const schema = JSON.parse(
+    readFileSync(
+      join(repositoryRoot, 'packages', 'contracts', 'schemas', 'procedure-definition.schema.json'),
+      'utf8',
+    ),
+  ) as { $defs: Record<string, { properties?: { executor?: unknown } }> };
+  return Object.values(schema.$defs).filter((definition) => definition.properties?.executor).length;
+}
+
+/** The version a schema is written at today: its `const`, or the last of its `enum`. */
+function writableSchemaVersion(schemaFile: string): string {
+  const schema = JSON.parse(
+    readFileSync(join(repositoryRoot, 'packages', 'contracts', 'schemas', schemaFile), 'utf8'),
+  ) as { properties: { schema_version: { const?: string; enum?: readonly string[] } } };
+  const declared = schema.properties.schema_version;
+  return declared.const ?? declared.enum?.at(-1) ?? '';
+}
+
+/** Where each row of `current-architecture.md` §9 gets its answer. */
+const CONTRACT_SOURCES: Readonly<Record<string, () => string>> = {
+  'Event envelope': () => CURRENT_EVENT_SCHEMA_VERSION,
+  'Run explanation': () => writableSchemaVersion('run-explanation.schema.json'),
+  'Procedure definition': () => writableSchemaVersion('procedure-definition.schema.json'),
+  'Check definition': () => writableSchemaVersion('check-definition.schema.json'),
+  'Project Profile': () => writableSchemaVersion('project-profile.schema.json'),
+  'Profile proposal': () => writableSchemaVersion('profile-proposal.schema.json'),
+  'Profile diff': () => writableSchemaVersion('profile-diff.schema.json'),
+  'Semantic convention': () => SEMCONV_VERSION,
+};
+
+function realRuleCount(noun: string): number {
+  if (noun === 'guards') {
+    const source = readFileSync(
+      join(repositoryRoot, 'tools', 'guards', 'check-boundaries.mjs'),
+      'utf8',
+    );
+    return source.split('\n').filter((line) => line.startsWith('guard(')).length;
+  }
+  if (noun === 'wording rules') {
+    const source = readFileSync(
+      join(repositoryRoot, 'packages', 'contracts', 'src', 'runtime', 'studio-wording.ts'),
+      'utf8',
+    );
+    return source.split('\n').filter((line) => /^ {4}id: \d+,$/.test(line)).length;
+  }
+  const spec = readFileSync(
+    join(repositoryRoot, 'docs', 'product', 'continuity-core-spec.md'),
+    'utf8',
+  );
+  return spec.split('\n').filter((line) => /^\| \d+\s+\| [A-Z]/.test(line)).length;
+}
+
+// ------------------------------------ the claims, decided over this repository --
+
+describe('self-hosting: no maintained document makes a checkably false claim', () => {
+  it('README states the Signal, Case and Run counts the ledger holds', async () => {
+    const readme = await readFile(join(repositoryRoot, 'README.md'), 'utf8');
+    const stated = statedRecordCounts(readme);
+    expect(stated, 'README no longer states its record counts in a readable shape').not.toBeNull();
+    const real = recordCounts(await ledgerEvents());
+    expect(
+      stated,
+      `README claims ${JSON.stringify(stated)}; the ledger holds ${JSON.stringify(real)}`,
+    ).toEqual(real);
+  });
+
+  it('README states the number of facts the self-hosted Case declares', async () => {
+    const readme = await readFile(join(repositoryRoot, 'README.md'), 'utf8');
+    const stated = statedFactCount(readme);
+    const { count, file } = await selfHostedFactCount();
+    expect(stated, `README claims ${stated} facts; ${file} declares ${count}`).toBe(count);
+  });
+
+  it('every semantic-convention version a maintained document states is the shipped one', () => {
+    const wrong: string[] = [];
+    for (const path of maintainedDocuments()) {
+      for (const stated of statedSemconvVersions(
+        readFileSync(join(repositoryRoot, path), 'utf8'),
+      )) {
+        if (stated !== SEMCONV_VERSION) wrong.push(`${path} states ${stated}`);
+      }
+    }
+    expect(wrong, `the shipped convention is ${SEMCONV_VERSION}`).toEqual([]);
+  });
+
+  it('every executor tally a maintained document states is the number the schema declares', () => {
+    const kinds = declaredExecutorKinds();
+    const wrong: string[] = [];
+    for (const path of maintainedDocuments()) {
+      for (const stated of statedExecutorTallies(
+        readFileSync(join(repositoryRoot, path), 'utf8'),
+      )) {
+        if (stated !== kinds) wrong.push(`${path} states ${stated}`);
+      }
+    }
+    expect(wrong, `the Procedure schema declares ${kinds} executor kinds`).toEqual([]);
+  });
+
+  it('every contract version in current-architecture §9 is the one its source defines', () => {
+    const architecture = readFileSync(
+      join(repositoryRoot, 'docs', 'architecture', 'current-architecture.md'),
+      'utf8',
+    );
+    const rows = statedContractVersions(architecture);
+    expect(rows.length, 'current-architecture §9 lists no contract').toBeGreaterThan(0);
+    const wrong: string[] = [];
+    for (const row of rows) {
+      const source = CONTRACT_SOURCES[row.contract];
+      if (!source) {
+        wrong.push(`${row.contract} has no source this check knows`);
+        continue;
+      }
+      const real = source();
+      if (row.version !== real)
+        wrong.push(`${row.contract}: stated ${row.version}, defined ${real}`);
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it('every stated guard, wording-rule and deferral-entry population is the real one', () => {
+    const real: Readonly<Record<string, number>> = {
+      guards: realRuleCount('guards'),
+      'wording rules': realRuleCount('wording rules'),
+      'deferral entries': realRuleCount('deferral entries'),
+    };
+    const claims = anchoredRuleCounts(
+      readFileSync(
+        join(repositoryRoot, 'docs', 'engineering', 'deferral-and-build-order-status.md'),
+        'utf8',
+      ),
+      readFileSync(
+        join(repositoryRoot, 'docs', 'engineering', 'agent-operating-contract.md'),
+        'utf8',
+      ),
+    );
+    const wrong = claims
+      .filter((claim) => claim.stated !== real[claim.noun])
+      .map((claim) =>
+        claim.stated === null
+          ? `${claim.site} no longer states ${claim.noun}`
+          : `${claim.site} states ${claim.stated} ${claim.noun}, and there are ${real[claim.noun]}`,
+      );
+    expect(wrong).toEqual([]);
+  });
+});
+
+// ------------------------- each claim decision fails when its claim is false --
+
+describe('self-hosting: each claims decision fails when the document lies', () => {
+  it('reads a count as a word or as digits, and refuses anything else', () => {
+    expect(statedNumber('eleven')).toBe(11);
+    expect(statedNumber('30')).toBe(30);
+    expect(statedNumber('several')).toBeNull();
+  });
+
+  it('reads README’s record counts, and answers null when the sentence is gone', () => {
+    expect(
+      statedRecordCounts('…records 30 Signals, 32 human-authored Cases, and 30 authorized Runs.'),
+    ).toEqual({ signals: 30, cases: 32, runs: 30 });
+    expect(statedRecordCounts('records a great many things')).toBeNull();
+  });
+
+  it('reads README’s fact count through markdown emphasis', () => {
+    expect(statedFactCount('The reviewed TAP slice publishes **eleven facts**, and the two')).toBe(
+      11,
+    );
+    expect(statedFactCount('The reviewed TAP slice publishes ten facts')).toBe(10);
+    expect(statedFactCount('nothing of the kind')).toBeNull();
+  });
+
+  it('finds every semantic-convention version a document states', () => {
+    expect(statedSemconvVersions('identified as `continuity.semconv/0.2.0` (0.1.0 plus)')).toEqual([
+      'continuity.semconv/0.2.0',
+    ]);
+    expect(statedSemconvVersions('no version here')).toEqual([]);
+  });
+
+  it('finds executor tallies and ignores the same noun without a number', () => {
+    expect(statedExecutorTallies('three typed executors, the bounded TAP-subset')).toEqual([3]);
+    expect(statedExecutorTallies('**Five typed executors**, a closed set')).toEqual([5]);
+    expect(statedExecutorTallies('five executors without a special case')).toEqual([5]);
+    expect(statedExecutorTallies('a small set of typed executors')).toEqual([]);
+  });
+
+  it('reads the two population sentences, and answers null when one is gone', () => {
+    const claims = anchoredRuleCounts(
+      'Nineteen guards, eighteen wording rules and twenty deferral entries have accumulated with',
+      '12. `pnpm guards` — **nineteen** guards, guard 1 at **zero** exceptions',
+    );
+    expect(claims.map((claim) => claim.stated)).toEqual([19, 18, 20, 19]);
+    // A subset count is not a population claim, and is not read as one.
+    const subsets = anchoredRuleCounts(
+      'Three boundary guards keep the other halves; twelve wording rules in one place.',
+      'Four deferral entries are a not-yet-needed defence, and two guards say so.',
+    );
+    expect(subsets.map((claim) => claim.stated)).toEqual([null, null]);
+    expect(subsets.map((claim) => claim.noun)).toEqual([
+      'the accumulation sentence',
+      'the `pnpm guards` verification item',
+    ]);
+  });
+
+  it('reads the contract table, and stops at the next section', () => {
+    const rows = statedContractVersions(
+      [
+        '## 9. Contract versions',
+        '',
+        '| Contract       | Version |',
+        '| -------------- | ------- |',
+        '| Event envelope | 0.9.0   |',
+        '',
+        '## 10. Measured baseline',
+        '',
+        '| Metric | Baseline |',
+        '| ------ | -------- |',
+        '| ADRs   | 41       |',
+      ].join('\n'),
+    );
+    expect(rows).toEqual([{ contract: 'Event envelope', version: '0.9.0' }]);
+  });
+
+  it('counts Signal identities across both vocabularies, and never twice', () => {
+    const events = [
+      { type: 'signal.accepted', data: { signal: { signal_id: 'sig-a' } } },
+      { type: 'signal.captured', data: { signal: { signal_id: 'sig-b' } } },
+      { type: 'signal.deduplicated', data: { fingerprint: 'f' } },
+      { type: 'case.opened', data: {} },
+      { type: 'case.opened', data: {} },
+      { type: 'run.started', data: {} },
+    ];
+    expect(recordCounts(events)).toEqual({ signals: 2, cases: 2, runs: 1 });
+  });
+
+  it('the currency inventory is exempt, and nothing else maintained is', () => {
+    const scanned = maintainedDocuments();
+    expect(scanned).toContain('README.md');
+    expect(scanned).toContain('packages/runtime/src/index.ts');
+    expect(scanned).toContain('docs/architecture/current-architecture.md');
+    expect(scanned).not.toContain('docs/engineering/doc-currency-inventory.md');
+    // Immutable records and dated snapshots are never scanned at all.
+    expect(scanned.some((path) => path.startsWith('docs/decisions/'))).toBe(false);
+    expect(scanned.some((path) => path.startsWith('docs/review/'))).toBe(false);
+    expect(scanned.some((path) => path.startsWith('docs/evidence/'))).toBe(false);
+    // The product's own records state what was true when a human wrote them.
+    expect(scanned.some((path) => path.startsWith('.continuity/'))).toBe(false);
+  });
+});
