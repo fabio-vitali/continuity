@@ -221,5 +221,131 @@ none is proposed.
 
 ## Consequences
 
-_This section is completed by the implementation checkpoint. The sections above
-are the design checkpoint, recorded before any production edit._
+### What is true after this session
+
+New scenarios `a`–`d` and `f`/`G` are **declared, not written**: one row each in
+`tools/harness/scenarios.mjs`, driven by
+`tools/harness/scenario-engine.mjs`, judged by
+`tools/consumer-test/scenario-checks.mjs` and told by
+`tools/demo/scenario-story.mjs`. Both hand-cloned drivers are gone, and so are
+the two divergent tables that described the same four scenarios twice. Guard 19
+makes the engine the only door a new scenario can come through.
+
+**The three proofs, and what each one actually showed.**
+
+1. **Output equivalence** (`prove-scenario-equivalence.mjs`, green at commit
+   `38e8caf`). Each ported scenario ran through each ladder under the bespoke
+   driver and under the engine; the two transcripts of the scenario's own
+   section were compared line for line.
+
+   | Scenario | Consumer section | Demo section     |
+   | -------- | ---------------- | ---------------- |
+   | `a`/`A`  | 36 lines, exit 0 | 25 lines, exit 0 |
+   | `b`/`B`  | 36 lines, exit 0 | 25 lines, exit 0 |
+   | `c`/`C`  | 46 lines, exit 0 | 40 lines, exit 0 |
+   | `d`/`D`  | 48 lines, exit 0 | 36 lines, exit 0 |
+   | `f`/`G`  | 13 lines, exit 0 | 28 lines, exit 0 |
+
+   Only what differs between **two runs of the same driver** was normalized —
+   digests, minted identifiers, temporary paths, ports, pids, timestamps — and
+   the normalizer was checked rather than trusted: `--sound` required two
+   bespoke runs to normalize identically, and for all ten pairs they did.
+
+2. **The deliberately broken product.** The git-ignored bundle was patched so the
+   declared-test Check stops noticing a `# SKIP` directive — the exact property
+   scenario `b` exists to hold. Both ladders, under both drivers, failed
+   identically and exited **1**. Judged by exit code, never by grepping output.
+   No tracked file was touched and the bundle was rebuilt afterwards.
+
+3. **Verdict independence**, and this one is **permanent**. It runs in a section
+   of its own in the consumer ladder, over the real Observation scenario `a` has
+   just produced: corrupting the observed ledger fails the consumer verdict and
+   leaves the demo verdict green; corrupting the observed `reason_code` does the
+   reverse. A shared oracle cannot disagree with itself, in either direction.
+
+**And the whole-ladder result.** `pnpm test:consumer` **686/686** — the 683 of
+the baseline, unchanged in wording and order, plus the three the independence
+proof adds. `pnpm demo` twenty-five endings, exit 0. **Every demo narration
+line is byte-identical to the baseline once per-run identifiers are normalized,
+the five ported scenarios included**, and no consumer assertion description
+moved.
+
+### What remains false
+
+**Thirty-six of the forty-one remaining scenarios are still bespoke**, and the
+apparatus is only as cheap as its next scenario — a claim this session cannot
+make good on, because it did not add one. What it can show is that the next
+scenario of a shape the closed step set covers is a table row rather than a
+function, and that guard 19 refuses the alternative.
+
+**The engine's step vocabulary is narrow.** It covers the rung-1 walk and the
+`case open --from` shape. Concurrency, rendezvous files, loopback fixture
+trackers, synthetic git twins and delegated workers are all outside it, and
+extending it is per-shape work a later session pays.
+
+**No product finding is closed.** R1–R6 and V2–V4 are untouched; V1 is
+_started_, not answered. This session changed no runtime schema, event, record,
+command, executor, exit code, reason code, official Check, CLI verb, flag,
+application command, application query, or behaviour, and **no contract version
+moved**.
+
+**No invariant is exercised.** `C01` is apparatus: it demonstrates nothing about
+the product it did not already demonstrate, and saying so is the honest report
+rather than an omission.
+
+### Deviations from the design checkpoint
+
+1. **The equivalence proof compares a scenario's own section, not the whole
+   transcript.** D-A calls a scenario's observed behaviour the contract, so the
+   comparison is scoped to the scenario. This was decided when the
+   verdict-independence proof — which is an added assertion, not a changed
+   scenario — first made the engine transcript longer. It is a sharpening: the
+   proof now fails when a named section is absent, where a whole-transcript
+   comparison would have matched two empty outputs.
+2. **`read-produced-files` records contents, not paths.** A later drive step
+   drops the evidence directory, so a path recorded earlier can be gone by the
+   time the ladder judges it. The observation is what the product had written at
+   that point in the drive, which is what the assertion always meant.
+3. **The verdict-independence proof runs inside the consumer ladder** rather than
+   as a separate lane, so that it uses a **real** Observation rather than a
+   hand-authored one. It is why the assertion count rose by exactly three.
+4. **Two migration variables and one `packArtifact` hook existed and are gone.**
+   `CONTINUITY_SCENARIO_ONLY`, `CONTINUITY_SCENARIO_DRIVER` and
+   `CONTINUITY_SKIP_BUILD` let the two drivers be compared and the broken-product
+   proof patch a bundle without a rebuild over it. All three, and the proof
+   harness itself, were removed with the bespoke drivers. The proof stays
+   runnable in this branch's history at `38e8caf`, which is where a migration
+   proof belongs.
+
+### Complexity delta
+
+Against the baseline inventory's §4:
+
+- **`tools/` overall: 22,540 → 21,569 lines, −971.** Per file, with the parts
+  that grew named: `run-consumer-test.mjs` 6,957 → 6,553 (−404);
+  `run-demo.mjs` 5,415 → 5,125 (−290); `check-boundaries.mjs` 907 → 1,037
+  (+130, guard 19); new `scenario-checks.mjs` +426, `scenarios.mjs` +254,
+  `scenario-engine.mjs` +249, `scenario-story.mjs` +220; the equivalence harness
+  +176 then −176; `consumer-harness.mjs` unchanged at 2,256.
+- **Duplicated scenario drivers: 45 → 41.** Four retired; the count is now a
+  checked list rather than a number in a document.
+- **Lexical guards: 18 → 19**, and it is the only rule this session adds. Wording
+  rules 18 → 18, deferral entries 20 → 20.
+- **Consumer assertions: 683 → 686.** Non-decreasing, and not equal-by-deletion:
+  every original assertion is present with its original wording and position.
+- **Contract versions moved: 0. Schemas changed: 0. Events, commands, executors,
+  exit codes, reason codes, Checks: 0.**
+- **Product source lines changed: 0.** Every edit is under `tools/` or `docs/`.
+
+The line fall is real but it is not the point, and the honest reading is the one
+the handoff gave in advance: what had to fall is the **cost of the next
+scenario**. A scenario of a covered shape now costs one table row and two verdict
+blocks instead of two hand-written functions of two to four hundred lines each.
+
+### What this session deliberately did not do
+
+It did not open a Case for itself. `C01` changes no product behaviour, so there
+is nothing for Continuity to decide about it, and the eleven self-hosting facts
+stay the facts of the increment-30 Case. It ported no scenario the closed step
+set could not carry, invented no shared verdict oracle, and deleted no
+assertion.

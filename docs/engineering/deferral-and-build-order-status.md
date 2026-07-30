@@ -80,7 +80,7 @@ drop a step.
 
 Concepts retire with proof — the `capabilities` array, the Stage-0 fixture Studio
 model, `case.blocked` on the write path, the sixteen-term glossary. **Rules do
-not.** Eighteen guards, eighteen wording rules and twenty deferral entries have
+not.** Nineteen guards, eighteen wording rules and twenty deferral entries have
 accumulated with no retirement path, including a wording property that was
 falsified and then pinned in its falsified form rather than retired.
 
@@ -89,3 +89,10 @@ deletion list** — a guard, a wording rule or a deferral entry may retire with 
 dated note and proof. **It is not adopted.** Adopting it is a process amendment
 that needs its own recorded decision, and `C14` is where the program's process
 amendments are put to the owner. Until then, nothing retires.
+
+**Guards moved 18 → 19 on 2026-07-30** (`C01`, ADR-0040 D-D): guard 19 requires a
+new scenario to enter through the declarative engine, and carries the porting
+backlog as a list that may only shrink. It is recorded here rather than left for
+a reader to count, and it is the one rule this program adds. Its terminal state —
+an empty backlog — is a property worth keeping, so it is not waiting on the
+retirement path above.

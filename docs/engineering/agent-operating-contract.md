@@ -377,7 +377,8 @@ has left the program.
 9. `pnpm test:e2e` — both suites; the file-mode config still has **no `webServer`**
 10. `pnpm test:consumer` — scenarios `a`–`w`, assertion count **non-decreasing**
 11. `pnpm test:runner-arc` — seven branches
-12. `pnpm guards` — **eighteen** guards, guard 1 at **zero** exceptions
+12. `pnpm guards` — **nineteen** guards, guard 1 at **zero** exceptions (eighteen
+    until 2026-07-30; `C01` added guard 19 and ADR-0040 D-D says why)
 13. `pnpm demo` — scenarios A–Y
 14. report the exact commands and their **exit codes**, plus `git status --short`,
     the branch, and what was and was not pushed
