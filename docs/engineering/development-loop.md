@@ -5,6 +5,11 @@
 > through Cases and Runs). It is model-independent: any capable model, in a
 > fresh harness, must be able to run any session from its handoff file alone.
 
+> **Currency trigger** (`C02`, `doc-currency-inventory.md` row 13): every
+> session reads this document and the operating contract before editing, so a
+> rule that stops being true is found by the next session rather than by a
+> sweep. `C00` reconciled the publishing contradiction across all four sites.
+
 ## Why this loop exists
 
 1. **Fabio reviews the product, not the internals.** He sees a plain-language

@@ -19,6 +19,11 @@
 > `docs/architecture/target-architecture.md` both keep it) — the core spec is the
 > direction and this document is the reference.
 
+> **Currency trigger** (`C02`, `doc-currency-inventory.md` row 15): none, and
+> that is deliberate. This catalog makes no claim about this repository — it is
+> a description of something else — so it is **never swept for currency**. It is
+> opened only for the section a fired trigger names, plus standing §16.2.
+
 - **Status:** Review Draft; reference catalog, not the plan of record; not an accepted ADR and not an implementation authorization
 - **Entered this repository:** increment 15, 2026-07-26 (ADR-0023 D-E)
 - **Date:** 2026-07-26

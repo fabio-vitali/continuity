@@ -571,43 +571,45 @@ requests it can open per approval is one.
 This repository is a consumer of itself, in Observe mode. `.continuity/profile.json` binds the
 reviewed test command to the `test:tap` script — a bounded vitest slice in TAP form, selected by a
 human with `continuity init --test-script test:tap` from the scripts `package.json` already declares
-— and `.continuity/ledger/events.jsonl` records eight Signals, eight human-authored Cases, and eight
-authorized Runs, each ending verified. The first is over
-[`tools/self-host/records.test.ts`](tools/self-host/records.test.ts). The second contains this
-repository's first `agent` step: it named, from this repository's own test report, five assertions
-that stand behind its committed records, and the grounding Check confirmed every one of them.
-The third is over [`tools/self-host/agent-records.test.ts`](tools/self-host/agent-records.test.ts),
-the permanent guard that no agent step ever records a prompt, a response, or model reasoning. The
-fourth is the first Case answered by a real external coding agent through `continuity agent submit`.
-The fifth runs on a **Procedure this repository published itself** —
-[`.continuity/procedures/project.name-verifying-tests.1.0.0.procedure.json`](.continuity/procedures/project.name-verifying-tests.1.0.0.procedure.json),
-accepted through `continuity procedure accept` and pinned to its digest — and was likewise answered
-through the public agent surface. It is demonstrative: it proves the rung carries weight, not that
-the selection is good.
+— and `.continuity/ledger/events.jsonl` records 30 Signals, 32 human-authored Cases, and 30
+authorized Runs.
 
-The sixth, seventh, and eighth are each increment's **own definition of done** — the rung-1 Case
-ADR-0014 built. Increment 6's, increment 7's, and increment 8's completion conditions each name a
-fact Continuity can decide about the increment (the records validate, the guards pass, the ADR is
-present at its expected status, nothing outside `.continuity/` is uncommitted, and so on — ten
-conditions by increment 8, whose two new facts read the reviewed profile itself), run on the project
+Those counts are **derived and checked**, not maintained by hand:
+[`tools/self-host/doc-claims.test.ts`](tools/self-host/doc-claims.test.ts) replays the ledger and
+fails this sentence when it stops being true. The record is not a story with a fixed number of
+chapters, and it is no longer told as one — what each Case decided is in the ledger, and which
+decision each increment recorded is in
+[`docs/decisions/README.md`](docs/decisions/README.md).
+
+What the record does hold, from the beginning: the first Case is over
+[`tools/self-host/records.test.ts`](tools/self-host/records.test.ts); the second carries this
+repository's first inference step, which named five assertions from its own test report and had
+every one confirmed by the grounding Check; the fourth is the first Case answered by a real
+external coding agent through `continuity agent submit`; the fifth runs on a **Procedure this
+repository published itself**
+([`project.name-verifying-tests@1.0.0`](.continuity/procedures/project.name-verifying-tests.1.0.0.procedure.json)),
+accepted through `continuity procedure accept` and pinned to its digest. From the sixth onward each
+increment carries its **own definition of done** — the rung-1 Case
+[ADR-0014](docs/decisions/0014-the-increments-own-definition-of-done.md) built — run on the project
 Procedure
 [`project.increment-is-complete@1.0.0`](.continuity/procedures/project.increment-is-complete.1.0.0.procedure.json)
-and verified. What they decide is those facts and nothing more; that the chain is green, the code is
-good, and the summary is honest stays the session's word and Fabio's go. See
-[ADR-0014](docs/decisions/0014-the-increments-own-definition-of-done.md),
-[ADR-0015](docs/decisions/0015-the-first-real-consumer-declaration.md), and
-[ADR-0016](docs/decisions/0016-rescan-diffs-and-the-widening.md).
+and verified. What those Cases decide is a set of named facts and nothing more; that the chain is
+green, the code is good, and the summary is honest stays the session's word and Fabio's go.
 
-Since increment 8 the fact channel also decides the profile's own stability. The reviewed TAP slice
-publishes **ten facts**, and the two new ones read the reviewed configuration itself: **the
-committed Project Profile still hashes to its accepted digest** (the profile-side twin of the
-Procedure drift fact), and **a fresh deterministic scan — run in-process and compared through the
-same pure diff the rescan renders — proposes no change to it**. The second is the
-declaration-staleness tripwire: if a later increment changes what the scanner reads without a
-reviewed rescan, the increment's own Case blocks by that condition's name. This repository's profile
-was accepted once and has not needed to move, so its rescan is the honest no-op; the change half of
-invariant 8 — rescan, diff, a superseding acceptance — is demonstrated on the fresh consumer of
-scenario I, never by re-accepting this profile as ceremony.
+The reviewed TAP slice publishes **eleven facts**, and each one is a condition the increment's own
+Case names: the committed records validate; every committed Procedure still hashes to the digest its
+acceptance recorded; every committed Case matches the Case the ledger opened from it; the increment
+ADR is present at its expected status; the operating contract's phase and that ADR name the same
+increment; the guards pass; nothing outside `.continuity/` is uncommitted; the branch has no upstream
+and no tag at its head; **the committed Project Profile still hashes to its accepted digest**; **a
+fresh deterministic scan proposes no change to it**; and every committed ledger revision is a
+byte-prefix of its successor within its format epoch.
+
+That last-but-one is the declaration-staleness tripwire: if a later increment changes what the
+scanner reads without a reviewed rescan, the increment's own Case blocks by that condition's name.
+This repository's profile was accepted once and has not needed to move, so its rescan is the honest
+no-op; the change half of invariant 8 — rescan, diff, a superseding acceptance — is demonstrated on
+the fresh consumer of scenario I, never by re-accepting this profile as ceremony.
 
 `.continuity/recorded-answers.json` is committed. Its `answers` section **was written by hand**;
 its `submissions` section was written by `continuity agent submit` on behalf of external coding

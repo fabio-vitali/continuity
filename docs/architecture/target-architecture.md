@@ -64,6 +64,16 @@ commands sit behind every surface.
 The six components below are logical responsibilities inside one product. They
 do not imply six deployables or six independently owned data stores.
 
+**How this list relates to the other two** (`C02`, ADR-0041 D-C). Three lists in
+this repository count different things, and each is correct within its kind: the
+**eight nouns** of [`continuity-core-spec.md`](../product/continuity-core-spec.md)
+§3 are the public vocabulary, and the only one of the three that is a product
+contract; the **six components** here are logical responsibilities — what the
+product must do, independent of how the code is arranged; the **package layout**
+is where the code lives, and it is coarse on purpose. None supersedes another.
+[`current-architecture.md`](current-architecture.md) §1 maps each component to
+the packages that implement it today.
+
 | Component                       | Responsibilities                                                                                                                                                                                 | Explicit boundary                                                                                                                            |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | Project Mapper and Setup Wizard | Deterministic discovery, sourced/confidence-rated facts, semantic suggestions, human review, Project Profile creation, maintenance rescans, proposed diffs.                                      | A scan cannot silently rewrite an accepted Project Profile. Semantic inference cannot obscure source or confidence.                          |
@@ -114,15 +124,21 @@ limits, and handling classes; it must be accepted before runtime
 instrumentation is added. Local structured storage and inspection work without
 a Collector. OTLP export is optional, disabled by default, and sanitized.
 
-#### Continuity semantic convention 0.1 review draft
+#### The Continuity semantic convention
 
-The initial custom namespace is `continuity.*`, identified as
-`continuity.semconv/0.2.0` (0.1.0 plus the two GenAI token-usage attributes
-below and the `model-mismatch` reason code). OpenTelemetry semantic-convention
-attributes take precedence whenever they already describe a value; Continuity
-does not create aliases for standard trace, HTTP, process, or exception
-attributes — which is why actual token usage is recorded under OpenTelemetry's
-own `gen_ai.*` names rather than a `continuity.*` synonym.
+The custom namespace is `continuity.*`, and the version that **ships** is the one
+`packages/contracts/src/runtime/semconv.ts` declares in `SEMCONV_VERSION`:
+`continuity.semconv/0.4.0`. It is stated here once, and a self-host assertion
+fails this document when it stops matching the constant — the heading and the
+body of this section disagreed by two revisions until `C02` (ADR-0041 D-B).
+
+The table below is this convention's **source**: `semconv.test.ts` compares the
+shipped allowlist against these rows in both directions, so an attribute enters
+by being written here. OpenTelemetry semantic-convention attributes take
+precedence whenever they already describe a value; Continuity does not create
+aliases for standard trace, HTTP, process, or exception attributes — which is
+why actual token usage is recorded under OpenTelemetry's own `gen_ai.*` names
+rather than a `continuity.*` synonym.
 
 | Attribute                                                                              | Type        | Allowed surfaces                          | Cardinality and handling                                                      |
 | -------------------------------------------------------------------------------------- | ----------- | ----------------------------------------- | ----------------------------------------------------------------------------- |

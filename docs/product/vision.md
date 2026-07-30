@@ -126,6 +126,17 @@ Observability crosses all six components. It is not a seventh service. Product
 truth, operational telemetry, and human/agent explanation remain distinct so
 that display or export settings can never alter domain outcomes.
 
+**These six are logical responsibilities, not packages and not nouns** (`C02`,
+ADR-0041 D-C). Three lists in this repository count different things, and each is
+correct within its kind: the **eight nouns** of
+[`continuity-core-spec.md`](continuity-core-spec.md) §3 are the public
+vocabulary, and the only one of the three that is a product contract; the **six
+components** here are what the product must do, independent of how the code is
+arranged; the **package layout** is where the code lives, and it is coarse on
+purpose. None supersedes another, and
+[`../architecture/current-architecture.md`](../architecture/current-architecture.md)
+§1 maps each component to the packages that implement it today.
+
 ## Progressive validation
 
 The product will earn confidence through three increasingly demanding targets:
@@ -176,6 +187,11 @@ This foundation is successful when a reviewer can:
 - change presentation verbosity without changing the Run or its durable truth.
 
 The next product operation after Stage 0 was review of the diagrams and the
-Studio prototype; the runtime foundation began after it, and twenty-three
-increments have shipped since. Reviewing Studio now means reviewing real records
-— see `docs/product/review-guide.md`.
+Studio prototype; the runtime foundation began after it and has run ever since.
+**The count of increments that have shipped is deliberately not stated here**: a
+running total in prose is a claim nobody keeps true, and this sentence carried a
+number that was seven increments stale. What has shipped, in order and with the
+decision each one recorded, is
+[`../decisions/README.md`](../decisions/README.md), which is maintained.
+Reviewing Studio now means reviewing real records — see
+[`review-guide.md`](review-guide.md).

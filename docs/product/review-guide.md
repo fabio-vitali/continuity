@@ -7,6 +7,10 @@
 > seen in them was evidence about the product. There is one Studio now, it renders
 > real records, and since increment 25 it can record **one** thing.
 
+> **Currency trigger** (`C02`, `doc-currency-inventory.md` row 14): any
+> increment that changes a Studio surface, or changes what a person is asked to
+> review, opens this document in the same commit.
+
 ## What to review, and how to get it
 
 Everything below is a reading of one project's own `.continuity/`. Nothing here

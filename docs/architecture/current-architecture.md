@@ -44,6 +44,32 @@ orchestrated by Nx for development only — a consumer never needs Nx.
 Dependencies point inward toward contracts and domain ports. Apps are the only
 composition roots; packages never import apps.
 
+### 1.1 The six conceptual components, mapped
+
+[`vision.md`](../product/vision.md) and [`target-architecture.md`](target-architecture.md)
+name **six conceptual components**; [`../product/continuity-core-spec.md`](../product/continuity-core-spec.md)
+§3 names **eight nouns**; the layout above is **seven** packages and apps. Three
+lists, three different kinds of statement, and none supersedes another (ADR-0041
+D-C): the nouns are the public vocabulary and the only product contract of the
+three, the components are logical responsibilities, and the packages are where
+the code lives. This table is the missing third statement — how the second
+becomes the first.
+
+| Conceptual component            | Implemented by                                                                                                          |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Project Mapper and Setup Wizard | `packages/project` (the deterministic scanner and the Profile proposal), `packages/core` (the diff and the acceptance)  |
+| Signal Gateway and Inbox        | `packages/core` (`application/signals.ts`, `application/tracker.ts`), `packages/runtime` (the GitHub issues source)     |
+| Case Engine                     | `packages/core` (`engine.ts`, `projection.ts`, `application/`)                                                          |
+| Procedure and Check Runtime     | `packages/runtime` (the five typed executors and their adapters), `packages/core` (Run orchestration and Check pinning) |
+| Local API, CLI, and Studio UI   | `apps/continuity` (the CLI and the served surface), `apps/studio` (the browser bundle)                                  |
+| State and evidence              | `packages/storage` (the ledger, the profile store, evidence, diagnostics, the lock)                                     |
+
+**No local HTTP/OpenAPI surface and no MCP surface exist**; the fifth row is a
+CLI, a written page, and a loopback server with three exact routes. **No SQLite
+projection exists**; the sixth row's read model is replay. When the package
+layout changes, a row here changes with it — that is this document's standing
+maintenance obligation, so the mapping costs no new rule.
+
 ## 2. State
 
 `.continuity/` in the consumer's own repository is the whole of Continuity's

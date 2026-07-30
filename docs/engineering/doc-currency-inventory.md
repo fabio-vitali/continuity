@@ -1,10 +1,18 @@
 # Documentation currency inventory
 
-> **Status: decisions recorded, edits owed.** Written by consolidation session
-> `C00` (2026-07-30); **`C02` executes every disposition in the table below.**
-> After `C02`, this file is the standing register: a document that states
-> something checkable about this repository is listed here with the mechanism
-> that keeps it true, or it does not state it.
+> **Status: the standing register. Every disposition is executed.** Written by
+> consolidation session `C00` (2026-07-30); executed by `C02` the same day
+> (ADR-0041). A document that states something checkable about this repository
+> is listed here with the mechanism that keeps it true, or it does not state it.
+>
+> **Two columns read differently now.** "What is wrong" is a **dated record of
+> what `C00` found**, kept so that a later reader can see what the disposition
+> answered; it is not a description of the present. "Disposition" and "Kept true
+> by" are **live**, and a session that adds a checkable claim adds a row here.
+>
+> **This file is the one maintained document the claims check exempts**, and the
+> reason is in §6: it quotes the claims it inventories, so a check that read its
+> own register would refuse the register for recording the defect.
 
 ## 1. Why this exists
 
@@ -65,8 +73,11 @@ current, wired, nor dated is the defect this inventory exists to remove.
 
 ## 4. Where the claims check lands, and what it checks
 
-**Decision: a test, not a nineteenth boundary guard.** `C02` lands it as
-`tools/self-host/doc-claims.test.ts`, inside `pnpm test:tap`.
+**Decision: a test, not a nineteenth boundary guard.** `C02` landed it as
+`tools/self-host/doc-claims.test.ts`, inside `pnpm test:tap`. (Guards were
+eighteen when this was written and are nineteen now — `C01` added one, ADR-0040
+D-D. The argument below was never about the number; it is about which instrument
+can decide the fact.)
 
 **Why a test and not a guard.** The boundary guards are a lexical scanner over
 tracked sources: they answer "does this string appear where it must not?" and
@@ -103,6 +114,27 @@ whether a diagram still depicts the system. Those are trigger work, not guard
 work, and pretending otherwise would produce a check that passes while the
 document is wrong.
 
+### 4.1 What `C02` found while implementing it
+
+Recorded here rather than left as a silence, because both are places where the
+specification above could not be held to its letter.
+
+**Assertion 6 is anchored, not scanned.** "Stated in **any** document" cannot be
+decided lexically: four sentences in this repository state a **subset** count and
+are correct — "two guards say so" (`README.md`), "Three boundary guards keep the
+other halves" (`continuity-core-spec.md:441`), "Four deferral entries are…"
+(`:877`), "twelve wording rules in one…" (`:1309`). Nothing distinguishes "three
+of the guards do X" from "there are three guards". So the check reads the two
+sentences that state the **populations** — `deferral-and-build-order-status.md`
+§4's accumulation sentence, and the operating contract's `pnpm guards`
+verification item — **by name**, and fails loudly if either is edited away.
+
+**The scanned set is wider than `docs/`.** Assertions 3 and 4 say "in `docs/`",
+and two of the ten false claims were in `packages/*/README.md` and
+`packages/*/src/index.ts`. Those are scanned too. `docs/decisions/`,
+`docs/review/`, `docs/evidence/`, `.continuity/` and **this file** are exempt,
+each for a reason ADR-0041 D-B states.
+
 ## 5. The six-component frame, reconciled
 
 `vision.md:116` and `target-architecture.md:62` name **six conceptual
@@ -132,3 +164,36 @@ it would leave both documents with a hole and would not make anything truer.
 **Why not retire the nouns**: they are the public contract. **Why not renumber
 the packages to six**: the package layout is deliberately coarse and answers to
 "what contains working code needed by the current increment", not to a diagram.
+
+## 6. Why this file is exempt from the check it specifies
+
+The §3 table **quotes the claims it inventories**: "three typed executors",
+"ten facts", "the Stage 0 **fixture** model". Those quotations are the record of
+what was wrong, and they are what makes a disposition readable a year later. A
+check that scanned this file would refuse the register for recording the defect
+the register exists to record.
+
+So `doc-claims.test.ts` exempts this one path by name, and the exemption has
+teeth in the other direction: **a claim that is only true inside this file is not
+kept true by anything.** Nothing here may be the sole statement of a live fact.
+Every row's "Kept true by" column names a mechanism that lives elsewhere — the
+check, a trigger, or removal — and where it says "Nothing", the surface is a
+dated snapshot that is deliberately not maintained.
+
+## 7. Two dispositions that moved when they were executed
+
+Both are recorded in ADR-0041; they are repeated here because this table is
+where a reader looks.
+
+**Row 6, the diagrams: the header is in `README.md` only, not in each `.mmd`.**
+The disposition asked for both. `render-manifest.json` pins each source's
+SHA-256 to the SHA-256 of the SVG rendered from it, so editing a source without
+re-rendering makes that manifest false — one true record traded for another. Re-
+rendering needs the pinned external Mermaid CLI, which a hermetic session does
+not fetch. The directory's `README.md` carries the full dated header, including
+what has changed since `1000d7f`.
+
+**Row 8, `vision.md`'s increment count: removed rather than corrected.** The
+disposition already said so, and this is the note that it happened: the sentence
+now points at `docs/decisions/README.md` and states no number, so there is
+nothing left to keep true.

@@ -1,9 +1,15 @@
 /**
- * The Procedure and Check runtime: three typed executors, the bounded TAP-subset
- * parser they rely on, the answer channels an `agent` step is answered through
- * — routed on the catalog's declared `answered_via`, never on a model id — and
- * the product-owned definitions. Executors report facts and effects; they
+ * The Procedure and Check runtime: five typed executors — `command`,
+ * `inference` (frozen alias `agent`), `check`, `delegation` and `publish` — the
+ * bounded TAP-subset parser they rely on, the answer channels an `inference`
+ * step is answered through, routed on the catalog's declared `answered_via` and
+ * never on a model id, the delegated workspace, the git and GitHub adapters,
+ * and the product-owned definitions. Executors report facts and effects; they
  * never write lifecycle state around the Case Engine.
+ *
+ * The count is checked: `tools/self-host/doc-claims.test.ts` compares every
+ * executor tally a maintained document states against the number of kinds the
+ * Procedure schema declares. This header said "three" for fourteen increments.
  */
 export {
   AgentSubmissionSource,

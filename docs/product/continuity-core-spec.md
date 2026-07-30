@@ -9,6 +9,11 @@
 > authorizes **no implementation whatsoever**. The only parts of it adopted as
 > runtime behaviour are C7 and C6's first half (§5), landed by increment 15.
 >
+> **Currency trigger** (`C02`, `doc-currency-inventory.md` row 12): every
+> increment opens this document, and §7's status sentences are recorded in
+> [`../engineering/deferral-and-build-order-status.md`](../engineering/deferral-and-build-order-status.md).
+> It is current because the loop reads it, not because anybody sweeps it.
+>
 > **What it supersedes: nothing.** It is the later read, after fourteen
 > increments, of the same target `docs/architecture/target-architecture.md`
 > describes. Where the two differ, both stand as proposals and the difference is

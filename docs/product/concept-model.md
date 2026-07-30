@@ -34,6 +34,19 @@ a human ratifies. There is no autonomous learning and no model memory.
 result, diff, artifact digest, or content-addressed evidence reference. It is an
 important supporting object, but not an additional top-level workflow.
 
+**The typed executors, named** — because this document says "a small set" and a
+reader should not have to find out where. Five ship, and the set is closed:
+`command`, `inference`, `check`, `delegation`, and `publish`. **`agent` is the
+frozen alias of `inference`**: it is the name the executor kind was born with,
+the Procedure schema still admits it so that every historical record decodes, and
+it is dispatched identically. This document used `agent` as the executor's own
+name for fourteen increments after the rename, which is why the vocabulary now
+carries a trigger of its own: **any increment that adds, renames, freezes or
+retires an executor kind opens this file** (`doc-currency-inventory.md` row 5).
+No check enforces that, and the reason is stated rather than left implicit — a
+regex over this prose would have to fight the alias, which is legitimately named
+here.
+
 ## Supporting records, not primary navigation
 
 - A **Fact** is a sourced, confidence-rated onboarding observation. Facts feed a
@@ -59,7 +72,7 @@ important supporting object, but not an additional top-level workflow.
   declaration alone, never inferred and never switched by a fallback. The core
   treats the id as opaque and never branches on it.
 - A per-step **Execution** record captures the model, effort, and a one-line
-  cheapest-adequate justification actually used for an `agent` step, plus who
+  cheapest-adequate justification actually used for an `inference` step, plus who
   selected it. A retry reuses the same Execution; escalation to more power is a
   new Run linked to its predecessor.
 - A **Context Pack** is a reusable, versioned, layered guidance library:
@@ -70,7 +83,7 @@ important supporting object, but not an additional top-level workflow.
   exemplar is often the most effective guidance (an agent replicates a validated
   implementation rather than inferring it from prose); it also drifts fastest, so its
   digest pin and a rescan diff keep it honest.
-- A **Composed Context** is the immutable context assembled for one `agent`
+- A **Composed Context** is the immutable context assembled for one `inference`
   step: the pinned Context Packs, the included source slices with size, the
   exclusions with reason, an estimated token size, and a rationale.
 
@@ -118,7 +131,7 @@ Run carries `resumes_run_id`, one hop backwards, and every record already writte
 stays exactly as true as it was. Detailed retry semantics remain an engine design
 decision for a later stage.
 
-Each `agent` step records, as structured inputs, the model and effort chosen for
+Each `inference` step records, as structured inputs, the model and effort chosen for
 it and the context composed for it. The choice follows a cheapest-adequate rule:
 start with the least costly model and effort that can do the step, and escalate
 only when needed — in particular when the output lands on an immutable record.
