@@ -6840,6 +6840,13 @@ async function runSpentGrantScenario(tarball) {
         spent.stderr.includes('authorises **one** published candidate'),
       `exit ${spent.status}: ${spent.stderr.trim()}`,
     );
+    // The rule this pins is stated, not emergent: refusals are ordered by
+    // **layer** — lockless preflight, then the run lock, then the engine — and
+    // the spent grant is a preflight refusal while the completed Case is an
+    // engine one. `docs/architecture/invariant-matrix.md` §3 is where that order
+    // is written down, and this assertion is the layer-1-before-layer-3 case of
+    // it. Ordering *within* a layer is unspecified by design; nothing here
+    // pins one.
     check(
       'the grant refusal comes first — before the completed Case is ever consulted',
       spent.status === 2 && !/completed and cannot start a Run/.test(spent.stderr),

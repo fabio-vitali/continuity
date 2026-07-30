@@ -162,11 +162,22 @@ machinery halves of entries 2 and 6 do.
 **What stays deferred is unchanged**, and firing these six does not touch it.
 The _machinery_ halves of entries 2 and 6 — leases, fences, queues, heartbeats;
 outbox, reconciliation, capability grants — keep their own observed triggers,
-exactly as §7 states. Entry 5 (the enforced sandbox) keeps its observational
-trigger. Everything else in §7 is untouched, and nothing is removed from the
-ledger. (§7 **gained** one entry in increment 24 — entry 19, the feedback Signal
-— because invariant 7 has never been demonstrated and the poll cannot
-demonstrate it. That is an addition with its own trigger, not a firing.)
+exactly as §7 states.
+
+> **Dated note, 2026-07-30 (ADR-0039 D-D).** The sentence above is now true of
+> **entry 2 only**. Entry 6's machinery half has a two-clause trigger — "the
+> first effect whose outcome was lost or double-applied, **or unattended
+> dispatch**" — and increment 30 performed an unattended dispatch. It has
+> **fired**. What is admitted is a publication-specific durable
+> claim-or-reservation and reconciliation lifecycle, in consolidation session
+> `C08`, and nothing else: the generic broker, outbox framework, dispatcher,
+> retry queue, lease, fence, capability-grant vocabulary and revocation
+> subsystem stay cut by name. Entry 2's machinery half did **not** fire, and
+> increment 30 is evidence against it. Nothing above is reworded. Entry 5 (the enforced sandbox) keeps its observational
+> trigger. Everything else in §7 is untouched, and nothing is removed from the
+> ledger. (§7 **gained** one entry in increment 24 — entry 19, the feedback Signal
+> — because invariant 7 has never been demonstrated and the poll cannot
+> demonstrate it. That is an addition with its own trigger, not a firing.)
 
 **The standing build order**, which a design session may reorder with a
 recorded reason but may not silently drop:
@@ -351,8 +362,14 @@ code on a branch  +  inc<N+1>-design.md
 - All repository mutations happen here, including the phase-section
   replacement (first commit) and any ADR status change the loop requires.
 - Commit after every green checkpoint; never leave the branch red between
-  commits. Local commits only — pushing, tagging, and pull requests always
-  require an explicit request from Fabio.
+  commits. Publishing follows §2's standing grant and nothing else: a branch
+  under `continuity/`, a pull request, and an issue carrying an ask that is
+  genuinely his, on repositories he owns; everything else — tagging, `main`, any
+  other provider write, any repository he does not own, and this repository —
+  needs his explicit request every time. (Until 2026-07-30 this bullet said
+  "local commits only" and demanded a request for every push. It contradicted
+  §2 of this same file, which narrates the revision that replaced it on
+  2026-07-28.)
 - **Resume rule:** every implementation handoff carries an "If you are
   resuming" section. A fresh session pastes the same `Run …` line, inspects
   `git log` and the checkpoint list, runs the verification chain, and

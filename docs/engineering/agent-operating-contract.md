@@ -158,9 +158,14 @@ experimental, never-deployed project, and it may be modified when a change
 serves Continuity's development. The bounds: each increment's phase section
 names the exact scope of any modification, and outside that scope the
 repository is treated exactly as read-only evidence; changes are minimal and
-consumer-plausible, committed locally in Nestfolio's own tree; pushing,
-tagging, or opening a pull request there requires Fabio's explicit request,
-exactly as it does here. The same copy rules hold either way: nothing beyond
+consumer-plausible, committed locally in Nestfolio's own tree; and publishing
+there follows the same standing grant and the same reserved acts as everywhere
+else — see "Working method" below, which is the one place that rule is stated.
+(Until 2026-07-30 this sentence said that pushing, tagging, or opening a pull
+request there required Fabio's explicit request "exactly as it does here". The
+second half was right and the first was two days out of date: the grant was
+revised on 2026-07-28 and increment 30 acted on it.) The same copy rules hold
+either way: nothing beyond
 git-tracked bytes at HEAD is ever consumed as evidence, and no path into
 either repository is ever encoded in this repository's files. This
 authorization is for a development session acting as Nestfolio's authorized
@@ -191,11 +196,20 @@ destination and build order recorded there. **Publishing is authorized in
 advance within stated bounds** (revised 2026-07-28): on repositories Fabio owns,
 a session may push a branch under the `continuity/` namespace, open a pull
 request, and create an issue carrying an ask that is genuinely his. Pushing
-`main`, tagging, any provider write beyond those two, anything on a repository
-he does not own, and **publishing this repository** each still require his
-explicit request every time. The product's own human floor is untouched by any of
-it. (Adopted 2026-07-28 by product decision; publishing clause revised the same
-day.)
+`main` or any default or protected branch, tagging, any provider write beyond
+those three, anything on a repository he does not own, and **publishing this
+repository** each still require his explicit request every time. The product's
+own human floor is untouched by any of it. (Adopted 2026-07-28 by product
+decision; publishing clause revised the same day.)
+
+**This paragraph is the only statement of that rule in this contract**, and the
+authority behind it is `development-loop.md` §2's "Publishing, revised
+2026-07-28", which carries the owner's own words. Two sentences elsewhere in this
+file contradicted it until 2026-07-30 and were corrected then, without changing
+the grant: a stale clause in the Nestfolio paragraph above, and an unconditional
+prohibition below. A **phase section may narrow this grant and never widen it** —
+the consolidation program narrows it to nothing, which is a scope choice and not
+a revision.
 
 Before editing:
 
@@ -220,10 +234,15 @@ While editing:
 Do not delete, overwrite, or rewrite user work to make validation pass. Never
 use destructive repository commands such as `git reset --hard`.
 
-Do not create a commit, tag, release, pull request, or push unless the human
-explicitly requests that change or the current phase section authorizes it.
-Pushing, tagging, and opening pull requests always require an explicit human
-request, whatever the phase section says about local commits.
+Do not create a commit, tag, release, pull request, or push unless the standing
+publishing grant above covers it, the human explicitly requests it, or the
+current phase section authorizes it. **Tagging, releasing, pushing a default or
+protected branch, and publishing this repository are outside that grant and
+always require an explicit human request**, whatever the phase section says about
+local commits. (Until 2026-07-30 this paragraph made the same demand of every
+push and every pull request. That sentence predated the 2026-07-28 revision and
+had become dead text a literal-minded session could still obey; the grant is
+stated once, above.)
 
 ## Verification and reporting
 

@@ -217,13 +217,71 @@ _(recorded in checkpoint 6 of this session)_
 
 _(recorded in checkpoint 6 of this session)_
 
-## D-H. Refusal precedence is stated, once
+## D-H. Refusal precedence is stated, once — by layer, and only by layer
 
-_(recorded in checkpoint 4 of this session)_
+**The problem.** Increment 30 discovered on a real machine that the spent-grant
+refusal precedes the completed-Case refusal — the inverse of what the design had
+predicted — and pinned the discovery with a negative regex over stderr
+(`run-consumer-test.mjs:6843-6847`). A behaviour nobody had stated was being
+defended by a test that had found it. That is the shape of defect this program
+exists to remove: the apparatus ends up defending an emergent property, and the
+next reader cannot tell an intention from an accident.
 
-## D-I. The publishing permission, reconciled
+**The decision.** Refusal precedence **is specified between layers and
+unspecified within a layer**, and both halves are now written down in
+[`docs/architecture/invariant-matrix.md` §3](../architecture/invariant-matrix.md):
 
-_(recorded in checkpoint 4 of this session)_
+1. the **lockless application preflight** — everything judgeable without a lock,
+   including `preflightPublish` and the spent grant — exit 2, nothing appended,
+   the provider not contacted;
+2. the **run lock**, taken inside the first write session and after that
+   session's sweep — exit 3, nothing beyond the sweep;
+3. the **engine**, inside the write session — a completed Case refuses a Run at
+   exit 2, nothing beyond the sweep.
+
+**Why that is the right rule rather than a description.** The order is a
+consequence of lock topology and it is deliberate: _a refusal that waits for a
+lock is a refusal that made somebody wait for nothing_ (`runs.ts:514-518`,
+ADR-0030 D-E). Increment 30's observation was not a surprise about behaviour; it
+was a surprise about a document. Within layer 1 the refusals are independent
+judgments over one lockless read, running in source order, and **no surface
+promises which of two independently-failing preflights speaks first** — pinning
+one would pin an implementation detail.
+
+**What changed in code:** one comment. The assertion's logic, its description and
+its position are byte-identical, and it now points at the statement instead of
+standing in for it. This is the only source edit `C00` makes.
+
+## D-I. The publishing permission, reconciled at four sites
+
+**The defect, verified before it was corrected** (baseline inventory §1). The
+operative grant — a session may push a `continuity/` branch, open a pull request,
+and create an issue on repositories the owner owns — was revised on 2026-07-28 and
+acted on twice for real. Three texts still said the opposite:
+`agent-operating-contract.md:223-226` demanded an explicit request for **every**
+push and pull request; `:161-163` said the same of Nestfolio "exactly as it does
+here"; and `development-loop.md:353-355` repeated it while §2 of that same file
+narrated the revision that replaced it.
+
+**The decision: one statement, three corrections, and no change to the grant.**
+The operating contract's "Working method" paragraph is **the only place the rule
+is stated**, and it now says so; the other two sites point at it, each carrying a
+dated sentence saying what it used to say and why that was wrong. The development
+loop's bullet states the same rule in the same terms, because a session reads
+that file for cadence and would otherwise find the contradiction there.
+
+**Two things this deliberately does not do.** It does not widen the grant: what
+was reserved to the owner's explicit request stays reserved, and the corrected
+paragraph names it in full — tagging, releasing, a default or protected branch,
+and publishing this repository. And it does not weaken the phase mechanism: **a
+phase section may narrow the grant and never widen it**, which is exactly what the
+consolidation program does when it narrows it to nothing.
+
+**One drafting slip corrected in passing.** The grant paragraph summarized three
+authorized acts and then reserved "any provider write beyond those **two**". The
+source (`development-loop.md` §2) authorizes three, and the summary now says
+three. This changes no authority; it removes an arithmetic that a careful reader
+would have had to resolve against the source.
 
 ## Consequences
 
