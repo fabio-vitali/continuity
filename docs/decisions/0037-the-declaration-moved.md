@@ -1,6 +1,7 @@
 # ADR-0037: The Declaration Moved — a Record, an Authority, and the Difference
 
-- Status: **Proposed** (2026-07-30, awaiting the increment-29 completion report)
+- Status: **Accepted** (2026-07-30; Fabio approved the increment-29 completion
+  report and started increment 30, which is his "go")
 - Date: 2026-07-30
 - Scope: increment 29 — **not a build-order step.** Step 8, resuming a delegated
   Run, stays **blocked** by name, its wording untouched and its three refused
