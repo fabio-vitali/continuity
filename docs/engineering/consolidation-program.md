@@ -95,23 +95,23 @@ finding by name in its own ADR; this table is updated in the same commit.
 
 ## 2. Program status
 
-| Session                                                        | Branch                                  | State           | Accepted commit |
-| -------------------------------------------------------------- | --------------------------------------- | --------------- | --------------- |
-| `C00` Activate consolidation and settle boundaries             | `consolidation/00-activate`             | **in progress** | —               |
-| `C01` Scenario engine under both ladders                       | `consolidation/01-scenario-engine`      | not started     | —               |
-| `C02` Documentation currency and single-sourcing               | `consolidation/02-currency`             | not started     | —               |
-| `C03` Pure Profile resolution and command-scoped `ReadSession` | `consolidation/03-read-session`         | not started     | —               |
-| `C04` Atomic Studio snapshot                                   | `consolidation/04-studio-snapshot`      | not started     | —               |
-| `C05` Resolved Run authority and `run.started` linearization   | `consolidation/05-run-authority`        | not started     | —               |
-| `C06` Compile Procedures into one closed execution plan        | `consolidation/06-procedure-compiler`   | not started     | —               |
-| `C07` Durable delegated candidate artifact                     | `consolidation/07-durable-candidate`    | not started     | —               |
-| `C08` Durable publication reconciliation                       | `consolidation/08-publication-recovery` | not started     | —               |
-| `C09` Delegated and publishing continuation                    | `consolidation/09-delegated-resume`     | not started     | —               |
-| `C10` Capability-shaped boundaries and closed handlers         | `consolidation/10-capabilities`         | not started     | —               |
-| `C11` Typed explanations                                       | `consolidation/11-typed-explanations`   | not started     | —               |
-| `C12` Shared registries and reviewed-artifact mechanics        | `consolidation/12-shared-mechanics`     | not started     | —               |
-| `C13` Verification lanes and property repair                   | `consolidation/13-validation`           | not started     | —               |
-| `C14` Whole-system closing audit and queue reopening           | `consolidation/14-close`                | not started     | —               |
+| Session                                                        | Branch                                  | State                                                                                                                                   | Accepted commit                                                 |
+| -------------------------------------------------------------- | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `C00` Activate consolidation and settle boundaries             | `consolidation/00-activate`             | **complete 2026-07-30**, pending owner acceptance; `pnpm verify` green by exit code, 683 consumer assertions, no contract version moved | the tip of that branch — `C01`'s handoff names the exact commit |
+| `C01` Scenario engine under both ladders                       | `consolidation/01-scenario-engine`      | not started                                                                                                                             | —                                                               |
+| `C02` Documentation currency and single-sourcing               | `consolidation/02-currency`             | not started                                                                                                                             | —                                                               |
+| `C03` Pure Profile resolution and command-scoped `ReadSession` | `consolidation/03-read-session`         | not started                                                                                                                             | —                                                               |
+| `C04` Atomic Studio snapshot                                   | `consolidation/04-studio-snapshot`      | not started                                                                                                                             | —                                                               |
+| `C05` Resolved Run authority and `run.started` linearization   | `consolidation/05-run-authority`        | not started                                                                                                                             | —                                                               |
+| `C06` Compile Procedures into one closed execution plan        | `consolidation/06-procedure-compiler`   | not started                                                                                                                             | —                                                               |
+| `C07` Durable delegated candidate artifact                     | `consolidation/07-durable-candidate`    | not started                                                                                                                             | —                                                               |
+| `C08` Durable publication reconciliation                       | `consolidation/08-publication-recovery` | not started                                                                                                                             | —                                                               |
+| `C09` Delegated and publishing continuation                    | `consolidation/09-delegated-resume`     | not started                                                                                                                             | —                                                               |
+| `C10` Capability-shaped boundaries and closed handlers         | `consolidation/10-capabilities`         | not started                                                                                                                             | —                                                               |
+| `C11` Typed explanations                                       | `consolidation/11-typed-explanations`   | not started                                                                                                                             | —                                                               |
+| `C12` Shared registries and reviewed-artifact mechanics        | `consolidation/12-shared-mechanics`     | not started                                                                                                                             | —                                                               |
+| `C13` Verification lanes and property repair                   | `consolidation/13-validation`           | not started                                                                                                                             | —                                                               |
+| `C14` Whole-system closing audit and queue reopening           | `consolidation/14-close`                | not started                                                                                                                             | —                                                               |
 
 Each session updates this table in its own closing commit: its state, and the
 commit its successor starts from.
