@@ -170,10 +170,15 @@ export function resolveAcceptedProfile(
 
 /**
  * Whether the bytes on disk are a revision this project accepted **earlier**,
- * beside an acceptance whose own bytes are on the record. Both halves matter:
- * the first tells an interrupted write apart from a hand edit, and the second
- * is what makes the accepted revision reconstructible at all — the one
- * first-epoch acceptance each repository recorded carried a digest and no
+ * beside an acceptance whose own bytes are on the record.
+ *
+ * Three clauses, and all three are load-bearing. The bytes are **not** the
+ * accepted ones — a current file is nothing to finish, and a predicate that
+ * omitted this would have every write session rewrite an intact file and warn
+ * about it. They match some **earlier** accepted digest, which is what tells an
+ * interrupted write apart from a hand edit. And the acceptance carries its own
+ * bytes, which is what makes the accepted revision reconstructible at all — the
+ * one first-epoch acceptance each repository recorded carried a digest and no
  * bytes, and for it the completion rule has never applied.
  */
 export function isInterruptedMaterialization(
@@ -183,8 +188,10 @@ export function isInterruptedMaterialization(
 ): boolean {
   const accepted = state.profile;
   if (!accepted?.profile) return false;
+  const digest = profileDigest(ports, onDisk);
   return (
-    state.acceptedProfileDigests.has(profileDigest(ports, onDisk)) &&
+    digest !== accepted.digest &&
+    state.acceptedProfileDigests.has(digest) &&
     profileDigest(ports, accepted.profile) === accepted.digest
   );
 }

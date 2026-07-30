@@ -490,6 +490,38 @@ describe('C03: a command answers from one moment', () => {
     expect(ledger.lastSeq).toBe(ledger.eventCount);
   });
 
+  /**
+   * The completion is owed only to a file that is behind. A write session over
+   * an intact materialization writes nothing and says nothing — without this,
+   * every write command would rewrite an untouched file and warn about it, and
+   * the demo's narration is where that showed up.
+   */
+  it('does not rewrite an intact materialization, and does not warn about one', async () => {
+    const warnings: string[] = [];
+    const walked = await walkedProject();
+    const store = walked.ports.profiles as InMemoryProfileStore;
+    let writes = 0;
+    const ports: ApplicationPorts = {
+      ...walked.ports,
+      warn: (message: string) => warnings.push(message),
+      profiles: {
+        read: () => store.read(),
+        exists: () => store.exists(),
+        write: async (profile) => {
+          writes += 1;
+          await store.write(profile);
+        },
+      },
+    };
+
+    await submitSignal(ports, TEST_ENVELOPE, {
+      envelope: { ...SIGNAL_ENVELOPE, id: 'SIG-1048' },
+    });
+
+    expect(writes).toBe(0);
+    expect(warnings).toEqual([]);
+  });
+
   it('answers nothing after the command that opened it has finished', async () => {
     const walked = await walkedProject();
     const escaped = await withReadSession(walked.ports, async (session) => session);
