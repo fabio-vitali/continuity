@@ -4763,6 +4763,301 @@ function playSelfRescan(tarball) {
   disposeConsumer(host);
 }
 
+/**
+ * Scenario Y — nobody was there (ADR-0038 D-O).
+ *
+ * Scenario R showed that a run no longer holds the whole project, which is what
+ * made an unattended line safe. Nobody had ever written one. This scenario is
+ * about what changes when somebody does — and the answer is **nothing about what
+ * Continuity may do**, which is the point rather than a disappointment.
+ *
+ * Five things can be narrated and all five are: the line itself, printed as
+ * text; what the person did **before** they walked away, because that is where
+ * the floor is; what the record says afterwards and what it deliberately does
+ * **not** say about who was present; what a second firing found while the work
+ * was still going; and what a firing that finds nothing costs the record, which
+ * is the increment's own finding and is not zero.
+ */
+async function playScenarioY(tarball) {
+  const consumer = prepareConsumer('demo-y', null);
+  const rendezvous = mkdtempSync(join(tmpdir(), 'continuity-demo-unwatched-'));
+  const running = join(rendezvous, 'running');
+  const release = join(rendezvous, 'release');
+
+  mkdirSync(join(consumer, 'tools'), { recursive: true });
+  writeFileSync(
+    join(consumer, 'tools', 'slow-suite.mjs'),
+    rendezvousSuiteScript(rendezvous),
+    'utf8',
+  );
+  const manifest = JSON.parse(readFileSync(join(consumer, 'package.json'), 'utf8'));
+  manifest.scripts.test = 'node tools/slow-suite.mjs';
+  writeFileSync(join(consumer, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+
+  gitInit(consumer, 'tiny-orders fixture, with a suite that waits to be released');
+  const cli = installPackedArtifact(consumer, tarball);
+  const cliBin = join(consumer, 'node_modules', '.bin', 'continuity');
+
+  const TOKEN = `${['github', 'pat', '11DEMOUNWATCHED'].join('_')}${'0123456789'.repeat(4)}`;
+  const tracker = await startFixtureTracker({
+    container: TRACKER_CONTAINER,
+    page: TRACKER_ISSUES.map((issue) => fixtureIssue({ ...issue, container: TRACKER_CONTAINER })),
+  });
+  const pollEnv = {
+    CONTINUITY_GITHUB_TOKEN: TOKEN,
+    GITHUB_TOKEN: '',
+    CONTINUITY_GITHUB_API_BASE: tracker.apiBase,
+  };
+  const ledgerFile = join(consumer, '.continuity', 'ledger', 'events.jsonl');
+  const events = () => ledgerEvents(readFileSync(ledgerFile, 'utf8'));
+
+  try {
+    cli(['init', '--accept', '--reason', 'reviewed-and-accepted']);
+
+    // ── The two firings of a line that finds nothing new.
+    const firstPoll = cli(['poll', TRACKER_CONTAINER, '--format', 'json'], { env: pollEnv });
+    const eventsBeforeSecond = events().length;
+    const secondPoll = cli(['poll', TRACKER_CONTAINER, '--format', 'json'], { env: pollEnv });
+    const wrote = events().slice(eventsBeforeSecond);
+    const firstCounts = firstPoll.stdout ? JSON.parse(firstPoll.stdout) : {};
+    const secondCounts = secondPoll.stdout ? JSON.parse(secondPoll.stdout) : {};
+
+    // ── The human floor, which happens before the line ever fires.
+    const signalId = JSON.parse(
+      cli(['signal', 'submit', '-', '--format', 'json'], {
+        input: JSON.stringify(SIGNAL_ENVELOPE),
+      }).stdout,
+    ).signal.signal_id;
+    const caseId = JSON.parse(
+      cli([
+        'case',
+        'open',
+        '--from-signal',
+        signalId,
+        '--title',
+        CASE.title,
+        '--outcome',
+        CASE.outcome,
+        '--condition',
+        CASE.condition,
+        '--check',
+        CASE.check,
+        ...CASE.params.flatMap((param) => ['--param', param]),
+        '--format',
+        'json',
+      ]).stdout,
+    ).case.case_id;
+    const acceptance = cli(['case', 'accept', caseId, '--reason', 'outcome-agreed']);
+
+    // ── And then nobody is there. The line fires; the same line fires again
+    //    while the work is still going; and it fires once more after the Case
+    //    has closed, which it will keep doing forever.
+    const started = startAndDoNotWait(
+      cliBin,
+      [
+        'run',
+        'start',
+        '--case',
+        caseId,
+        '--procedure',
+        CASE.procedure,
+        '--actor',
+        'schedule:launchd',
+      ],
+      { cwd: consumer },
+    );
+    await waitForFile(running, { what: "the run's declared test command to start" });
+    const whileRunning = cli([
+      'run',
+      'start',
+      '--case',
+      caseId,
+      '--procedure',
+      CASE.procedure,
+      '--actor',
+      'schedule:launchd',
+    ]);
+    writeFileSync(release, 'go', 'utf8');
+    const finished = await started.settled;
+    const eventsBeforeClosed = events().length;
+    const afterClosed = cli([
+      'run',
+      'start',
+      '--case',
+      caseId,
+      '--procedure',
+      CASE.procedure,
+      '--actor',
+      'schedule:launchd',
+    ]);
+    const recordedActor = events().find((event) => event.type === 'run.started')?.data?.run
+      ?.started_by;
+
+    say();
+    say('── Scenario Y — nobody was there');
+    say();
+    say(
+      wrap(
+        'Everything in this demonstration so far was typed by a person who then waited to see ' +
+          'what happened. This one was not. The three commands below were started by a line in ' +
+          'a scheduler, on a machine with nobody logged in front of it, and the first honest ' +
+          'thing to say is the same one scenario R said: **Continuity automates nothing.** It ' +
+          'has no scheduler of its own, it did not write the line, it cannot read the line, and ' +
+          'it does not know a line exists.',
+        '  ',
+      ),
+    );
+    say();
+    say('  The line is yours. It looks like this, and this is the whole of it:');
+    say();
+    say('    */30 * * * *  cd /path/to/your/project \\');
+    say('        && continuity run start --case <case-id> \\');
+    say('             --procedure <recipe>@<version> --actor schedule:launchd');
+    say();
+    say(
+      wrap(
+        'Note what is in it: the Case and the recipe, both named by you. Nothing in Continuity ' +
+          'picks either one. A product that picked would be deciding what work to start, and ' +
+          'that is the one thing it is built not to do.',
+        '    ',
+      ),
+    );
+    say();
+    say(
+      wrap(
+        '**Where the person was.** Before any of this, somebody read what the Case says done ' +
+          'means and agreed to it, in one command:',
+        '  ',
+      ),
+    );
+    say();
+    for (const line of acceptance.stdout.split('\n').slice(0, 3)) {
+      if (line.trim()) say(`    ${line}`);
+    }
+    say();
+    say(
+      wrap(
+        'That is the floor, and it did not move — it happened **earlier**, which is where it ' +
+          'always was. A scheduler starts work that a person already agreed to. It cannot agree ' +
+          'to anything itself, and being unattended grants it nothing at all.',
+        '    ',
+      ),
+    );
+    say();
+    say(
+      wrap(
+        '**What the record says about who started it.** You can write whatever you like in the ' +
+          'line, and Continuity writes down exactly that:',
+        '  ',
+      ),
+    );
+    say();
+    say(`    started by: ${recordedActor}`);
+    say();
+    say(
+      wrap(
+        'And here is what it does **not** say: that nobody was watching. There is no field for ' +
+          'it, no badge for it, and no sentence about it anywhere — because Continuity cannot ' +
+          'see whether a person is in the room, and a guess dressed up as a fact is the thing ' +
+          'this product refuses everywhere else. The name above is a claim you typed. Anything ' +
+          'that can run the command can type any name, and every screen that shows one says so.',
+        '    ',
+      ),
+    );
+    say();
+    say('  **The same line, fired again while the work was still going:**');
+    say();
+    for (const line of whileRunning.stderr.split('\n').slice(0, 3)) {
+      if (line.trim()) say(`    ${line}`);
+    }
+    say();
+    say(
+      wrap(
+        '"Not now" is the right and complete answer: the work that second firing wanted was ' +
+          'already being done. Nobody was kept from anything — ordinary commands were not ' +
+          'blocked at all, which is what scenario R was about — and nothing was written down.',
+        '    ',
+      ),
+    );
+    say();
+    say('  **And once more, after the Case had closed:**');
+    say();
+    for (const line of afterClosed.stderr.split('\n').slice(0, 2)) {
+      if (line.trim()) say(`    ${line}`);
+    }
+    say();
+    say(
+      wrap(
+        'It will print that forever, every half hour, and record nothing each time. Deleting ' +
+          'the line is your job. Continuity will not remind you, because noticing would mean ' +
+          'reading your scheduler, and it does not do that.',
+        '    ',
+      ),
+    );
+    say();
+    say(
+      wrap(
+        '**The part nobody had said out loud, and it is the finding of this increment.** A ' +
+          'firing that finds nothing new is not free. Twice above, the same two asks were read ' +
+          'from the tracker:',
+        '  ',
+      ),
+    );
+    say();
+    say(
+      `    first firing:  recorded ${firstCounts.recorded}, remembered ${firstCounts.remembered}`,
+    );
+    say(
+      `    second firing: recorded ${secondCounts.recorded}, remembered ${secondCounts.remembered}`,
+    );
+    say(`    and the second firing wrote ${wrote.length} lines into the record all the same.`);
+    say();
+    say(
+      wrap(
+        'Remembering an ask is an observation, and this product writes down what it observed — ' +
+          'it is what lets you check later why nothing was added. Nothing here is changed: a ' +
+          'record that went quiet because the news was boring would be a record choosing what ' +
+          'to tell you. But it means the file grows every time your line fires, whether or not ' +
+          'anything happened, and **choosing an interval is choosing a growth rate.** That is ' +
+          'yours to decide, and now the product says so instead of leaving you to find out.',
+        '    ',
+      ),
+    );
+
+    expect('scenario Y: the first firing recorded the asks it found', firstCounts.recorded === 2);
+    expect(
+      'scenario Y: the second firing found nothing new and still succeeded',
+      secondPoll.status === 0 && secondCounts.recorded === 0 && secondCounts.remembered === 2,
+    );
+    expect(
+      'scenario Y: the firing that found nothing new still wrote one event per ask',
+      wrote.length === 2 && wrote.every((event) => event.type === 'signal.deduplicated'),
+    );
+    expect(
+      'scenario Y: the run a line started carries the string the line typed',
+      recordedActor === 'schedule:launchd',
+    );
+    expect('scenario Y: the run a line started verified', finished.status === 0);
+    expect(
+      'scenario Y: the same line fired again during the run refuses at exit 3',
+      whileRunning.status === 3,
+    );
+    expect(
+      'scenario Y: the same line fired after the Case closed refuses at exit 2 and records nothing',
+      afterClosed.status === 2 && events().length === eventsBeforeClosed,
+    );
+    expect(
+      'scenario Y writes nothing outside .continuity/ in the project’s own tree',
+      porcelain(consumer, { expand: true }).every((path) => path.startsWith('.continuity')),
+    );
+  } finally {
+    writeFileSync(release, 'go', 'utf8');
+    tracker.stop();
+    rmSync(rendezvous, { recursive: true, force: true });
+    disposeConsumer(consumer);
+  }
+}
+
 const { tarball, packDir, version } = packArtifact();
 try {
   say(`Continuity ${version} — a demonstration, in Observe mode.`);
@@ -4798,10 +5093,11 @@ try {
   playScenarioV(tarball);
   await playScenarioW(tarball);
   playScenarioX(tarball);
+  await playScenarioY(tarball);
   playSelfRescan(tarball);
 
   say();
-  say('── All twenty-four endings wrote nothing outside .continuity/.');
+  say('── All twenty-five endings wrote nothing outside .continuity/.');
   say(
     wrap(
       'A command that exits successfully is not a finished job, and neither is a confident ' +
@@ -5075,7 +5371,7 @@ try {
   );
   say(
     wrap(
-      'Scenario X is the newest, and it is about a distinction the product had never drawn. ' +
+      'Scenario X is about a distinction the product had never drawn. ' +
         'Continuity holds two kinds of thing about a project: what it READ in the project’s own ' +
         'package.json when somebody agreed to it, and what it RUNS. On screen they looked the ' +
         'same, and they do not behave alike at all. A project can change what its own declared ' +
@@ -5086,8 +5382,25 @@ try {
         'command changes what every recipe already accepted here will run at its next job, with ' +
         'no recipe re-approved. The product now says which of the two you are agreeing to. Say ' +
         'the honest half in the same breath: **that is a sentence, not a guard.** Nothing ' +
-        'watches, nothing runs on a timer, and Continuity will never tell you a fact has gone ' +
-        'stale — it cannot know without re-reading, and re-reading is the command itself.',
+        'watches, nothing in the product decides to look, and Continuity will never tell you a ' +
+        'fact has gone stale — it cannot know without re-reading, and re-reading is the command ' +
+        'itself.',
+      '   ',
+    ),
+  );
+  say(
+    wrap(
+      'Scenario Y is the newest, and it is the first one nobody watched. Everything a scheduler ' +
+        'needs has been in place for eight versions, and until now no scheduler had ever called ' +
+        'it: every job in every record was started by a person at a keyboard. Now one was not. ' +
+        'What changed is deliberately nothing — being unattended grants Continuity no permission ' +
+        'it did not already have, the person still agreed to the work first, and the product ' +
+        'still says nothing whatsoever about whether anybody was in the room, because it cannot ' +
+        'know. Say the honest half in the same breath, because it is the finding: **a line that ' +
+        'finds nothing still writes.** Every firing that sees the same asks again writes down ' +
+        'that it saw them, into a file with no size limit — which is right, because a record ' +
+        'that skipped the boring news would be a record choosing what to tell you, and it means ' +
+        'the interval you pick is a growth rate you are picking too.',
       '   ',
     ),
   );
