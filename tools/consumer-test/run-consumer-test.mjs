@@ -150,6 +150,12 @@ import {
   FORBIDDEN_CLAIMS,
   findForbiddenClaims,
 } from '../../packages/contracts/src/runtime/studio-wording.ts';
+// What the served page may not do is one sentence, in the bundle that renders
+// it, and both this ladder and the CLI banner read it from there (ADR-0041 D-G).
+import {
+  SERVED_SURFACE_CAN,
+  SERVED_SURFACE_CANNOT,
+} from '../../packages/contracts/src/studio-capability.ts';
 
 const KEEP = process.env['CONTINUITY_KEEP_FIXTURE'] === '1';
 
@@ -4173,10 +4179,15 @@ async function runSecondWriterScenario(tarball) {
       /^http:\/\/127\.0\.0\.1:[1-9][0-9]{2,}\/\?k=[0-9a-f]{64}$/.test(link),
       link.replace(/k=[0-9a-f]+/, 'k=<token>'),
     );
+    // The refusals are one constant, shared with the page that renders them
+    // (ADR-0041 D-G). The banner wraps, so the comparison is over the banner
+    // with its own line breaks flattened — the words are the claim, the column
+    // is not.
+    const bannerText = server.text().replace(/\s+/g, ' ');
     check(
       'the banner names the one act it can record, and the acts it cannot',
-      /cannot start a Run/.test(server.text()) &&
-        /cannot authorise\s+anything outside this machine/.test(server.text()) &&
+      bannerText.includes(SERVED_SURFACE_CAN) &&
+        bannerText.includes(SERVED_SURFACE_CANNOT) &&
         /human:the-operator/.test(server.text()),
       server.text().replace(/k=[0-9a-f]+/, 'k=<token>'),
     );

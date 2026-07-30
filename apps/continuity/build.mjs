@@ -66,6 +66,9 @@ const result = await build({
   minify: false,
   metafile: true,
   alias: {
+    '@continuity/contracts/studio-capability': source(
+      'packages/contracts/src/studio-capability.ts',
+    ),
     '@continuity/contracts/runtime': source('packages/contracts/src/runtime/index.ts'),
     '@continuity/contracts': source('packages/contracts/src/index.ts'),
     '@continuity/core': source('packages/core/src/index.ts'),

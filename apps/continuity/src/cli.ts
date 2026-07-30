@@ -44,6 +44,11 @@ import {
   projectProcedureFile,
 } from '@continuity/storage';
 
+// The one sentence about what the served page may do lives in the bundle that
+// renders it, and the banner quotes it (ADR-0041 D-G). It is a dependency-free
+// leaf: the CLI gains a string, not a module graph.
+import { SERVED_SURFACE_CAN, SERVED_SURFACE_CANNOT } from '@continuity/contracts/studio-capability';
+
 import { parseArguments, type Command, type GlobalOptions } from './args.js';
 import { compose, type Composition } from './composition.js';
 import {
@@ -325,6 +330,31 @@ function defaultDependencies(): CliDependencies {
   };
 }
 
+/** The column the banner's hand-written lines are already broken at. */
+const BANNER_WIDTH = 95;
+
+/**
+ * Break a composed sentence at the banner's own column.
+ *
+ * The capability sentence is assembled from a shared constant (ADR-0041 D-G), so
+ * its line breaks are computed rather than typed. Everything else in the banner
+ * stays hand-wrapped exactly as it was.
+ */
+function wrapped(sentence: string, width = BANNER_WIDTH): string {
+  const lines: string[] = [];
+  let line = '';
+  for (const word of sentence.split(' ')) {
+    if (line.length === 0) line = word;
+    else if (`${line} ${word}`.length <= width) line = `${line} ${word}`;
+    else {
+      lines.push(line);
+      line = word;
+    }
+  }
+  if (line.length > 0) lines.push(line);
+  return lines.join('\n');
+}
+
 /**
  * What the operator's own console says while the page is being served. It names
  * the one thing the page can record and the things it cannot, because a surface
@@ -338,10 +368,11 @@ function servedBanner(url: string, actor: string, awaiting: number): string {
     'restart of this command.\n\n' +
     'This is a foreground process. It writes no file, it listens on the loopback interface\n' +
     'only, and it ends when you stop it with Ctrl-C.\n\n' +
-    'The page can record exactly one thing: the Decision that accepts a Case you have read,\n' +
-    `as ${actor} — a display claim, not an identity. It cannot start a Run, cannot authorise\n` +
-    'anything outside this machine, and cannot accept a Procedure, a Brief or a Profile.\n' +
-    'Those stay lines you type here, and the page prints them for you to type.\n\n' +
+    `${wrapped(
+      `The page can record exactly one thing: ${SERVED_SURFACE_CAN}, as ${actor} — a display ` +
+        `claim, not an identity. It ${SERVED_SURFACE_CANNOT}. Those stay lines you type here, ` +
+        'and the page prints them for you to type.',
+    )}\n\n` +
     `${awaiting} ${awaiting === 1 ? 'thing awaits' : 'things await'} a person in this record.\n`
   );
 }

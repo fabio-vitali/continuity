@@ -62,6 +62,12 @@ export default defineConfig({
   plugins: [react(), realRecordsInDevelopment()],
   resolve: {
     alias: {
+      // The one **value** the bundle imports from a package: the sentence the
+      // page and the CLI banner both state (ADR-0041 D-G). Its own subpath,
+      // so nothing else in `@continuity/contracts` is pulled in with it.
+      '@continuity/contracts/studio-capability': source(
+        '../../packages/contracts/src/studio-capability.ts',
+      ),
       '@continuity/contracts/runtime': source('../../packages/contracts/src/runtime/index.ts'),
       '@continuity/contracts': source('../../packages/contracts/src/index.ts'),
       // The component tests build their inputs with the real engine, and they

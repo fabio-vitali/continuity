@@ -11,6 +11,10 @@
     "./runtime": {
       "types": "./src/runtime/index.ts",
       "default": "./dist/runtime/index.js"
+    },
+    "./studio-capability": {
+      "types": "./src/studio-capability.ts",
+      "default": "./dist/studio-capability.js"
     }
   },
   "files": [

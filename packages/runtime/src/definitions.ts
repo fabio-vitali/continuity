@@ -6,7 +6,12 @@ import type {
   ProcedureDefinition,
   ProcedureDefinitionJson,
 } from '@continuity/contracts/runtime';
-import { assertRecord, canonicalJson, toDomain } from '@continuity/contracts/runtime';
+import {
+  assertRecord,
+  canonicalJson,
+  isInferenceStep,
+  toDomain,
+} from '@continuity/contracts/runtime';
 import { UsageError, type DefinitionSourcePort, type ResolvedDefinition } from '@continuity/core';
 
 import modelCatalog from '../models/model-catalog.1.2.0.json' with { type: 'json' };
@@ -51,7 +56,7 @@ export function assertModelsAreCatalogued(
   catalog: ModelCatalog,
 ): void {
   for (const step of procedure.steps) {
-    if (step.executor !== 'inference' && step.executor !== 'agent') continue;
+    if (!isInferenceStep(step)) continue;
     const selections = [
       { field: 'model', selection: step.model },
       ...(step.requested ? [{ field: 'requested', selection: step.requested }] : []),

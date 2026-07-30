@@ -1,5 +1,7 @@
 import type { StudioSnapshot, StudioSurface } from '@continuity/contracts/runtime';
 
+import { SERVED_SURFACE_CAN, SERVED_SURFACE_CANNOT } from '@continuity/contracts/studio-capability';
+
 import { CasesView } from './views/CasesView';
 import { ProjectView } from './views/ProjectView';
 import { RunsView } from './views/RunsView';
@@ -76,10 +78,9 @@ export default function App({
 
       <p className="snapshot-note snapshot-note--authority">
         {served
-          ? 'This page can record one thing: the Decision that accepts a Case you have read. It ' +
-            'cannot start a Run, cannot authorise an effect outside this machine, and cannot ' +
-            'accept a Procedure, a Brief or a Profile. Where the record shows one of those ' +
-            'awaiting you, the line you would type is printed for you to type at a terminal.'
+          ? `This page can record one thing: ${SERVED_SURFACE_CAN}. It ${SERVED_SURFACE_CANNOT}. ` +
+            'Where the record shows one of those awaiting you, the line you would type is ' +
+            'printed for you to type at a terminal.'
           : 'This page reads the record and changes nothing: it records no Decision, starts no ' +
             'Run, and has no control that could. Where the record shows something awaiting a ' +
             'person, the line that would record it is printed for that person to type.'}

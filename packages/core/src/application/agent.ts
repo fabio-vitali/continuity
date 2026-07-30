@@ -5,7 +5,12 @@ import type {
   ModelSelection,
   ProcedureAgentStep,
 } from '@continuity/contracts/runtime';
-import { SchemaValidationError, toRecord, validateRecord } from '@continuity/contracts/runtime';
+import {
+  isInferenceStep,
+  SchemaValidationError,
+  toRecord,
+  validateRecord,
+} from '@continuity/contracts/runtime';
 
 import { UsageError } from '../errors.js';
 import type { ApplicationPorts } from '../ports.js';
@@ -66,11 +71,9 @@ export interface InferenceBriefResult {
 function agentSteps(steps: readonly { executor: string }[]): ProcedureAgentStep[] {
   // `agent` is the frozen deprecated spelling of `inference`, dispatched
   // identically (ADR-0024 D-E). It exists so one digest-pinned artifact keeps
-  // loading, and for no other reason.
-  return steps.filter(
-    (step): step is ProcedureAgentStep =>
-      step.executor === 'inference' || step.executor === 'agent',
-  );
+  // loading, and for no other reason — and the comparison lives in one place
+  // (ADR-0041 D-H) so a sixth site cannot spell it differently.
+  return steps.filter((step): step is ProcedureAgentStep => isInferenceStep(step));
 }
 
 export async function inferenceBrief(

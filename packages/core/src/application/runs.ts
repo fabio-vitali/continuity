@@ -20,6 +20,7 @@ import type {
 import {
   boundedReasonCode,
   canonicalJson,
+  isInferenceStep,
   SchemaValidationError,
   toRecord,
   validateRecord,
@@ -1351,7 +1352,7 @@ export async function startRunCommand(
             continue;
           }
 
-          if (step.executor === 'inference' || step.executor === 'agent') {
+          if (isInferenceStep(step)) {
             // **The one thing a continuation carries** (ADR-0034 D-D). The
             // answer is on the record, whole and schema-validated, so this step
             // is replayed rather than asked — always, and not only when the

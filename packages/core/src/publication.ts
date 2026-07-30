@@ -20,9 +20,22 @@ import type { ProjectionState } from './projection.js';
  * whose authorizing Decision carries no `publish:` entry refuses before anything
  * runs. The summary sentence is for the human; the array is what binds.
  *
- * **The entry enters only by a human typing it** — `continuity case accept
- * <case-id> --reason <code> --may-publish`. There is no default, no inference,
- * no promotion, and no policy that can produce one.
+ * **Inside Continuity's own code paths the entry enters only by a human typing
+ * it** — `continuity case accept <case-id> --reason <code> --may-publish`.
+ * There is no default, no inference, no promotion, and no policy anywhere in
+ * this product that can produce one; the flag is the only door, and nothing on
+ * this side of it is a shortcut.
+ *
+ * **That is a claim about this code, not about the machine it runs on**, and the
+ * scope is stated here rather than left to be inferred (ADR-0041). On a deployed
+ * system a declared `command` step runs the project's own script by name, the
+ * script's body is unreviewed, and since C3 the writer lock is free while a step
+ * executes — so a script could type that very line itself. It grants nothing a
+ * process running as the operator did not already have (that process can edit
+ * the ledger with a text editor), no mechanism defends against it because every
+ * candidate defence is theatre, and the whole trade is argued in
+ * `continuity-core-spec.md` §9 under "A declared command is not Continuity".
+ * This comment does not restate it and must not be read as denying it.
  *
  * **A grant authorizes at most one published candidate** (ADR-0030 D-H).
  * ADR-0029 recorded the opposite as a cost — "a grant is not consumed by use" —

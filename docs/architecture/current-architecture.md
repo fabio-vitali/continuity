@@ -231,8 +231,14 @@ through the same application command the CLI calls, deliberately narrower (no
 `--may-publish`), with authority re-derived from a fresh replay before the act.
 **No Run has ever been started from a browser, and none can be.**
 
-The browser bundle carries no byte of domain logic: `@continuity/contracts`
-exports types only, which erase at compile time.
+The browser bundle carries no byte of domain logic. `@continuity/contracts`
+exports types only, which erase at compile time, and the bundle imports **one
+value** from anywhere: the sentence stating what the served page may not do, at
+its own dependency-free subpath `@continuity/contracts/studio-capability`
+(ADR-0041 D-G). It is there because the CLI banner states the same sentence and
+an app may not import an app; it pulls in nothing else, and in particular the
+bundle still carries none of the wording rules — a page that shipped the
+forbidden-claim vocabulary would match the assertion that looks for it.
 
 ## 8. What is stated and not built
 

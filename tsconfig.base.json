@@ -4,6 +4,7 @@
     "paths": {
       "@continuity/contracts": ["./packages/contracts/src/index.ts"],
       "@continuity/contracts/runtime": ["./packages/contracts/src/runtime/index.ts"],
+      "@continuity/contracts/studio-capability": ["./packages/contracts/src/studio-capability.ts"],
       "@continuity/core": ["./packages/core/src/index.ts"],
       "@continuity/core/test-doubles": ["./packages/core/src/test-doubles.ts"],
       "@continuity/project": ["./packages/project/src/index.ts"],

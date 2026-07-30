@@ -37,8 +37,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { installSidecar, mustRun, packArtifact, run } from '../harness/consumer-harness.mjs';
-
-const EXIT_MACHINERY = 1;
+// The runner's exit-code contract lives in one module (ADR-0020 D-C). This
+// script redefined `EXIT_MACHINERY` rather than importing it, so the two could
+// have drifted with nothing to notice (ADR-0041).
+import { EXIT_MACHINERY } from './exit-codes.mjs';
 
 const say = (line = '') => console.log(line);
 

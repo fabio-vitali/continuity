@@ -10,6 +10,7 @@ export { canonicalJson } from './canonical-json.js';
 export { toDomain, toRecord, type Camelize, type SnakeToCamel } from './case-conversion.js';
 export { decodeEvent, encodeEvent, EVENT_ENVELOPE_SCHEMA } from './event-codec.js';
 export * from './records.js';
+export { INFERENCE_EXECUTORS, isInferenceStep } from './procedure-steps.js';
 export { sanitizeText, type SanitizedText, type SanitizeOptions } from './sanitize.js';
 export type * from './studio-snapshot.js';
 export {

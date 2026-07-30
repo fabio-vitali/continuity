@@ -10,6 +10,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import App from '../src/App';
+import { SERVED_SURFACE_CAN, SERVED_SURFACE_CANNOT } from '@continuity/contracts/studio-capability';
 import {
   acceptedBriefSnapshot,
   awaitingAcceptanceSnapshot,
@@ -341,12 +342,14 @@ describe('rule 10, amended — the page says which mode it is', () => {
     expect(text()).toContain('records no Decision, starts no Run');
   });
 
+  // The three refusals are one constant now (ADR-0041 D-G), asserted against it
+  // rather than against a literal of this test's own: the page and the CLI
+  // banner had drifted by one word, and each variant was pinned by its own test.
   it('says "served", says nothing is live, and names what it may never do', async () => {
     const { text } = renderPage(await delegatedRunSnapshot(), SERVED);
     expect(text()).toContain('the only thing that produces a newer page is a navigation you cause');
-    expect(text()).toContain('cannot start a Run');
-    expect(text()).toContain('cannot authorise an effect outside this machine');
-    expect(text()).toContain('cannot accept a Procedure, a Brief or a Profile');
+    expect(text()).toContain(SERVED_SURFACE_CAN);
+    expect(text()).toContain(SERVED_SURFACE_CANNOT);
   });
 
   it('states how many things await a person, on both surfaces', async () => {

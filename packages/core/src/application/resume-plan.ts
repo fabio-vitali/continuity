@@ -6,7 +6,12 @@ import type {
   RunStepCompletedData,
   StepExecution,
 } from '@continuity/contracts/runtime';
-import { SchemaValidationError, toRecord, validateRecord } from '@continuity/contracts/runtime';
+import {
+  isInferenceStep,
+  SchemaValidationError,
+  toRecord,
+  validateRecord,
+} from '@continuity/contracts/runtime';
 
 import { UsageError } from '../errors.js';
 import type { CaseState, ProjectionState, RunState } from '../projection.js';
@@ -207,7 +212,7 @@ export function deriveResumePlan(inputs: ResumePlanInputs): ResumePlan {
 
   const replayed = new Map<string, ReplayedStep>();
   for (const step of inputs.procedure.definition.steps) {
-    if (step.executor !== 'inference' && step.executor !== 'agent') continue;
+    if (!isInferenceStep(step)) continue;
     const recorded = inputs.run.steps.filter(
       (candidate) => candidate.stepId === step.stepId && carriesAnswer(candidate),
     );
@@ -245,7 +250,10 @@ export function deriveResumePlan(inputs: ResumePlanInputs): ResumePlan {
           `"${step.answerRef}" for it. The record and the definition disagree, which is a fact ` +
           `worth refusing on rather than resolving. Start a fresh attempt:\n` +
           `${freshAttemptLine(record)}\n${NOTHING_HAPPENED}`,
-        'other',
+        // The recorded answer is not the answer this Procedure declares, which
+        // is what `agent-answer-invalid` already names when the same fact is
+        // observed live (`runs.ts`). One fact, one code (ADR-0041 D-I).
+        'agent-answer-invalid',
         { runId: record.runId, stepId: step.stepId },
       );
     }
@@ -256,7 +264,7 @@ export function deriveResumePlan(inputs: ResumePlanInputs): ResumePlan {
           `the declared "${step.answerRef}" shape, so it was not carried. ` +
           new SchemaValidationError('agent-answer.schema.json', validation.errors).message +
           `\nStart a fresh attempt:\n${freshAttemptLine(record)}\n${NOTHING_HAPPENED}`,
-        'other',
+        'agent-answer-invalid',
         { runId: record.runId, stepId: step.stepId },
       );
     }
@@ -293,12 +301,18 @@ export function deriveResumePlan(inputs: ResumePlanInputs): ResumePlan {
   };
 }
 
-/** A recorded step whose whole contribution to what follows is on the record. */
+/**
+ * A recorded step whose whole contribution to what follows is on the record.
+ *
+ * It does **not** test the frozen `agent` alias, and the cast that used to be
+ * needed to write that test was the evidence it was dead (ADR-0041 D-H): this
+ * reads a step off the **record**, and `projection.ts` upcasts `agent` to
+ * `inference` on the way in, so a recorded executor is always the current
+ * spelling. The alias is live on the **definition** side, where
+ * {@link isInferenceStep} decides it.
+ */
 function carriesAnswer(step: RunStepCompletedData): boolean {
-  return (
-    (step.executor === 'inference' || (step.executor as string) === 'agent') &&
-    step.agentResult !== undefined
-  );
+  return step.executor === 'inference' && step.agentResult !== undefined;
 }
 
 /**
