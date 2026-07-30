@@ -1,0 +1,260 @@
+# Continuity — the implemented architecture
+
+> **Status: accepted description of what exists.** Written by consolidation
+> session `C00` (2026-07-30) at commit `5920a27`, after runtime increment 30.
+>
+> **What this document is for.** Before it existed, reconstructing what
+> Continuity actually is required reading thirty-eight ADRs, two overlapping
+> Review Drafts, and a phase section. This is the answer to "what is built?" —
+> nothing more. It is not a proposal and not a plan.
+>
+> **How it relates to the other two architecture documents.**
+> [`target-architecture.md`](target-architecture.md) owns the **structural read
+> of the target** (runtime topology, application boundary, source organization,
+> telemetry conventions, consumer and safety boundaries);
+> [`../product/continuity-core-spec.md`](../product/continuity-core-spec.md)
+> owns **product direction**, the deferral ledger, and the destination. Both are
+> Review Drafts about where the product is **going**. This document says where it
+> **is**, and it neither rewrites nor supersedes them. Where this document and
+> either of them disagree about what exists today, **this one governs and the
+> disagreement is a defect in the other** — record it in
+> [`../engineering/doc-currency-inventory.md`](../engineering/doc-currency-inventory.md).
+>
+> **Maintenance.** Every consolidation session updates the parts its work
+> changed, in the same commit; `C14` audits the whole against the code. After the
+> program, an increment that changes any structure named here updates it in the
+> increment's own commit. This document is wired to that obligation, which is
+> what the untriggered documents lacked.
+
+## 1. Shape
+
+One local modular product: a pnpm workspace, Node 24, strict TypeScript, ESM,
+orchestrated by Nx for development only — a consumer never needs Nx.
+
+| Package              | What it owns                                                                                                                                                                                                                                                  |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/contracts` | JSON Schema Draft 2020-12 as the source of truth (47 schemas, 23 of them event payloads), generated types, Ajv validators, the `snake_case`↔camelCase conversion boundary, the semantic convention, the Studio snapshot type, and the wording rules.          |
+| `packages/core`      | The Case Engine (pure transitions), the projection/replay reducer, the application commands and queries, the ports every adapter implements, the publication grant derivation, and the typed error/exit vocabulary.                                           |
+| `packages/storage`   | The JSONL ledger (append, fail-closed replay, torn-tail recovery), the profile store, evidence and diagnostics stores, and the lock.                                                                                                                          |
+| `packages/runtime`   | The typed executors and their adapters: command runner, inference answer sources, Check evaluators, delegated workspace, git, the GitHub issues source and the GitHub publication port, source revision, TAP parsing, product- and project-owned definitions. |
+| `packages/project`   | The deterministic project scanner and the Profile proposal/diff.                                                                                                                                                                                              |
+| `apps/continuity`    | The CLI composition root.                                                                                                                                                                                                                                     |
+| `apps/studio`        | The browser bundle: a page over the snapshot type, with no domain logic and no client.                                                                                                                                                                        |
+
+Dependencies point inward toward contracts and domain ports. Apps are the only
+composition roots; packages never import apps.
+
+## 2. State
+
+`.continuity/` in the consumer's own repository is the whole of Continuity's
+state. Nothing is written anywhere else.
+
+| Path                                | Kind                                                                                    | Committed?                        |
+| ----------------------------------- | --------------------------------------------------------------------------------------- | --------------------------------- |
+| `.continuity/ledger/events.jsonl`   | The accepted-event ledger — **authoritative portable truth**                            | yes                               |
+| `.continuity/profile.json`          | The reviewed Project Profile, a materialization of an acceptance recorded in the ledger | yes                               |
+| `.continuity/cases/*.case.json`     | Case proposals a human authored                                                         | yes                               |
+| `.continuity/procedures/`           | Project-owned Procedure definitions                                                     | yes                               |
+| `.continuity/recorded-answers.json` | Recorded inference answers and agent submissions                                        | yes                               |
+| `.continuity/evidence/`             | Optional evidence payloads (`evidence-reference`) — local, disposable telemetry         | **no** (`.continuity/.gitignore`) |
+| `.continuity/diagnostics/`          | Diagnostic capture                                                                      | **no**                            |
+| `.continuity/lock`                  | The writer lock and the run lock, as PID files                                          | **no**                            |
+
+**Ledger format 2**: one line per **transition**, each line a JSON array of the
+events that transition appended, behind a header line that carries the digest of
+the format-1 file it was converted from. The reader schema-validates before
+writing, enforces `seq` contiguity, truncates only a torn tail, and refuses
+interior corruption. On this repository: 595 transition lines, 790 events, `seq`
+1..790 contiguous, one digest-linked conversion seam.
+
+**The read model is replay.** There is no second store and no cache. Every query
+projects the ledger; the projection upcasts historical event vocabulary in one
+place, and the current writable vocabulary excludes the historical names at
+compile time.
+
+**Append-only across history** is proven by repository tooling, not by the
+shipped package: a git revision walk in `tools/self-host/records.test.ts` and the
+harness's byte-prefix continuation proof. The ledger carries no per-event hash
+chain, and says so.
+
+## 3. Process model
+
+Short-lived foreground commands. No daemon, no resident process, no detached
+execution, no queue, no scheduler.
+
+**Two locks, the same mechanism in two instances.**
+
+- The **writer lock** is held for **one transition at a time** and never across a
+  step: no child process, no network request, and no model call happens while it
+  is held (course correction C3, ADR-0030).
+- The **run lock** carries a Run's liveness for the Run's whole duration and
+  keeps one Run at a time. A second `run start` while a Run is live is refused at
+  **exit 3**.
+
+`withWriteSession` sweeps abandoned Runs — marking them `interrupted` — **before**
+the session body runs. Any statement of the form "the refusal appended nothing"
+is therefore false as usually stated: the honest form is "nothing beyond the
+sweep it was owed".
+
+**Exit codes**, and nothing else is emitted: `0` success; `1` a typed domain
+outcome that is not success (failed Check, blocked Case, a Procedure the reviewed
+mode forbids); `2` the command could not be carried out — usage, validation, or
+fail-closed persistence, and in every `2` case no state changed; `3` the
+single-writer lock is held by a live writer.
+
+### 3.1 Refusal precedence
+
+Refusals are ordered by **layer**, and the order is a consequence of lock
+topology rather than a list anybody maintains. See
+[`invariant-matrix.md` §3](invariant-matrix.md#3-refusal-precedence) for the
+authoritative statement; in short, everything judgeable without a lock is judged
+before the lock is taken, so a lockless refusal always precedes a locked one.
+
+## 4. Authority
+
+**Three approvals**, and what binds them:
+
+1. the **Project Profile** — a reviewed scan result, accepted by a recorded
+   Decision, materialized to `profile.json`, and re-verified by digest;
+2. **reviewed artifacts** — Procedure, Brief, and Check definitions, accepted by
+   Decision and pinned by digest, re-hashed on every load, refusing by name on
+   drift;
+3. the **per-run Decision** on the Case, which is invariant 4's human floor and
+   which carries any publication grant in words before the Run.
+
+Only the Case Engine accepts transitions; it is a pure function applied inside a
+short write session. Signals may be captured, validated, deduplicated,
+correlated and proposed automatically, and they never gain mutation authority.
+
+**The publication grant** is a second entry in the Decision's `scope`. It is
+**derived from the ledger and stored nowhere**, it is spent by the first
+candidate the provider confirms, and the gate re-derives it fresh at the moment
+of acting.
+
+## 5. Runs
+
+A Run is one attempt bound to exact Procedure and policy versions, recorded at
+`run.started` before anything executes.
+
+**Five typed executors**, a closed set with no plugin bus:
+
+| Executor                           | What it does                                                                                                  |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `command`                          | Runs a bound project script through the reviewed command bounds.                                              |
+| `inference` (frozen alias `agent`) | One bounded structured answer, routed on the catalog's declared `answered_via` — never on a model id.         |
+| `check`                            | Evaluates a declared Check against declared evidence.                                                         |
+| `delegation`                       | Runs the consumer's own declared coding agent in a standalone clone, then computes the workspace diff itself. |
+| `publish`                          | Pushes the candidate branch and opens the pull request.                                                       |
+
+**Four product-owned Checks**: `official.declared-test-passes`,
+`official.declared-command-succeeds`, `official.citations-are-grounded`,
+`official.change-matches-declared-scope`. A Case may name only a Check this build
+resolves.
+
+**Completion follows declared Checks and Proof, never command success.** One
+`assessCompletion` is reused across engine, schemas, explanations, and Studio;
+`case.completed` is reachable only through Check results.
+
+**What a Check may read**: a command's stdout, an inference step's recorded
+answer, or the runner's own observation of what a delegated worker changed. It
+never reads the worker's account of its own work, and **no Check reads the
+content of a change**.
+
+**Resumption** exists in part. A continuation is a **new Run** naming the one it
+continues (`resumes_run_id`), carrying only a recorded inference answer; every
+command is re-run and every Check re-evaluated. Procedures with a `delegation` or
+`publish` step **refuse continuation by name** — the gap in §8.
+
+## 6. External effects
+
+**Exactly two provider writes** exist in the product: create a candidate branch,
+and open a pull request. Merging, closing, commenting, labelling and deleting are
+not disabled — they are **absent**, and a boundary guard refuses one being
+written in any tracked source.
+
+**Four provider reads**: the tracker poll's bounded issue page, and the
+publication path's repository, base-ref and `ls-remote` reads.
+
+Credentials are read at the moment of use from `~/.config/continuity/`
+(`github-token` for reads, `github-publish-token` for writes) and never appear in
+a ledger, a Profile, a log, a prompt, an agent's environment, or any tracked
+file.
+
+**Signals** arrive by manual submission or by `continuity poll`, which reads one
+container by immutable node id, skips every entry carrying `pull_request`, and
+correlates **propose-only**. A poll that finds nothing new is not a no-op: it
+appends one `signal.deduplicated` event per already-known ask, per firing.
+
+## 7. Surfaces
+
+**The CLI** (`continuity`) is the complete surface: `init`, `signal submit`,
+`poll`, `case open`, `case accept`, `procedure accept`, `brief accept`,
+`inference brief`, `agent submit`, `run start`, `studio`, `list`, `inspect`,
+plus `help` and `version`.
+
+**Studio** has two modes over the same application queries:
+
+- **file mode** writes one self-contained page — read-only, no server;
+- **served mode** (`--serve`) is a foreground loopback server on a random port
+  with three exact routes, a one-time in-memory bootstrap, a `HttpOnly;
+SameSite=Strict` session, exact `Origin`/`Host` and `Sec-Fetch-Site` checks, a
+  CSRF field, a hash-based CSP, and no CORS header.
+
+Served Studio performs **exactly one act**: the Decision that accepts a Case,
+through the same application command the CLI calls, deliberately narrower (no
+`--may-publish`), with authority re-derived from a fresh replay before the act.
+**No Run has ever been started from a browser, and none can be.**
+
+The browser bundle carries no byte of domain logic: `@continuity/contracts`
+exports types only, which erase at compile time.
+
+## 8. What is stated and not built
+
+Named here so that no reader has to infer it from silence.
+
+| Claim                                                    | Reality                                                                                                                                                                                    | Where it is tracked                                                                                                                                         |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Invariant 5: "one durable, **resumable** attempt"        | Exercised **in part**. Delegated and publishing Procedures refuse continuation by name, because the standalone clone is destroyed and no durable candidate carrier exists.                 | `development-loop.md` build-order step 8 (**blocked**, three refused sources named); the carrier is decided in ADR-0039 D-F and implemented in `C07`/`C09`. |
+| Invariant 7: feedback Signals                            | **Never demonstrated.** There is no producer of feedback Signals at all; the poll skips pull requests by design.                                                                           | Deferral entry 19, trigger unfired and not owner-fireable.                                                                                                  |
+| Publication is recoverable                               | **It is not.** A crash between the provider accepting the push and the step append leaves provider state invisible to the ledger under a grant that still reads standing.                  | `continuity-core-spec.md:1414-1418`; entry 6's machinery half, adjudicated as **fired** in ADR-0039 D-D and bounded to `C08`.                               |
+| Run-start authority is revalidated under the lock        | **It is not.** Authority is read locklessly and only the raced-Run guard, Case existence and resume state are re-checked under the writer session.                                         | Review finding R1; `C05`.                                                                                                                                   |
+| Read-only queries do not write                           | **`requireAcceptedProfile` can write `profile.json` on a read path**, without the writer lock; its own comment calls it "a real hole".                                                     | Review finding R4; `C03`.                                                                                                                                   |
+| Capability boundaries are structural                     | **Lexical.** `ApplicationPorts` has 23 members, 31 entry points receive it whole, and no `Pick`/`Omit` narrowing exists; the poll's propose-only claim is about imports, not reachability. | Review finding R5; `C10`.                                                                                                                                   |
+| A Studio snapshot is one coherent read                   | **It is not**, and `event_count` renders 790 accepted events under a label that says recorded transitions (595).                                                                           | Review finding R4; `C04`.                                                                                                                                   |
+| The ledger's integrity property travels with the product | **It does not.** Append-only-across-history is proven only by repository tooling.                                                                                                          | Review finding V4; `C13`.                                                                                                                                   |
+
+## 9. Contract versions
+
+Every one of these is what the product writes today. Historical versions all
+still decode.
+
+| Contract             | Version                    |
+| -------------------- | -------------------------- |
+| Event envelope       | 0.9.0                      |
+| Run explanation      | 0.5.0                      |
+| Procedure definition | 0.4.0                      |
+| Check definition     | 0.3.0                      |
+| Project Profile      | 0.1.0                      |
+| Profile proposal     | 0.1.0                      |
+| Profile diff         | 0.1.0                      |
+| Semantic convention  | `continuity.semconv/0.4.0` |
+
+`pnpm contracts:check` refuses drift between the schemas and the generated,
+inlined module.
+
+## 10. Measured baseline
+
+The numbers this program's complexity deltas are read against are in
+[`../review/2026-07-30-consolidation-baseline-inventory.md` §4](../review/2026-07-30-consolidation-baseline-inventory.md).
+They are not repeated here, so that there is one place to update them.
+
+## 11. Where the rest of the record lives
+
+| Question                                                                           | Document                                                                                                                                                                  |
+| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Which decisions are active, superseded, or partially implemented?                  | [`../decisions/README.md`](../decisions/README.md)                                                                                                                        |
+| Which invariant is enforced where, and what happens at a crash or a lock boundary? | [`invariant-matrix.md`](invariant-matrix.md)                                                                                                                              |
+| What is deferred, what fired, and what is queued?                                  | [`../engineering/deferral-and-build-order-status.md`](../engineering/deferral-and-build-order-status.md)                                                                  |
+| Which documents make claims that must be kept true?                                | [`../engineering/doc-currency-inventory.md`](../engineering/doc-currency-inventory.md)                                                                                    |
+| What is the current work, and what comes next?                                     | [`../engineering/consolidation-program.md`](../engineering/consolidation-program.md)                                                                                      |
+| How is Continuity developed?                                                       | [`../engineering/development-loop.md`](../engineering/development-loop.md) and [`../engineering/agent-operating-contract.md`](../engineering/agent-operating-contract.md) |
