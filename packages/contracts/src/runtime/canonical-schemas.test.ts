@@ -261,11 +261,12 @@ describe('additive versioning over immutable instances', () => {
     expect(validateRecord('event-envelope.schema.json', envelopeFor('0.7.0')).valid).toBe(true);
     expect(validateRecord('event-envelope.schema.json', envelopeFor('0.8.0')).valid).toBe(true);
     expect(validateRecord('event-envelope.schema.json', envelopeFor('0.9.0')).valid).toBe(true);
-    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.9.0');
+    expect(validateRecord('event-envelope.schema.json', envelopeFor('0.10.0')).valid).toBe(true);
+    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.10.0');
   });
 
   it('refuses a version it has never written', () => {
-    expect(validateRecord('event-envelope.schema.json', envelopeFor('0.10.0')).valid).toBe(false);
+    expect(validateRecord('event-envelope.schema.json', envelopeFor('0.11.0')).valid).toBe(false);
   });
 
   /**
@@ -367,10 +368,13 @@ describe('additive versioning over immutable instances', () => {
     ).toEqual({ valid: true });
     // The literal is amended in place as the envelope moves (ADR-0034 D-R).
     // What it pins is unchanged: **adding a reason code never moved it**, and
-    // every move it has had — 0.6.0, 0.7.0, 0.8.0, 0.9.0 — was some other
-    // increment's addition, decided by the same rule and recorded in its own
-    // test.
-    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.9.0');
+    // every move it has had — 0.6.0, 0.7.0, 0.8.0, 0.9.0, 0.10.0 — was some
+    // other increment's addition, decided by the same rule and recorded in its
+    // own test. `C07` is the sharpest case so far, because it did both in one
+    // commit: it added **five** codes for the durable candidate's refusals and
+    // it moved the envelope — for `delegation_result.candidate`, and not for
+    // them.
+    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.10.0');
   });
 
   /**
@@ -685,9 +689,15 @@ describe('additive versioning over immutable instances', () => {
    * `publication_result.observed`, and the run explanation to 0.5.0 for one
    * optional note on the publish rendering. The Check definition, the semantic
    * convention and the Procedure definition stay exactly where they are.
+   *
+   * Consolidation session `C07` moves **one**, and ADR-0039 D-F named it a
+   * session in advance (ADR-0046 D-J): the envelope to 0.10.0 for one optional
+   * object under `delegation_result`. The run explanation does **not** move —
+   * the carrier appears on no surface in that session, and how it is explained
+   * is `C11`'s — and neither does anything else here.
    */
   it('states the five contract versions together', () => {
-    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.9.0');
+    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.10.0');
     expect(
       (
         canonicalSchemas['procedure-definition.schema.json'] as {
@@ -798,10 +808,13 @@ describe('additive versioning over immutable instances', () => {
     expect(carriers.filter((carrier) => carrier.versions === null).length).toBeGreaterThan(0);
 
     // So the envelope did not move **for these**, and every event stayed
-    // exactly what it was. It moved in increment 28 for a different addition,
-    // decided by the same rule in its own test below; that is the point of
-    // applying the rule per addition rather than per increment.
-    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.9.0');
+    // exactly what it was. It moved in increment 28, and again in `C07`, for
+    // different additions, each decided by the same rule in its own test below;
+    // that is the point of applying the rule per addition rather than per
+    // increment. `C07` added five more codes in the same commit as its own
+    // move, and this computation is why the two facts do not have to be
+    // untangled by hand.
+    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.10.0');
 
     const failed = (reasonCode: string) => ({
       ...envelopeFor(CURRENT_EVENT_SCHEMA_VERSION),
@@ -1080,7 +1093,7 @@ describe('additive versioning over immutable instances', () => {
         'schema_version'
       ],
     ).toMatchObject({ enum: expect.arrayContaining([CURRENT_EVENT_SCHEMA_VERSION]) });
-    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.9.0');
+    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.10.0');
 
     const published = (extra: Record<string, unknown>) => ({
       ...stepFor(CURRENT_EVENT_SCHEMA_VERSION, {}),
@@ -1184,6 +1197,184 @@ describe('additive versioning over immutable instances', () => {
         }).valid,
         schemaVersion,
       ).toBe(true);
+    }
+  });
+
+  /**
+   * `C07`'s own move, decided by the same rule (ADR-0039 D-F and D-G,
+   * implemented by ADR-0046). `delegation_result.candidate` is reachable from
+   * `envelope_run_step_completed`, whose `schema_version` **is** version-ranged
+   * — so the rule says the envelope version moves, and it moved to 0.10.0.
+   *
+   * Purely additive once more, and this test is what says so rather than the
+   * description: every delegation recorded at 0.5.0 through 0.9.0 carried no
+   * candidate, and every one of them is still valid at the version that wrote
+   * it. Nothing froze, no ledger was converted, and the one existing seam stays
+   * one.
+   */
+  it('decides the envelope version by the rule, for the durable candidate', () => {
+    const evidence = (kind: string, producer: string) => ({
+      evidence_id: 'ev-0123456789ab',
+      digest: `sha256:${'f'.repeat(64)}`,
+      kind,
+      producer,
+      bytes: 128,
+      truncated: false,
+      sanitized: false,
+      availability: 'retained',
+      retention_reason: 'explanation-context',
+    });
+    const observation = { head: 'b'.repeat(40), changed_paths: [], paths_truncated: false };
+    const DELEGATION_FACTS = {
+      worker_ref: 'stand-in-worker',
+      brief: {
+        brief_id: 'project.fix-the-suite',
+        version: '1.0.0',
+        digest: `sha256:${'9'.repeat(64)}`,
+      },
+      workspace: {
+        kind: 'standalone-clone',
+        isolation: 'workspace-isolation-not-a-security-boundary',
+        base_revision: 'b'.repeat(40),
+      },
+      exit_code: 0,
+      signal: null,
+      timed_out: false,
+      duration_ms: 900,
+      stdout: evidence('worker-stdout', 'worker'),
+      stderr: evidence('worker-stderr', 'worker'),
+      diff: {
+        producer: 'runner',
+        changed_paths: ['level-1/facts.mjs'],
+        paths_truncated: false,
+        files_changed: 1,
+        insertions: 1,
+        deletions: 1,
+        patch: evidence('workspace-diff', 'runner'),
+      },
+      boundary: {
+        producer: 'runner',
+        excludes: '.continuity/',
+        before: observation,
+        after: observation,
+        unchanged: true,
+      },
+    };
+    const CANDIDATE = {
+      producer: 'runner',
+      origin_run_id: 'run-0123456789ab',
+      commit: 'a'.repeat(40),
+      ref: 'refs/heads/continuity/candidate/run-0123456789ab',
+      artifact: { kind: 'git-bundle', digest: `sha256:${'c'.repeat(64)}`, bytes: 487 },
+    };
+    const delegated = (schemaVersion: string, result: Record<string, unknown>) => ({
+      ...envelopeFor(schemaVersion),
+      type: 'run.step.completed',
+      data: {
+        run_id: 'run-0123456789ab',
+        case_id: 'case-0123456789ab',
+        step_id: 'delegate',
+        step_index: 1,
+        title: 'Delegate to the reviewed worker',
+        executor: 'delegation',
+        status: 'passed',
+        action: 'Delegate to the reviewed bound command "stand-in-worker"',
+        started_at: '2026-07-31T10:00:00.000Z',
+        duration_ms: 900,
+        effects: [
+          {
+            effect_id: 'eff-0123456789ab',
+            type: 'none',
+            summary: 'No effect: the Procedure declares no mutation.',
+            reversible: true,
+          },
+        ],
+        delegation_result: result,
+      },
+    });
+
+    expect(
+      validateRecord(
+        'event-envelope.schema.json',
+        delegated('0.10.0', { ...DELEGATION_FACTS, candidate: CANDIDATE }),
+      ),
+    ).toEqual({ valid: true });
+
+    // Widening, not freezing. Every delegation written before this session
+    // carried no candidate, and each is still valid at the version that wrote
+    // it. Absence is a fact about the record — this delegation made no
+    // candidate, or it ran before the field existed — and never a zero.
+    for (const schemaVersion of ['0.5.0', '0.6.0', '0.7.0', '0.8.0', '0.9.0', '0.10.0']) {
+      expect(
+        validateRecord('event-envelope.schema.json', delegated(schemaVersion, DELEGATION_FACTS))
+          .valid,
+        schemaVersion,
+      ).toBe(true);
+    }
+
+    // Closed, and every field it declares is required: an identity missing one
+    // of its five parts is not an identity two later sessions can share.
+    for (const missing of Object.keys(CANDIDATE)) {
+      const partial = Object.fromEntries(
+        Object.entries(CANDIDATE).filter(([key]) => key !== missing),
+      );
+      expect(
+        validateRecord(
+          'event-envelope.schema.json',
+          delegated('0.10.0', { ...DELEGATION_FACTS, candidate: partial }),
+        ).valid,
+        missing,
+      ).toBe(false);
+    }
+    for (const extra of [
+      // The bytes never enter the record.
+      { bundle: 'PACK…' },
+      // Nor a path: the artifact's location is derived from its own digest.
+      { path: '.continuity/candidates/cc.bundle' },
+      // Nor a claim about what it authorizes. It authorizes nothing.
+      { authorized: true },
+      // Nor a second identity for the same candidate.
+      { publication_ref: 'refs/heads/continuity/candidate/run-ba9876543210' },
+    ]) {
+      expect(
+        validateRecord(
+          'event-envelope.schema.json',
+          delegated('0.10.0', { ...DELEGATION_FACTS, candidate: { ...CANDIDATE, ...extra } }),
+        ).valid,
+        JSON.stringify(extra),
+      ).toBe(false);
+    }
+
+    // The ref is a function of the origin Run's id, and the pattern says so:
+    // a name outside the reserved namespace is not a candidate ref.
+    for (const ref of [
+      'refs/heads/main',
+      'refs/heads/continuity/candidate/',
+      'continuity/candidate/run-0123456789ab',
+      'refs/heads/continuity/candidate/not-an-id',
+    ]) {
+      expect(
+        validateRecord(
+          'event-envelope.schema.json',
+          delegated('0.10.0', { ...DELEGATION_FACTS, candidate: { ...CANDIDATE, ref } }),
+        ).valid,
+        ref,
+      ).toBe(false);
+    }
+
+    // One artifact kind, and a size that is a size.
+    for (const artifact of [
+      { kind: 'tarball', digest: `sha256:${'c'.repeat(64)}`, bytes: 487 },
+      { kind: 'git-bundle', digest: `sha256:${'c'.repeat(64)}`, bytes: 0 },
+      { kind: 'git-bundle', digest: 'c'.repeat(64), bytes: 487 },
+    ]) {
+      expect(
+        validateRecord(
+          'event-envelope.schema.json',
+          delegated('0.10.0', { ...DELEGATION_FACTS, candidate: { ...CANDIDATE, artifact } }),
+        ).valid,
+        JSON.stringify(artifact),
+      ).toBe(false);
     }
   });
 

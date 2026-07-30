@@ -58,13 +58,13 @@
       "minimum": 0
     },
     "replayed_from": {
-      "description": "This step was NOT performed here: its answer was replayed from a named Run's record (ADR-0034 D-H). Present only on a replayed step, and absent on every step that actually ran — so \"what ran twice\" is every step without this field in a Run that has a predecessor, readable from the ledger alone and with no query. Only an `inference` step can carry it, because a recorded answer is the only thing this product can carry across a process boundary: a command's report is git-ignored local evidence, a Check result is a verification and carrying one would negate invariant 6, and a delegated clone cannot be rebuilt from any record. `step_id` is deliberately not repeated — the replayed step carries the same one.",
+      "description": "This step was NOT performed here: its answer was replayed from a named Run's record (ADR-0034 D-H). Present only on a replayed step, and absent on every step that actually ran \u2014 so \"what ran twice\" is every step without this field in a Run that has a predecessor, readable from the ledger alone and with no query. Only an `inference` step can carry it, because a recorded answer is the only thing this product can carry across a process boundary: a command's report is git-ignored local evidence, a Check result is a verification and carrying one would negate invariant 6, and a delegated clone cannot be rebuilt from any record. `step_id` is deliberately not repeated \u2014 the replayed step carries the same one.",
       "type": "object",
       "required": ["run_id", "step_index"],
       "properties": {
         "run_id": {
           "$ref": "./common.schema.json#/$defs/entity_id",
-          "description": "The Run this step's answer came from — the immediate predecessor, never a chain."
+          "description": "The Run this step's answer came from \u2014 the immediate predecessor, never a chain."
         },
         "step_index": {
           "type": "integer",
@@ -263,12 +263,58 @@
             }
           },
           "additionalProperties": false
+        },
+        "candidate": {
+          "description": "The candidate this delegation produced, and the durable artifact it survives in (ADR-0039 D-F, D-G; ADR-0046). Added at envelope 0.10.0 and OPTIONAL: absent means this delegation made no candidate \u2014 because the Procedure declares no publish step, or the worker changed nothing \u2014 or that it ran before this field existed. Both are facts about the record rather than about the work.\n\nIt is the identity `C08` reserves against and `C09` inherits, recorded HERE, on the delegation step, at the moment the commit is made \u2014 not on the publish step, where the sha used to first appear. A Run interrupted between the two used to leave no trace of the candidate at all.\n\nThe artifact GRANTS NOTHING. This object is the only thing that says an artifact belongs to a Run: a file no `candidate` names is an ORPHAN \u2014 collectable, never authorized, never restored from. And no Run outcome depends on the artifact's presence: a missing or corrupt one refuses a continuation by name and the delegated work is redone, which is exactly what happens today, every time.\n\nThe bytes never enter the record, no surface prints them, and the artifact is never uploaded, exported or placed in an explanation, a log, a prompt or an agent's environment.",
+          "type": "object",
+          "required": ["producer", "origin_run_id", "commit", "ref", "artifact"],
+          "properties": {
+            "producer": {
+              "const": "runner",
+              "description": "Continuity committed the observed tree and built the artifact. The worker was not asked to, and could not have been believed if it had been."
+            },
+            "origin_run_id": {
+              "$ref": "./common.schema.json#/$defs/entity_id",
+              "description": "The FIRST Run of this attempt's continuation chain, found by following `resumes_run_id` back (ADR-0039 D-G). Today every Run is its own origin, because a Procedure with a delegation step refuses continuation by name \u2014 so this equals the step's own `run_id` until `C09`. The anchoring exists so that a resumed publishing Run cannot compute a SECOND candidate ref and push a second branch under one human grant."
+            },
+            "commit": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{40,64}$",
+              "description": "The candidate commit: the observed tree, with `workspace.base_revision` as its ONLY parent, authored by the clone's own `.invalid` identity. Restoring from the artifact reproduces this exact sha \u2014 a bundle carries the object, it does not re-derive it."
+            },
+            "ref": {
+              "type": "string",
+              "pattern": "^refs/heads/continuity/candidate/[a-z][a-z0-9-]*-[0-9a-f]{12}$",
+              "description": "The reserved ref this candidate is published under, a pure function of `origin_run_id`. It is also the one ref INSIDE the artifact, so `git bundle list-heads` prints both halves of the identity without the ledger."
+            },
+            "artifact": {
+              "description": "Where the candidate durably lives. A single-commit git bundle at `.continuity/candidates/<sha256-hex>.bundle`, mode 0600, git-ignored, with the base revision as its only prerequisite \u2014 so it carries exactly the one commit the base does not have. It is NOT the observed patch (evidence is optional and disposable by design and this is not), NOT the clone (temporary space the OS may reap), and NOT an object in the consumer's own repository (nothing enters their git history). ADR-0035 D-B refused those three; this is the fourth source.",
+              "type": "object",
+              "required": ["kind", "digest", "bytes"],
+              "properties": {
+                "kind": {
+                  "const": "git-bundle"
+                },
+                "digest": {
+                  "$ref": "./common.schema.json#/$defs/sha256_digest",
+                  "description": "SHA-256 of the artifact's bytes, which is also its file name. Verified before every use: this is the integrity answer, and `git bundle verify` is not \u2014 that command reads the header and asks whether a repository holds the prerequisites, and a truncated bundle passes it (ADR-0046 D-F)."
+                },
+                "bytes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "The artifact's size. Bounded by a product constant \u2014 64 MiB per artifact, 256 MiB per directory \u2014 and exceeding either fails the delegation step closed rather than producing a Run that cannot be continued."
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false
     },
     "publication_result": {
-      "description": "An effect's three facts — intent, act, observed result — recorded on the one step that has an effect (ADR-0029 D-F). It is present only when something was actually attempted at the provider; a publish step that published nothing (the Case's completion conditions were not satisfied, or the worker changed nothing) says so in its `action` and carries no result here.\n\nWhy three facts and not three events. An outbox exists to make the intent durable before the act. Here it already is, before the Run started and without one line of machinery: the reviewed Procedure declares the step, the Decision records the grant, `run.started` records the Run id — and the ref name is a pure function of the Run id. So a crash between the push and the record leaves the ledger already saying what this Run was authorized to do and under what name. The marker a recovery would search for is the branch name, and the ledger already contains it. There is no outbox, no dispatch state and no reconciliation, and the crash window is named rather than hidden.",
+      "description": "An effect's three facts \u2014 intent, act, observed result \u2014 recorded on the one step that has an effect (ADR-0029 D-F). It is present only when something was actually attempted at the provider; a publish step that published nothing (the Case's completion conditions were not satisfied, or the worker changed nothing) says so in its `action` and carries no result here.\n\nWhy three facts and not three events. An outbox exists to make the intent durable before the act. Here it already is, before the Run started and without one line of machinery: the reviewed Procedure declares the step, the Decision records the grant, `run.started` records the Run id \u2014 and the ref name is a pure function of the Run id. So a crash between the push and the record leaves the ledger already saying what this Run was authorized to do and under what name. The marker a recovery would search for is the branch name, and the ledger already contains it. There is no outbox, no dispatch state and no reconciliation, and the crash window is named rather than hidden.",
       "type": "object",
       "required": ["intent", "act", "observed"],
       "properties": {
@@ -289,7 +335,7 @@
           "properties": {
             "decision_id": {
               "$ref": "./common.schema.json#/$defs/entity_id",
-              "description": "The per-run Case Decision this effect acts under — the same one that authorized the Run."
+              "description": "The per-run Case Decision this effect acts under \u2014 the same one that authorized the Run."
             },
             "grant": {
               "type": "string",
@@ -311,7 +357,7 @@
             "ref": {
               "type": "string",
               "pattern": "^refs/heads/continuity/candidate/[A-Za-z0-9._-]+$",
-              "description": "Computed, in one reserved namespace, unique per Run by construction — so the default branch, a protected branch and an existing branch are unreachable rather than defended against."
+              "description": "Computed, in one reserved namespace, unique per Run by construction \u2014 so the default branch, a protected branch and an existing branch are unreachable rather than defended against."
             },
             "base_branch": {
               "type": "string",
@@ -320,7 +366,7 @@
             },
             "diff_digest": {
               "$ref": "./common.schema.json#/$defs/sha256_digest",
-              "description": "The digest of the diff the declared Checks ran against — the same evidence reference the delegation step recorded. It is what lets a reader ask “was what you pushed what your Checks read?” and get an answer from the record alone."
+              "description": "The digest of the diff the declared Checks ran against \u2014 the same evidence reference the delegation step recorded. It is what lets a reader ask \u201cwas what you pushed what your Checks read?\u201d and get an answer from the record alone."
             },
             "commit": {
               "type": "string",
@@ -398,7 +444,7 @@
           "additionalProperties": false
         },
         "observed": {
-          "description": "What the provider ANSWERED, read back rather than inferred. `git push` exiting 0 is a claim; `ls-remote` is the observation — invariant 3, execution success is not verification, applied to this product's first external write.",
+          "description": "What the provider ANSWERED, read back rather than inferred. `git push` exiting 0 is a claim; `ls-remote` is the observation \u2014 invariant 3, execution success is not verification, applied to this product's first external write.",
           "type": "object",
           "required": ["remote_ref_sha", "pull_request"],
           "properties": {
@@ -408,7 +454,7 @@
               "pattern": "^[0-9a-f]{40,64}$"
             },
             "base_branch": {
-              "description": "What the provider reported at the base branch AT THE MOMENT OF PUBLISHING, and what this repository could say about it (ADR-0036 D-D). Added at 0.9.0 and optional: every publication recorded before it carries none, and absence is a fact about the record rather than a zero.\n\nIt exists because the scope Check and a pull request measure different things. The Check bounds what the delegated worker changed inside Continuity's own clone, against the revision that clone was made from; a pull request is a diff against whatever the provider's base branch holds. They are the same object only when the base branch already contains that revision — and using Continuity is what makes them differ, because every Signal recorded and every artefact accepted is a commit in the consumer's own tree, and pushing the base branch is the one thing this product refuses to do for the operator.\n\nThe three facts are kept in their own registers and nothing derived is stored: the sha is OBSERVED from the provider, the relationship is DERIVED by one bounded read-only git question asked in the consumer's own repository, and the sentence every surface prints is derived again from these. Nothing here is a claim about what a provider will display: a pull request pins its own comparison point and renders on its own rules.",
+              "description": "What the provider reported at the base branch AT THE MOMENT OF PUBLISHING, and what this repository could say about it (ADR-0036 D-D). Added at 0.9.0 and optional: every publication recorded before it carries none, and absence is a fact about the record rather than a zero.\n\nIt exists because the scope Check and a pull request measure different things. The Check bounds what the delegated worker changed inside Continuity's own clone, against the revision that clone was made from; a pull request is a diff against whatever the provider's base branch holds. They are the same object only when the base branch already contains that revision \u2014 and using Continuity is what makes them differ, because every Signal recorded and every artefact accepted is a commit in the consumer's own tree, and pushing the base branch is the one thing this product refuses to do for the operator.\n\nThe three facts are kept in their own registers and nothing derived is stored: the sha is OBSERVED from the provider, the relationship is DERIVED by one bounded read-only git question asked in the consumer's own repository, and the sentence every surface prints is derived again from these. Nothing here is a claim about what a provider will display: a pull request pins its own comparison point and renders on its own rules.",
               "type": "object",
               "required": ["sha", "contains_base_revision", "commits_not_on_base_branch"],
               "properties": {
@@ -418,11 +464,11 @@
                   "pattern": "^[0-9a-f]{40,64}$"
                 },
                 "contains_base_revision": {
-                  "description": "Whether that revision contains the one the candidate was built on, answered by a bounded read-only git question in the consumer's own repository. `null` when it could not be determined — because the provider reported no ref, or because this repository does not hold the revision the provider named. Unknown is a recorded value and never a `false`.",
+                  "description": "Whether that revision contains the one the candidate was built on, answered by a bounded read-only git question in the consumer's own repository. `null` when it could not be determined \u2014 because the provider reported no ref, or because this repository does not hold the revision the provider named. Unknown is a recorded value and never a `false`.",
                   "type": ["boolean", "null"]
                 },
                 "commits_not_on_base_branch": {
-                  "description": "How many commits already in the consumer's repository travel with the candidate because the base branch does not hold them — `git rev-list --count <base branch sha>..<base revision>`. `0` when the base branch contains the base revision, and `null` when it could not be determined. No Check ever judged any of them; counting them is not verifying them.",
+                  "description": "How many commits already in the consumer's repository travel with the candidate because the base branch does not hold them \u2014 `git rev-list --count <base branch sha>..<base revision>`. `0` when the base branch contains the base revision, and `null` when it could not be determined. No Check ever judged any of them; counting them is not verifying them.",
                   "type": ["integer", "null"],
                   "minimum": 0
                 }
@@ -430,7 +476,7 @@
               "additionalProperties": false
             },
             "pull_request": {
-              "description": "The pull request as the provider's own response body reported it, structurally discarded to these three fields. `null` means none was opened — the push may still have succeeded, and the record says both facts.",
+              "description": "The pull request as the provider's own response body reported it, structurally discarded to these three fields. `null` means none was opened \u2014 the push may still have succeeded, and the record says both facts.",
               "type": ["object", "null"],
               "required": ["number", "url", "state"],
               "properties": {

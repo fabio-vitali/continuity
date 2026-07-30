@@ -292,19 +292,22 @@ export type DomainEventType = DomainEventPayload['type'];
  * another Run's record — and every event written from increment 28 onwards
  * declares `0.9.0`, the version at which a publication says what the provider
  * held at the base branch when the candidate was pushed, and how much of what a
- * person is asked to review no Check judged. Nothing already written is
+ * person is asked to review no Check judged — and every event written from
+ * consolidation session `C07` onwards declares `0.10.0`, the version at which a
+ * delegation step names the candidate it produced and the durable artifact that
+ * candidate survives in. Nothing already written is
  * rewritten or re-validated against a narrower contract (ADR-0011 D6, ADR-0024
  * D-A): the envelope scopes each shape to the versions that wrote it, so retired
- * vocabulary stays readable without staying writable. 0.5.0, 0.6.0, 0.7.0, 0.8.0
- * and 0.9.0 are all **additive only**, so each widened the current shapes'
+ * vocabulary stays readable without staying writable. 0.5.0, 0.6.0, 0.7.0, 0.8.0,
+ * 0.9.0 and 0.10.0 are all **additive only**, so each widened the current shapes'
  * version range rather than freezing them (ADR-0025, ADR-0028, ADR-0029,
- * ADR-0034, ADR-0036): nothing became unreadable, and nothing retired became
- * writable.
+ * ADR-0034, ADR-0036, ADR-0046): nothing became unreadable, and nothing retired
+ * became writable.
  */
 export type EventSchemaVersion = EventEnvelopeJson['schema_version'];
 
 /** The version every newly written event declares. */
-export const CURRENT_EVENT_SCHEMA_VERSION = '0.9.0' satisfies EventSchemaVersion;
+export const CURRENT_EVENT_SCHEMA_VERSION = '0.10.0' satisfies EventSchemaVersion;
 
 /** Envelope fields the ledger assigns, separated from the caller-supplied ones. */
 export interface EventEnvelopeHeader {

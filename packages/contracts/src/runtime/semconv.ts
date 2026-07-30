@@ -72,6 +72,22 @@ export const REASON_CODE_VALUES = [
   // worker edits the suite that judges it. One code would blur the two.
   'change-missing',
   'change-out-of-scope',
+  // The durable candidate carrier's five (ADR-0046 D-F, D-I). One code covers
+  // every way creation can fail, because the program's own fault matrix decides
+  // those rows by step status, the ledger and the directory's contents rather
+  // than by a code — and splitting a quota from a permission would put an
+  // operational condition into product truth. The four restore refusals get one
+  // each, because that matrix decides *those* rows by the code, and because
+  // they are four different facts: the artifact is not there; its bytes are not
+  // the ones the record pinned; its bytes ARE and git cannot use them, which
+  // points at the creation path rather than at a later writer; and the base
+  // revision the artifact is a delta against has left the repository, which is
+  // not about the artifact at all.
+  'candidate-artifact-not-stored',
+  'candidate-artifact-missing',
+  'candidate-artifact-altered',
+  'candidate-artifact-unverifiable',
+  'candidate-base-revision-missing',
   'other',
 ] as const;
 

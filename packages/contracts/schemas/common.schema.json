@@ -66,6 +66,11 @@
         "workspace-boundary-crossed",
         "change-missing",
         "change-out-of-scope",
+        "candidate-artifact-not-stored",
+        "candidate-artifact-missing",
+        "candidate-artifact-altered",
+        "candidate-artifact-unverifiable",
+        "candidate-base-revision-missing",
         "other"
       ]
     },

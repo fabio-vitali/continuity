@@ -4,11 +4,20 @@
 /* eslint-disable @typescript-eslint/no-empty-object-type */
 
 /**
- * One accepted domain event. The ledger persists one transition per line — the complete list of envelopes one append accepted — and `seq` is assigned by the ledger and is monotonic across transitions (ADR-0024 D-B). The vocabulary is scoped by version: an event validates against the shape its own epoch wrote, so historical events stay valid forever without the current vocabulary having to admit retired names. The rule that decides whether a shape is frozen or widened (ADR-0025): a change that retires or alters an existing field freezes the old shape as its own `-through-<version>` schema; a purely additive change widens the current shape's version range instead, because nothing becomes unreadable and nothing retired becomes writable. 0.5.0 is additive throughout — `brief.accepted`, the `delegation` executor, and the fields a delegated run records. 0.6.0 is additive too, and is one field: the optional `external_ref` a polled Signal carries (ADR-0028 D-D). By the rule above it moves the version because `envelope_signal_captured` is version-ranged and reaches it; because nothing is retired or altered, no shape freezes and every writable range simply widens. 0.7.0 is additive again and is the minimal external effect (ADR-0029 D-F): a `publish` executor value, the optional `publication_result` carrying an effect's three facts, and one further `effects[].type` value, all reachable from `envelope_run_step_completed`, whose `schema_version` is version-ranged. The same rule fires, the same way: nothing is retired or altered, so no shape freezes and every writable range widens once more. 0.8.0 is additive again and is durable Run resumption (ADR-0034 D-O): the optional `resumes_run_id` a Run record may carry, reachable from `envelope_run_started`, and the optional `replayed_from` a replayed step carries, reachable from `envelope_run_step_completed` — both of those branches are version-ranged, so the rule says the version moves, and it moved. Purely additive once more: no shape freezes, every 0.4.0–0.7.0 event stays valid and stays exactly what it was, no ledger is converted, and the one existing seam stays one. 0.9.0 is additive again and is one optional object (ADR-0036 D-D): `publication_result.observed.base_branch`, what the provider reported at the base branch at the moment of publishing and what this repository could say about the relationship between that revision and the one the candidate was built on. It is reachable from `envelope_run_step_completed`, whose `schema_version` is version-ranged, so the rule fires exactly as it did at 0.7.0 and for the same branch. Purely additive once more: no shape freezes, every 0.4.0–0.8.0 event stays valid and stays exactly what it was, no ledger is converted, and the one existing seam stays one.
+ * One accepted domain event. The ledger persists one transition per line — the complete list of envelopes one append accepted — and `seq` is assigned by the ledger and is monotonic across transitions (ADR-0024 D-B). The vocabulary is scoped by version: an event validates against the shape its own epoch wrote, so historical events stay valid forever without the current vocabulary having to admit retired names. The rule that decides whether a shape is frozen or widened (ADR-0025): a change that retires or alters an existing field freezes the old shape as its own `-through-<version>` schema; a purely additive change widens the current shape's version range instead, because nothing becomes unreadable and nothing retired becomes writable. 0.5.0 is additive throughout — `brief.accepted`, the `delegation` executor, and the fields a delegated run records. 0.6.0 is additive too, and is one field: the optional `external_ref` a polled Signal carries (ADR-0028 D-D). By the rule above it moves the version because `envelope_signal_captured` is version-ranged and reaches it; because nothing is retired or altered, no shape freezes and every writable range simply widens. 0.7.0 is additive again and is the minimal external effect (ADR-0029 D-F): a `publish` executor value, the optional `publication_result` carrying an effect's three facts, and one further `effects[].type` value, all reachable from `envelope_run_step_completed`, whose `schema_version` is version-ranged. The same rule fires, the same way: nothing is retired or altered, so no shape freezes and every writable range widens once more. 0.8.0 is additive again and is durable Run resumption (ADR-0034 D-O): the optional `resumes_run_id` a Run record may carry, reachable from `envelope_run_started`, and the optional `replayed_from` a replayed step carries, reachable from `envelope_run_step_completed` — both of those branches are version-ranged, so the rule says the version moves, and it moved. Purely additive once more: no shape freezes, every 0.4.0–0.7.0 event stays valid and stays exactly what it was, no ledger is converted, and the one existing seam stays one. 0.9.0 is additive again and is one optional object (ADR-0036 D-D): `publication_result.observed.base_branch`, what the provider reported at the base branch at the moment of publishing and what this repository could say about the relationship between that revision and the one the candidate was built on. It is reachable from `envelope_run_step_completed`, whose `schema_version` is version-ranged, so the rule fires exactly as it did at 0.7.0 and for the same branch. Purely additive once more: no shape freezes, every 0.4.0–0.8.0 event stays valid and stays exactly what it was, no ledger is converted, and the one existing seam stays one. 0.10.0 is additive again and is one optional object (ADR-0039 D-F and D-G, implemented by ADR-0046): `delegation_result.candidate`, the identity of the candidate a delegation produced and of the durable artifact it survives in. It is reachable from `envelope_run_step_completed`, whose `schema_version` is version-ranged, so the rule fires exactly as it did at 0.7.0, 0.8.0 and 0.9.0 and for the same branch. Purely additive once more: no shape freezes, every 0.4.0–0.9.0 event stays valid and stays exactly what it was, no ledger is converted, and the one existing seam stays one.
  */
 export type EventEnvelope = {
   schema_version:
-    '0.1.0' | '0.2.0' | '0.3.0' | '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0' | '0.9.0';
+    | '0.1.0'
+    | '0.2.0'
+    | '0.3.0'
+    | '0.4.0'
+    | '0.5.0'
+    | '0.6.0'
+    | '0.7.0'
+    | '0.8.0'
+    | '0.9.0'
+    | '0.10.0';
   seq: number;
   event_id: string;
   at: string;
@@ -159,6 +168,11 @@ export interface Decision {
     | 'workspace-boundary-crossed'
     | 'change-missing'
     | 'change-out-of-scope'
+    | 'candidate-artifact-not-stored'
+    | 'candidate-artifact-missing'
+    | 'candidate-artifact-altered'
+    | 'candidate-artifact-unverifiable'
+    | 'candidate-base-revision-missing'
     | 'other';
 }
 export interface EnvelopeProfileAcceptedThrough_0_3 {
@@ -182,7 +196,7 @@ export interface ProfileAcceptedDataThrough03 {
   supersedes_profile_id?: string;
 }
 export interface EnvelopeProfileAccepted {
-  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0' | '0.9.0';
+  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0' | '0.9.0' | '0.10.0';
   type: 'profile.accepted';
   data: ProfileAcceptedData;
 }
@@ -366,7 +380,7 @@ export interface ExternalRef {
   observed_content_digest: string;
 }
 export interface EnvelopeSignalCaptured {
-  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0' | '0.9.0';
+  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0' | '0.9.0' | '0.10.0';
   type: 'signal.captured';
   data: SignalCapturedData;
 }
@@ -470,7 +484,7 @@ export interface CaseThrough03 {
   acceptance_decision_id?: string;
 }
 export interface EnvelopeCaseOpened {
-  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0' | '0.9.0';
+  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0' | '0.9.0' | '0.10.0';
   type: 'case.opened';
   data: CaseOpenedData;
 }
@@ -610,7 +624,7 @@ export interface RunThrough03 {
   causation_id: string;
 }
 export interface EnvelopeRunStarted {
-  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0' | '0.9.0';
+  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0' | '0.9.0' | '0.10.0';
   type: 'run.started';
   data: RunStartedData;
 }
@@ -811,7 +825,7 @@ export interface AgentAnswer {
     | [string, string, string, string, string];
 }
 export interface EnvelopeRunStepCompleted {
-  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0' | '0.9.0';
+  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0' | '0.9.0' | '0.10.0';
   type: 'run.step.completed';
   data: RunStepCompletedData;
 }
@@ -920,6 +934,47 @@ export interface RunStepCompletedData {
       before: SourceObservation;
       after: SourceObservation;
       unchanged: boolean;
+    };
+    /**
+     * The candidate this delegation produced, and the durable artifact it survives in (ADR-0039 D-F, D-G; ADR-0046). Added at envelope 0.10.0 and OPTIONAL: absent means this delegation made no candidate — because the Procedure declares no publish step, or the worker changed nothing — or that it ran before this field existed. Both are facts about the record rather than about the work.
+     *
+     * It is the identity `C08` reserves against and `C09` inherits, recorded HERE, on the delegation step, at the moment the commit is made — not on the publish step, where the sha used to first appear. A Run interrupted between the two used to leave no trace of the candidate at all.
+     *
+     * The artifact GRANTS NOTHING. This object is the only thing that says an artifact belongs to a Run: a file no `candidate` names is an ORPHAN — collectable, never authorized, never restored from. And no Run outcome depends on the artifact's presence: a missing or corrupt one refuses a continuation by name and the delegated work is redone, which is exactly what happens today, every time.
+     *
+     * The bytes never enter the record, no surface prints them, and the artifact is never uploaded, exported or placed in an explanation, a log, a prompt or an agent's environment.
+     */
+    candidate?: {
+      /**
+       * Continuity committed the observed tree and built the artifact. The worker was not asked to, and could not have been believed if it had been.
+       */
+      producer: 'runner';
+      /**
+       * The FIRST Run of this attempt's continuation chain, found by following `resumes_run_id` back (ADR-0039 D-G). Today every Run is its own origin, because a Procedure with a delegation step refuses continuation by name — so this equals the step's own `run_id` until `C09`. The anchoring exists so that a resumed publishing Run cannot compute a SECOND candidate ref and push a second branch under one human grant.
+       */
+      origin_run_id: string;
+      /**
+       * The candidate commit: the observed tree, with `workspace.base_revision` as its ONLY parent, authored by the clone's own `.invalid` identity. Restoring from the artifact reproduces this exact sha — a bundle carries the object, it does not re-derive it.
+       */
+      commit: string;
+      /**
+       * The reserved ref this candidate is published under, a pure function of `origin_run_id`. It is also the one ref INSIDE the artifact, so `git bundle list-heads` prints both halves of the identity without the ledger.
+       */
+      ref: string;
+      /**
+       * Where the candidate durably lives. A single-commit git bundle at `.continuity/candidates/<sha256-hex>.bundle`, mode 0600, git-ignored, with the base revision as its only prerequisite — so it carries exactly the one commit the base does not have. It is NOT the observed patch (evidence is optional and disposable by design and this is not), NOT the clone (temporary space the OS may reap), and NOT an object in the consumer's own repository (nothing enters their git history). ADR-0035 D-B refused those three; this is the fourth source.
+       */
+      artifact: {
+        kind: 'git-bundle';
+        /**
+         * SHA-256 of the artifact's bytes, which is also its file name. Verified before every use: this is the integrity answer, and `git bundle verify` is not — that command reads the header and asks whether a repository holds the prerequisites, and a truncated bundle passes it (ADR-0046 D-F).
+         */
+        digest: string;
+        /**
+         * The artifact's size. Bounded by a product constant — 64 MiB per artifact, 256 MiB per directory — and exceeding either fails the delegation step closed rather than producing a Run that cannot be continued.
+         */
+        bytes: number;
+      };
     };
   };
   /**
@@ -1109,6 +1164,11 @@ export interface CheckResult {
     | 'workspace-boundary-crossed'
     | 'change-missing'
     | 'change-out-of-scope'
+    | 'candidate-artifact-not-stored'
+    | 'candidate-artifact-missing'
+    | 'candidate-artifact-altered'
+    | 'candidate-artifact-unverifiable'
+    | 'candidate-base-revision-missing'
     | 'other';
   detail: string;
 }
@@ -1128,7 +1188,7 @@ export interface RunCompletedDataThrough03 {
   checks_passed: boolean;
 }
 export interface EnvelopeRunCompleted {
-  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0' | '0.9.0';
+  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0' | '0.9.0' | '0.10.0';
   type: 'run.completed';
   data: RunCompletedData;
 }
@@ -1176,6 +1236,11 @@ export interface RunFailedData {
     | 'workspace-boundary-crossed'
     | 'change-missing'
     | 'change-out-of-scope'
+    | 'candidate-artifact-not-stored'
+    | 'candidate-artifact-missing'
+    | 'candidate-artifact-altered'
+    | 'candidate-artifact-unverifiable'
+    | 'candidate-base-revision-missing'
     | 'other';
   message: string;
   step_id?: string;
@@ -1241,6 +1306,11 @@ export interface CaseBlockedData {
     | 'workspace-boundary-crossed'
     | 'change-missing'
     | 'change-out-of-scope'
+    | 'candidate-artifact-not-stored'
+    | 'candidate-artifact-missing'
+    | 'candidate-artifact-altered'
+    | 'candidate-artifact-unverifiable'
+    | 'candidate-base-revision-missing'
     | 'other';
   summary: string;
 }

@@ -304,7 +304,7 @@ still decode.
 
 | Contract             | Version                    |
 | -------------------- | -------------------------- |
-| Event envelope       | 0.9.0                      |
+| Event envelope       | 0.10.0                     |
 | Run explanation      | 0.5.0                      |
 | Procedure definition | 0.4.0                      |
 | Check definition     | 0.3.0                      |
