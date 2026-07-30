@@ -193,10 +193,17 @@ an execution epoch, a fencing epoch, leases and a supervisor, which is entry 2's
 half with its trigger unfired; the catalog's own fallback is a new run linked to its
 predecessor, and that is what this is.
 
-### 4.3 Authority: two approvals, and what actually binds them
+### 4.3 Authority: three approvals, and what actually binds them
 
-Two approvals exist, both already shipped. It is worth being exact about what carries
-the binding, because it is not the Decision record:
+**Until increment 29 this section opened "two approvals exist" and listed two. There
+are three**, and the omission was structural rather than cosmetic (ADR-0037 D-C):
+the document that says what this product's approvals are did not list the approval
+invariant 8 is about, and that is a plausible reason its change half stayed
+unexercised for four increments while everything around it was proved twice on real
+repositories. Nothing below is deleted; the third joins the list.
+
+It is worth being exact about what carries the binding, because it is not the
+Decision record:
 
 - **Accepting a Case** — `case open --from` copies the reviewed proposal's content into
   the ledger at `case.opened`, and `case accept` records a `case-acceptance` Decision
@@ -213,6 +220,30 @@ the binding, because it is not the Decision record:
   bytes still match; and the Run record writes the Procedure and Check digests it
   resolved, so the attempt stays explainable after the definitions move. Drift is
   refused at each of the three.
+- **Accepting a Project Profile** — invariant 8's _reviewed_, shipped since increment 1
+  and superseding since increment 8, with its own Decision kind (`profile-change`), its
+  own validated reason code, and its own supersession by id. What binds it: the Profile
+  refuses to load unless its bytes still hash to the digest its acceptance event
+  recorded, and since C6's second half (ADR-0024 D-F) the acceptance event carries the
+  Profile's **own canonical bytes**, so every superseded version stays reconstructible
+  from the record forever. A rescan proposes and a person accepts; nothing in the
+  product can accept one, and no executor accepts an artefact of any kind.
+
+**And a Profile holds two kinds of thing that look identical on screen** (increment 29,
+ADR-0037 D-B). Its **facts** are what the deterministic scan **read** in the project's
+own declaration — nothing at Run time ever reads one — so a fact is a **record** of what
+the declaration held when a person accepted it. Its **bound commands** are what a Run
+**executes**: `startRunCommand` resolves every `command_ref` and `worker_ref` against
+the currently accepted Profile at the moment the Run starts, so a binding is
+**authority**. The consequence is load-bearing and is not a defect: **a project may
+change what a bound command does without any Continuity review at all**, because
+`profile.json`'s bytes did not move, the binding is checked by **name**, and the
+executor runs `spec.argv`. And because a bound command is named by an
+**already-accepted** Procedure and resolved late, accepting a **binding** diff changes
+what that Procedure will execute without it being re-reviewed. The rescan is the only
+thing that ever notices any of this, and only when a human asks — which is why the
+review says which register moved and what accepting it does (wording rule 18), and why
+it never says that a fact is stale: re-reading the declaration **is** the rescan.
 
 From increment 21 a Case acceptance may also **name an effect it authorizes**: a second
 entry in the Decision's existing `scope` array, `publish:github:<owner>/<repo>`, entered
@@ -485,7 +516,10 @@ Studio, and it renders real records.
 This is the load-bearing claim of this document: **the mature simple Continuity is not
 a redesign of the increments — it is the increments, named.** Digest-pinned Procedures
 (inc 5), reviewed Case proposals (inc 6), superseding Profile acceptance, drift refusal
-and the widening (inc 8), tier-based model bindings (inc 9), real-consumer onboarding
+and the widening (inc 8) — **proven then on a fixture consumer, and exercised on a real
+consumer's real declaration for the first time in increment 29** (ADR-0037), which is
+the gap ADR-0016's own wording did not name — tier-based model bindings (inc 9),
+real-consumer onboarding
 and adoption (inc 10–12), the per-run Case Decision as sole authority and the exit
 contract 0/1/2 (inc 12–13), append-only coexistence and the committed-prefix chain
 (inc 13–14), capture (inc 14). The refactor spec's genuine insights — acceptance vs.
@@ -1021,6 +1055,21 @@ process group. Entry 6's broker apparatus already carried the trigger for the pu
 window (§4.5), and its wording did not move either. **Nothing was removed from the ledger,
 and no trigger was rewritten.**
 
+**The ledger grew by one again in increment 29** (ADR-0037 D-M): entry 20, revoking a
+reviewed binding. It is an **answer** rather than a new worry, and it closes a review
+prompt ADR-0016 left open for twenty-one increments — _"is an explicit unbind flag worth
+its surface area in a later increment?"_ The answer is **no**, and the reason is
+checkable: `previewProfile` computes `bindCommands` as the **union** of every accepted
+binding and anything a person typed, and the scanner refuses a name the manifest does not
+declare, so once accepted a binding can be removed only by the project deleting the
+script. That has a concrete dead end — a project that bound `lint` and later wants `lint`
+to be its **test** binding is refused and cannot unbind it — and one consequence worth
+saying rather than leaving silent: `diffCommands`'s `removed` branch is **unreachable
+through the public surface**, and the shape is kept because deleting it would turn the
+future flag into a schema change. A twenty-one-increment-old review prompt becomes a row
+with an observable trigger, which is what this ledger is for. **Nothing was removed, and
+no existing trigger's wording moved.**
+
 | #   | Deferred mechanism (catalog ref)                                                                                                                                            | Simplest stand-in today                                                                                                                                                                                                                    | Trigger that re-admits it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | 1   | Private bare-Git state channel, CAS acceptance, 20-gate Stage-0 spike, migration seal/genesis (R1 §6, §16, §19.1)                                                           | JSONL ledger + atomic append + fail-closed replay + owner-committed byte-prefix chain (ADR-0022); the size bound named in §4.1 is not yet built                                                                                            | An accepted fact is lost or corrupted; **or** a consumer not owned by us declines to carry `.continuity/` in its tree; **or** append/replay exceeds one second on real history                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
@@ -1042,6 +1091,7 @@ and no trigger was rewritten.**
 | 17  | Architecture-enforcement apparatus: Nx tags, forbidden-import CI, generated schema manifest pipeline (R10 §15)                                                              | The existing package layout plus review                                                                                                                                                                                                    | The first shipped defect traced to a package-boundary violation                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | 18  | SQLite projections                                                                                                                                                          | In-memory replay of the ledger per command (current behavior)                                                                                                                                                                              | Replay time becomes noticeable in normal use on real history. **Given a number in increment 24 (ADR-0032 D-J), so the trigger stops being a feeling:** it fires when any command a person runs in an ordinary loop exceeds **five seconds** on this repository's real history, or when `continuity studio` exceeds **ten**. **Increment 25 added one clause and no new number** (ADR-0033 D-R): a **served page load is an ordinary-loop interaction**, so it inherits the five-second threshold rather than inventing one — a person clicking around a served page pays the snapshot's cost per navigation, where a file paid it once. Three measurements now exist rather than two, and all three are recorded in ADR-0031, ADR-0032 and ADR-0033                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | 19  | A feedback Signal: a Run's own outcome re-entering the Inbox, with origin/causation tracking, deduplication, rate limits, maximum depth and a circuit breaker (invariant 7) | **Nothing.** There is no producer of feedback Signals at all: a Run's outcome is recorded as Run facts and read by a person, and the tracker poll skips every pull request by design, so Continuity's own candidate is never observed back | **New in increment 24 (ADR-0032 D-L item 2), and the first entry this ledger has gained in this series.** Invariant 7 has never been demonstrated, and as shipped the poll **cannot** demonstrate it — which is a fact worth a row rather than a silence. **Trigger:** the first time a Run's own outcome must re-enter the Inbox without a human retyping it. What enters then is invariant 7's full list and nothing less: origin and causation on the feedback Signal, deduplication, a rate limit, a maximum depth, and a circuit breaker — because a loop that can feed itself is the one place where "propose-only" stops being sufficient on its own                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| 20  | Revoking a reviewed binding: a way to remove a bound command from the accepted Profile while the project keeps the script                                                   | The project deletes the script, and the scan-refusal path plus a rebinding does the rest (§4.3, wording rule 18)                                                                                                                           | **New in increment 29 (ADR-0037 D-M), and it arrives as an ANSWER rather than a worry**: ADR-0016's own review prompt, unanswered for twenty-one increments, is refused. Once accepted, a binding is removable only by the project deleting its script, because the rescan re-applies every accepted binding and the scanner refuses a name the manifest does not declare — which also makes `diffCommands`'s `removed` branch unreachable through the public surface. That is a real one-way door on **authority**, and it has a concrete dead end. **Trigger:** the first operator who wants Continuity to stop being able to run a command whose script the project is keeping; **or** the first project that must make an already-bound script its test binding                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
 On §19.1 specifically, as instructed: the catalog's rejection of alternative C
 (SQLite-as-authority with Git export) is a principle — "contradicts Git-native accepted
@@ -1372,6 +1422,39 @@ declared params scale by prefix, and the observation does not. The number is not
 because a larger one would let a Check pass on a list a person cannot read at review, and
 the honest fix is a way to report observed scope over prefixes that nobody can yet
 describe.
+
+Increment 29 adds three trades (ADR-0037 D-R).
+
+**A Profile records what a declared command said, and runs it by name.** So a project can
+change what Continuity executes without any Continuity review at all, and nothing
+refuses: the accepted bytes did not move, the binding resolves by **name**, and the fact
+that describes the command is a record of a moment rather than a gate. The rescan is the
+only thing that ever looks, and only when a human types `continuity init`. Refusing
+instead was considered and rejected: Continuity cannot know whether a declaration moved
+without re-reading it, so a surface that hinted at staleness would be inventing a claim,
+and one that re-read on every command would turn every ordinary edit to a declared script
+into a wall across the only road. What increment 29 buys is not a defence but a
+**sentence**: the review now says which register moved and what accepting it does, and a
+person who accepts a binding diff is told that it changes what every already-accepted
+Procedure naming it will execute. **Saying so verifies nothing.**
+
+**No surface can say which Profile version a Run ran under**, and none should. It is
+derivable from ledger order and nothing derives it. A Run record has no profile field and
+never had one; what it records is the `argv` it executed, which is the fact that matters,
+and every superseded Profile stays reconstructible whole from its own acceptance event. A
+surface comparing a recorded Run to the currently accepted Profile would be one step from
+the staleness claim wording rule 3 refuses, and would be false besides — the Run did not
+use a Profile version, it used a resolved command and recorded it. Nobody has needed the
+answer in twenty-nine increments.
+
+**A Profile is accepted on the second scan, not the one that was read.** `continuity init`
+prints one deterministic scan's diff; `continuity init --accept` runs another and accepts
+that. On one machine with one operator the window is seconds, and the `profile-change`
+Decision records the diff that was **actually** accepted, so the record cannot lie about
+it — but nothing requires a person to have read the first one at all, and no gate pretends
+otherwise. A digest-pinned review flag was refused for the reason §4.3 already gives about
+entry 3: at one owner reviewing his own project the reconstruction has never been
+ambiguous, and the anti-ratchet rule gives no credit for a mechanism before it is needed.
 
 Two of them narrowed when §5 landed: C1 made a truncated tail transition-atomic rather
 than merely line-atomic, and C6 closed the acceptance window. Neither removes the

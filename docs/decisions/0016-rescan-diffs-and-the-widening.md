@@ -318,3 +318,47 @@ this increment's own ceiling: the second command is a hermetic stub on a
 fixture consumer — Nestfolio's real suite, and a real second command a real
 Case names, remain later increments' concerns and are named as out of scope on
 every surface that shows them.
+
+## Appended 2026-07-30 (increment 29, ADR-0037)
+
+**Nothing above is deleted or reworded.** Two things this ADR said are narrowed
+here by what happened later, in the same way ADR-0032 was appended to rather than
+rewritten.
+
+**1. Two claims were true of the machinery, and the bound they did not name is
+where the real one now is.** D8 says _"the change half of invariant 8 is proven on
+the fresh consumer (D7)"_, and the Consequences say increment 8 _"demonstrates
+invariant 8 in full for the first time"_. Both are true **of a fixture consumer**:
+D7's own words are "hermetically", and the harness played the project's hand. What
+neither sentence said is that no **real** consumer's declaration had moved — and
+none had, for twenty-one increments. Increments 26, 27 and 28 each recorded the
+avoidance as deliberate. **Increment 29 did it for real** (ADR-0037 D-H): two
+script keys renamed in `fabio-vitali/nestfolio`'s own `package.json` by its own
+maintainer's hand, the scan refusing and the rescan reporting that refusal as the
+diff — a path that had only ever run on fixtures — the diff reviewed, and the
+Profile superseded by id. The machinery this ADR built needed **nothing**: no
+contract version moved, no schema moved, and no guard was added.
+
+**2. The unbind review prompt is answered: no, and it is now a row with a
+trigger.** This ADR asked _"is an explicit unbind flag worth its surface area in a
+later increment?"_ and nobody read the question again for twenty-one increments.
+ADR-0037 D-M refuses the flag and files the mechanism as **§7 entry 20**, with the
+facts behind it: `previewProfile` computes `bindCommands` as the **union** of every
+accepted binding and anything typed, and the scanner refuses a name the manifest
+does not declare, so once accepted a binding is removable only by the project
+deleting its script. Two consequences are now on the record rather than implicit —
+`diffCommands`'s `removed` branch is **unreachable through the public surface**
+(kept anyway, so the future flag is not a schema change, and said in the code), and
+there is a concrete dead end: a project that bound `lint` and later wants `lint` to
+be its **test** binding is refused and cannot unbind it. **A review prompt is not a
+trigger**, which is the process lesson worth recording here: it is a question with
+no owner and no event that makes anybody read it.
+
+**3. One sentence the machinery could not say, and now does.** This ADR built the
+diff and left both halves of it looking identical on screen. Its `facts` are a
+**record** of what a scan read; its `commands` are **authority**, resolved by
+**name** when a Run starts. Accepting one changes a record; accepting the other
+changes what an already-accepted Procedure will execute, with no Procedure
+re-reviewed. Wording rule 18 now requires a Profile review to say which — and to
+never say that a fact is stale, because re-reading the declaration **is** the
+rescan.
