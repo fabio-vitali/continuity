@@ -74,6 +74,7 @@ What is deferred and what fired:
 | [0041](0041-documents-that-can-be-checked.md)                | Documents that can be checked; the lists that had no authority             | `C02`     | **Proposed**                           | active; executes `C00`'s currency dispositions and lands the claims check as a self-host assertion rather than a guard (D-A)                         |
 | [0042](0042-one-read-per-command.md)                         | One read per command; the write that left the read path                    | `C03`     | **Proposed**                           | active; **corrects ADR-0026 D-C's F3** by moving the lockless write under the writer lock (D-C), not by weakening its argument                       |
 | [0043](0043-one-document-from-one-reading.md)                | One document from one reading; the count that was labelled wrong           | `C04`     | **Proposed**                           | active; **corrects ADR-0033's `:605`** reading of `event_count` (D-D) and re-derives the served act's authority under the writer lock (D-C)          |
+| [0044](0044-one-resolved-plan-per-run.md)                    | One resolved plan per Run; the lock has the last word on authority         | `C05`     | **Proposed**                           | active; every Run-start input classified once (D-B); the engine now requires a Run to cite its Case's **latest** Decision (D-D); no contract moved   |
 
 ## Errata in immutable records
 

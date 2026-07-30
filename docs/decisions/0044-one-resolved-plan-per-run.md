@@ -330,7 +330,6 @@ Item 6, and course correction C3 is not this session's to loosen. During the
 | `profiles`  | `read`, `write`                        | The prologue's one repair path (ADR-0042 D-C).        |
 | `clock`     | `now`                                  | The transition's timestamp.                           |
 | `telemetry` | `startSpan`                            | One span per transition.                              |
-| `ids`       | `next`                                 | Identifiers for what is appended.                     |
 | `digest`    | `sha256`                               | The materialization comparison.                       |
 
 **Never**, while the writer lock is held: `definitions`, `briefs`,
@@ -366,15 +365,14 @@ The program wrote `C05`'s seven rows before this session started.
 2. **A new Decision crosses `run.started`.** A second `continuity case accept` at
    the same seam. **Red**: the Run starts citing a Decision the Case has
    superseded, and the record says that superseded Decision authorized it.
-3. **A spent grant crosses `run.started`.** The grant is consumed at the same
-   seam. **Red**: the Run starts under a grant `preflightPublish` would have
-   refused one moment earlier.
-4. **The plan is one reading.** An instrumented ledger counts the projections a
+3. **The plan is one reading.** An instrumented ledger counts the projections a
    `run start` constructs before it takes the writer lock. **Red at two**, and it
    is two because `requireAcceptedProfile` and `readState` are two moments.
-5. **The lock boundary**, and **the source revision**, and **the pin** — the three
+4. **The lock boundary**, and **the source revision**, and **the pin** — the three
    characterizations of D-E, D-F and D-H, green on the untouched tree, stated as
-   characterizations rather than presented as failures.
+   characterizations rather than presented as failures, beside the two refusals
+   at this boundary that already held: exit 3 under a live run lock, and the
+   engine's refusal for a Case that completed underneath.
 
 ## Explicit non-goals
 
@@ -385,3 +383,92 @@ narrowing of `ApplicationPorts` (`C10`). No typed explanations (`C11`). No
 persisted Profile provenance (D-G). No new reason code, exit code, event, schema,
 executor, CLI verb or flag. No scenario porting. No change to what a Run does once
 it has started.
+
+## Consequences
+
+### What is true after this session
+
+**A Run starts only from one immutable plan, resolved from one reading, whose
+authority the writer re-derives from its own replay.** The proof set is
+`packages/core/src/run-authority.test.ts` — nine tests, of which three were red
+on the untouched tree — beside one in `engine.test.ts` for the durable half.
+
+| Proof                                                             | On the baseline                                                    | Now                                                                   |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------ | --------------------------------------------------------------------- |
+| A Profile accepted between the plan and the writer lock           | The Run starts, under the mode and the bindings the preflight read | Refused by name at exit 2; no `run.started`, no run lock, no executor |
+| The Case accepted again at the same boundary                      | The Run starts citing the superseded Decision                      | Refused by name at exit 2; the record gains nothing                   |
+| Projections a `run start` builds **before** the writer lock       | **2**                                                              | **1**                                                                 |
+| Full replays across one `official.verify-declared-test` Run start | **6** (2 lockless + 4 transitions)                                 | **5** (1 lockless + 4 transitions)                                    |
+| A Run citing a Decision its Case superseded, at the engine        | Accepted — existence was the whole test                            | Refused, for every caller of `startRun`                               |
+| A Profile re-accepted with **identical bytes**                    | The Run starts                                                     | The Run starts — the digest did not move, so the plan is not stale    |
+
+**The reduction from two lockless readings to one is the point rather than the
+saving.** Two replays are two moments, and the command that starts a Run was the
+one command in the product whose own preflight was not one reading — the defect
+R1 names, in miniature, inside the preflight that exists to prevent it.
+
+**Nothing else about a Run moved.** No schema, event, record, executor, exit
+code, reason code, official Check, CLI verb or flag changed; **no contract
+version moved**; the public vocabulary gained nothing. `ResolvedRunPlan`,
+`RunAuthority` and `RunStartPlan` are internal and appear in no schema, no event,
+no CLI output and no page. `pnpm demo` is **1,562 lines at the baseline and
+1,562 at this branch, and after normalizing identifiers, digests, timestamps,
+ports, paths, pids and durations the diff is empty** — no narration moved.
+`pnpm test:consumer` is **686/686**, the floor `C01` set; `pnpm test:runner-arc`
+is 65/65 across seven branches; guards stay at **nineteen**; the tap lane's
+self-hosting facts and the claims register are green.
+
+**Invariant 4's authority rule is what this session exercises**, and nothing
+else. The human floor is untouched and is narrower than it was: a Run now
+refuses to start under a Decision a person has replaced, so the Decision a Run
+acts under is always the one a person most recently chose. Invariant 2's
+enforcement point gains one rule and loses none. It demonstrates no other
+invariant; invariant 5 is still exercised **in part** and invariant 7 is still
+never demonstrated.
+
+### What remains false
+
+**R2, R3, R5 and R6 are untouched.** V1 is still only started — 41 bespoke
+scenario drivers remain. P1, P2 and P3 stay proposed until `C14`.
+
+**The grant's consumption across a crash is still open**, and D-C says why it is
+not this session's: a publish that reaches the provider completes its Case, and a
+completed Case refuses the next Run at the engine, so the only state in which a
+grant is spent and the Case is still open is a crashed publish. That is `C08`'s
+matrix row.
+
+**The definitions adapter still replays the ledger to answer "what was
+accepted".** `composition.ts:104` builds a whole projection per project-Procedure
+load, so a `run start` against a project Procedure performs one replay this
+session's count does not include, inside the adapter rather than in the command.
+It is bounded and it is not authority — the accepted digest it reads cannot
+move (D-F) — but it is the next replay to remove, and it belongs to `C12`'s
+shared reviewed-artifact mechanics.
+
+### Deviations from the design checkpoint
+
+1. **The stamp lost its third field before the first production edit.** The
+   design checkpoint carried `grantSpent`. Working out its proof showed the
+   window does not exist without a crash, and the crash is `C08`'s row; D-C now
+   carries the argument, and `preflightPublish` carries it at the call site.
+2. **The plan carries the accepted Profile, not just its mode.** The execution
+   loop reads the reviewed command bounds out of `profile.commands` at every
+   `command`, `delegation` and worker step, so the plan holds the Profile it
+   resolved and `mode` is read from it. One value, not two that must agree. For
+   the same reason `resume` is the `ResumePlan` itself rather than a pair: the
+   plan already names the Run it continues (`resumesRunId`), and D-A's sketch
+   carried the id twice.
+3. **`ids.next` is not called while the writer lock is held**, so D-H's table
+   lists eight port methods rather than nine. Every identifier a Run start mints
+   is minted while the plan is composed; event identifiers are the ledger
+   adapter's own.
+4. **Checkpoints 3, 4 and 5 are one commit.** The plan, the revalidation and the
+   engine's rule are what make the three red proofs green; committing them apart
+   would have meant committing a tree where a proof this session wrote was
+   failing for a reason this session had already answered — the same judgment
+   `C04` recorded.
+5. **The already-landed short-circuit was split rather than moved.**
+   `alreadyRunResult` did two jobs under one name: it decided whether a Run at
+   this id had landed, and it rendered the result. The first is the plan's
+   (`landedRun`), the second is the command's (`landedRunResult`), and the
+   resolution carries the Procedure it loaded so the rendering is unchanged.
