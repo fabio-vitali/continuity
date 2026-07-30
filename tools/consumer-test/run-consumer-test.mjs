@@ -7,6 +7,7 @@
 //
 // The headline assertion is one line of Git: after the whole path has run,
 // `git status --porcelain` in the consumer lists only `.continuity/` paths.
+import { createHash } from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
@@ -3035,6 +3036,9 @@ async function runCandidateScenario(tarball) {
   console.log('\n── Scenario o: the candidate — the runner publishes what the Checks verified');
   const source = buildDelegationSource('o');
   const sidecarInstall = installSidecar(tarball);
+  // Counted before anything runs, so part 4b can say the clone this Run made is
+  // gone rather than that some clone is.
+  const workspacesBefore = delegatedWorkspaceCount();
 
   // Assembled here so no tracked file carries a token-shaped literal, and long
   // enough to look exactly like one to the guards and to the redaction layer.
@@ -3279,6 +3283,127 @@ async function runCandidateScenario(tarball) {
       publishSteps().length === 1,
       `${publishSteps().length} publish steps recorded`,
     );
+
+    // ── 4b. The candidate survives the workspace (C07, ADR-0046).
+    //
+    // This is the whole-loss proof, and it is here because this is the only
+    // place a real delegated, verified, publishing Run happens at the packed
+    // CLI: the Run disposed its own clone before it returned, so "delete the
+    // standalone clone" needs no arranging.
+    const publishedCommit = facts.intent?.commit ?? '';
+    const candidatesDir = join(copy, '.continuity', 'candidates');
+    // The premise, stated as a fact rather than a worry. It is true before this
+    // session and after it, and it is what makes the artifact necessary: the
+    // candidate commit was built in a directory that no longer exists, and the
+    // consumer's own repository has never held it.
+    check(
+      'the clone is gone, and the consumer repository cannot name the candidate commit',
+      publishedCommit.length > 0 &&
+        delegatedWorkspaceCount() === workspacesBefore &&
+        run('git', ['cat-file', '-e', `${publishedCommit}^{commit}`], { cwd: copy }).status !== 0,
+      `${delegatedWorkspaceCount() - workspacesBefore} workspaces left behind`,
+    );
+
+    const artifacts = existsSync(candidatesDir)
+      ? readdirSync(candidatesDir).filter((name) => name.endsWith('.bundle'))
+      : [];
+    check(
+      'the delegation left exactly one durable artifact, at a content-addressed name',
+      artifacts.length === 1 &&
+        artifacts[0] ===
+          `${createHash('sha256')
+            .update(readFileSync(join(candidatesDir, artifacts[0])))
+            .digest('hex')}.bundle`,
+      artifacts.join(', ') || 'no .continuity/candidates/ directory',
+    );
+    check(
+      'it is readable by its owner and by nobody else',
+      artifacts.length === 1 &&
+        (statSync(join(candidatesDir, artifacts[0])).mode & 0o777) === 0o600,
+      artifacts.length === 1
+        ? (statSync(join(candidatesDir, artifacts[0])).mode & 0o777).toString(8)
+        : 'no artifact',
+    );
+    // The consumer's own `.continuity/.gitignore` is the frozen 2026-07-22 text
+    // and says nothing about candidates. The directory ignores itself instead,
+    // which is why this holds in a consumer that onboarded before C07 existed.
+    check(
+      'nothing in the candidates directory reaches the consumer’s history or its git status',
+      !run('git', ['status', '--porcelain', '--untracked-files=all'], {
+        cwd: copy,
+      }).stdout.includes('candidates') &&
+        !readFileSync(join(copy, '.continuity', '.gitignore'), 'utf8').includes('candidates'),
+      run('git', ['status', '--porcelain', '--untracked-files=all'], { cwd: copy }).stdout.trim(),
+    );
+
+    const recordedCandidate = delegationStep?.delegation_result?.candidate ?? {};
+    check(
+      'the ledger names the artifact, the commit, the ref and the origin Run',
+      artifacts.length === 1 &&
+        recordedCandidate.artifact?.digest === `sha256:${artifacts[0].replace('.bundle', '')}` &&
+        recordedCandidate.artifact?.kind === 'git-bundle' &&
+        recordedCandidate.artifact?.bytes === statSync(join(candidatesDir, artifacts[0])).size &&
+        recordedCandidate.commit === publishedCommit &&
+        recordedCandidate.origin_run_id === result.run?.run_id &&
+        recordedCandidate.ref === candidateRef,
+      JSON.stringify(recordedCandidate),
+    );
+
+    // A **fresh process**, given only what the record says: the digest, the ref
+    // and the consumer's path. It derives the artifact's own location from the
+    // digest, re-hashes the bytes, clones, fetches, and prints what it holds.
+    // It runs `git` and not Continuity, so what it proves is that the artifact
+    // and the record are **sufficient** — that the product's own restore does
+    // exactly this is proven in `packages/runtime`.
+    const freshRestore = run(
+      process.execPath,
+      [
+        '-e',
+        [
+          "const {spawnSync}=require('node:child_process');",
+          "const {mkdtempSync,readFileSync}=require('node:fs');",
+          "const {createHash}=require('node:crypto');",
+          "const {tmpdir}=require('node:os');",
+          "const {join}=require('node:path');",
+          'const [consumer,hex,ref]=process.argv.slice(1);',
+          'try{',
+          "const bundle=join(consumer,'.continuity','candidates',hex+'.bundle');",
+          "if(createHash('sha256').update(readFileSync(bundle)).digest('hex')!==hex)",
+          '{console.log(\'{"failure":"digest-mismatch"}\');process.exit(0)}',
+          "const into=mkdtempSync(join(tmpdir(),'continuity-fresh-restore-'));",
+          "const git=(a,cwd)=>spawnSync('git',a,{cwd,encoding:'utf8'});",
+          "if(git(['clone','--quiet','--no-hardlinks','--local','--',consumer,into],tmpdir()).status!==0)",
+          '{console.log(\'{"failure":"clone-failed"}\');process.exit(0)}',
+          "if(git(['fetch','--quiet',bundle,'+'+ref+':'+ref],into).status!==0)",
+          '{console.log(\'{"failure":"fetch-failed"}\');process.exit(0)}',
+          "console.log(JSON.stringify({dir:into,sha:git(['rev-parse',ref],into).stdout.trim()," +
+            "tree:git(['show',ref+':level-1/facts.mjs'],into).stdout}));",
+          '}catch(error){console.log(JSON.stringify({failure:error.code??error.message}))}',
+        ].join(''),
+        copy,
+        artifacts[0]?.replace('.bundle', '') ?? 'no-artifact',
+        candidateRef,
+      ],
+      { cwd: tmpdir() },
+    );
+    let restored = {};
+    try {
+      restored = JSON.parse(freshRestore.stdout.trim());
+    } catch {
+      restored = { failure: freshRestore.stdout.trim() || freshRestore.stderr.trim() };
+    }
+    check(
+      'a fresh process reconstructs the identical candidate commit from the artifact alone',
+      restored.sha === publishedCommit && publishedCommit.length > 0,
+      `${restored.sha ?? restored.failure} vs ${publishedCommit}`,
+    );
+    check(
+      'and the reconstructed tree is the one the provider holds, not the consumer’s own',
+      String(restored.tree ?? '').includes('facts: 2') &&
+        readFileSync(join(copy, 'level-1', 'facts.mjs'), 'utf8').includes('facts: 3'),
+      String(restored.tree ?? '').slice(0, 80),
+    );
+    if (restored.dir) rmSync(restored.dir, { recursive: true, force: true });
 
     // ── 5. The credential, and the two powers named apart.
     check(
