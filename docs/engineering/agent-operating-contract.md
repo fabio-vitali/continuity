@@ -240,326 +240,109 @@ recommended next operation.
 
 ---
 
-## Current phase: Runtime increment 30 — the pass nobody watched start
+## Current phase: Runtime increment 30 — closed, and the consolidation program is what is running
 
 **Replaced wholesale when a human opens the next phase.**
 
-Increment 29 is complete on its branch and ADR-0037 records it. This increment is
-**not** a build-order step and it is **not a new destination**: it is §6 step 4 —
-landed in increment 22 — **used for the first time**. Build-order step 8 —
-resuming a delegated Run — stays **blocked** by name, its wording untouched, its
-three refused sources recorded in ADR-0035 D-B. The design outcomes are in
-`~/continuity-handoffs/inc30-implement.md` and are recorded in ADR-0038.
+Runtime increment 30 is complete on its branch and ADR-0038 records it. **It is not
+accepted**: the owner's reply to its closing report commissioned a consolidated
+architectural review instead, so ADR-0038 stays `Proposed` for the whole program and
+`C14` disposes of it (ADR-0039 D-C). This heading still names increment 30 because
+the consolidation program is **not** a runtime increment, and inventing one would
+consume increment 31 — which the freeze forbids.
 
-**The honest sentence for the whole increment**, said up front and repeated in the
-closing report:
+**The active work is the consolidation program `C00`–`C14`**, adopted 2026-07-30 by
+product decision, recorded in **ADR-0039**, and specified in
+[`docs/engineering/consolidation-program.md`](consolidation-program.md). Every
+consolidation session reads that document in full before editing. **This section
+does not restate it.** Maintaining each increment's design in triplicate — handoff,
+phase section, and ADR — is one of the defects the program exists to remove, and
+this section is the first place it stops.
 
-> **Every command in Continuity was built to be called when nobody is there, and
-> nobody has ever called one that way.** The mechanism has been finished since
-> increment 22: the writer lock held per transition, a run lock carrying a Run's
-> liveness, an interruption rule that rests on evidence, and a publish grant
-> bounded to one published candidate so that a schedule can fire as often as it
-> likes. All of it was built for a caller that did not exist. This increment
-> produces the caller: a line in the operator's own `launchd`, on a real
-> repository, firing four times — a poll that sees a real ask, a delegated Run
-> that verifies and opens a pull request, the same line again while that Run is
-> still executing, and the same line again after the Case has closed. **Nobody
-> types any of them, and nobody is watching when they fire.**
+### The honest sentence for the whole program
 
-**And in the same breath, every time, because it is the honest half of the same
-fact:** being unattended changes **nothing** about what Continuity may do, and
-that is the entire point — so this increment adds **no field, no surface, no
-refusal and no mechanism** to the product. The human floor happens **before** the
-line: a person read a Case, accepted it, and granted **one** publication, and then
-went away. The scheduler starts work that was already authorized. Continuity still
-cannot tell whether anybody was watching, still records `started_by` as whatever
-the caller typed, and still says nothing at all about presence — because it cannot
-know, and a guess would be a claim. What this increment produces is **observations
-and sentences**: three refusals seen on a real machine instead of in a fixture, one
-measurement of what a line costs the record, and the paragraphs in §9 that were
-written for a caller who had never existed — now confirmed where they were right
-and **corrected where they were incomplete**.
+> **Where this repository's discipline was pointed, it held; the program is about
+> everywhere it was never pointed.** Guards, digest pins, executable version rules
+> and retired concepts kept the static core coherent for thirty increments. What no
+> increment ever named drifted the whole time: cross-command consistency rules,
+> crash windows that were described rather than closed, a validation apparatus that
+> grew by twelve thousand hand-written lines, and documents that make checkably
+> false claims about a product whose whole subject is trustworthy records. **Nothing
+> here is a rewrite.** Fifteen sessions, each one bounded, each one opening with a
+> proof that fails for the reason it names.
 
-**The correction, said plainly because it is the increment's own finding:** §9 says
-a timer's _runs_ are bounded by the operator's line and only its _publications_ are
-bounded by the product. That is true and it is not the whole truth. **A timer's
-writes are the operator's business too.** A poll that finds nothing new is not a
-no-op: it appends one `signal.deduplicated` event per open ask, every time it
-fires, into a file with no size bound. Nobody had said so.
+**And the honest half, said in the same breath:** this program changes what
+Continuity _is_ in exactly one respect — a delegated Run will survive an
+interruption, which invariant 5 has always claimed and never had. Everything else it
+touches is a seam, a document, or an index. **`C00` in particular changes no runtime
+schema, event, record, command, executor, exit code, reason code, official Check, CLI
+verb, flag, application command, application query or behaviour, and no contract
+version moves.** A consolidation session that finds itself adding a product feature
+has left the program.
 
 ### Authorized in this phase
 
-The design outcomes D-A through D-S, resolved in
-`~/continuity-handoffs/inc30-implement.md` and recorded in ADR-0038:
-
-- **D-A, what is taken and what is cut.** Taken are what the unattended pass is and
-  where the human floor sits (D-B), what the record says about a Run nobody watched
-  start and the proof that it needs nothing new (D-C), the second firing observed
-  rather than argued (D-D), the finding that a line which finds nothing still writes
-  and its measurement (D-E), what the operator is told and why no verb is
-  unavoidable (D-F), the refusal to design against examined and answered more
-  sharply than "no" (D-G), invariant 7's shape unchanged (D-H), why §7 entry 2's
-  machinery half does **not** fire (D-I), the budgets and the contracts that do not
-  move (D-J), the real act (D-K), the Nestfolio scope and the operator's own files
-  (D-L), increment 29's open finding answered (D-M), build-order step 8's fourth
-  source looked for (D-N), the proof set (D-O), self-hosting (D-P), the sentences
-  that stop being true (D-Q), what stays queued (D-R), and the three trades §9 gains
-  (D-S). **Cut, each with the kind of cut it is:** any field, flag, readout or badge
-  saying a Run was unattended, automatic, or that nobody was present (**refused,
-  with no trigger** — Continuity cannot see whether a person is present, ADR-0030
-  D-H refused every proxy by name, and a caller-supplied field would be a second
-  unauthenticated claim wearing the shape of a fact); a new CLI verb of any kind,
-  including a `doctor`-style readiness check (**refused, with no trigger** — it
-  would assert things about the operator's machine Continuity cannot see, and the
-  product does not know a schedule exists); a resident process, a daemon, detached
-  execution, a queue, a lease, a fence, a heartbeat, any scheduler surface, a
-  chooser, and `run cancel` (**untouched** — §7 entry 2's machinery half, whose
-  trigger did **not** fire); any file the product installs, reads, or knows about
-  outside `.continuity/` (**untouched** — the plist and the wrapper are the
-  operator's, outside both repositories); suppressing the `signal.deduplicated`
-  event when a poll finds nothing new (**examined and refused as wrong** — the event
-  is a fact, and a record silent about an observation is the opposite of this
-  product; it becomes a trade in §9); a §7 entry for the ledger's growth under a
-  schedule (**not taken, and the reason is recorded** — entries 1 and 18 already
-  carry it, with numbers); a re-entrancy refusal stopping a declared command from
-  invoking `continuity` (**refused, with no trigger** — defeated by `unset`, and it
-  would break a project whose script honestly calls `continuity list`; a trade in
-  §9); a rule about how a Case is written, enforced where Cases are authored
-  (**refused, with no trigger** — a Case's `intended_outcome` is the human's own
-  words); a nineteenth wording rule and any change to `FORBIDDEN_CLAIMS`'s contents
-  (**not taken, and the reason is recorded** — the list already carries `runs
-itself`, `fully automatic`, `autonomous` and `autonomously`); running this
-  repository's own increment-30 Case on the schedule (**cut as a shape** — its
-  Procedure has no delegation step and no publish step); any schema move (**refused
-  as unnecessary**, and a result rather than an omission); a nineteenth boundary
-  guard and a twelfth self-hosting fact (**not taken, each with the reason
-  recorded**); build-order step 8 (**not taken and not dropped** — still blocked);
-  invariant 7 and §7 entry 19 (**not taken, and not fired**); any Studio control,
-  including starting a Run from a browser (**untouched**); any resume work
-  (**untouched**); and any refusal, warning or hint that a Profile or a fact in it
-  may be out of date (**untouched**). **Nothing is admitted from the deferral
-  ledger, nothing is removed from it, no trigger's wording is rewritten, and §7
-  gains no entry**;
-- **D-B, what the unattended pass is, and where the human floor sits.** Exactly one
-  part of Flow 1 cannot be unattended, and it is not a defect: invariant 4's per-run
-  Decision and the `--may-publish` grant are human acts, and they happen **before**
-  the line fires. A timer confers no Continuity authority. `continuity poll` exits
-  **0** whenever the read succeeded, including when it found nothing new; `continuity
-run start` needs a Case and a Procedure and **nothing in this product chooses
-  them**. One precision that matters: "the refusal appended nothing" is **false as
-  usually stated** — `withWriteSession` sweeps abandoned Runs **before** the body,
-  so every ledger-delta assertion says **nothing beyond the sweep it was owed**;
-- **D-C, what the record says about a Run no human watched start — and the proof.**
-  **No new field, and no new surface**, proven by walking the schemas: `run.schema.json`
-  has **one** field about who — `started_by`, a free string — and is
-  `additionalProperties: false`; `decision.schema.json` has `actor` and
-  `requested_by`; the envelope carries `actor`; the CLI's default is
-  `human:${username}` and `--actor` replaces it; and **wording rule 12 already
-  renders it with its qualification**. A presence field could only be derived from a
-  proxy (ADR-0030 D-H refused every one by name) or supplied by the caller (a second
-  unauthenticated claim in the shape of a fact). What the increment says instead is a
-  sentence in the README, not a field;
-- **D-D, the second firing, observed rather than argued.** Three refusals, each
-  judged by **exit code** and **ledger delta** and never by reading text: a second
-  `run start` while a Run is live → the **run lock**, exit **3**, nothing beyond the
-  sweep; a `run start` after the Case completed → `startRun`'s `lifecycle !== 'open'`
-  refusal, exit **2**, nothing beyond the sweep; a `run start` whose grant is spent →
-  `preflightPublish`, exit **2**, nothing at all. The third may not be reachable on
-  the real schedule, and **that is not a licence to stage it**;
-- **D-E, a line that finds nothing still writes.** `pollTracker` calls
-  `submitSignal` once per observed issue, and `captureSignal` returns a
-  `signal.deduplicated` **event** for a fingerprint the ledger already holds. So a
-  poll of an unchanged tracker with _N_ open issues appends **_N_ events in _N_
-  transitions**, replays the ledger _N_ times, and reports "recorded 0, remembered
-  N", every time it fires, into a file with **no size bound**. **Nothing is changed
-  about it** — the event is a fact and it is what makes deduplication auditable — and
-  the measurement is taken and recorded against §7 entries **1** and **18**. **§7
-  gains no entry**: finding that an entry already covers a new pressure is a result;
-- **D-F, what the operator is told before they write the line.** A documentation
-  gap, filled on surfaces that already exist. README § "Run it on a timer" gains: the
-  Run half of the line, with what it prints forever after the Case closes and that
-  **the operator deletes their own line**; the credential under a scheduler, which
-  has no shell; what each command does when it finds nothing, including that a poll
-  **writes**; and `--actor`, with rule 12's qualification in the same sentence. **No
-  new verb**, and the proof that none is unavoidable;
-- **D-G, the refusal to design against, examined.** Four things are structural and
-  the ADR proves each by pointing at the code: the publish grant enters only by a
-  human typing `case accept --may-publish`; no executor accepts an artefact; the
-  poll's module cannot reach anything that opens, accepts or authorizes; Studio's one
-  act carries no grant. **And then the part that is not "no":** a `command` step runs
-  the project's own script **by name**, its body is unreviewed, its environment holds
-  `PATH` and `HOME`, and since **C3** the writer lock is free while a step executes —
-  so a declared script calling `continuity case accept … --may-publish` would
-  **succeed**. It grants **nothing that was not already available** to a process
-  running as the operator; what the timer removes is the only thing that was ever
-  watching it. **No mechanism is built**, because a marker a script can `unset` is
-  theatre. It goes into §9 as a trade, and **§7 gains no entry**;
-- **D-H, invariant 7's shape does not change.** There is **no producer of feedback
-  Signals at all**; the issues source skips every entry carrying `pull_request`; a
-  merge is a human act nothing observes. §7 entry 19's trigger has **not** fired and
-  is **not owner-fireable**. No report may present invariant 7 as exercised;
-- **D-I, §7 entry 2's machinery half does not fire.** Its trigger, verbatim and
-  unchanged: _a user blocked by the lock during a real run, or two runs genuinely
-  needing to execute concurrently._ Firing 2b is a scheduled `run start` refused by
-  the **run lock**, and **nobody was blocked from doing anything they needed** —
-  ordinary commands were not blocked, which is what C3 bought. **The observation is
-  recorded as evidence _against_ firing.** Entry 2's row gains a **status** sentence
-  only; no trigger's wording moves;
-- **D-J, the budgets, and the contracts that do not move.** Nouns, event types,
-  official Checks, reason codes, executors, exit codes, **boundary guards
-  (eighteen)**, **wording rules (eighteen)**, **§7 entries (twenty)**, CLI verbs,
-  flags, application commands and application queries are all **unchanged**. Provider
-  **write** operations stay **2** and **both are performed**; provider **read**
-  operations stay **4** and are performed. **Every contract version stays exactly
-  where it is**: event envelope 0.9.0, run explanation 0.5.0, profile diff 0.1.0,
-  project profile 0.1.0, profile proposal 0.1.0, Check definition 0.3.0, semantic
-  convention 0.4.0, Procedure definition 0.4.0. **`pnpm contracts:check` with no
-  version moved is itself the assertion**;
-- **D-K, the real act: Flow 1, unattended, in four firings.** Performed once,
-  deliberately, after `pnpm verify` is green by exit code, and recorded verbatim. The
-  ask is filed from Nestfolio's own `docs/backlog/` under five selection bounds, or —
-  if none satisfies all five — from the bounded remainder of issue #43. The
-  operator's own scheduler is a `launchd` user LaunchAgent, a wrapper script and a
-  durably installed packed artefact, **all three outside both repositories**. The
-  ladder: firing 1, the poll; the human-floor artefacts accepted at a terminal;
-  firings 2 and 2b; firing 3; teardown and proof of absence. **Every break is
-  recorded verbatim, the wrapper is fixed and never the product, and no attended run
-  is ever described as unattended;**
-- **D-L, the Nestfolio scope, named exactly:** one issue created; one TAP assertion
-  added to `tests/continuity-level-1.test.mjs`, red when written; one Brief; one
-  Procedure version naming it; one Case proposal; the ledger the four firings write;
-  the files the worker changed; one candidate branch and one pull request; local
-  commits in Nestfolio's own tree. Explicitly **not** in scope: the increment-27 red
-  assertion, PRs #44 and #45, issues #42 and #43, any provider write beyond the
-  branch, the pull request and the one issue, and `docs/superpowers/`. **No path into
-  either repository reaches a tracked file of this repository**, in ADR-0038 or in
-  any recorded log — placeholders, as the README already uses;
-- **D-M, increment 29's open finding, answered.** `FORBIDDEN_CLAIMS`'s claimed
-  property — that no record can contain one of its phrases — is **false**, and this
-  increment would repeat it. Taken in the minimal form: the module's comment states
-  the **true** property (the rules constrain a surface's **own words**, and asserting
-  the list over a whole artefact is legitimate exactly when every word in it is the
-  product's own); one test beside the list pins the truth from this repository's own
-  committed Case proposals; and `packages/core/src/studio.test.ts`'s whole-snapshot
-  assertion keeps its shape and gains one sentence saying why it is legitimate there.
-  **No nineteenth wording rule, no change to the list's contents, and no new guard**;
-- **D-N, build-order step 8's fourth source: looked for, not found.** Two near-misses
-  named rather than left implied — a durable object store outside the consumer's
-  repository, which **is §7 entry 1** with its trigger unfired, and the candidate the
-  Run already pushed, which exists only after the last step. `--diff-out`'s file
-  collapses into the first refused source. **Step 8's wording is untouched, it stays
-  blocked, and a delegated Run is redone rather than continued;**
-- **D-O, the proof set.** **Consumer scenario `w`** — "the line that finds nothing" —
-  at the packed CLI, hermetic, in six parts: a poll of an unchanged tracker exits 0,
-  reports `recorded 0`, and appends exactly one `signal.deduplicated` per open issue;
-  a second `run start` while a Run is live exits 3 with nothing beyond the sweep; a
-  `run start` on a completed Case exits 2; a `run start` whose grant is spent exits 2
-  at the preflight with the provider written to not at all; `--actor schedule:launchd`
-  is carried **verbatim** and every surface showing it carries rule 12's
-  qualification; and the consumer's tree holds **nothing but `.continuity/`**.
-  Scenarios `a`–`v` stay **byte-untouched** and assertions rise from **662**. **Demo
-  scenario `Y`** — "nobody was there" — endings to **twenty-five**, with **A–X
-  byte-untouched**. **Unit tests** for D-M's corrected property. **`pnpm
-contracts:check`** with **no version moved**. **`pnpm guards`** — eighteen, guard
-  1 at **zero** exceptions. **`pnpm test:tap`** — **eleven** facts. **`pnpm
-test:runner-arc`** stays at seven branches and 65 assertions, and the reason is
-  recorded rather than left as a silence. And **the real act**, recorded verbatim.
-  **What it does not prove**, said in every report: one machine, one operator, one
-  scheduler, one repository, one day — and **invariant 7 not at all**;
-- **D-P, self-hosting: eleven facts, no twelfth.** This repository's own increment-30
-  Case, opened with `case open --from`, accepted **at a terminal** by a human, and
-  run on `project.increment-is-complete@1.0.0`, `[command → check]`, bytes and digest
-  untouched. Nothing this increment adds is a fact Continuity can decide about
-  **this** repository, and D-M's property is pinned **where the list lives**. **This
-  repository's own Case is run at a terminal, deliberately** — its Procedure has no
-  delegation step and no publish step — and the report says so in the same breath as
-  the headline;
-- **D-Q, the sentences that stop being true**, each **replaced with what is true
-  instead** and **none deleted**: "no timer has ever run on any machine", in the phase
-  section and in a **dated appended note** under ADR-0030's Consequences; §4.6's
-  unattended-caller clause; §4.7's poll paragraph, which gains D-E's fact; §6 step
-  4's bullet; §6's closing paragraphs; §7 entry 2's row, a **status** sentence only;
-  §9's three trades; **§4.2, re-read and needing nothing**, which is a result; the
-  README section; `studio-wording.ts`; and **two dated appended notes on ADR-0037**,
-  which is **not rewritten**;
-- **D-R, what stays queued:** build-order step 8, **blocked**; invariant 7 / §7 entry
-  19, **not fired** and **not owner-fireable**; §7 entry 2's machinery half, whose
-  trigger did not fire and against which this pass is evidence; §7 entries 1 and 18,
-  measured and **neither fired**; §7 entry 20; every Studio control beyond the one
-  ADR-0033 landed, including starting a Run from a browser — **this increment is not
-  that increment**; and semantic scan suggestions;
-- **D-S, §9 gains three trades**: a timer's **writes** are the operator's business
-  too; **a declared command is not Continuity**, and since C3 the door it walks
-  through is open — granting nothing a process running as the operator did not
-  already have, and removing the only thing that ever watched it; and **an unattended
-  Run says everything to nobody**, because the record is complete and the prose that
-  qualified it was written for a reader who was not there;
-- **ADR-0038**, marking **ADR-0037 Accepted**, and
-  `~/continuity-handoffs/inc31-design.md`;
-- local commits on the increment branch, one per green checkpoint.
+- **exactly one consolidation session at a time**, on its own branch
+  `consolidation/CC-slug`, starting from the commit its predecessor accepted, in the
+  order the program document's dependency chain fixes;
+- **both phases inside that one session**: a reconstruction and design checkpoint
+  recorded **before** production edits, then an implementation and proof checkpoint
+  that opens with a failing deterministic proof;
+- **local commits on the session's branch**, one per green checkpoint;
+- **one new ADR per session**, taking the next number in the sequence;
+- **updates to the five maintained records**, in the same commit as the work they
+  describe: `docs/engineering/consolidation-program.md` (program status),
+  `docs/architecture/current-architecture.md`,
+  `docs/architecture/invariant-matrix.md`, `docs/decisions/README.md`, and
+  `docs/engineering/deferral-and-build-order-status.md`;
+- **entry 6's machinery half, in the bounded publication-specific form only**
+  (ADR-0039 D-D), and in `C08` alone;
+- **the durable candidate carrier** designed in ADR-0039 D-F, in `C07`, used
+  immediately rather than landed dormant;
+- **one handoff written per session**, `~/continuity-handoffs/consolidation-CC-slug.md`,
+  naming one surface, one model, one effort, one baseline commit, one branch, one
+  predecessor and one successor.
 
 ### Not authorized in this phase
 
-- **no act in Nestfolio beyond D-L's exact scope**, and **no act on any repository
-  Fabio does not own**;
-- **no push of `main`** or any default or protected branch, anywhere; **no tag**;
-  **no merge, close, delete, comment, review or label**, which are absent from the
-  product and which guard 14 keeps absent; **no provider write beyond the two the
-  port declares plus the one issue** the development loop authorises;
-- **this repository is not published.** Its increment branch keeps no upstream and no
-  tag at its head, and a self-hosting fact checks it;
-- **no change to Continuity in order to make a scheduler work.** That is a
-  design-level conflict and stops the session;
-- **no file the product installs, writes or reads outside `.continuity/`**, ever. The
-  plist, the wrapper, the install directory and the log are the **operator's**, live
-  outside both repositories, and are removed at teardown;
-- **no path into either repository written into any tracked file of this
-  repository**, including in ADR-0038. Placeholders, as the README already uses;
-- **no credential in the plist, the crontab, the wrapper's source, the ledger, a
-  Profile, a log, a prompt, an agent's environment, or any tracked file.** Read at the
-  moment of use, from `~/.config/continuity/`, and nowhere else;
-- **no schema move of any kind.** Every contract version stays where it is. A session
-  that believes one is needed has a **design-level conflict** and stops;
-- **no new noun, event type, record, Decision kind, run state, executor, exit code,
-  reason code or official Check**, and **no new CLI verb, flag, application command or
-  application query**;
-- **no field, flag, badge or sentence claiming a Run was unattended, automatic, or
-  that nobody was present**, on any surface, at any verbosity;
-- **no daemon, no resident process, no detached execution, no queue, no lease, no
-  fence, no heartbeat, no scheduler surface, no chooser, and no `run cancel`.** §7
-  entry 2's machinery half keeps its observed trigger, **unchanged and unfired**;
-- **no policy-based auto-run, and no weakening of invariant 4.** A mutating Run still
-  requires the human confirmation that happened before the line fired;
-- **no Studio control of any kind**, and **no starting a Run from a browser** — its
-  trigger is _"the increment in which a resident process exists"_ and this increment
-  must not become that increment by accident;
-- **no resume work of any kind**: build-order step 8 stays blocked, its wording
-  untouched, and invariant 5 keeps the word `resumable`;
-- **no refusal, warning or hint that a Profile or a fact in it may be out of date**,
-  on any surface;
-- **no weakening of a completion condition** to make a real run pass, **no widening of
-  `may_change` after seeing a diff**, and **no rewriting of a Brief after seeing what a
-  worker did**;
-- **no editing of Nestfolio's increment-27 red assertion**, and no touching of PRs #44
-  and #45;
-- **no raising of the fifty-path cap** (ADR-0036 D-L), and no scope condition declared
-  over a list nobody can read;
-- **no nineteenth boundary guard, no nineteenth wording rule, and no change to
-  `FORBIDDEN_CLAIMS`'s contents**. **No new allowlist entry in guard 1, ever**;
-- **nothing admitted from the deferral ledger, nothing removed from it, and no
-  existing trigger's wording rewritten.** §7 gains no entry;
-- **no rewriting of ADR-0030 or ADR-0037** or any other ADR. Both are **appended to**,
-  with dated notes, and nothing in either is deleted or reworded;
-- **no reopening of the exit contract (0/1/2/3)** or the declared boundary (TAP only);
-  no widening or removal of the frozen `agent` alias;
-- **no SQLite read model**, no Attention destination, no seventeen-kind taxonomy;
-- **the wording guard is binding everywhere**: the **eighteen** rules in
-  `packages/contracts/src/runtime/studio-wording.ts` apply to every pixel and every
-  line this increment adds — and `runs itself`, `fully automatic`, `autonomous` and
-  `autonomously` are on the list for exactly this increment's subject;
+- **no provider write of any kind** — no push, no pull request, no issue creation or
+  mutation, no merge, no tag, no release, no comment, review, label or delete. The
+  standing publishing grant in "Working method" is **not withdrawn**; this program
+  simply does not exercise it, and a session that needs to must carry the owner's
+  explicit authorization in its own handoff;
+- **this repository is not published.** Its branch keeps no upstream and no tag at
+  its head, and a self-hosting fact checks it;
+- **no runtime increment work.** The queue is frozen until `C14` passes and the
+  owner accepts the closing report. `~/continuity-handoffs/inc31-design.md`
+  (SHA-256 `2cc7291a…a3c62bff`) is pre-consolidation evidence: it is **not**
+  executed, **not** edited in place, and **not** used as the post-consolidation
+  brief;
+- **no unattended schedule.** None is armed, `C00` verified it, and no session arms
+  one while the program runs;
+- **nothing further admitted from the deferral ledger, nothing removed from it, and
+  no trigger's wording rewritten.** §7 gains no entry. Entry 6's machinery half is
+  the single state change, and its "what stayed cut" list stays cut: no generic
+  Effect Broker, transactional outbox framework, dispatcher, retry queue, lease,
+  fence, capability-grant vocabulary, revocation subsystem, provider plugin layer,
+  or third provider write operation;
+- **no SQLite, daemon, supervisor, resident process, detached execution, queue,
+  heartbeat, scheduler surface, cancellation state, multi-Run execution, second
+  provider, MCP surface, plugin or extension bus, feedback loop, or Studio
+  redesign** — each keeps its own recorded trigger, and none has fired;
+- **no new public noun and no generic framework** without a demonstrated net
+  simplification against an existing mechanism;
+- **no weakening of invariant 5**, and no resume control exposed on any surface
+  before `C09` closes;
+- **no policy-based auto-run, and no weakening of invariant 4.** The human floor is
+  untouched by every session in this program;
+- **no ADR rewritten.** ADRs are appended to with dated notes; status lives in
+  `docs/decisions/README.md`. **ADR-0038 stays `Proposed`**;
+- **no assertion deleted and no proof weakened to make a session pass.** Assertion
+  counts are non-decreasing; a scenario's semantics move only through
+  output-equivalent porting;
 - **no report presenting an invariant as exercised** because the code looks close to
-  it, and **no report describing an attended run as unattended**. If the pass had to
-  be helped by a human hand at any point, the report says where and how.
+  it. Invariant 7 is not demonstrated, and invariant 5 is exercised **in part** until
+  `C09`.
 
 ### Expected verification set for a complete checkpoint
 
@@ -567,64 +350,51 @@ test:runner-arc`** stays at seven branches and 65 assertions, and the reason is
 2. `pnpm format:check`
 3. `pnpm lint`
 4. `pnpm typecheck`
-5. `pnpm contracts:check` — **no version moved**, which is itself an assertion
+5. `pnpm contracts:check` — **no version moves** unless the session's ADR says which
+   one and why
 6. `pnpm test`
-7. `pnpm test:tap` — **eleven** facts throughout
+7. `pnpm test:tap` — **eleven** self-hosting facts
 8. `pnpm build`
 9. `pnpm test:e2e` — both suites; the file-mode config still has **no `webServer`**
-10. `pnpm test:consumer` — scenarios a–**w**; **a–v byte-untouched**
-11. `pnpm test:runner-arc` — **seven** branches, unchanged
+10. `pnpm test:consumer` — scenarios `a`–`w`, assertion count **non-decreasing**
+11. `pnpm test:runner-arc` — seven branches
 12. `pnpm guards` — **eighteen** guards, guard 1 at **zero** exceptions
-13. `pnpm demo` — scenarios A–**Y**, **twenty-five** endings
-14. report the exact commands and their **exit codes**, plus `git status --short`, the
-    branch, what was and was not pushed, and **Nestfolio's exact state and commit
-    count**
+13. `pnpm demo` — scenarios A–Y
+14. report the exact commands and their **exit codes**, plus `git status --short`,
+    the branch, and what was and was not pushed
 
-Steps 2–13 are `pnpm verify`, and **it stays hermetic in the sense that matters:
-zero external network requests, loopback only.** The real act in D-K is deliberately
-outside it and does reach the provider. **Verify by exit code, never by grepping
-output.**
+Steps 2–13 are `pnpm verify`, and it stays hermetic in the sense that matters: zero
+external network requests, loopback only. **Verify by exit code, never by grepping
+output.** `test:live`, `test:real-consumer` and `poll:real-tracker` are not run by
+this program.
 
-`test:live`, `test:real-consumer` and `poll:real-tracker` are **not** run: the poll in
-this increment is a scheduled line, not a harness, and running the harness version
-would blur the one thing the increment is trying to show.
+**Two lane-7 facts every session keeps true**, both asserted by
+`tools/self-host/increment-facts.test.ts`: this heading still matches
+`## Current phase: Runtime increment <N>` with `N` = 30 and ADR-0038 at status
+`Proposed`; and nothing outside `.continuity/` is uncommitted when the lane runs.
 
-### Invariants this increment exercises, and what it does not
+### Invariants this phase exercises, and what it does not
 
-State this plainly in every report, and never report an invariant as demonstrated
-because the code looks close to it.
+State this plainly in every report.
 
-**Exercised: invariant 4**, in the form that is the whole point here — a mutating Run
-required human confirmation, and it **got it before the line fired**. A person
-accepted the Case, granted **one** publication in words, and then was absent while the
-work happened. The floor did not move; it moved **earlier**, which is where it always
-was.
+**`C00` exercises none of them.** It is documentation and governance: it changes no
+behaviour, so it demonstrates no invariant. Saying so is the honest report, not an
+omission.
 
-**Exercised: invariants 1, 2, 3 and 6**, in their ordinary forms, in the consumer: a
-Case is the object, only the Case Engine accepts transitions, a polled Signal carried
-no authority and proposed only, and completion followed the declared Checks rather
-than command success.
+**Later sessions exercise what their own work packages name**, and no more: `C03`
+and `C04` invariant 2's read side, `C05` invariant 4's authority rule, `C06`
+invariant 6's structural refusals, `C07` and `C09` **invariant 5 in the half it has
+never held**, `C08` the publication boundary invariant 4 authorizes.
 
-**Exercised: invariant 8's stability half**, on both repositories, as it is on every
-run.
-
-**Untouched: invariant 5.** Nothing here touches resume, `--resume`, guard 17 or the
-resume plan module. It remains exercised **in part**; delegated and publishing
-Procedures still refuse by name, and build-order step 8 is still blocked.
-
-**Untouched and still never demonstrated: invariant 7.** §7 entry 19's trigger has not
-fired and is not owner-fireable.
-
-**Not demonstrated:** resumption of a delegated or publishing Run; the feedback loop
-and its guards; semantic scan suggestions; Context Packs or Areas; escalation, retry,
-promotion or learning; MCP; the SQLite read model; OTLP export; multi-writer
-concurrency; cancellation or pause of any kind; **two Runs executing at once**; and
-anything at all about a provider other than GitHub, a second consumer, a second
-machine or a second day. **No Run has ever been started from a browser, and none
-can be.** The grounding Check still verifies quotation only.
+**Untouched and still never demonstrated: invariant 7.** No producer of feedback
+Signals exists, deferral entry 19's trigger has not fired, and it is not
+owner-fireable.
 
 ### Recommended next operation
 
-When this increment is complete and Fabio has approved its closing report, the next
-operation is the increment-31 design session, started with
-`Run ~/continuity-handoffs/inc31-design.md`.
+The consolidation program's dependency chain fixes it. After `C00` is complete and
+its report is approved, the next operation is
+
+```text
+Run ~/continuity-handoffs/consolidation-01-scenario-engine.md
+```
