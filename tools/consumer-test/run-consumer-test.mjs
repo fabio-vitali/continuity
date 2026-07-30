@@ -132,6 +132,18 @@ import {
   writeProjectProcedure,
 } from '../harness/consumer-harness.mjs';
 import { fixtureIssue, startFixtureTracker } from '../harness/fixture-tracker.mjs';
+import { driveScenario } from '../harness/scenario-engine.mjs';
+import { engineScenario } from '../harness/scenarios.mjs';
+// This ladder's own verdicts. The engine drives; the judging is here and in no
+// module the demo can reach (ADR-0040 D-C).
+import {
+  assertMultiConditionScenario,
+  assertVerdictIndependence,
+  assertWalkScenario,
+} from './scenario-checks.mjs';
+// Imported for one purpose only: the proof that the demo's verdicts and this
+// ladder's verdicts are two different judgments over one observation.
+import { narrateWalkScenario } from '../demo/scenario-story.mjs';
 // The wording rules live in one module, and the assertion over rendered output
 // reads them from it rather than keeping a second copy (ADR-0031 D-G).
 import {
@@ -140,6 +152,18 @@ import {
 } from '../../packages/contracts/src/runtime/studio-wording.ts';
 
 const KEEP = process.env['CONTINUITY_KEEP_FIXTURE'] === '1';
+
+/**
+ * Migration scaffolding for consolidation session `C01`, and nothing else.
+ * `CONTINUITY_SCENARIO_ONLY` runs one rung of the ladder;
+ * `CONTINUITY_SCENARIO_DRIVER` chooses the bespoke driver or the engine for a
+ * scenario that currently has both. `tools/harness/prove-scenario-equivalence.mjs`
+ * is the only caller, and **both variables are removed together with the bespoke
+ * drivers** once that proof is green (ADR-0040 D-A). Neither is read anywhere in
+ * the product.
+ */
+const SCENARIO_ONLY = process.env['CONTINUITY_SCENARIO_ONLY'] || null;
+const SCENARIO_DRIVER = process.env['CONTINUITY_SCENARIO_DRIVER'] || 'engine';
 
 /**
  * What an operator writes in their own scheduled line so the record says what
@@ -392,6 +416,35 @@ function runScenario(scenario, tarball) {
     disposeConsumer(consumer);
   }
   return fixtureRevision;
+}
+
+/**
+ * The engine driver for a rung-1 scenario (ADR-0040 D-B): the drive is declared
+ * in `tools/harness/scenarios.mjs` and executed by the engine, and everything
+ * below the drive is this ladder's own judgment. The engine is handed no `check`
+ * and returns no verdict.
+ */
+function runScenarioViaEngine(scenarioId, tarball) {
+  const declared = engineScenario(scenarioId);
+  console.log(`\n── Scenario ${declared.id}: ${declared.consumerTitle}`);
+  const observation = driveScenario(declared, { tarball, mode: 'assert', keepFixture: KEEP });
+  assertWalkScenario(declared, observation, check);
+  // The scenario that also proves the two ladders are two judges, not one.
+  if (declared.id === 'a') {
+    assertVerdictIndependence(declared, observation, check, narrateWalkScenario);
+  }
+  console.log(`  fixture revision ${observation.fixtureRevision.slice(0, 12)}`);
+  if (KEEP) console.log(`  CONTINUITY_KEEP_FIXTURE=1 — preserved at ${observation.consumer}`);
+  return observation.fixtureRevision;
+}
+
+/** The engine driver for the multi-condition rung (ADR-0040 D-E). */
+function runMultiConditionViaEngine(tarball) {
+  const declared = engineScenario('f');
+  console.log(`\n── Scenario ${declared.id}: ${declared.consumerTitle}`);
+  const observation = driveScenario(declared, { tarball, mode: 'assert', keepFixture: KEEP });
+  assertMultiConditionScenario(declared, observation, check);
+  if (KEEP) console.log(`  CONTINUITY_KEEP_FIXTURE=1 — preserved at ${observation.consumer}`);
 }
 
 const SCENARIOS = [
@@ -6897,31 +6950,47 @@ async function main() {
   console.log(`Packed continuity@${version}\n`);
 
   let fixtureRevision = 'unknown';
+
+  /** Run one rung of the ladder, unless a single scenario was selected. */
+  const rung = async (id, play) => {
+    if (SCENARIO_ONLY !== null && SCENARIO_ONLY !== id) return;
+    await play();
+  };
+
   try {
     for (const scenario of SCENARIOS) {
-      fixtureRevision = runScenario(scenario, tarball);
+      await rung(scenario.id, () => {
+        fixtureRevision =
+          SCENARIO_DRIVER === 'bespoke'
+            ? runScenario(scenario, tarball)
+            : runScenarioViaEngine(scenario.id, tarball);
+      });
     }
-    runProjectProcedureScenario(tarball);
-    runMultiConditionScenario(tarball);
-    runNestfolioOnboardingScenario(tarball);
-    runGrownConsumerScenario(tarball);
-    runSpecTwinScenario(tarball);
-    runTapMoveScenario(tarball);
-    runCommittedAcceptanceScenario(tarball);
-    runCommittedRunHistoryScenario(tarball);
-    runDelegatedRunScenario(tarball);
-    runEscapingWorkerScenario(tarball);
-    await runFrontDoorScenario(tarball);
-    await runCandidateScenario(tarball);
-    await runConcurrentOperationScenario(tarball);
-    await runSecondReaderScenario(tarball);
-    await runSecondWriterScenario(tarball);
-    await runContinuedAttemptScenario(tarball);
-    await runDeclaredScopeScenario(tarball);
-    await runAskedToReviewScenario(tarball);
-    runBodyMovedScenario(tarball);
-    await runLineThatFindsNothingScenario(tarball);
-    await runSpentGrantScenario(tarball);
+    await rung('e', () => runProjectProcedureScenario(tarball));
+    await rung('f', () =>
+      SCENARIO_DRIVER === 'bespoke'
+        ? runMultiConditionScenario(tarball)
+        : runMultiConditionViaEngine(tarball),
+    );
+    await rung('g', () => runNestfolioOnboardingScenario(tarball));
+    await rung('h', () => runGrownConsumerScenario(tarball));
+    await rung('i', () => runSpecTwinScenario(tarball));
+    await rung('j', () => runTapMoveScenario(tarball));
+    await rung('k', () => runCommittedAcceptanceScenario(tarball));
+    await rung('l', () => runCommittedRunHistoryScenario(tarball));
+    await rung('m', () => runDelegatedRunScenario(tarball));
+    await rung('m-continued', () => runEscapingWorkerScenario(tarball));
+    await rung('n', () => runFrontDoorScenario(tarball));
+    await rung('o', () => runCandidateScenario(tarball));
+    await rung('p', () => runConcurrentOperationScenario(tarball));
+    await rung('q', () => runSecondReaderScenario(tarball));
+    await rung('r', () => runSecondWriterScenario(tarball));
+    await rung('s', () => runContinuedAttemptScenario(tarball));
+    await rung('t', () => runDeclaredScopeScenario(tarball));
+    await rung('u', () => runAskedToReviewScenario(tarball));
+    await rung('v', () => runBodyMovedScenario(tarball));
+    await rung('w', () => runLineThatFindsNothingScenario(tarball));
+    await rung('w-continued', () => runSpentGrantScenario(tarball));
   } finally {
     rmSync(packDir, { recursive: true, force: true });
   }

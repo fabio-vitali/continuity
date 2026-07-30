@@ -121,6 +121,24 @@ import {
   startFixtureTracker,
 } from '../harness/fixture-tracker.mjs';
 
+import { driveScenario } from '../harness/scenario-engine.mjs';
+import { engineScenario } from '../harness/scenarios.mjs';
+// This ladder's own narration and verdicts. The engine drives; the story and
+// the judging are here, and the consumer test reaches none of it except for the
+// one proof that the two ladders disagree (ADR-0040 D-C).
+import { narrateMultiConditionScenario, narrateWalkScenario } from './scenario-story.mjs';
+
+/**
+ * Migration scaffolding for consolidation session `C01`, and nothing else.
+ * `CONTINUITY_SCENARIO_ONLY` plays one scenario;
+ * `CONTINUITY_SCENARIO_DRIVER` chooses the bespoke driver or the engine for a
+ * scenario that currently has both. `tools/harness/prove-scenario-equivalence.mjs`
+ * is the only caller, and **both variables are removed together with the bespoke
+ * drivers** once that proof is green (ADR-0040 D-A).
+ */
+const SCENARIO_ONLY = process.env['CONTINUITY_SCENARIO_ONLY'] || null;
+const SCENARIO_DRIVER = process.env['CONTINUITY_SCENARIO_DRIVER'] || 'engine';
+
 const say = (line = '') => console.log(line);
 
 const deviations = [];
@@ -346,6 +364,24 @@ const SCENARIOS = [
     expectedCitations: ['orders outbox dispatches once', 'orders outbox retries a failed dispatch'],
   },
 ];
+
+/**
+ * The engine driver for a rung-1 scenario (ADR-0040 D-B): the drive is declared
+ * in `tools/harness/scenarios.mjs` and executed by the engine, and the story and
+ * the verdicts below it are this ladder's own.
+ */
+function playScenarioViaEngine(scenarioId, tarball) {
+  const declared = engineScenario(scenarioId);
+  const observation = driveScenario(declared, { tarball, mode: 'narrate' });
+  narrateWalkScenario(declared, observation, { say, expect, wrap });
+}
+
+/** The engine driver for the multi-condition scenario (ADR-0040 D-E). */
+function playMultiConditionViaEngine(tarball) {
+  const declared = engineScenario('f');
+  const observation = driveScenario(declared, { tarball, mode: 'narrate' });
+  narrateMultiConditionScenario(declared, observation, { say, expect, wrap });
+}
 
 /** What the demo reports itself as when it submits: honest, and displayed as a claim. */
 const PLAYED_AGENT_MODEL = 'demo-script.no-model-involved';
@@ -5072,29 +5108,43 @@ try {
     ),
   );
 
-  for (const scenario of SCENARIOS) playScenario(scenario, tarball);
-  playScenarioE(tarball);
-  playScenarioF(tarball);
-  playScenarioG(tarball);
-  playScenarioH(tarball);
-  playScenarioI(tarball);
-  playScenarioJ(tarball);
-  playScenarioK(tarball);
-  playScenarioL(tarball);
-  playScenarioM(tarball);
-  playScenarioN(tarball);
-  playScenarioO(tarball);
-  await playScenarioP(tarball);
-  await playScenarioQ(tarball);
-  await playScenarioR(tarball);
-  await playScenarioS(tarball);
-  await playScenarioT(tarball);
-  await playScenarioU(tarball);
-  playScenarioV(tarball);
-  await playScenarioW(tarball);
-  playScenarioX(tarball);
-  await playScenarioY(tarball);
-  playSelfRescan(tarball);
+  /** Play one scenario, unless a single one was selected. */
+  const rung = async (id, play) => {
+    if (SCENARIO_ONLY !== null && SCENARIO_ONLY !== id) return;
+    await play();
+  };
+
+  for (const scenario of SCENARIOS) {
+    await rung(scenario.id, () =>
+      SCENARIO_DRIVER === 'bespoke'
+        ? playScenario(scenario, tarball)
+        : playScenarioViaEngine(scenario.id, tarball),
+    );
+  }
+  await rung('e', () => playScenarioE(tarball));
+  await rung('f', () => playScenarioF(tarball));
+  await rung('g', () =>
+    SCENARIO_DRIVER === 'bespoke' ? playScenarioG(tarball) : playMultiConditionViaEngine(tarball),
+  );
+  await rung('h', () => playScenarioH(tarball));
+  await rung('i', () => playScenarioI(tarball));
+  await rung('j', () => playScenarioJ(tarball));
+  await rung('k', () => playScenarioK(tarball));
+  await rung('l', () => playScenarioL(tarball));
+  await rung('m', () => playScenarioM(tarball));
+  await rung('n', () => playScenarioN(tarball));
+  await rung('o', () => playScenarioO(tarball));
+  await rung('p', () => playScenarioP(tarball));
+  await rung('q', () => playScenarioQ(tarball));
+  await rung('r', () => playScenarioR(tarball));
+  await rung('s', () => playScenarioS(tarball));
+  await rung('t', () => playScenarioT(tarball));
+  await rung('u', () => playScenarioU(tarball));
+  await rung('v', () => playScenarioV(tarball));
+  await rung('w', () => playScenarioW(tarball));
+  await rung('x', () => playScenarioX(tarball));
+  await rung('y', () => playScenarioY(tarball));
+  await rung('self-rescan', () => playSelfRescan(tarball));
 
   say();
   say('── All twenty-five endings wrote nothing outside .continuity/.');
