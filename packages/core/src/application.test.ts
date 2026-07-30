@@ -14,7 +14,7 @@ import { acceptCaseCommand, openCaseCommand, openCaseFromProposal } from './appl
 import { pollTracker } from './application/tracker.js';
 import { acceptProfileProposal, previewProfile, proposeProfile } from './application/onboarding.js';
 import { readState } from './application/context.js';
-import { requireAcceptedProfile } from './application/read-session.js';
+import { requireAcceptedProfile, withReadSession } from './application/read-session.js';
 import {
   acceptProjectProcedure,
   assertWorkerRefsBound,
@@ -163,12 +163,16 @@ describe('the complete path, from Signal to verified Case', () => {
     const { case: opened } = await walkToAcceptedCase(ports);
     await startOfficialRun(ports, opened.caseId);
 
-    await expect(listSignals(ports)).resolves.toHaveLength(1);
-    await expect(listCases(ports)).resolves.toMatchObject([{ lifecycle: 'completed' }]);
-    await expect(listRuns(ports)).resolves.toMatchObject([
+    await expect(withReadSession(ports, listSignals)).resolves.toHaveLength(1);
+    await expect(withReadSession(ports, listCases)).resolves.toMatchObject([
+      { lifecycle: 'completed' },
+    ]);
+    await expect(withReadSession(ports, listRuns)).resolves.toMatchObject([
       { execution: 'succeeded', verification: 'passed' },
     ]);
-    await expect(inspectCase(ports, opened.caseId)).resolves.toMatchObject({
+    await expect(
+      withReadSession(ports, (session) => inspectCase(session, opened.caseId)),
+    ).resolves.toMatchObject({
       lifecycle: 'completed',
     });
   });
@@ -197,9 +201,11 @@ describe('scenario B: the command passes and the Check does not', () => {
 
     // Invariant 5, structural: nothing closed the Case, so it is open, and
     // why it wants attention is derived from the Run (ADR-0024 D-C).
-    const cases = await listCases(ports);
+    const cases = await withReadSession(ports, listCases);
     expect(cases[0]).toMatchObject({ acceptance: 'accepted', lifecycle: 'open' });
-    await expect(inspectCase(ports, opened.caseId)).resolves.toMatchObject({
+    await expect(
+      withReadSession(ports, (session) => inspectCase(session, opened.caseId)),
+    ).resolves.toMatchObject({
       attention: { reason_code: 'test-skipped' },
     });
     const events = await ports.ledger.read();
@@ -635,10 +641,12 @@ describe('the first `agent` step', () => {
     const { ports, caseId } = await acceptedAgentCase();
     const result = await startAgentRun(ports, caseId);
 
-    const explanation = await explainRun(ports, result.run.runId, {
-      capturePolicy: 'standard',
-      projectRoot: '/tmp/consumer',
-    });
+    const explanation = await withReadSession(ports, (session) =>
+      explainRun(session, result.run.runId, {
+        capturePolicy: 'standard',
+        projectRoot: '/tmp/consumer',
+      }),
+    );
     const validation = validateRecord('run-explanation.schema.json', explanation);
     expect(validation, JSON.stringify(validation)).toMatchObject({ valid: true });
 
@@ -694,10 +702,12 @@ describe('the first `agent` step', () => {
         ],
       }),
     };
-    const explanation = await explainRun(emptied, result.run.runId, {
-      capturePolicy: 'standard',
-      projectRoot: '/tmp/consumer',
-    });
+    const explanation = await withReadSession(emptied, (session) =>
+      explainRun(session, result.run.runId, {
+        capturePolicy: 'standard',
+        projectRoot: '/tmp/consumer',
+      }),
+    );
     expect(validateRecord('run-explanation.schema.json', explanation)).toEqual({ valid: true });
 
     const steps = explanation['steps'] as Record<string, unknown>[];
@@ -1443,7 +1453,7 @@ describe('idempotent retries', () => {
     });
 
     expect(again.outcome).toBe('deduplicated');
-    await expect(listSignals(ports)).resolves.toHaveLength(1);
+    await expect(withReadSession(ports, listSignals)).resolves.toHaveLength(1);
   });
 
   /**
@@ -1543,7 +1553,7 @@ describe('a stranded command_ref fails closed, by name', () => {
       /references the bound command "lint:gate"/,
     );
     // No Run record was created: the refusal happened at resolution.
-    await expect(listRuns(ports)).resolves.toEqual([]);
+    await expect(withReadSession(ports, listRuns)).resolves.toEqual([]);
   });
 
   it('refuses to accept a project Procedure naming a command the profile does not bind', async () => {
@@ -1805,14 +1815,14 @@ describe('the delegation executor: work Continuity did not specify, judged by Ch
         diffOut: '/tmp/nothing.patch',
       }),
     ).rejects.toThrow(/has no delegation step/);
-    await expect(listRuns(ports)).resolves.toEqual([]);
+    await expect(withReadSession(ports, listRuns)).resolves.toEqual([]);
   });
 
   it('refuses a Run whose Brief has drifted, before the Run record exists', async () => {
     const ports = await delegatingProject({ briefs: new StubBriefSource({}) });
     const { case: opened } = await walkToAcceptedCase(ports);
     await expect(startDelegatedRun(ports, opened.caseId)).rejects.toThrow(/Unknown Brief/);
-    await expect(listRuns(ports)).resolves.toEqual([]);
+    await expect(withReadSession(ports, listRuns)).resolves.toEqual([]);
   });
 });
 
@@ -1973,8 +1983,10 @@ describe('invariant 8, enforced: the profile drift refusal and the digest-aware 
       },
     };
 
-    await expect(listSignals(ports)).rejects.toThrow(/changed since it was accepted/);
-    await expect(listSignals(ports)).rejects.toThrow(/continuity init/);
+    await expect(withReadSession(ports, listSignals)).rejects.toThrow(
+      /changed since it was accepted/,
+    );
+    await expect(withReadSession(ports, listSignals)).rejects.toThrow(/continuity init/);
   });
 
   /**
@@ -2013,7 +2025,7 @@ describe('invariant 8, enforced: the profile drift refusal and the digest-aware 
 
     // It proceeds rather than refusing, and it answers from the accepted
     // bytes — the record is the authority, and it already carries them.
-    await expect(listSignals(ports)).resolves.toEqual([]);
+    await expect(withReadSession(ports, listSignals)).resolves.toEqual([]);
     expect((await requireAcceptedProfile(ports)).profileId).toBe(accepted.profile.profileId);
     // The read left the file where it found it. The next write session finishes
     // it, from the same record, holding the lock.
@@ -2063,7 +2075,7 @@ describe('invariant 8, enforced: the profile drift refusal and the digest-aware 
     const eventsBefore = (await ledger.read()).length;
     const operationsBefore = [...lock.operations];
 
-    await expect(listCases(ports)).resolves.toEqual([]);
+    await expect(withReadSession(ports, listCases)).resolves.toEqual([]);
 
     // The read wrote nothing and took nothing…
     expect(store.profile).toEqual(first);
@@ -2104,12 +2116,14 @@ describe('invariant 8, enforced: the profile drift refusal and the digest-aware 
     // Nobody accepted these bytes, so nothing about them is reconstructible
     // and the human decides. The refusal is exactly the one that has always
     // been right for this case.
-    await expect(listSignals(ports)).rejects.toThrow(/changed since it was accepted/);
+    await expect(withReadSession(ports, listSignals)).rejects.toThrow(
+      /changed since it was accepted/,
+    );
   });
 
   it('still loads the untouched profile after the same walk', async () => {
     const ports = await acceptedProject();
-    await expect(listSignals(ports)).resolves.toEqual([]);
+    await expect(withReadSession(ports, listSignals)).resolves.toEqual([]);
   });
 
   it('refuses a profile file the ledger records no acceptance behind', async () => {
@@ -2118,7 +2132,7 @@ describe('invariant 8, enforced: the profile drift refusal and the digest-aware 
     const store = ports.profiles as InMemoryProfileStore;
     store.profile = (accepted.profiles as InMemoryProfileStore).profile;
 
-    await expect(listSignals(ports)).rejects.toThrow(/no acceptance behind it/);
+    await expect(withReadSession(ports, listSignals)).rejects.toThrow(/no acceptance behind it/);
   });
 
   it('re-accepting unchanged content under a fresh key is the honest no-op', async () => {
@@ -2181,7 +2195,7 @@ describe('invariant 8, enforced: the profile drift refusal and the digest-aware 
     expect(firstAcceptance.data.supersedesProfileId).toBeUndefined();
 
     // The rescan-and-accept loop closes: the superseding profile loads.
-    await expect(listSignals(ports)).resolves.toEqual([]);
+    await expect(withReadSession(ports, listSignals)).resolves.toEqual([]);
   });
 
   it('leaves the accepted file untouched when the superseding transition cannot be persisted', async () => {
@@ -2399,7 +2413,9 @@ describe('the grant: a Case acceptance that names an effect it authorises', () =
       mayPublish: true,
     });
 
-    const inspected = (await inspectCase(ports, opened.case.caseId)) as Record<string, unknown>;
+    const inspected = (await withReadSession(ports, (session) =>
+      inspectCase(session, opened.case.caseId),
+    )) as Record<string, unknown>;
     expect(inspected['publish_grant']).toMatchObject({
       provider: 'github',
       container: 'octo/tiny-orders',
@@ -2789,10 +2805,12 @@ describe('a resumed Run continues the one it names, and carries only a recorded 
       { ...TEST_ENVELOPE, idempotencyKey: 'idem-resume' },
       { resumeRunId: priorRunId },
     );
-    const explanation = await explainRun(ports, resumed.run.runId, {
-      capturePolicy: 'standard',
-      projectRoot: '/tmp/project',
-    });
+    const explanation = await withReadSession(ports, (session) =>
+      explainRun(session, resumed.run.runId, {
+        capturePolicy: 'standard',
+        projectRoot: '/tmp/project',
+      }),
+    );
 
     expect(validateRecord('run-explanation.schema.json', explanation)).toEqual({ valid: true });
     expect(explanation['schema_version']).toBe('0.5.0');
@@ -2803,10 +2821,12 @@ describe('a resumed Run continues the one it names, and carries only a recorded 
     expect(marked[0]?.['replayed_from']).toEqual({ run_id: priorRunId, step_index: 2 });
 
     // The Run it continues names no predecessor, and says so by absence.
-    const prior = await explainRun(ports, priorRunId, {
-      capturePolicy: 'standard',
-      projectRoot: '/tmp/project',
-    });
+    const prior = await withReadSession(ports, (session) =>
+      explainRun(session, priorRunId, {
+        capturePolicy: 'standard',
+        projectRoot: '/tmp/project',
+      }),
+    );
     expect(prior).not.toHaveProperty('resumes_run_id');
   });
 });
@@ -2820,10 +2840,12 @@ describe('the structured Run explanation', () => {
     const { case: opened } = await walkToAcceptedCase(ports);
     const result = await startOfficialRun(ports, opened.caseId);
 
-    const explanation = await explainRun(ports, result.run.runId, {
-      capturePolicy: 'standard',
-      projectRoot: '/tmp/consumer',
-    });
+    const explanation = await withReadSession(ports, (session) =>
+      explainRun(session, result.run.runId, {
+        capturePolicy: 'standard',
+        projectRoot: '/tmp/consumer',
+      }),
+    );
 
     const validation = validate(explanation);
     expect(validation, JSON.stringify(validation)).toMatchObject({ valid: true });
@@ -2852,10 +2874,12 @@ describe('the structured Run explanation', () => {
     const { case: opened } = await walkToAcceptedCase(ports);
     const result = await startOfficialRun(ports, opened.caseId);
 
-    const explanation = await explainRun(ports, result.run.runId, {
-      capturePolicy: 'standard',
-      projectRoot: '/tmp/consumer',
-    });
+    const explanation = await withReadSession(ports, (session) =>
+      explainRun(session, result.run.runId, {
+        capturePolicy: 'standard',
+        projectRoot: '/tmp/consumer',
+      }),
+    );
 
     const validation = validate(explanation);
     expect(validation, JSON.stringify(validation)).toMatchObject({ valid: true });
@@ -2875,10 +2899,12 @@ describe('the structured Run explanation', () => {
     const { case: opened } = await walkToAcceptedCase(ports);
     const result = await startOfficialRun(ports, opened.caseId);
 
-    const explanation = await explainRun(ports, result.run.runId, {
-      capturePolicy: 'standard',
-      projectRoot: '/tmp/consumer',
-    });
+    const explanation = await withReadSession(ports, (session) =>
+      explainRun(session, result.run.runId, {
+        capturePolicy: 'standard',
+        projectRoot: '/tmp/consumer',
+      }),
+    );
 
     const steps = explanation['steps'] as { bounded_output?: string }[];
     const preview = steps.find((step) => step.bounded_output)?.bounded_output ?? '';
@@ -2933,7 +2959,9 @@ describe('the inference surface: brief and submit', () => {
 
   it('briefs the pending step: objective verbatim, channel, advisory request, evidence', async () => {
     const { ports, caseId } = await externalAgentCase();
-    const brief = await inferenceBrief(ports, { caseId, ...PROCEDURE_REF });
+    const brief = await withReadSession(ports, (session) =>
+      inferenceBrief(session, { caseId, ...PROCEDURE_REF }),
+    );
 
     expect(brief.caseId).toBe(caseId);
     expect(brief.testCommand.join(' ')).toContain('npm run --silent test');
@@ -2955,17 +2983,21 @@ describe('the inference surface: brief and submit', () => {
   it('refuses to brief an unknown Case or a Procedure with no agent step', async () => {
     const { ports, caseId } = await externalAgentCase();
     await expect(
-      inferenceBrief(ports, { caseId: 'case-ffffffffffff', ...PROCEDURE_REF }),
+      withReadSession(ports, (session) =>
+        inferenceBrief(session, { caseId: 'case-ffffffffffff', ...PROCEDURE_REF }),
+      ),
     ).rejects.toThrow(/Unknown Case/);
 
     const commandOnly = await acceptedProject();
     const walked = await walkToAcceptedCase(commandOnly);
     await expect(
-      inferenceBrief(commandOnly, {
-        caseId: walked.case.caseId,
-        procedureId: 'official.verify-declared-test',
-        procedureVersion: '1.0.0',
-      }),
+      withReadSession(commandOnly, (session) =>
+        inferenceBrief(session, {
+          caseId: walked.case.caseId,
+          procedureId: 'official.verify-declared-test',
+          procedureVersion: '1.0.0',
+        }),
+      ),
     ).rejects.toThrow(/declares no agent step/);
     void caseId;
   });
@@ -3119,7 +3151,7 @@ describe('the inference surface: brief and submit', () => {
     expect(ledgerText).not.toContain('2900');
 
     // Provenance display reads the ledger and carries its labels with it.
-    const inspected = await inspectCase(ports, caseId);
+    const inspected = await withReadSession(ports, (session) => inspectCase(session, caseId));
     const answers = inspected['agent_answers'] as Record<string, unknown>[];
     expect(answers).toHaveLength(1);
     expect(answers[0]).toMatchObject({
@@ -3147,7 +3179,7 @@ describe('the inference surface: brief and submit', () => {
     const { ports, caseId } = await externalAgentCase({ models });
     const result = await startRunCommand(ports, TEST_ENVELOPE, { caseId, ...PROCEDURE_REF });
 
-    const inspected = await inspectCase(ports, caseId);
+    const inspected = await withReadSession(ports, (session) => inspectCase(session, caseId));
     const answers = inspected['agent_answers'] as Record<string, unknown>[];
     expect(answers[0]).toMatchObject({
       catalog_version: {
@@ -3156,10 +3188,12 @@ describe('the inference surface: brief and submit', () => {
       },
     });
 
-    const explanation = await explainRun(ports, result.run.runId, {
-      capturePolicy: 'standard',
-      projectRoot: '/tmp/consumer',
-    });
+    const explanation = await withReadSession(ports, (session) =>
+      explainRun(session, result.run.runId, {
+        capturePolicy: 'standard',
+        projectRoot: '/tmp/consumer',
+      }),
+    );
     const validation = validateRecord('run-explanation.schema.json', explanation);
     expect(validation, JSON.stringify(validation)).toMatchObject({ valid: true });
     const steps = explanation['steps'] as Record<string, unknown>[];

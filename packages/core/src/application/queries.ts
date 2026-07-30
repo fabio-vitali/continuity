@@ -3,18 +3,23 @@ import { canonicalJson, sanitizeText, toRecord } from '@continuity/contracts/run
 
 import { caseAttention } from '../engine.js';
 import { UsageError } from '../errors.js';
-import type { ApplicationPorts } from '../ports.js';
 import type { CaseState, ProjectionState, RunState } from '../projection.js';
 import { baseBranchRelationLines } from '../publication-text.js';
 import { publishedCandidateUnder, readPublishGrant } from '../publication.js';
-import { readState } from './context.js';
-import { requireAcceptedProfile } from './read-session.js';
+import type { ReadSession } from './read-session.js';
 
 /**
  * Queries read projections and immutable accepted records; none of them
  * mutates. `inspect run --format json` emits the shared `run-explanation`
  * contract, so a human, the Studio Run Inspector, and a coding agent all read
  * the same explanation.
+ *
+ * **Every one of them takes a {@link ReadSession}** (ADR-0042). Until
+ * 2026-07-30 each began by validating the Project Profile — one replay — and
+ * then replayed again to answer, so a command asking four questions replayed
+ * eight times and nothing said which moment its answer described. The session
+ * is that moment: one replay, one resolved Profile, opened by the command and
+ * dropped when it ends.
  */
 
 export interface ListedSignal {
@@ -64,9 +69,8 @@ export interface ListedBrief {
   readonly acceptedAt: string;
 }
 
-export async function listSignals(ports: ApplicationPorts): Promise<ListedSignal[]> {
-  await requireAcceptedProfile(ports);
-  const state = await readState(ports);
+export async function listSignals(session: ReadSession): Promise<ListedSignal[]> {
+  const state = session.state;
   return [...state.signals.values()].map((signal) => ({
     signalId: signal.signalId,
     type: signal.type,
@@ -76,9 +80,8 @@ export async function listSignals(ports: ApplicationPorts): Promise<ListedSignal
   }));
 }
 
-export async function listCases(ports: ApplicationPorts): Promise<ListedCase[]> {
-  await requireAcceptedProfile(ports);
-  const state = await readState(ports);
+export async function listCases(session: ReadSession): Promise<ListedCase[]> {
+  const state = session.state;
   return [...state.cases.values()].map((entry) => ({
     caseId: entry.record.caseId,
     title: entry.record.title,
@@ -89,9 +92,8 @@ export async function listCases(ports: ApplicationPorts): Promise<ListedCase[]> 
   }));
 }
 
-export async function listRuns(ports: ApplicationPorts): Promise<ListedRun[]> {
-  await requireAcceptedProfile(ports);
-  const state = await readState(ports);
+export async function listRuns(session: ReadSession): Promise<ListedRun[]> {
+  const state = session.state;
   return [...state.runs.values()].map((entry) => ({
     runId: entry.record.runId,
     caseId: entry.record.caseId,
@@ -109,9 +111,8 @@ export async function listRuns(ports: ApplicationPorts): Promise<ListedRun[]> {
  * listings above do, so a surface that shows accepted Briefs is asking the same
  * question the CLI asks rather than reaching past the application layer.
  */
-export async function listAcceptedBriefs(ports: ApplicationPorts): Promise<ListedBrief[]> {
-  await requireAcceptedProfile(ports);
-  const state = await readState(ports);
+export async function listAcceptedBriefs(session: ReadSession): Promise<ListedBrief[]> {
+  const state = session.state;
   return [...state.acceptedBriefs.values()].map((brief) => ({
     briefId: brief.briefId,
     version: brief.version,
@@ -123,9 +124,8 @@ export async function listAcceptedBriefs(ports: ApplicationPorts): Promise<Liste
   }));
 }
 
-export async function inspectSignal(ports: ApplicationPorts, signalId: string) {
-  await requireAcceptedProfile(ports);
-  const state = await readState(ports);
+export async function inspectSignal(session: ReadSession, signalId: string) {
+  const state = session.state;
   const signal = state.signals.get(signalId);
   if (!signal) throw new UsageError(`Unknown Signal: ${signalId}`, 'other');
   const record = toRecord<Record<string, unknown>>(signal);
@@ -148,16 +148,15 @@ export async function inspectSignal(ports: ApplicationPorts, signalId: string) {
   return record;
 }
 
-export async function inspectCase(ports: ApplicationPorts, caseId: string) {
-  await requireAcceptedProfile(ports);
-  const state = await readState(ports);
+export async function inspectCase(session: ReadSession, caseId: string) {
+  const state = session.state;
   const entry = state.cases.get(caseId);
   if (!entry) throw new UsageError(`Unknown Case: ${caseId}`, 'other');
 
   // Provenance display lives here, reading the ledger: the run-explanation
   // contract cannot carry it and does not change. The labels travel with the
   // data, so no surface can show a reported model as a verified one.
-  const catalog = (await ports.definitions.loadModelCatalog()).definition;
+  const catalog = (await session.ports.definitions.loadModelCatalog()).definition;
   const agentAnswers = entry.runIds.flatMap((runId) => {
     const run = state.runs.get(runId);
     if (!run) return [];
@@ -392,12 +391,12 @@ function resolveRun(state: ProjectionState, runId: string): { run: RunState; own
  * `verbosity_changes_truth: false` claim rests on.
  */
 export async function explainRun(
-  ports: ApplicationPorts,
+  session: ReadSession,
   runId: string,
   options: RunExplanationOptions,
 ): Promise<Record<string, unknown>> {
-  await requireAcceptedProfile(ports);
-  const state = await readState(ports);
+  const ports = session.ports;
+  const state = session.state;
   const { run, owner } = resolveRun(state, runId);
   const record = run.record;
 
@@ -662,7 +661,10 @@ export async function explainRun(
   if (owner.completion) reasonCodes.add('checks-passed');
 
   const diagnostics = await ports.diagnostics.summarize(runId);
-  const profile = await ports.profiles.read();
+  // The bound that governs is the one the session resolved. Until 2026-07-30
+  // this read the file a second time, which under an interrupted
+  // materialization is a Profile this command never validated (ADR-0042 D-G).
+  const profile = session.profile;
 
   return {
     // 0.2.0 made `feedback_safety` optional — this runtime implements no
@@ -731,7 +733,7 @@ export async function explainRun(
       expires_at: diagnostics.expiresAt,
       redaction_count: redactionCount,
       truncated_record_count: truncatedRecordCount,
-      payload_limit_bytes: profile?.commands.test.maxOutputBytes ?? 1048576,
+      payload_limit_bytes: profile.commands.test.maxOutputBytes,
       verbosity_changes_truth: false,
     },
   };

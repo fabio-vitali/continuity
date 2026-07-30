@@ -9,6 +9,7 @@ import {
   proposeProfile,
   startRunCommand,
   submitSignal,
+  withReadSession,
   type ApplicationPorts,
   type CheckEvaluation,
   type CheckEvaluatorPort,
@@ -138,7 +139,7 @@ async function publishedRun(publication: StubPublication): Promise<StudioSnapsho
     procedureId: PUBLISH_PROCEDURE.procedureId,
     procedureVersion: PUBLISH_PROCEDURE.version,
   });
-  return buildStudioSnapshot(ports, SNAPSHOT_OPTIONS);
+  return withReadSession(ports, (session) => buildStudioSnapshot(session, SNAPSHOT_OPTIONS));
 }
 
 /**
@@ -183,7 +184,7 @@ export async function delegatedRunSnapshot(): Promise<StudioSnapshot> {
     procedureId: DELEGATION_PROCEDURE.procedureId,
     procedureVersion: DELEGATION_PROCEDURE.version,
   });
-  return buildStudioSnapshot(ports, SNAPSHOT_OPTIONS);
+  return withReadSession(ports, (session) => buildStudioSnapshot(session, SNAPSHOT_OPTIONS));
 }
 
 /**
@@ -208,7 +209,7 @@ export async function acceptedBriefSnapshot(): Promise<StudioSnapshot> {
     location: '.continuity/briefs/project.fix-the-outbox.1.0.0.brief.md',
     reasonCode: 'reviewed-and-accepted',
   });
-  return buildStudioSnapshot(ports, SNAPSHOT_OPTIONS);
+  return withReadSession(ports, (session) => buildStudioSnapshot(session, SNAPSHOT_OPTIONS));
 }
 
 /**
@@ -238,7 +239,7 @@ export async function awaitingAcceptanceSnapshot(): Promise<StudioSnapshot> {
     checkVersion: '1.0.0',
     params: { test_name: TEST_NAME },
   });
-  return buildStudioSnapshot(ports, SNAPSHOT_OPTIONS);
+  return withReadSession(ports, (session) => buildStudioSnapshot(session, SNAPSHOT_OPTIONS));
 }
 
 /**
@@ -263,7 +264,7 @@ export async function failedVerificationSnapshot(): Promise<StudioSnapshot> {
     procedureId: 'official.verify-declared-test',
     procedureVersion: '1.0.0',
   });
-  return buildStudioSnapshot(ports, SNAPSHOT_OPTIONS);
+  return withReadSession(ports, (session) => buildStudioSnapshot(session, SNAPSHOT_OPTIONS));
 }
 
 /**
@@ -299,7 +300,7 @@ export async function interruptedRunSnapshot(): Promise<StudioSnapshot> {
     },
   );
 
-  return buildStudioSnapshot(ports, SNAPSHOT_OPTIONS);
+  return withReadSession(ports, (session) => buildStudioSnapshot(session, SNAPSHOT_OPTIONS));
 }
 
 /**
@@ -347,7 +348,7 @@ async function acceptedAgentCase(overrides: TestPortsOverrides) {
  */
 export async function resumableInterruptedRunSnapshot(): Promise<StudioSnapshot> {
   const { ports } = await interruptedAgentRun();
-  return buildStudioSnapshot(ports, SNAPSHOT_OPTIONS);
+  return withReadSession(ports, (session) => buildStudioSnapshot(session, SNAPSHOT_OPTIONS));
 }
 
 /** The continuation itself: a new Run naming the one it continues. */
@@ -358,7 +359,7 @@ export async function resumedRunSnapshot(): Promise<StudioSnapshot> {
     { ...TEST_ENVELOPE, idempotencyKey: 'idem-resume' },
     { resumeRunId: priorRunId },
   );
-  return buildStudioSnapshot(ports, SNAPSHOT_OPTIONS);
+  return withReadSession(ports, (session) => buildStudioSnapshot(session, SNAPSHOT_OPTIONS));
 }
 
 async function interruptedAgentRun() {
@@ -388,6 +389,6 @@ async function interruptedAgentRun() {
     },
   );
 
-  const runs = await listRuns(ports);
+  const runs = await withReadSession(ports, listRuns);
   return { ports, caseId, priorRunId: runs[0]?.runId ?? '' };
 }

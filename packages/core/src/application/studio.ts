@@ -24,9 +24,8 @@ import type {
   StudioTimelineEntry,
 } from '@continuity/contracts/runtime';
 
-import type { ApplicationPorts } from '../ports.js';
-import { DECISION_REASON_CODES, readState } from './context.js';
-import { requireAcceptedProfile } from './read-session.js';
+import { DECISION_REASON_CODES } from './context.js';
+import type { ReadSession } from './read-session.js';
 import {
   explainRun,
   inspectCase,
@@ -52,11 +51,11 @@ import {
  *   therefore reach no file, no child process and no network by construction;
  * - {@link buildStudioSnapshot} calls the existing application queries —
  *   `listSignals`, `listCases`, `listRuns`, `listAcceptedBriefs`,
- *   `inspectSignal`, `inspectCase`, `explainRun`, `readState` and the accepted
- *   Profile — and hands the results to the composer. It reads nothing else, and
- *   a test asserts that by observing which ports it touches: no command runner,
- *   no workspace, no tracker, no publication port, no model, no lock, and no
- *   append.
+ *   `inspectSignal`, `inspectCase` and `explainRun` — over the one
+ *   {@link ReadSession} its caller opened, and hands the results to the
+ *   composer. It reads nothing else, and a test asserts that by observing which
+ *   ports it touches: no command runner, no workspace, no tracker, no
+ *   publication port, no model, no lock, and no append.
  *
  * `listAcceptedBriefs` is the one input this list gained after the first
  * increment (ADR-0032 D-I). ADR-0031 deviation 5 left the Project view listing
@@ -916,34 +915,43 @@ export interface StudioSnapshotOptions {
 }
 
 /**
- * Build the snapshot from the existing queries. It reads and does nothing else:
- * no lock is taken, nothing is swept, and nothing is appended, which is why it
- * succeeds while a Run executes (ADR-0030's C3 is what makes that true).
+ * Build the snapshot from the existing queries, over **one** session. It reads
+ * and does nothing else: no lock is taken, nothing is swept, and nothing is
+ * appended, which is why it succeeds while a Run executes (ADR-0030's C3 is
+ * what makes that true).
+ *
+ * Until 2026-07-30 it opened every query's own pair of replays: on this
+ * repository's record that was 194 replays of a 790-event ledger for one page,
+ * and no two of them were guaranteed to describe the same moment. It is now one
+ * (ADR-0042). Making the resulting document **coherent** — and settling
+ * `event_count` against the transition count the session now carries — is
+ * `C04`'s work; this session gives it one reading to be coherent about.
  */
 export async function buildStudioSnapshot(
-  ports: ApplicationPorts,
+  session: ReadSession,
   options: StudioSnapshotOptions,
 ): Promise<StudioSnapshot> {
-  const profile = await requireAcceptedProfile(ports);
-  const state = await readState(ports);
+  const ports = session.ports;
+  const profile = session.profile;
+  const state = session.state;
 
-  const signals = await listSignals(ports);
-  const cases = await listCases(ports);
-  const runs = await listRuns(ports);
-  const acceptedBriefs = await listAcceptedBriefs(ports);
+  const signals = await listSignals(session);
+  const cases = await listCases(session);
+  const runs = await listRuns(session);
+  const acceptedBriefs = await listAcceptedBriefs(session);
 
   const inspectedSignals: Json[] = [];
   for (const signal of signals) {
-    inspectedSignals.push(await inspectSignal(ports, signal.signalId));
+    inspectedSignals.push(await inspectSignal(session, signal.signalId));
   }
   const inspectedCases: Json[] = [];
   for (const entry of cases) {
-    inspectedCases.push(await inspectCase(ports, entry.caseId));
+    inspectedCases.push(await inspectCase(session, entry.caseId));
   }
   const explainedRuns: Json[] = [];
   for (const run of runs) {
     explainedRuns.push(
-      await explainRun(ports, run.runId, {
+      await explainRun(session, run.runId, {
         capturePolicy: options.capturePolicy,
         projectRoot: options.projectRoot,
       }),

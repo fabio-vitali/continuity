@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { acceptCaseCommand, openCaseCommand } from './application/cases.js';
 import { readState } from './application/context.js';
+import { withReadSession } from './application/read-session.js';
 import { acceptProfileProposal, proposeProfile } from './application/onboarding.js';
 import { assertPublishStepRules } from './application/procedures.js';
 import { inspectCase } from './application/queries.js';
@@ -707,7 +708,9 @@ describe('a grant authorises one published candidate, and the ledger is what say
     const ports = await publishingProject({ publication: new StubPublication() });
     const opened = await acceptedCase(ports, true);
 
-    const before = (await inspectCase(ports, opened.caseId)) as {
+    const before = (await withReadSession(ports, (session) =>
+      inspectCase(session, opened.caseId),
+    )) as {
       publish_grant: { standing: string; spent_by_run_id: string | null };
     };
     expect(before.publish_grant.spent_by_run_id).toBeNull();
@@ -715,7 +718,9 @@ describe('a grant authorises one published candidate, and the ledger is what say
     expect(before.publish_grant.standing).toContain('No Run has used it yet');
 
     const result = await startPublishingRun(ports, opened.caseId);
-    const after = (await inspectCase(ports, opened.caseId)) as {
+    const after = (await withReadSession(ports, (session) =>
+      inspectCase(session, opened.caseId),
+    )) as {
       publish_grant: { standing: string; spent_by_run_id: string | null };
     };
     expect(after.publish_grant.spent_by_run_id).toBe(result.run.runId);

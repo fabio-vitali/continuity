@@ -30,6 +30,7 @@ import {
   submitAgentAnswer,
   submitSignal,
   UsageError,
+  withReadSession,
   type ApplicationPorts,
   type Clock,
   type CommandEnvelope,
@@ -857,13 +858,15 @@ async function dispatch(
     }
 
     case 'inference-brief': {
-      const brief = await inferenceBrief(ports, {
-        caseId: command.caseId,
-        procedureId: command.procedure.id,
-        procedureVersion: command.procedure.version,
+      return withReadSession<ExitCode>(ports, async (session) => {
+        const brief = await inferenceBrief(session, {
+          caseId: command.caseId,
+          procedureId: command.procedure.id,
+          procedureVersion: command.procedure.version,
+        });
+        emit(toRecord(brief), renderInferenceBrief(brief));
+        return 0;
       });
-      emit(toRecord(brief), renderInferenceBrief(brief));
-      return 0;
     }
 
     case 'agent-submit': {
@@ -938,11 +941,13 @@ async function dispatch(
       // appended, so it succeeds while a Run executes (ADR-0031 D-F). In served
       // mode the same holds while it is idle — the writer lock is taken for the
       // one transition the one act records, and for nothing else (ADR-0033 D-H).
-      const snapshot = await buildStudioSnapshot(ports, {
-        capturePolicy: options.capture,
-        projectRoot,
-        continuityVersion: CONTINUITY_VERSION,
-      });
+      const snapshot = await withReadSession(ports, (session) =>
+        buildStudioSnapshot(session, {
+          capturePolicy: options.capture,
+          projectRoot,
+          continuityVersion: CONTINUITY_VERSION,
+        }),
+      );
       if (command.serve) {
         // The preflight is the snapshot above: a project with no accepted
         // Profile refuses at exit 2 having bound nothing at all.
@@ -1013,46 +1018,54 @@ async function dispatch(
       return 0;
     }
 
+    // One read session per command, opened here and nowhere else (ADR-0042
+    // D-F). The session is this command's one look at the record: it is not
+    // stored, not shared with the next command, and unusable after this arm
+    // returns.
     case 'list': {
-      if (command.what === 'signals') {
-        const signals = await listSignals(ports);
+      return withReadSession<ExitCode>(ports, async (session) => {
+        if (command.what === 'signals') {
+          const signals = await listSignals(session);
+          emit(
+            signals.map((signal) => toRecord(signal)),
+            renderSignals(signals, options.verbosity),
+          );
+          return 0;
+        }
+        if (command.what === 'cases') {
+          const cases = await listCases(session);
+          emit(
+            cases.map((entry) => toRecord(entry)),
+            renderCases(cases, options.verbosity),
+          );
+          return 0;
+        }
+        const runs = await listRuns(session);
         emit(
-          signals.map((signal) => toRecord(signal)),
-          renderSignals(signals, options.verbosity),
+          runs.map((run) => toRecord(run)),
+          renderRuns(runs, options.verbosity),
         );
         return 0;
-      }
-      if (command.what === 'cases') {
-        const cases = await listCases(ports);
-        emit(
-          cases.map((entry) => toRecord(entry)),
-          renderCases(cases, options.verbosity),
-        );
-        return 0;
-      }
-      const runs = await listRuns(ports);
-      emit(
-        runs.map((run) => toRecord(run)),
-        renderRuns(runs, options.verbosity),
-      );
-      return 0;
+      });
     }
 
     case 'inspect': {
-      if (command.what === 'run') {
-        const explanation = await explainRun(ports, command.id, {
-          capturePolicy: options.capture,
-          projectRoot,
-        });
-        deps.stdout(`${JSON.stringify(explanation, null, 2)}\n`);
+      return withReadSession<ExitCode>(ports, async (session) => {
+        if (command.what === 'run') {
+          const explanation = await explainRun(session, command.id, {
+            capturePolicy: options.capture,
+            projectRoot,
+          });
+          deps.stdout(`${JSON.stringify(explanation, null, 2)}\n`);
+          return 0;
+        }
+        const record =
+          command.what === 'signal'
+            ? await inspectSignal(session, command.id)
+            : await inspectCase(session, command.id);
+        deps.stdout(`${JSON.stringify(record, null, 2)}\n`);
         return 0;
-      }
-      const record =
-        command.what === 'signal'
-          ? await inspectSignal(ports, command.id)
-          : await inspectCase(ports, command.id);
-      deps.stdout(`${JSON.stringify(record, null, 2)}\n`);
-      return 0;
+      });
     }
   }
 }

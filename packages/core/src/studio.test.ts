@@ -21,6 +21,7 @@ import {
   listSignals,
 } from './application/queries.js';
 import { readState } from './application/context.js';
+import { withReadSession } from './application/read-session.js';
 import type { ApplicationPorts } from './ports.js';
 import {
   createTestPorts,
@@ -83,62 +84,67 @@ async function walkedProject(overrides: TestPortsOverrides = {}) {
   return { ports, caseId: opened.case.caseId, signalId: submitted.signal.signalId, run };
 }
 
-/** Gather the composer's inputs the same way the query does, without it. */
+/**
+ * Gather the composer's inputs the same way the query does, without it — over
+ * one read session, exactly as the query now does (ADR-0042).
+ */
 async function gather(ports: ApplicationPorts): Promise<StudioSnapshotInputs> {
-  const state = await readState(ports);
-  const profile = await ports.profiles.read();
-  if (!profile) throw new Error('expected an accepted profile');
-  const signals = await listSignals(ports);
-  const cases = await listCases(ports);
-  const runs = await listRuns(ports);
-  const acceptedBriefs = await listAcceptedBriefs(ports);
-  return {
-    generatedAt: '2026-07-28T00:00:00.000Z',
-    continuityVersion: OPTIONS.continuityVersion,
-    eventCount: state.events.length,
-    profile,
-    profileDigest: state.profile?.digest ?? '',
-    signals,
-    cases,
-    runs,
-    acceptedBriefs,
-    inspectedSignals: await Promise.all(
-      signals.map((signal) => inspectSignal(ports, signal.signalId)),
-    ),
-    inspectedCases: await Promise.all(cases.map((entry) => inspectCase(ports, entry.caseId))),
-    explainedRuns: await Promise.all(
-      runs.map((run) =>
-        explainRun(ports, run.runId, {
-          capturePolicy: OPTIONS.capturePolicy,
-          projectRoot: OPTIONS.projectRoot,
-        }),
+  return withReadSession(ports, async (session) => {
+    const state = session.state;
+    const signals = await listSignals(session);
+    const cases = await listCases(session);
+    const runs = await listRuns(session);
+    const acceptedBriefs = await listAcceptedBriefs(session);
+    return {
+      generatedAt: '2026-07-28T00:00:00.000Z',
+      continuityVersion: OPTIONS.continuityVersion,
+      eventCount: state.events.length,
+      profile: session.profile,
+      profileDigest: state.profile?.digest ?? '',
+      signals,
+      cases,
+      runs,
+      acceptedBriefs,
+      inspectedSignals: await Promise.all(
+        signals.map((signal) => inspectSignal(session, signal.signalId)),
       ),
-    ),
-    // The executors each Run's Procedure declares (ADR-0034 D-L). It is read
-    // from the same definitions port `explainRun` already reads the catalog
-    // from, so the port surface below is unchanged.
-    procedureExecutors: new Map(
-      await Promise.all(
-        [...new Set(runs.map((run) => run.procedure))].map(
-          async (key): Promise<[string, readonly string[] | null]> => {
-            const [id, version] = key.split('@');
-            try {
-              const resolved = await ports.definitions.loadProcedure(id ?? '', version ?? '');
-              return [key, resolved.definition.steps.map((step) => step.executor)];
-            } catch {
-              return [key, null];
-            }
-          },
+      inspectedCases: await Promise.all(cases.map((entry) => inspectCase(session, entry.caseId))),
+      explainedRuns: await Promise.all(
+        runs.map((run) =>
+          explainRun(session, run.runId, {
+            capturePolicy: OPTIONS.capturePolicy,
+            projectRoot: OPTIONS.projectRoot,
+          }),
         ),
       ),
-    ),
-  };
+      // The executors each Run's Procedure declares (ADR-0034 D-L). It is read
+      // from the same definitions port `explainRun` already reads the catalog
+      // from, so the port surface below is unchanged.
+      procedureExecutors: new Map(
+        await Promise.all(
+          [...new Set(runs.map((run) => run.procedure))].map(
+            async (key): Promise<[string, readonly string[] | null]> => {
+              const [id, version] = key.split('@');
+              try {
+                const resolved = await ports.definitions.loadProcedure(id ?? '', version ?? '');
+                return [key, resolved.definition.steps.map((step) => step.executor)];
+              } catch {
+                return [key, null];
+              }
+            },
+          ),
+        ),
+      ),
+    };
+  });
 }
 
 describe('the Studio snapshot is a reading of the record', () => {
   it('names the real Signals, Cases and Runs the same queries report', async () => {
     const { ports, caseId, signalId, run } = await walkedProject();
-    const snapshot = await buildStudioSnapshot(ports, OPTIONS);
+    const snapshot = await withReadSession(ports, (session) =>
+      buildStudioSnapshot(session, OPTIONS),
+    );
 
     expect(snapshot.signals.map((signal) => signal.signal_id)).toEqual([signalId]);
     expect(snapshot.cases.map((entry) => entry.case_id)).toEqual([caseId]);
@@ -149,7 +155,9 @@ describe('the Studio snapshot is a reading of the record', () => {
 
   it('keeps a Run’s two outcomes as two fields, and never fuses them (rule 1)', async () => {
     const { ports } = await walkedProject();
-    const snapshot = await buildStudioSnapshot(ports, OPTIONS);
+    const snapshot = await withReadSession(ports, (session) =>
+      buildStudioSnapshot(session, OPTIONS),
+    );
     const run = snapshot.runs[0];
 
     expect(run?.execution).toBe('succeeded');
@@ -172,7 +180,9 @@ describe('the Studio snapshot is a reading of the record', () => {
         detail: `The declared assertion "${TEST_NAME}" did not pass.`,
       }),
     });
-    const snapshot = await buildStudioSnapshot(ports, OPTIONS);
+    const snapshot = await withReadSession(ports, (session) =>
+      buildStudioSnapshot(session, OPTIONS),
+    );
     const entry = snapshot.cases[0];
     const run = snapshot.runs[0];
 
@@ -188,7 +198,9 @@ describe('the Studio snapshot is a reading of the record', () => {
 
   it('carries the source revision as recorded, and never compares it (rule 3)', async () => {
     const { ports } = await walkedProject();
-    const snapshot = await buildStudioSnapshot(ports, OPTIONS);
+    const snapshot = await withReadSession(ports, (session) =>
+      buildStudioSnapshot(session, OPTIONS),
+    );
 
     expect(snapshot.runs[0]?.source_revision?.head).toBe('f'.repeat(40));
     expect(snapshot.runs[0]?.source_revision?.untracked).toBe(false);
@@ -210,7 +222,9 @@ describe('the Studio snapshot is a reading of the record', () => {
       params: { test_name: TEST_NAME },
     });
 
-    const proposed = await buildStudioSnapshot(ports, OPTIONS);
+    const proposed = await withReadSession(ports, (session) =>
+      buildStudioSnapshot(session, OPTIONS),
+    );
     expect(proposed.cases[0]?.next_command).toEqual({
       what: 'This Case is open and has not been accepted. Nothing may run under it yet.',
       command: `continuity case accept ${opened.case.caseId} --reason outcome-agreed`,
@@ -229,7 +243,9 @@ describe('the Studio snapshot is a reading of the record', () => {
       caseId: opened.case.caseId,
       reasonCode: 'outcome-agreed',
     });
-    const accepted = await buildStudioSnapshot(ports, OPTIONS);
+    const accepted = await withReadSession(ports, (session) =>
+      buildStudioSnapshot(session, OPTIONS),
+    );
     expect(accepted.cases[0]?.next_command?.complete).toBe(false);
     expect(accepted.cases[0]?.next_command?.command).toContain('<id@version>');
     // A Run is work, not a judgment: this line stays printed, on every surface.
@@ -245,7 +261,7 @@ describe('the Studio snapshot is a reading of the record', () => {
       procedureId: 'official.verify-declared-test',
       procedureVersion: '1.0.0',
     });
-    const ran = await buildStudioSnapshot(ports, OPTIONS);
+    const ran = await withReadSession(ports, (session) => buildStudioSnapshot(session, OPTIONS));
     expect(ran.cases[0]?.next_command).toBeNull();
   });
 
@@ -258,7 +274,7 @@ describe('the Studio snapshot is a reading of the record', () => {
    */
   it('lists the Briefs this project accepted, with what the acceptance pinned', async () => {
     const ports = await acceptedProject();
-    const before = await buildStudioSnapshot(ports, OPTIONS);
+    const before = await withReadSession(ports, (session) => buildStudioSnapshot(session, OPTIONS));
     expect(before.project.briefs).toEqual([]);
 
     const text = '# Fix the outbox\n\nMake the declared test pass. Change nothing else.\n';
@@ -270,7 +286,7 @@ describe('the Studio snapshot is a reading of the record', () => {
       reasonCode: 'reviewed-and-accepted',
     });
 
-    const after = await buildStudioSnapshot(ports, OPTIONS);
+    const after = await withReadSession(ports, (session) => buildStudioSnapshot(session, OPTIONS));
     expect(after.project.briefs).toHaveLength(1);
     const [brief] = after.project.briefs;
     if (!brief) throw new Error('expected the accepted Brief to be listed');
@@ -295,7 +311,9 @@ describe('the Studio snapshot is a reading of the record', () => {
 
   it('carries every qualification the wording rules require', async () => {
     const { ports } = await walkedProject();
-    const snapshot = await buildStudioSnapshot(ports, OPTIONS);
+    const snapshot = await withReadSession(ports, (session) =>
+      buildStudioSnapshot(session, OPTIONS),
+    );
 
     expect(snapshot.snapshot.snapshot_note).toContain('not a live view');
     expect(snapshot.snapshot.actor_note).toContain('does not authenticate');
@@ -314,7 +332,9 @@ describe('the Studio snapshot is a reading of the record', () => {
   // assertion is scoped to the surface's own words instead.
   it('contains no forbidden claim of rule 11', async () => {
     const { ports } = await walkedProject();
-    const snapshot = await buildStudioSnapshot(ports, OPTIONS);
+    const snapshot = await withReadSession(ports, (session) =>
+      buildStudioSnapshot(session, OPTIONS),
+    );
 
     expect(findForbiddenClaims(JSON.stringify(snapshot))).toEqual([]);
     expect(FORBIDDEN_CLAIMS.length).toBeGreaterThan(0);
@@ -329,7 +349,9 @@ describe('the snapshot inherits its sanitization rather than re-implementing it'
         stdout: `TAP version 13\n1..1\nok 1 - ${TEST_NAME}\n# ran in ${OPTIONS.projectRoot}\n`,
       }),
     });
-    const snapshot = await buildStudioSnapshot(ports, OPTIONS);
+    const snapshot = await withReadSession(ports, (session) =>
+      buildStudioSnapshot(session, OPTIONS),
+    );
     const serialized = JSON.stringify(snapshot);
 
     expect(serialized).not.toContain(OPTIONS.projectRoot);
@@ -338,7 +360,9 @@ describe('the snapshot inherits its sanitization rather than re-implementing it'
 
   it('carries no model reasoning channel, by construction', async () => {
     const { ports } = await walkedProject();
-    const snapshot = await buildStudioSnapshot(ports, OPTIONS);
+    const snapshot = await withReadSession(ports, (session) =>
+      buildStudioSnapshot(session, OPTIONS),
+    );
     for (const run of snapshot.runs) {
       for (const step of run.steps) {
         if (step.execution) expect(step.execution.contains_model_reasoning).toBe(false);
@@ -361,7 +385,7 @@ describe('the composer is pure, and the query reads and nothing else', () => {
   it('is the same document the query builds, so the query adds nothing of its own', async () => {
     const { ports } = await walkedProject();
     const inputs = await gather(ports);
-    const built = await buildStudioSnapshot(ports, OPTIONS);
+    const built = await withReadSession(ports, (session) => buildStudioSnapshot(session, OPTIONS));
 
     // `generated_at` is the one thing the query reads from the clock; every
     // other byte comes from the query results the composer was handed.
@@ -386,7 +410,7 @@ describe('the composer is pure, and the query reads and nothing else', () => {
       },
     }) as ApplicationPorts;
 
-    await buildStudioSnapshot(watched, OPTIONS);
+    await withReadSession(watched, (session) => buildStudioSnapshot(session, OPTIONS));
 
     expect([...touched].sort()).toEqual(
       ['clock', 'definitions', 'diagnostics', 'digest', 'evidence', 'ledger', 'profiles'].sort(),
@@ -414,7 +438,7 @@ describe('the composer is pure, and the query reads and nothing else', () => {
   it('appends nothing: the ledger is byte-identical after it has been read', async () => {
     const { ports } = await walkedProject();
     const before = await ports.ledger.read();
-    await buildStudioSnapshot(ports, OPTIONS);
+    await withReadSession(ports, (session) => buildStudioSnapshot(session, OPTIONS));
     const after = await ports.ledger.read();
 
     expect(after.length).toBe(before.length);

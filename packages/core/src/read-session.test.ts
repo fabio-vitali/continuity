@@ -2,7 +2,7 @@ import type { DomainEvent, PendingEvent, ProjectProfile } from '@continuity/cont
 import { describe, expect, it } from 'vitest';
 
 import { readState } from './application/context.js';
-import { profileDigest } from './application/read-session.js';
+import { profileDigest, withReadSession } from './application/read-session.js';
 import { acceptCaseCommand, openCaseCommand } from './application/cases.js';
 import { acceptProfileProposal, proposeProfile } from './application/onboarding.js';
 import {
@@ -171,17 +171,19 @@ async function everyReadOnlyQuery(
   ports: ApplicationPorts,
   ids: { signalId: string; caseId: string; runId: string },
 ): Promise<void> {
-  await listSignals(ports);
-  await listCases(ports);
-  await listRuns(ports);
-  await listAcceptedBriefs(ports);
-  await inspectSignal(ports, ids.signalId);
-  await inspectCase(ports, ids.caseId);
-  await explainRun(ports, ids.runId, {
-    capturePolicy: SNAPSHOT_OPTIONS.capturePolicy,
-    projectRoot: SNAPSHOT_OPTIONS.projectRoot,
-  });
-  await buildStudioSnapshot(ports, SNAPSHOT_OPTIONS);
+  await withReadSession(ports, listSignals);
+  await withReadSession(ports, listCases);
+  await withReadSession(ports, listRuns);
+  await withReadSession(ports, listAcceptedBriefs);
+  await withReadSession(ports, (session) => inspectSignal(session, ids.signalId));
+  await withReadSession(ports, (session) => inspectCase(session, ids.caseId));
+  await withReadSession(ports, (session) =>
+    explainRun(session, ids.runId, {
+      capturePolicy: SNAPSHOT_OPTIONS.capturePolicy,
+      projectRoot: SNAPSHOT_OPTIONS.projectRoot,
+    }),
+  );
+  await withReadSession(ports, (session) => buildStudioSnapshot(session, SNAPSHOT_OPTIONS));
 }
 
 // ------------------------------------------------- a read writes nothing --
@@ -210,7 +212,9 @@ describe('C03: a read-only query writes no file and appends no event', () => {
     const walked = await walkedProject();
     const { accepted } = await interruptedMaterialization(walked.ports);
 
-    const snapshot = await buildStudioSnapshot(walked.ports, SNAPSHOT_OPTIONS);
+    const snapshot = await withReadSession(walked.ports, (session) =>
+      buildStudioSnapshot(session, SNAPSHOT_OPTIONS),
+    );
 
     expect(snapshot.project.profile_id).toBe(accepted.profileId);
     expect(snapshot.project.profile_digest).toBe(profileDigest(walked.ports, accepted));
@@ -222,7 +226,9 @@ describe('C03: a read-only query writes no file and appends no event', () => {
     const eventsBefore = (await walked.ports.ledger.read()).length;
     store.profile = null;
 
-    await expect(listCases(walked.ports)).rejects.toThrow(/no reviewed Project Profile/);
+    await expect(withReadSession(walked.ports, listCases)).rejects.toThrow(
+      /no reviewed Project Profile/,
+    );
 
     expect(store.profile).toBeNull();
     expect((await walked.ports.ledger.read()).length).toBe(eventsBefore);
@@ -242,7 +248,9 @@ describe('C03: a read-only query writes no file and appends no event', () => {
     store.profile = edited;
     const eventsBefore = (await walked.ports.ledger.read()).length;
 
-    await expect(listCases(walked.ports)).rejects.toThrow(/has changed since it was accepted/);
+    await expect(withReadSession(walked.ports, listCases)).rejects.toThrow(
+      /has changed since it was accepted/,
+    );
 
     expect(store.profile).toEqual(edited);
     expect((await walked.ports.ledger.read()).length).toBe(eventsBefore);
@@ -257,7 +265,7 @@ describe('C03: one command constructs exactly one projection', () => {
     const counted = new InstrumentedLedger(walked.ports.ledger);
     const ports: ApplicationPorts = { ...walked.ports, ledger: counted };
 
-    await listCases(ports);
+    await withReadSession(ports, listCases);
 
     expect(counted.reads).toBe(1);
   });
@@ -267,11 +275,13 @@ describe('C03: one command constructs exactly one projection', () => {
     const counted = new InstrumentedLedger(walked.ports.ledger);
     const ports: ApplicationPorts = { ...walked.ports, ledger: counted };
 
-    // The shape of the Studio command, as four independent list queries.
-    await listSignals(ports);
-    await listCases(ports);
-    await listRuns(ports);
-    await listAcceptedBriefs(ports);
+    // The shape of the Studio command: one command asking four questions.
+    await withReadSession(ports, async (session) => {
+      await listSignals(session);
+      await listCases(session);
+      await listRuns(session);
+      await listAcceptedBriefs(session);
+    });
 
     expect(counted.reads).toBe(1);
   });
@@ -281,7 +291,7 @@ describe('C03: one command constructs exactly one projection', () => {
     const counted = new InstrumentedLedger(walked.ports.ledger);
     const ports: ApplicationPorts = { ...walked.ports, ledger: counted };
 
-    await buildStudioSnapshot(ports, SNAPSHOT_OPTIONS);
+    await withReadSession(ports, (session) => buildStudioSnapshot(session, SNAPSHOT_OPTIONS));
 
     expect(counted.reads).toBe(1);
   });
@@ -317,10 +327,12 @@ describe('C03: a command answers from one moment', () => {
       ledger: new InstrumentedLedger(walked.ports.ledger, superseding),
     };
 
-    const explanation = await explainRun(ports, walked.runId, {
-      capturePolicy: SNAPSHOT_OPTIONS.capturePolicy,
-      projectRoot: SNAPSHOT_OPTIONS.projectRoot,
-    });
+    const explanation = await withReadSession(ports, (session) =>
+      explainRun(session, walked.runId, {
+        capturePolicy: SNAPSHOT_OPTIONS.capturePolicy,
+        projectRoot: SNAPSHOT_OPTIONS.projectRoot,
+      }),
+    );
 
     // The bound reported is the bound of the Profile this command resolved —
     // never one that arrived while it was answering.
@@ -342,7 +354,9 @@ describe('C03: a command answers from one moment', () => {
       reasonCode: 'reviewed-and-accepted',
     });
 
-    const second = await buildStudioSnapshot(walked.ports, SNAPSHOT_OPTIONS);
+    const second = await withReadSession(walked.ports, (session) =>
+      buildStudioSnapshot(session, SNAPSHOT_OPTIONS),
+    );
 
     expect(first.profile?.profileId).not.toBe(accepted.profile.profileId);
     expect(second.project.profile_id).toBe(accepted.profile.profileId);

@@ -7,6 +7,7 @@ import {
   assertDecisionReasonCode,
   buildStudioSnapshot,
   ContinuityError,
+  withReadSession,
   type ApplicationPorts,
   type CommandEnvelope,
 } from '@continuity/core';
@@ -537,15 +538,24 @@ export function createStudioHandler(options: StudioHandlerOptions): StudioHandle
   };
 }
 
+/**
+ * One read session per request (ADR-0042 D-F): each request composes its own
+ * ports and opens its own look at the record, and neither outlives the request.
+ * The served accept path builds a **second** snapshot before acting, which is
+ * deliberate — the page is never authority — and reducing it to one reading of
+ * one session is `C04`'s work.
+ */
 async function snapshotOf(
   ports: ApplicationPorts,
   options: StudioHandlerOptions,
 ): Promise<StudioSnapshot> {
-  return buildStudioSnapshot(ports, {
-    capturePolicy: options.capturePolicy,
-    projectRoot: options.projectRoot,
-    continuityVersion: options.continuityVersion,
-  });
+  return withReadSession(ports, (session) =>
+    buildStudioSnapshot(session, {
+      capturePolicy: options.capturePolicy,
+      projectRoot: options.projectRoot,
+      continuityVersion: options.continuityVersion,
+    }),
+  );
 }
 
 export interface RunningStudioServer {

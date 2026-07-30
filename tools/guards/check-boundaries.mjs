@@ -255,6 +255,10 @@ const SERVED_ALLOWED_IMPORTS = {
     'acceptCaseCommand',
     'assertDecisionReasonCode',
     'buildStudioSnapshot',
+    // The read session the snapshot is built from (ADR-0042 D-F). It is a
+    // constructor for one look at the record: it takes no lock, appends
+    // nothing, and reaches no capability the snapshot could not already reach.
+    'withReadSession',
     'ContinuityError',
     'UsageError',
     'PersistenceError',

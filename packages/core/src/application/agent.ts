@@ -15,7 +15,7 @@ import {
 import { UsageError } from '../errors.js';
 import type { ApplicationPorts } from '../ports.js';
 import { readState, type CommandEnvelope } from './context.js';
-import { requireAcceptedProfile } from './read-session.js';
+import { requireAcceptedProfile, type ReadSession } from './read-session.js';
 
 /**
  * The agent surface: how an external coding agent — the architecture's named
@@ -78,10 +78,11 @@ function agentSteps(steps: readonly { executor: string }[]): ProcedureAgentStep[
 }
 
 export async function inferenceBrief(
-  ports: ApplicationPorts,
+  session: ReadSession,
   input: InferenceBriefInput,
 ): Promise<InferenceBriefResult> {
-  const profile = await requireAcceptedProfile(ports);
+  const ports = session.ports;
+  const profile = session.profile;
   const procedure = await ports.definitions.loadProcedure(
     input.procedureId,
     input.procedureVersion,
@@ -94,7 +95,7 @@ export async function inferenceBrief(
     );
   }
 
-  const state = await readState(ports);
+  const state = session.state;
   const caseState = state.cases.get(input.caseId);
   if (!caseState) throw new UsageError(`Unknown Case: ${input.caseId}`, 'other');
 
