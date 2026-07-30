@@ -194,8 +194,16 @@ test('the page decides nothing, and prints what a person would type', async ({ p
   expect(registerNote).toContain('A deterministic fact and a bound command are different kinds');
   expect(registerNote).toContain('a record of a moment');
   expect(registerNote).toContain('it is the only thing that ever looks');
-  // And it never turns that into a staleness claim, on the real record.
-  expect(body).not.toMatch(/stale|no longer valid|out of date|needs a rescan/i);
+  // And it never turns that into a staleness claim.
+  //
+  // Scoped to this region on purpose, and the reason is the module's own: **the
+  // rules constrain the page's own words, never a record it shows.** The
+  // increment-29 Case's recorded intended outcome contains the words "out of
+  // date" — inside the sentence saying no surface ever says them — and the ledger
+  // is append-only, so it is there for good. A page that hid it would be lying
+  // about the record. Rule 18 is about the surface that renders a Profile, and
+  // this is that surface.
+  expect(registerNote).not.toMatch(/stale|no longer valid|out of date|needs a rescan/i);
 
   await capture(page, '04-studio-project.png', {
     of: page.getByRole('region', { name: 'Project' }),

@@ -724,6 +724,35 @@ Worth recording:
    `data.evidence_refs`.** Not a design point, but the first attempt was refused by
    the schema and the refusal is worth having on the record next to the act: the
    envelope is validated before anything is recorded.
+10. **The end-to-end rule-18 assertion is scoped to the Project region, and the
+    reason is a finding rather than a convenience.** Written first over the whole
+    page body, it failed — on **this increment's own Case text**. The
+    increment-29 Case's recorded `intended_outcome` contains the words _"out of
+    date"_, inside the sentence saying that no surface anywhere says them. The
+    ledger is append-only and the Case is opened, accepted, run and committed, so
+    **it is there for good.** The assertion was rescoped to the surface the rule is
+    actually about, which is what `studio-wording.ts` already says in its own
+    docstring: _"the rules constrain the page's own words, never a record it
+    shows"_ — a page that hid a recorded value would be lying about the ledger.
+
+**The finding that deserves more than a deviation entry.** `studio-wording.ts` says
+of `FORBIDDEN_CLAIMS`: _"each one is a **claim a renderer would have to invent**:
+none of them can appear in a Decision, a Case title, a step action, a Check name, or
+any bounded output, which is what makes 'assert it over the whole artifact' a
+legitimate check rather than a ban on quoting the record."_ **That property is now
+false, and this session broke it** — by writing a phrase from the list into a Case's
+intended outcome while explaining that the product never says it. Nothing in the
+product enforces the property, and nothing checks it: the list is asserted over
+**rendered CLI output** and over **component-test snapshots**, never over a page
+built from this repository's own ledger, so no existing assertion caught it and none
+would have. The consequence is bounded and precise: an assertion of the phrase list
+over a whole real page is no longer legitimate for **this** repository, and a future
+session that adds one will find this Case rather than a defect. Two honest options
+exist and neither is taken here, because both are design decisions rather than
+mechanical detail: state the property as a **rule about how a Case is written** and
+check it where Cases are authored, or narrow every phrase-list assertion to the
+surface's own words by construction. It is carried into `inc30-design.md` as a
+named finding.
 
 **No design-level conflict arose.** No schema version moved, no flag was added, no
 noun was added, and nothing refuses on drift.
