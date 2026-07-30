@@ -669,12 +669,394 @@ Each is **replaced with what is true instead**, and **none is deleted**:
 
 ## Mechanical deviations from the implementation handoff
 
-_Filled in at the closing checkpoint._
+The handoff's design outcomes were binding; mechanical detail was this session's.
+Worth recording:
+
+1. **The scenario the handoff called `i` is `h`.** The handoff's reading list names
+   `tools/consumer-test/run-consumer-test.mjs`, "scenario **i**
+   (`runGrownConsumerScenario`)". `runGrownConsumerScenario` prints `── Scenario h`;
+   scenario `i` is `runSpecTwinScenario`, the tracked-bytes copy. The scenario that
+   "already proves the rescan machinery exhaustively", which D-N says the new claims
+   must not be sprinkled into, is therefore **`h`**. Nothing was touched in either.
+2. **The reviewed bound that moves in scenario `v` part 6 is the output limit, not
+   the timeout.** D-N part 6 named `--command-timeout` and required that "a Run's
+   recorded step carries the **new** bound". The record carries **no timeout**: a
+   `run.step.completed` step records `action` and `command_result`, and nothing
+   about a spec's bounds. So a timeout move could only have been asserted from the
+   accepted Profile, which asserts the acceptance rather than the Run. The output
+   limit is the one reviewed bound whose effect the record **does** carry: with
+   `--command-output-bytes test=1024` the step's `command_result.stdout` reports
+   `truncated: true` at ≤ 1024 bytes and every declared condition fails closed with
+   `output-truncated`. The claim D-N wanted — the next Run of an **unchanged,
+   already-accepted** Procedure ran under the new bound — is therefore asserted from
+   the ledger rather than inferred, and deterministically. Same register, same
+   claim, a bound the record can prove.
+3. **`profileRegisterLines` takes a narrow structural view, not a `ProfileDiff`.**
+   `renderRescan` holds a presentation shape of the diff, and converting it to the
+   domain record to derive a sentence would have been ceremony. The parameter type
+   is `ProfileDiffRegisterView` — which halves hold entries, and the change kind,
+   and nothing else — exactly as `describeBoundChanges` takes `ReviewedSpecView`.
+   The narrow type is also the proof that no diff **content** can reach the
+   sentence.
+4. **The accept readout appends through one formatting wrapper**,
+   `acceptedRegisterNote` in `render.ts`. `render.ts`'s own docstring says
+   "rendering, and nothing else", and the wrapper adds the blank line and nothing
+   more; the claim itself still comes from the one function in the domain. **There
+   is no second phrasing anywhere**, and a CLI test asserts the past-tense form is
+   present and the present-tense form is absent.
+5. **Every load-bearing phrase is laid out to sit whole on one line.** The first
+   draft broke "does not change what Continuity runs" and "by name" across line
+   ends, which made two assertions about wrapping rather than about wording. The
+   lines were reflowed instead of the assertions loosened.
+6. **A blank line separates the two register blocks**, because "two registers stay
+   two" is as true on the page as in the type, and the first draft ran them
+   together.
+7. **The demo's two false "newest" claims were corrected.** `run-demo.mjs` had
+   scenarios V **and** W each opening "Scenario … is the newest". Only one can be.
+   Both now say what they are, and X carries the word. These are the only two
+   deletions in that file; every other demo scenario is byte-untouched.
+8. **The Nestfolio ledger's arithmetic in D-H was lines, not events.** D-H said the
+   ledger would go "**93 → 95** events". 93 was the **line** count. The acceptance
+   appends **one transition line carrying two events**, so the true figures are
+   **93 → 94 transition lines** and **126 → 128 events**. Recorded because a report
+   that repeated the handoff's number would have been wrong in the same way twice.
+9. **The self-hosting Signal envelope needs `data.mutation_authority` and
+   `data.evidence_refs`.** Not a design point, but the first attempt was refused by
+   the schema and the refusal is worth having on the record next to the act: the
+   envelope is validated before anything is recorded.
+
+**No design-level conflict arose.** No schema version moved, no flag was added, no
+noun was added, and nothing refuses on drift.
 
 ## The real act
 
-_Filled in at the closing checkpoint._
+**Nestfolio's declaration moved, the rescan proposed the diff, a human read it and
+accepted it, and the accepted Profile is now different.** This is invariant 8's
+change half, on a real consumer, for the first time in twenty-nine increments.
+
+**No network request of any kind was performed** — no push, no tag, no pull
+request, no issue, no provider read, no `gh` query, no poll, and no model
+invocation. This is the first increment since 23 to reach no external service, and
+that is its shape rather than a limitation.
+
+The CLI was the **packed artefact installed as a sidecar** in temporary space
+(`npm pack` from `apps/continuity`, then `npm install` into a scratch installer
+directory) and invoked against Nestfolio's tree from outside it — the route ADR-0032
+records and the previous two real acts used. It was removed afterwards. No path into
+either repository is encoded in any tracked file.
+
+**State before, read rather than assumed:** 4200 commits, a clean tree, 93 ledger
+transitions carrying 126 events, accepted Profile **`prof-b8cc6c97b28d`** under
+`dec-3775af6431ab`, binding `test` → `pnpm run --silent test:continuity-level1:tap`
+and `delegated-worker` → `pnpm run --silent delegated-worker`.
+
+**The change, and why a maintainer would make it for their own reasons.** In
+`package.json`, two script keys were renamed:
+
+```text
+"test:continuity-level1"      →  "test:continuity"
+"test:continuity-level1:tap"  →  "test:continuity:tap"
+```
+
+The motivation was **observed in the repository, not invented**: the suite those
+scripts name — `tests/continuity-level-1.test.mjs` — now carries two assertions that
+are not about level 1 at all, both added by Continuity's own increments (27's about
+the `NODE_OPTIONS` convention in `apps/e2e-feature-tests/project.json`, 28's about
+the integration prefix across six files). The name had stopped describing what it
+runs. **The test file itself was not renamed**, and **nothing else in Nestfolio
+references either key** — verified by grep before the act: the only occurrences
+outside the record were those two `package.json` lines.
+
+### Step 1 — baseline: `continuity init`, before anything moves
+
+```text
+Rescan against the accepted Project Profile:
+  no change — a fresh deterministic scan proposes exactly the accepted content.
+```
+
+The fourth consecutive increment to print that line about Nestfolio, and the last
+one for which it is the whole story.
+
+### Step 2 — the project's own hand (commit 1)
+
+`330561ac` — _"rename the continuity level-1 test scripts: the name had stopped
+describing them"_. Nestfolio 4200 → 4201.
+
+### Step 3 — the refusal, reported as the diff it is, on a real consumer for the first time
+
+Recorded verbatim, because this path had only ever run on fixtures:
+
+```text
+Rescan against the accepted Project Profile.
+
+The deterministic scan could not produce a proposal:
+  package.json declares no `scripts.test:continuity-level1:tap`. Continuity selects among the
+  scripts the project already declares; it does not invent one. Declared scripts: build,
+  cf-smoke, check:typed-fixtures, continuity:activate, continuity:disable, continuity:doctor,
+  continuity:inspect, continuity:invoke, continuity:pack:install, continuity:pack:list,
+  continuity:pack:resolve, continuity:pack:verify, continuity:procedure:compare,
+  continuity:procedure:run, continuity:verify, delegated-worker, deploy, destroy, lint,
+  prepare, test, test:continuity, test:continuity:tap.
+
+This mismatch is the diff: the declaration has drifted away from the accepted profile.
+Rebind with `continuity init --test-script <name>` (a script package.json declares) and
+accept the change, or restore the script the accepted profile binds.
+The rescan reads what the deterministic scanner reads — the declaration and the reviewed
+selections. A new script nobody binds produces no diff. And a bound command is run by name:
+a change to what one of those scripts does turns up here and nowhere else, because nothing
+required a review of it before a Run.
+Nothing has been written.
+```
+
+Exit 0 — a refusal of what the **accepted profile** re-applied is the drift the diff
+must report, not a usage error. `git status --short` was empty afterwards: nothing
+was written.
+
+### Step 4 — the diff: both registers in one review
+
+`continuity init --test-script test:continuity:tap`, verbatim from the diff onward:
+
+```text
+Rescan against the accepted Project Profile:
+  fact changed: test-command "node --test --test-reporter=tap tests/continuity-level-1.test.mjs" (package.json#scripts.test:continuity-level1:tap) → "node --test --test-reporter=tap tests/continuity-level-1.test.mjs" (package.json#scripts.test:continuity:tap)
+  command "test" changed:
+    argv pnpm run --silent test:continuity-level1:tap → pnpm run --silent test:continuity:tap
+
+What moved in the record: a fact is what the deterministic scan read in this
+  project’s own declaration. Accepting these changes the record.
+  It does not change what Continuity runs: a declared command is run by name, so
+  what that command does today is the project’s own — and this is how the record is
+  brought back level with it.
+
+What moved in this project’s authority: a bound command is what a Run executes.
+  Accepting these changes what every accepted Procedure that names them will execute
+  at the next Run. No Procedure is re-accepted, and none has to be: a Procedure names
+  a bound command, and the name is resolved when the Run starts.
+
+The rescan reads what the deterministic scanner reads — the declaration and the reviewed
+selections. A new script nobody binds produces no diff. And a bound command is run by name:
+a change to what one of those scripts does turns up here and nowhere else, because nothing
+required a review of it before a Run.
+Nothing has been written. Accept this as a new profile version with:
+  continuity init --accept --reason reviewed-and-accepted \
+    --test-script test:continuity:tap
+```
+
+**This is why the two sentences earn their place**, and it is exactly what D-H
+predicted: a `test-command` **fact** whose value is byte-identical and whose
+**source** moved, beside the `test` **binding** whose `argv` moved. One review, two
+registers, two different consequences. D-A cut 4 is vindicated in passing: had
+`diffLines` required the same `source` to pair facts, this diff would have read as an
+unrelated removal plus an unrelated addition.
+
+### Step 5 — the acceptance
+
+`continuity init --accept --reason reviewed-and-accepted --test-script test:continuity:tap`:
+
+```text
+Accepted Project Profile prof-522e96a08811 (mode: observe), superseding prof-b8cc6c97b28d.
+Decision dec-eac730727ee8 recorded with reason reviewed-and-accepted: Accept a rescanned
+Project Profile for @nestfolio/source in observe mode, superseding prof-b8cc6c97b28d.
+Changes: fact removed: test-command "node --test --test-reporter=tap
+tests/continuity-level-1.test.mjs" (package.json#scripts.test:continuity-level1:tap); fact
+added: test-command "node --test --test-reporter=tap tests/continuity-level-1.test.mjs"
+(package.json#scripts.test:continuity:tap); command "test" changed: argv pnpm run --silent
+test:continuity-level1:tap → pnpm run --silent test:continuity:tap. The reviewed test command
+is the declared "test:continuity:tap" script: pnpm run --silent test:continuity:tap.
+Rewrote .continuity/profile.json after the Decision was persisted.
+Found an existing .continuity/.gitignore and left it untouched; the local categories
+Continuity would have ignored there are evidence/, diagnostics/, and lock.
+
+What moved in the record: a fact is what the deterministic scan read in this
+  project’s own declaration. Accepting these changed the record.
+  It changed nothing about what Continuity runs: a declared command is run by name, so
+  what that command does today is the project’s own — and this is how the record was
+  brought back level with it.
+
+What moved in this project’s authority: a bound command is what a Run executes.
+  Accepting these changed what every accepted Procedure that names them will execute
+  at the next Run. No Procedure was re-accepted, and none had to be: a Procedure names
+  a bound command, and the name is resolved when the Run starts.
+```
+
+`prof-522e96a08811` accepted at **2026-07-30T00:13:31.831Z** under
+**`dec-eac730727ee8`**, superseding **`prof-b8cc6c97b28d`** by id. The Decision was
+persisted **before** `profile.json` was rewritten. The ledger went **93 → 94
+transition lines**, carrying **126 → 128 events** — one transition holding
+`decision.recorded` and `profile.accepted` (see deviation 8).
+
+**Four accepted Procedure versions in Nestfolio name `delegated-worker` and every
+one that verifies anything names `test`. Not one was re-accepted, and the readout
+says so.** That is the sentence this increment exists to add, printed on a real
+acceptance.
+
+### Step 6 — the record is level again
+
+```text
+Rescan against the accepted Project Profile:
+  no change — a fresh deterministic scan proposes exactly the accepted content.
+```
+
+The same words as step 1, and they mean something different now.
+
+### Step 7 — committed (commit 2)
+
+`8faa0924` — _"accept the rescanned profile after the script rename"_. Nestfolio
+**4201 → 4202** commits, working tree clean.
+
+**Two commits, not one**, and the split is the honesty: the rename is the project's
+own act, and the acceptance is Continuity's record of a human's judgment about it.
+
+### The act's exact footprint
+
+`git diff --stat HEAD~2..HEAD` in Nestfolio:
+
+```text
+ .continuity/ledger/events.jsonl |  1 +
+ .continuity/profile.json        | 12 ++++++------
+ package.json                    |  4 ++--
+ 3 files changed, 9 insertions(+), 8 deletions(-)
+```
+
+Three files, exactly D-I's scope and nothing beyond it. Nothing was pushed:
+`origin/main` still reads `cc603692` from its last local fetch. No Signal, Case,
+Brief, Procedure, Decision-other-than-this-one or Run exists in Nestfolio from this
+increment, and **the increment-27 red assertion was not touched** — it goes green if
+Fabio merges PR #44, and this increment started no Run there to see it.
+
+**What this act proves, and what it does not.** It proves that a real project's
+declaration moved, that the rescan proposed the diff, that a person read it and
+accepted it, and that the accepted Profile is now different — **invariant 8 in full,
+on a real consumer, once**. It proves nothing about a second consumer, a second
+machine, a second day, or a declaration that moved in any other field. **It verifies
+nothing**: no Check ran, no Run started, and counting a moved fact is not checking
+anything. And it does not close the gap D-B names, because the gap is the product's
+own posture rather than a defect.
+
+## Verification
+
+`pnpm verify` — steps 2–13 — **green by exit code**, as one command, after every
+checkpoint above except the act itself and the self-hosted Case. Per step, by exit
+code and never by grepping output:
+
+| Step                             | Exit |
+| -------------------------------- | ---- |
+| `pnpm install --frozen-lockfile` | 0    |
+| `pnpm format:check`              | 0    |
+| `pnpm lint`                      | 0    |
+| `pnpm typecheck`                 | 0    |
+| `pnpm contracts:check`           | 0    |
+| `pnpm test`                      | 0    |
+| `pnpm test:tap`                  | 0    |
+| `pnpm build`                     | 0    |
+| `pnpm test:e2e`                  | 0    |
+| `pnpm test:consumer`             | 0    |
+| `pnpm test:runner-arc`           | 0    |
+| `pnpm guards`                    | 0    |
+| `pnpm demo`                      | 0    |
+
+And the counts inside them: consumer assertions **662/662** across scenarios
+**a–v** (up from 625; `a`–`u` byte-untouched, the diff over both consumer files is
+insertions only); the runner arc **65/65 in seven branches**, unchanged;
+**eighteen** boundary guards, guard 1 at zero exceptions and guard 9's browser-bundle
+allowlist at zero; **eleven** self-hosting facts; demo scenarios **A–X** with
+**twenty-four** endings; `pnpm contracts:check` green with **no version moved**,
+which is itself the assertion.
+
+`test:live`, `test:real-consumer` and `poll-real-tracker` were **not** run, and no
+`gh` query was made — there was nothing at a provider to read.
+
+## Self-hosting
+
+This repository's own increment-29 Case: Signal `sig-4e2ef501167c`, Case
+**`case-3215c8cf50df`** opened with `case open --from` the committed proposal,
+accepted at a terminal under Decision **`dec-1a834ec575b7`** with reason
+`outcome-agreed` and **no publish grant**, and verified by Run
+**`run-13ccaf11c0d0`** through `project.increment-is-complete@1.0.0`,
+`[command → check]`.
+
+**All eleven declared facts passed with Proof.** The two that matter here stayed
+green **untouched**, which is what confirms this increment changed no
+`package.json` script and no `.node-version` in **this** repository: _"the committed
+Project Profile still matches its acceptance"_ and _"a fresh deterministic scan
+proposes no change to the accepted Project Profile"_.
+
+**No twelfth fact**, and the reason leads rather than trails: those two already
+assert invariant 8's **stability** half about this repository on every single run,
+and the **change** half cannot be asserted here without moving this repository's own
+declaration for no reason — which is staging a change to manufacture an assertion,
+refused by name in ADR-0036 D-N. The change half is on Nestfolio, for real, once.
+
+Ledger **562 → 579** transitions. No Procedure was invented, no script was edited,
+and no fact was added.
 
 ## Consequences
 
-_Filled in at the closing checkpoint._
+### Positive
+
+- **Invariant 8 is exercised in full on a real consumer for the first time**, both
+  halves on the same repository on the same day, after four increments that kept it
+  whole for good local reasons and recorded the avoidance each time.
+- **The product now says which register moved and what accepting it does**, in one
+  function, on two surfaces, in two tenses — and says it on a real acceptance where
+  four already-accepted Procedure versions were affected and none was re-reviewed.
+- **The scanner-refusal path ran on a real consumer for the first time** and behaved
+  exactly as the fixtures said it would: reported as the diff it is, naming the
+  declared scripts, writing nothing, exiting 0.
+- **Everything added is derived**, and that is the increment's quiet evidence: no
+  contract version moved, no schema moved, no ledger was touched, no seam was added,
+  and no guard was needed. A surface that had required a schema move to tell the
+  truth about a diff would have meant the diff was recording the wrong things.
+- **Two long-open items closed rather than carried**: core spec §4.3 listed two
+  approvals and there are three, and ADR-0016's unbind review prompt is answered
+  after twenty-one increments and becomes §7 entry 20 with an observable trigger.
+- **A behavioural proof that did not exist in any scenario**: the body moved and
+  nothing refused, with the recorded `action` byte-identical across the two Runs.
+
+### Costs and risks
+
+- **It verifies nothing.** No Check ran in Nestfolio and no Run started there. Two
+  derived sentences are what the product gained, and the honest half of the headline
+  says so in the same breath, everywhere.
+- **Nothing notices.** A Profile's facts go stale the moment a project edits a
+  script, and Continuity keeps running that script by name under the old acceptance,
+  without a refusal and without a word. There is no watcher, no timer, no rescan
+  inside a Run, and no gate — and there is no surface that hints at staleness,
+  because Continuity cannot know without re-reading and re-reading **is** the rescan.
+- **The review→accept window is real and unclosed** (§9, D-R item 3). `init` prints
+  one scan's diff; `init --accept` runs another and accepts that. The Decision
+  records the diff that was actually accepted, so the record cannot lie — but nothing
+  requires a person to have read the first one at all.
+- **A dead branch is kept on purpose.** `diffCommands`'s `removed` case is
+  unreachable through the public surface; the shape stays so §7 entry 20's future
+  flag is not a schema change, and it is covered by a unit test and named in the
+  code.
+- **This proves nothing about a second consumer, a second machine, or a second
+  day**, and nothing about a declaration that moved in any field other than the one
+  it moved in.
+
+### What this increment does not demonstrate
+
+Resumption of a delegated or publishing Run (**build-order step 8, still blocked by
+name**, its wording untouched); the feedback loop and its guards — **invariant 7 has
+still never been demonstrated and §7 entry 19's trigger has not fired and is not
+owner-fireable**; semantic scan suggestions (the scanner has no way to produce
+anything but `method: 'deterministic'`); delegation, publishing or any external
+effect — **this increment performed none and reached no provider**; Context Packs or
+Areas; escalation, retry, promotion or learning; MCP; the SQLite read model; OTLP
+export; multi-writer concurrency; cancellation or pause of any kind; and any
+unattended operation — **no timer has run on any machine**. The grounding Check still
+verifies quotation only. **No Run has ever been started from a browser, and none
+can be.**
+
+## Review prompts
+
+- The two register sentences are printed at every verbosity, deliberately, because a
+  proposal preview is _the_ review artefact for invariant 8. On a diff with one
+  moved fact they are longer than the diff they explain. Is that the right trade at
+  `quiet`, or should `quiet` carry the diff alone?
+- `renderProposal` — the first-scan review — deliberately says nothing about
+  registers, because a first acceptance changes nothing. A first-time reader
+  therefore meets the distinction only at their first rescan. Is the concept-model
+  document the right place to teach it earlier, or is the review the only place it
+  is load-bearing?
