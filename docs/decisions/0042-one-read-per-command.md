@@ -109,6 +109,12 @@ the accepted record — with four results and no I/O of its own:
 | digest equals a **previously** accepted digest, and the acceptance carries its own bytes | a newer acceptance              | Resolves to **the accepted bytes**; materialization `interrupted`; **nothing is written** | unchanged, minus the write |
 | digest equals no accepted digest                                                         | an acceptance                   | **Refusal by name**: the Profile has changed since it was accepted                        | unchanged                  |
 
+**The fourth row's predicate has three clauses and each is load-bearing**: the
+bytes are **not** the accepted ones, they match some **earlier** accepted digest,
+and the acceptance **carries its own bytes**. Dropping the first turns every
+write session into a rewrite of an intact file — see the deviations below, where
+the demo found exactly that.
+
 The fourth row is the whole session in one line. The ledger is the authority and
 the file is a materialization of it, so the answer to "which Profile governs?"
 was never on disk — it is in the record, and the record already carries the exact
@@ -275,3 +281,105 @@ code, no rendered line, no JSON field, no schema.
    repair. Nothing is wrong with it today — it writes one file that is not
    product truth — but it is a second lock-taking path, and `C10` or `C12` should
    decide whether it stays one.
+
+## Consequences
+
+### What is true after this session
+
+**A read-only query writes no file and appends no event, proven by deleting the
+derived materialization and observing that nothing repairs it.**
+`packages/core/src/read-session.test.ts` is the session's proof set: fourteen
+tests, five of which were red on the untouched tree for the reasons they name.
+
+| Proof                                                                  | Red on the baseline              | Green now                      |
+| ---------------------------------------------------------------------- | -------------------------------- | ------------------------------ |
+| A read-only query repairs an interrupted materialization               | the profile store held new bytes | the file is exactly as found   |
+| One query replays the ledger                                           | **2**                            | **1**                          |
+| One command asking four questions replays                              | **8**                            | **1**                          |
+| A Studio snapshot over one Signal, one Case and one Run replays        | **16**                           | **1**                          |
+| `explainRun` reports a payload bound from a Profile it never validated | 4,096, from the superseding one  | the bound the session resolved |
+
+The snapshot count confirms the shape of the fan-out: it is
+`2 + (4 × 2) + 2 × (signals + cases + runs)`, which is **16** for that fixture
+and **194** for this repository's own record of 30 Signals, 32 Cases and 30 Runs.
+The baseline inventory estimated "~164"; the estimate is the only number that
+moves.
+
+**The measured effect, on this repository's 790-event ledger** — three runs of
+each command, at the baseline commit and at this branch's head, timed end to end
+including process start:
+
+| Command                         | `0371e75` | this branch | Deferral entry 18's trigger |
+| ------------------------------- | --------- | ----------- | --------------------------- |
+| `continuity studio` (file mode) | **4.3 s** | **0.31 s**  | ten seconds                 |
+| `continuity list cases`         | 0.24 s    | 0.21 s      | five seconds                |
+
+**Entry 18's trigger has not fired, and this is the session that made that
+sentence safe to write.** A Studio page was at 43% of its threshold and rising
+with every increment's records; it is now at 3%. The entry's wording is
+unchanged, its state is unchanged, and no batching or projection store was
+introduced — which is the explicit cut, honoured with a measurement rather than
+with an intention.
+
+**The Profile is resolved once per command, purely, and repaired in one place.**
+The interrupted-materialization completion happens in `withWriteSession`'s
+prologue, holding the writer lock, appending nothing. Invariant 2's "known
+exception" row in the invariant matrix becomes **none**, and F3 is closed by
+moving the write rather than by weakening what it argued.
+
+**Each top-level command opens exactly one session and cannot retain it.** The
+CLI opens one per read arm; the served Studio opens one per request; a session
+that outlives its command throws on first access. The matrix's "between two
+commands" row is proven behaviourally: command A holds its session across a
+superseding acceptance and renders the Profile it opened with, while command B
+renders the new one.
+
+**Public output did not move.** `pnpm demo` was run at the baseline commit and at
+this branch's head and the two narrations were compared line by line: **1,558
+lines each, byte-identical** once identifiers, digests, timestamps, ports and
+pids are normalized. Not one word moved. `pnpm test:consumer` is **686/686**,
+the floor `C01` set and `C02` held; nothing was deleted from it, and this
+session's proofs live in the core lane, which gained a file rather than an
+assertion count.
+
+### What remains false
+
+**R4 is half-closed.** Read-only queries are pure and each command reads one
+projection; the **Studio snapshot is still assembled object by object from one
+session and is not yet proven coherent**, and `event_count` still renders 790
+accepted events under a label that says recorded transitions. That is `C04`,
+which now has one reading and both counts to build on.
+
+**R1, R2, R3, R5 and R6 are untouched.** V1 is still only started — 41 bespoke
+scenario drivers remain. P1, P2 and P3 stay proposed until `C14`.
+
+**No contract version moved**, no schema, event, record, executor, exit code,
+reason code, official Check, CLI verb, flag, or Studio contract changed, and the
+public vocabulary gained nothing. `ReadSession` is internal.
+
+**Invariant 2's read side is what this session exercises**, and nothing else. It
+demonstrates no other invariant, and saying so is the honest report.
+
+### Deviations from the design checkpoint
+
+1. **The handoff's first fail-first proof named the wrong state.** It said
+   deleting `profile.json` would be red "because `requireAcceptedProfile` repairs
+   it". The repair fired for an **interrupted** materialization — bytes matching
+   an earlier accepted revision — never for a missing file, which has always
+   refused. All three states are in the matrix and all three are proven; only the
+   interrupted one was red.
+2. **`isInterruptedMaterialization` needed a third clause, and the demo found
+   it.** As first written the predicate omitted "the bytes are not the accepted
+   ones", so every write session rewrote an intact `profile.json` with identical
+   bytes and printed the interrupted-acceptance warning about it — four of them
+   reached the demo's narration. The clause is in, a test writes through a
+   counting profile store and is red without it, and the narration is
+   byte-identical again. **The technique is what caught it**: running the demo at
+   the session's own baseline commit and diffing, which `C02` used and this
+   session repeated.
+3. **Checkpoints 3 and 5 are one commit.** Separating pure resolution from repair
+   is what leaves the repair with nowhere to live but the writer lock; splitting
+   them would have meant committing a tree where the repair had no home.
+4. **Guard 16's served-surface allowlist gained one name**, `withReadSession`. It
+   is a constructor for one look at the record — no lock, no append, and no
+   capability the snapshot could not already reach. Guards stay at **nineteen**.
