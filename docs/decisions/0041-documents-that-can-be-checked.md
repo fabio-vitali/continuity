@@ -456,7 +456,8 @@ Against the baseline inventory's §4 and `C01`'s closing numbers:
   Nothing accreted; the claims check is a self-host assertion.
 - **Consumer assertions: 686 → 686.** Non-decreasing, and not equal-by-deletion:
   every assertion is present with its original wording. Unit and contract tests
-  **635 → 790** in the vitest lane, the rise being this session's own proofs.
+  **608 → 645** in the `test:tap` lane and **754 → 791** across every vitest
+  lane — **+37**, all of them this session's own proofs.
 - **Demo: twenty-five endings, exit 0**, and the narration is byte-identical to
   the baseline once per-run identifiers are normalized, **except the four banner
   lines D-G names** — one word, and the re-wrap that composing the sentence
