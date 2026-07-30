@@ -19,6 +19,12 @@
 2026-07-22 — about 1,485 lines a day. Runtime increment 30 appended 761 of them
 for an increment that added no product mechanism at all.
 
+(The program document's `C01` entry says 6,950 and 12,365. Both were true at
+`5920a27`, where the baseline inventory was taken; the seven-line difference is
+`C00`'s own re-pointed comment, which landed after it. The numbers above are
+measured at this session's baseline, `08f8b68`. Neither the program entry nor
+the inventory is wrong, and neither is edited — they are dated snapshots.)
+
 The growth is structural, not careless. Both files drive the same product
 through the same installed binary over the same shared harness
 (`tools/harness/consumer-harness.mjs`, 2,256 lines, 143 exports), and the
@@ -118,7 +124,8 @@ that. Under this one it is a `modes` field on four steps.
 mutations the shared harness already exports — `init`, `accept-profile`,
 `submit-signal`, `open-case`, `accept-case`, `start-run`, `inspect`, `list`,
 `write-case-proposal`, `copy-fixture-file`, `commit`, `porcelain`,
-`read-ledger`, `read-profile`, `drop-evidence`. It is closed on purpose: an
+`read-ledger`, `read-profile`, `read-produced-files`, `drop-evidence`. It is
+closed on purpose: an
 unrestricted "run this argv" step would make the format a callback with extra
 syntax, and the consolidation would be a rename. A scenario the closed set
 cannot express is **not ported**, and D-E says what happens instead.
