@@ -845,8 +845,18 @@ export async function startRunCommand(
           if (compiled.executor === 'publish') {
             const step = compiled.step;
             // Unreachable: the preflight ran before `run.started`, and a
-            // Procedure with a publish step cannot reach here without it.
-            if (!publish) throw new UsageError('The publish step ran without its preflight.');
+            // Procedure with a publish step cannot reach here without it. It
+            // fails the Run **closed** rather than throwing, because a
+            // `UsageError` may escape only before the Run record exists
+            // (ADR-0045 D-F).
+            if (!publish) {
+              return await failClosed(
+                'other',
+                `Step "${step.stepId}" publishes a candidate, and this Run holds no publication ` +
+                  'preflight. The Run is failed rather than left without an outcome.',
+                step.stepId,
+              );
+            }
 
             const record = async (
               status: 'passed' | 'failed',
@@ -1154,11 +1164,16 @@ export async function startRunCommand(
               continue;
             }
 
+            // Unreachable: the compiler refuses an `inference` step whose
+            // declared `evidence_ref` no earlier step produces, before
+            // `run.started` (ADR-0045 D-B). Failed closed for the same reason
+            // every other unreachable structural defect here is.
             if (!lastCommandOutcome) {
-              throw new UsageError(
-                `Step "${step.stepId}" reads the preceding command's report, but it has no ` +
-                  'preceding command step.',
+              return await failClosed(
                 'other',
+                `Step "${step.stepId}" reads the report a declared command printed, and this Run ` +
+                  'produced none. The Run is failed rather than left without an outcome.',
+                step.stepId,
               );
             }
 
@@ -1345,6 +1360,26 @@ export async function startRunCommand(
                 Date.parse(ports.clock.now()) - Date.parse(stepStartedAt),
               );
 
+              // The Proof this Check cites: whatever it actually read. `null`
+              // means it read something this Run did not produce, which the
+              // compiler refuses before `run.started` — so it is unreachable,
+              // and it fails the Run closed rather than throwing (ADR-0045 D-F).
+              const proof = proofFor({
+                readsAgentAnswer,
+                readsDelegationDiff,
+                command: lastCommandOutcome,
+                answer: lastAgentAnswer,
+                delegation: lastDelegation,
+              });
+              if (proof === null) {
+                return await failClosed(
+                  'other',
+                  `Check ${resolved.definition.checkId} was evaluated with no evidence to cite. ` +
+                    'The Run is failed rather than left without an outcome.',
+                  step.stepId,
+                );
+              }
+
               const result: CheckResult = {
                 resultId: ports.ids.next('check-result'),
                 checkId: resolved.definition.checkId,
@@ -1360,13 +1395,7 @@ export async function startRunCommand(
                 // open to check the Check, cited by digest and read by nothing —
                 // if it has been pruned the citation dangles and the verdict is
                 // unchanged, because the verdict never read it.
-                proof: proofFor({
-                  readsAgentAnswer,
-                  readsDelegationDiff,
-                  command: lastCommandOutcome,
-                  answer: lastAgentAnswer,
-                  delegation: lastDelegation,
-                }),
+                proof,
                 durationMs,
                 reasonCode: boundedReasonCode(evaluation.reasonCode),
                 detail: evaluation.detail,
@@ -1491,11 +1520,13 @@ function proofFor(input: {
   command: { evidence: { stdout: EvidenceReference } } | null;
   answer: { evidence: EvidenceReference } | null;
   delegation: { patch: EvidenceReference } | null;
-}): EvidenceReference[] {
+}): EvidenceReference[] | null {
   if (input.readsDelegationDiff && input.delegation) return [input.delegation.patch];
   // Unreachable: every other evidence source requires a preceding command step,
-  // which is asserted before the evaluation runs.
-  if (!input.command) throw new UsageError('A Check was evaluated with no evidence to cite.');
+  // and the compiler refuses a Procedure in which none precedes it. `null` says
+  // so to the caller, which fails the Run closed rather than throwing from a
+  // Run that has already started (ADR-0045 D-F).
+  if (!input.command) return null;
   return input.readsAgentAnswer && input.answer
     ? [input.command.evidence.stdout, input.answer.evidence]
     : [input.command.evidence.stdout];

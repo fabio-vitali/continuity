@@ -193,6 +193,20 @@ A Run is one attempt bound to exact Procedure and policy versions, recorded at
 | `delegation`                       | Runs the consumer's own declared coding agent in a standalone clone, then computes the workspace diff itself. |
 | `publish`                          | Pushes the candidate branch and opens the pull request.                                                       |
 
+**One compiler decides what a Procedure may be** (ADR-0045). `compileProcedure`
+is pure — no ports, no I/O — and both `procedure accept` and `run start` call it,
+each keeping its own authority checks. It resolves the reviewed command and
+worker bindings, applies the publish step's three rules, and judges the whole
+**dataflow**: every step declares what it reads, in the vocabulary the contracts
+already carry (a Check's `evidence_source`, an inference step's `evidence_ref`),
+and a step that reads a product no earlier step produces does not compile. So a
+Procedure whose steps cannot execute is refused **before `run.started`**, whoever
+owns it. The executor loop is driven from the compiled plan alone, through a
+closed table of five arms whose last arm takes `never`: a sixth executor kind
+fails to compile rather than being silently skipped. **A structural refusal
+inside that loop fails the Run closed**, so a started Run always has a recorded
+outcome and a `UsageError` escapes only before the Run record exists.
+
 **Four product-owned Checks**: `official.declared-test-passes`,
 `official.declared-command-succeeds`, `official.citations-are-grounded`,
 `official.change-matches-declared-scope`. A Case may name only a Check this build

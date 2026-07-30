@@ -371,8 +371,116 @@ flag. No change to what any step _does_ once it runs.
 
 ## Consequences
 
-_Recorded at the closing checkpoint._
+### What is true after this session
 
-### Deviations from this design checkpoint
+**A Procedure whose steps cannot execute is refused before `run.started`, and a
+Run that started always says how it ended.** The proof set is
+`packages/core/src/procedure-compiler.test.ts` — seven tests, of which five were
+red on the untouched tree — beside the six re-pointed assertions in
+`change-scope-step.test.ts`.
 
-_Recorded at the closing checkpoint._
+| Proof                                                          | On the baseline                                                       | Now                                                          |
+| -------------------------------------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------ |
+| An `inference` step with no preceding command                  | The Run starts; the step throws; no `run.failed`; execution `pending` | Refused before `run.started`; ledger delta 0                 |
+| A `check` step whose Check reads a command report, with none   | Same                                                                  | Same                                                         |
+| A `check` step whose Check reads an agent answer, with none    | Same, **and no assertion anywhere refuses it**                        | Same                                                         |
+| The same invalid dataflow, product-owned and project-owned     | Both start a Run; there is nothing to compare                         | One refusal, same exit code, same reason code, same sentence |
+| A structural defect forged into a Run that has already started | A `UsageError` escapes; the Run has no outcome at all                 | `run.failed` is appended; `execution` is `failed`            |
+| A sixth executor kind, at type level                           | Silently skipped at runtime; nothing fails                            | `pnpm typecheck` fails in two places                         |
+
+**The numbers.** `throw new UsageError` inside `runs.ts` goes from **11 to 1**,
+and the one that remains is at `:388`, inside the first write session and
+**before** `startRun` is applied — so a `UsageError` escapes only before the Run
+record exists, which is what item 6 asked for, stated as a count. The sites at
+which a dataflow rule is written go from **five, in two modules, of which the
+acceptance path saw one** to **one, in one module, which both paths call**.
+Dispatch sites that can silently miss an executor kind go from **one to zero**.
+
+The lexical count of `executor === '…'` comparisons in tracked source rises from
+24 to 29, and that is the closed table rather than drift: the executor loop now
+names five kinds explicitly where it named three plus a predicate plus a
+negation, and the negation was the hole. `procedures.ts` loses 247 lines;
+`procedure-plan.ts` adds 490, of which the four moved assertions are most.
+
+**Nothing a reader sees moved.** `pnpm demo` is **1,562 lines at the baseline and
+1,562 at this branch, and after normalizing identifiers, digests, timestamps,
+ports, paths, pids and durations the diff is empty**. `pnpm test:consumer` is
+**686/686**, the floor `C01` set; `pnpm test:runner-arc` is 65/65 across seven
+branches; guards stay at **nineteen**; the tap lane's self-hosting facts and the
+claims register are green; **no contract version moved**.
+
+**One refusal sentence changed**, and it is the only one. The scope Check's
+"no delegation step precedes it" refusal is now stated in the frame the other two
+share, so the three absences read alike. The packed-consumer ladder asserts on
+that exact clause and it still holds — the clause was kept deliberately rather
+than the assertion re-pointed, because re-pointing a proof to make a change pass
+is the thing this program forbids.
+
+**Invariant 6's structural half is what this session exercises**, and nothing
+else. A Procedure that could never satisfy the Checks a Case declares is refused
+at review time, and a Run that cannot be carried out is recorded as failed rather
+than left looking like a process that died. It demonstrates no other invariant;
+invariant 5 is still exercised **in part** and invariant 7 is still never
+demonstrated.
+
+### What remains false
+
+**R2, R3 and R5 are untouched, and R6 is half answered** — typed executor and
+publication facts, and the single module that decides continuation disposition,
+are `C11`. V1 is still only started: **41 bespoke scenario drivers remain**. P1,
+P2 and P3 stay proposed until `C14`.
+
+**The compiled plan is not yet everything that reads a Procedure.**
+`resume-plan.ts` still walks the definition, `studio.ts:996` maps its executors
+for display, `agent.ts` finds its inference steps, and `policy.ts` asks whether it
+publishes. None of those is dataflow, which is why none moved; the continuation
+disposition the compiled step carries is the one `C11` was promised.
+
+**`submitAgentAnswer` re-loads the Procedure mid-Run** (`agent.ts`) and therefore
+compiles nothing: a compiled plan that exists only inside `resolveRunPlan` is not
+available to it. It reads a definition to find an inference step, not to execute
+one, so nothing it does depends on a rule this session added — but it is the one
+place a Procedure is read outside the compiler, and `C10` or `C12` decides
+whether it stays a second path.
+
+**The definitions adapter still replays the ledger** to answer "what was
+accepted" (`composition.ts:104`), once per project-Procedure load. This session
+noticed it twice, as its handoff predicted, and moved it neither time: it is
+bounded, it is not authority (ADR-0044 D-F), and it belongs to `C12`.
+
+### Deviations from the design checkpoint
+
+1. **The handler table is a chain of narrowing arms, not a `switch`.** D-E showed
+   a `switch`; the executor loop was already a chain of `if`s ending in
+   `continue`, and re-shaping it would have re-indented some seven hundred lines
+   for no change in what the compiler proves. The mechanism is exhaustiveness,
+   not the keyword: five arms narrow `compiled`, the last one passes it to
+   `unhandledExecutor(step: never)`, and widening the union fails to compile at
+   exactly that line. Verified by widening it.
+2. **`assertDelegationEvidenceRules` was deleted rather than kept.** The design
+   said the compiler "subsumes" it; keeping it as well would have been the same
+   rule in two places, which is the defect this session exists to remove. Its six
+   assertions in `change-scope-step.test.ts` now drive `compileProcedure`, and
+   they assert the same things.
+3. **`proofFor` returns `null` instead of throwing.** D-F listed the sites that
+   route through `failRun`; this one is a pure helper below the loop and cannot
+   fail a Run itself, so it reports the absence and its caller fails the Run
+   closed. Same outcome, and the helper stays pure.
+4. **The row-3 seam moved from the Check's evidence source to the delegation
+   step's `brief_ref`.** The first attempt mutated a resolved `CheckDefinition`
+   at the writer-lock seam; after the compiler landed, that mutation stopped
+   being observable at all — because the compiled plan, not the definition, is
+   what the executor reads. That is the design working, and it meant the proof
+   had to forge a defect the compiled plan does still carry by reference. The
+   routing was then verified directly by restoring the pre-`C06` `throw` and
+   watching the same test go red.
+5. **Checkpoints 3, 4 and 5 are one commit.** The compiler, the closed table and
+   the `failRun` routing are what make the five red proofs green together;
+   committing them apart would have meant committing a tree where a proof this
+   session wrote was failing for a reason this session had already answered — the
+   same judgment `C04` and `C05` recorded.
+6. **The `effect` field is read, not merely carried.** The design listed it as
+   part of the compiled representation; rather than leave it dormant, the four
+   non-publish arms now take their recorded effect type from it instead of
+   repeating a literal, so "this step affects nothing outside the record" is the
+   compiler's statement rather than four copies of one.

@@ -74,14 +74,14 @@ nobody could name. A reader had to assemble the truth. Here it is assembled.
 
 ### Invariant 6 — completion follows declared Checks and Proof, not command success
 
-|                         |                                                                                                                                                                                                                                                                                                                                          |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Authoritative state** | `check.evaluated` events and the Proof references they bind; `case.completed`.                                                                                                                                                                                                                                                           |
-| **Enforcement point**   | One reused `assessCompletion`; the engine reaches `case.completed` **only** through Check results, never through an exit code (`engine.ts`). Each result binds the Check definition digest and, through Proof references, the exact evidence read.                                                                                       |
-| **Lock boundary**       | Each Check evaluation is one transition; the evaluation itself runs outside the lock.                                                                                                                                                                                                                                                    |
-| **Crash boundary**      | A crash between running a command and appending its step loses the observation; a fresh attempt re-runs it. **No verification is ever carried across a continuation** — carrying a Check result forward is refused permanently, because it is this invariant negated.                                                                    |
-| **Executable proof**    | Engine tests; the consumer ladder's failed-Check and blocked-Case scenarios; the demo's endings.                                                                                                                                                                                                                                         |
-| **Known exception**     | Continuity verifies the conditions a human declared and **cannot tell whether they could have failed**: a Case whose conditions were already satisfied completes honestly and proves nothing (core-spec §9). Narrowed for _changes_ since increment 27 by the scope Check, which reads **where** a change landed and never what it says. |
+|                         |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Authoritative state** | `check.evaluated` events and the Proof references they bind; `case.completed`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| **Enforcement point**   | One reused `assessCompletion`; the engine reaches `case.completed` **only** through Check results, never through an exit code (`engine.ts`). Each result binds the Check definition digest and, through Proof references, the exact evidence read. **Since 2026-07-30 one compiler decides what a Procedure may be** (`application/procedure-plan.ts`, ADR-0045): a step that reads a product no earlier step produces does not compile, so a Procedure whose Checks could never be evaluated is refused before `run.started`, at acceptance and at Run start alike, by the same pure function. |
+| **Lock boundary**       | Each Check evaluation is one transition; the evaluation itself runs outside the lock. Compilation runs outside every lock, in `resolveRunPlan`, which is what keeps ADR-0044 D-H's table unchanged.                                                                                                                                                                                                                                                                                                                                                                                             |
+| **Crash boundary**      | A crash between running a command and appending its step loses the observation; a fresh attempt re-runs it. **No verification is ever carried across a continuation** — carrying a Check result forward is refused permanently, because it is this invariant negated. **A structural refusal is no longer a crash-shaped event**: until 2026-07-30 an unrunnable Procedure left a started Run at `execution: 'pending'` with no `run.failed`, indistinguishable from a process that died. Such a refusal now fails the Run closed (ADR-0045 D-F).                                               |
+| **Executable proof**    | Engine tests; the consumer ladder's failed-Check and blocked-Case scenarios; the demo's endings; `procedure-compiler.test.ts` — three unrunnable dataflows refused before `run.started`, the same one refused identically whoever owns the Procedure, a forged structural defect that fails a started Run closed, and a type-level fixture that fails `pnpm typecheck` if the handler table stops being closed.                                                                                                                                                                                 |
+| **Known exception**     | Continuity verifies the conditions a human declared and **cannot tell whether they could have failed**: a Case whose conditions were already satisfied completes honestly and proves nothing (core-spec §9). Narrowed for _changes_ since increment 27 by the scope Check, which reads **where** a change landed and never what it says.                                                                                                                                                                                                                                                        |
 
 ### Invariant 7 — feedback Signals re-enter the Inbox without inherited authority
 
@@ -125,13 +125,14 @@ Refusals are ordered by **layer**, and the order is a consequence of lock
 topology rather than a list anybody maintains:
 
 1. **The lockless application preflight**, before any lock is taken. Unknown
-   Case; continuation refusals; unbound command or worker refs; publish-step
-   rules; Brief resolution and digest drift; the `--diff-out` target; Check
-   declaration and delegation-evidence rules; a missing acceptance Decision; and
-   **`preflightPublish`** — the spent grant. Exit **2**, nothing appended, the
-   provider not contacted. The reason it is first is recorded in the code
-   (`runs.ts:514-518`, ADR-0030 D-E): _a refusal that waits for a lock is a
-   refusal that made somebody wait for nothing._
+   Case; continuation refusals; Check declaration; **everything the compiler
+   judges** — unbound command or worker refs, the publish step's three rules, and
+   the whole dataflow (ADR-0045); Brief resolution and digest drift; the
+   `--diff-out` target; a missing acceptance Decision; and **`preflightPublish`**
+   — the spent grant. Exit **2**, nothing appended, the provider not contacted.
+   The reason it is first is recorded in the code (`runs.ts:514-518`, ADR-0030
+   D-E): _a refusal that waits for a lock is a refusal that made somebody wait
+   for nothing._
 2. **The run lock**, taken inside the first write session and after that
    session's sweep. A live Run refuses a second one at exit **3**, with nothing
    beyond the sweep it was owed.
@@ -150,6 +151,14 @@ lock in order to refuse is the pattern layer 1 exists to avoid.
 spent-grant refusal precedes the completed-Case refusal, which is what increment
 30 observed on a real machine. It was recorded then as a discovery about lock
 topology; it is a **rule**, and this is where it is stated.
+
+**Below layer 3 there is now nothing structural left.** Until 2026-07-30 a fourth
+kind of refusal existed with no layer at all: a `UsageError` thrown by the
+executor loop, **after** `run.started`, which is neither a preflight nor a
+transition and which left the Run with no recorded outcome. `C06` moved the three
+reachable ones into layer 1 and routed the rest through `failRun`, so a refusal
+after the Run record exists is a **failed Run** at exit 1 rather than a refusal
+at exit 2 (ADR-0045 D-F).
 
 **Within layer 1 the order is unspecified by design.** Those refusals are
 independent judgments over the same lockless read; they run in source order, and
