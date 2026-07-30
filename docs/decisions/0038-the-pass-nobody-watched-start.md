@@ -764,24 +764,411 @@ Each is **replaced with what is true instead**, and **none is deleted**:
 
 ## Mechanical deviations from the implementation handoff
 
-_To be completed by the implementation session._
+The handoff's design outcomes were binding; mechanical detail was this session's.
+Worth recording:
+
+1. **The D-M red found _two_ offenders, not one.** The handoff named the increment-29
+   Case's `out of date`. Written first as an assertion of the **claimed** property and
+   run against this repository's own committed Case proposals, it failed naming **two**:
+   `increment-29.case.json` says _out of date_ and **`increment-27.case.json` says _the
+   ask was answered_**, which nobody had noticed. Both sit inside sentences explaining
+   that no surface ever says them. The pinning test asserts both by name, so neither can
+   go quiet.
+2. **Scenario `w` is two functions, not one**, and the split is structural rather than
+   stylistic. Parts 1, 2, 3, 5 and 6 need a plain consumer with a blocking suite and a
+   fixture tracker; part 4 needs a **spent** publish grant, which structurally needs a
+   real publish, which needs a delegation step and a fixture provider. `── Scenario w
+(continued)` follows the precedent scenario `m` already set.
+3. **Part 4 is reachable deterministically, and the design's reasoning about _why_ was
+   inverted.** D-D expected the spent-grant refusal to be hard to reach, because "on
+   every ordinary path a publish completes the Case, so the Case-completed refusal fires
+   first". **The opposite is true.** `preflightPublish` runs from a **lockless read,
+   before** the transition that calls the engine's `startRun` — so on a Case that
+   published and completed, the **grant** refusal fires and the lifecycle refusal never
+   gets a turn. No interruption, no injected ledger failure and no crash is needed;
+   scenario `w` asserts it as an ordinary consequence of the publish arc, and asserts
+   the ordering itself. The real act then confirmed it twice on a real machine.
+4. **Two assertions in scenario `w` were narrowed after failing, and the narrowing is
+   D-M's own lesson applied to this session's own work.** Written first as "no event
+   anywhere says `unattended` or `nobody`" and "no byte of the page says them", they
+   failed — on **recorded content and fixture prose**, exactly the whole-artifact
+   over-reach D-M had just corrected. They were replaced with the honest forms: the Run
+   record has **exactly one field about who** (asserted over the record's own keys,
+   which is D-C's schema proof made a runtime assertion), and the **product's own
+   readout** for that Run claims nothing about presence. Stronger, and scoped to what
+   the rules are actually about.
+5. **The demo file has three deletions, each a sentence that stopped being true**: the
+   endings count, "Scenario X is the newest", and — in scenario X's own closing —
+   "nothing runs on a timer", which became false the moment a line fired. Every scenario
+   body `A`–`X` is byte-untouched.
+6. **The real act needed a second LaunchAgent to fire the same line twice**, because
+   `launchd` will not run two instances of one job concurrently. Two agents, one label
+   each, calling the same wrapper with the same arguments — which is what "the same line
+   again" means to an operator anyway, and is still entirely the operator's own
+   scheduler.
+7. **The `--diff-out` file and `capture run` were not used.** `continuity capture run`
+   does not exist as a verb; the run record is the ledger, and committing it is the
+   whole of what "captured" means here.
+
+**No design-level conflict arose.** No schema version moved, no field was added, no verb
+was added, no refusal was added, and nothing in Continuity was changed to make a
+scheduler work.
 
 ## The measurement
 
-_To be completed by the implementation session._
+Taken on real history, on the machine that ran the act, best of three, against the two
+thresholds that already exist. **Neither trigger fired, and the numbers are recorded
+either way** (D-E).
+
+| What was measured                               | Before the act           | After the act     |
+| ----------------------------------------------- | ------------------------ | ----------------- |
+| this repository — transitions / events          | 579 / 760                | 596 / 790         |
+| `continuity list cases` here                    | **0.24 s**               | **0.24 s**        |
+| `continuity studio` here                        | **4.16 / 4.08 / 4.02 s** | **4.01 / 3.96 s** |
+| `fabio-vitali/nestfolio` — transitions / events | 94 / 128                 | 108 / 148         |
+| `continuity list cases` there                   | **0.19 s**               | **0.20 / 0.19 s** |
+
+- **§7 entry 1** — _append/replay exceeds one second on real history_ — **did not fire**.
+  The largest ledger either repository holds replays in a quarter of a second.
+- **§7 entry 18** — _any command a person runs in an ordinary loop exceeds five seconds;
+  `continuity studio` exceeds ten_ — **did not fire**. `studio` is the slowest thing
+  here at roughly four seconds, against a ten-second threshold.
+
+**And the growth rate the act actually demonstrated**, which is the number an operator
+cares about: a poll of an unchanged tracker with **three** open issues appended **three
+events in three transitions**. At the README's own example interval of every thirty
+minutes that is **144 events a day**, into a file with no size bound, from a line that
+found nothing.
 
 ## The real act
 
-_To be completed by the implementation session._
+**Flow 1, unattended, on `fabio-vitali/nestfolio`, on 2026-07-30.** Performed once,
+after `pnpm verify` was green by exit code. **Every path into either repository is a
+placeholder**, exactly as the README's own examples are, and the operating contract
+requires; the firing logs below carried no absolute path of their own.
+
+### The ask, and the bound that stopped one being invented
+
+Nestfolio's Inbox held two open issues and **both already had an open candidate**, so
+there was no unanswered ask sitting there. The ask was therefore filed from **Fabio's
+own backlog**: `docs/backlog/broker-sim-adpt-dead-execution-adpt-event-types.md`,
+committed by him on **2026-07-19**, eleven days before this session. It satisfied all
+five selection bounds — it existed already; its `must_change` was determinable by
+reading the repository; it fits in **two** paths against a fifty-path cap; it is
+testable by one named TAP assertion, red when written; and it touches neither
+`.continuity/`, nor the existing assertions, nor increment 27's red assertion. **The
+fallback was not needed.**
+
+It became **issue #46**, "Remove the dead ExecutionAdptEventTypes block from
+broker-sim-adpt", with a footer naming the backlog file, in the shape #42 and #43
+already use.
+
+**And filing it found what increment 28's doctrine predicted it would.** The backlog
+note names `events.ts` alone. Reading the repository shows the same symbol re-exported
+from the domain barrel at `.../src/domain/index.ts`, so deleting the block alone would
+have left the barrel exporting a name that no longer exists. **The ask's own enumeration
+was incomplete, again**, and the issue says so. Reading the repository also found one
+path that must **not** change: the service's own `CLAUDE.md` lists the fourteen event
+names inside a block whose marker says in as many words that it is generated by
+`nx run event-processor:card-drift -- --fix`. Editing generated content by hand is not
+the fix, and the issue, the Brief and the Case all say so.
+
+### The operator's own scheduler
+
+Three files, all outside both repositories, none committed anywhere, all removed at
+teardown. **Continuity did not install them, does not read them, and does not know they
+exist.**
+
+The **plist**, a user LaunchAgent in the `gui/$UID` domain — not `system`, because the
+worker and `git` need the logged-in user's session:
+
+```xml
+<!-- ~/Library/LaunchAgents/local.continuity.line.plist -->
+<dict>
+  <key>Label</key><string>local.continuity.line</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/path/to/operator/continuity-line.sh</string>
+    <string>run</string><string>start</string>
+    <string>--case</string><string>case-a5286e93a2b5</string>
+    <string>--procedure</string><string>project.delegate-verify-scope-publish@1.2.0</string>
+    <string>--actor</string><string>schedule:launchd</string>
+  </array>
+  <key>WorkingDirectory</key><string>/path/to/your/project</string>
+  <key>RunAtLoad</key><false/>
+  <key>StartCalendarInterval</key><dict><key>Minute</key><integer>36</integer></dict>
+  <key>StandardOutPath</key><string>/path/to/operator/log/line.log</string>
+  <key>StandardErrorPath</key><string>/path/to/operator/log/line.log</string>
+</dict>
+```
+
+The **wrapper**, which is where every credential lives and dies:
+
+```sh
+#!/bin/sh
+set -eu
+PATH="$HOME/.nvm/versions/node/vNN.N.N/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+export PATH
+PROJECT="/path/to/your/project"
+CLI="/path/to/operator/install/node_modules/.bin/continuity"
+CONTINUITY_GITHUB_TOKEN="$(cat "$HOME/.config/continuity/github-token")"
+CONTINUITY_GITHUB_PUBLISH_TOKEN="$(cat "$HOME/.config/continuity/github-publish-token")"
+export CONTINUITY_GITHUB_TOKEN CONTINUITY_GITHUB_PUBLISH_TOKEN
+cd "$PROJECT"
+echo "=== $(date -u +%Y-%m-%dT%H:%M:%SZ) firing: continuity $*"
+set +e; "$CLI" "$@"; status=$?; set -e
+echo "=== $(date -u +%Y-%m-%dT%H:%M:%SZ) exit $status"
+exit $status
+```
+
+And the **packed artefact**, `continuity-0.1.0.tgz`, `npm install`ed into a directory the
+operator owns, because a scheduled line cannot call a tarball in temporary space.
+
+**No credential is in the plist.** Both are read from their files at the moment of use
+and exported for one invocation.
+
+### Firing 1a — and it did not work
+
+```text
+=== 2026-07-30T09:31:02Z firing: continuity poll fabio-vitali/nestfolio
+env: node: No such file or directory
+=== 2026-07-30T09:31:02Z exit 127
+```
+
+**Exactly the class of break D-K predicted, and it is the operator's, not the
+product's.** A scheduler has no shell, so the version manager that puts `node` on an
+interactive `PATH` was not there, and the packed CLI's `#!/usr/bin/env node` shebang had
+nothing to find. The ledger was untouched: **94 transitions / 128 events, unchanged.** A
+command that could not start records nothing.
+
+**The wrapper was fixed and the product was not touched.** The interpreter's directory
+was named explicitly. That is the whole repair, and it is a line in a file Continuity
+cannot see.
+
+### Firing 1 — the poll, unattended
+
+Verbatim, redacted of nothing because there was nothing to redact:
+
+```text
+=== 2026-07-30T09:33:05Z firing: continuity poll fabio-vitali/nestfolio
+Read fabio-vitali/nestfolio at api.github.com.
+  The credential came from the environment at the moment of use. It is in no record,
+  and Continuity stores none of it.
+
+One page: 5 items, of which 3 are issues and 2 are pull requests, skipped — a pull request is not an ask.
+  That is every open issue the provider reported.
+
+#42 … The same ask, already recorded as sig-a964be37c3e8; nothing was added.
+#43 … The same ask, already recorded as sig-60ff6f0ab714; nothing was added.
+#46 … Recorded as Signal sig-ad0f3ce51a5d.
+  No Case cites it yet. If you want one, you write what done means: …
+
+Nothing was opened, accepted, or authorized. A Signal is an ask, and it carries no
+authority: what a Case means by done, and whether any work is authorized, stay a
+person's to say.
+=== 2026-07-30T09:33:06Z exit 0
+```
+
+**Ledger: 94 → 97 transitions, 128 → 131 events.** The last three transitions, in order:
+`signal.deduplicated`, `signal.deduplicated`, `signal.captured`. **D-E, observed on a
+real tracker:** one event for the new ask, and **one event per remembered ask** — the
+write a line that finds nothing performs.
+
+**Two pull requests were skipped and the readout said so**, which is D-H as an
+observation: a scheduled poll reads issues, and a pull request is precisely where an
+invariant-7 feedback Signal would have to come from.
+
+### Between firings, at a terminal — the human floor
+
+A person accepted the Brief (`dec-6f62f4da8e57`), accepted Procedure version
+`project.delegate-verify-scope-publish@1.2.0` (`dec-bb5d05287945`) — needed because a
+delegation step's `brief_ref` is pinned by digest, exactly the deviation increment 28
+recorded — opened the Case from the polled Signal (`case-a5286e93a2b5`), and **accepted
+it with `--may-publish`** (`dec-9242a504edd5`), reading:
+
+> This permission authorises ONE published candidate.
+
+**Then the LaunchAgent was rewritten to call the Run, and nobody was there.**
+
+### Firing 2 — the delegated Run, unattended
+
+```text
+=== 2026-07-30T09:36:00Z firing: continuity run start --case case-a5286e93a2b5 --procedure project.delegate-verify-scope-publish@1.2.0 --actor schedule:launchd
+Run run-49343355c0e0 — attempt 1
+  Step delegate-the-change delegated to the reviewed bound command "delegated-worker", against Brief project.remove-dead-execution-adpt-events@1.0.0.
+    It exited 0. That is an observation and decided nothing.
+    Continuity observed the change itself: 2 files, +1 −19 (…/domain/events.ts, …/domain/index.ts). The worker was never asked what it changed.
+    Your own repository was unchanged while it ran: same HEAD, same working tree.
+  Step publish-the-candidate acted on the permission this Case's Decision recorded before the Run:
+    Pushed refs/heads/continuity/candidate/run-49343355c0e0 … from the commit made when the diff was
+      observed (82362d93e955…) — so what is on the provider is the tree the declared Checks read.
+    The remote reports 82362d93e955… at that ref, read back rather than inferred.
+    Opened pull request #47 against main
+    The candidate is built on 17d515de59c5, and it is the only commit on this branch that revision does not already have.
+    github.com/fabio-vitali/nestfolio reported cc6036920dd4 at main when the candidate was pushed, and that revision does not contain it: 3 commits already in this repository travel with the candidate, and
+    no Check here judged any of them. Counting them is not verifying them.
+    Nothing was merged. Continuity cannot merge, close, comment on, or delete anything.
+  Check official.declared-test-passes@1.0.0: passed (check-passed)
+  Check official.change-matches-declared-scope@1.0.0: passed (check-passed)
+    The runner observed 2 changed paths in its own clone … Every declared path changed and nothing
+    outside the declared scope did … it judges where the change landed, not what it says.
+
+✓ Case case-a5286e93a2b5 is complete: every declared Check passed with Proof.
+=== 2026-07-30T09:36:45Z exit 0
+```
+
+**Forty-five seconds, start to finish, with nobody present.** Ledger 97 → 108
+transitions, 131 → 148 events. The Run's `started_by` is **`schedule:launchd`**,
+verbatim — the first Run in any Continuity ledger not started by a human at a keyboard,
+and the record says nothing else about who was there.
+
+**Increment 28's own trade, observed again on a real act:** the provider's page lists
+**nine** files and **four** commits; the scope Check judged **two** paths. Both are
+correct, and the runner's own readout counted the three carried commits and said no
+Check judged them.
+
+### Firings 2b and 3 — the same line, twice more
+
+```text
+=== 2026-07-30T09:38:02Z firing: continuity run start --case case-a5286e93a2b5 …
+The permission this Case's Decision (dec-9242a504edd5) carries has already been used: Run
+run-49343355c0e0 published refs/heads/continuity/candidate/run-49343355c0e0, and the provider
+confirmed it. A grant authorises **one** published candidate, so that a schedule can fire as often
+as it likes and Continuity still publishes once per human act. …
+Nothing ran, and nothing was recorded.
+=== 2026-07-30T09:38:02Z exit 2
+```
+
+Firing 3, at `09:40:00Z`, printed **the same message and the same exit code**. Ledger
+after both: **108 transitions / 148 events — unchanged, exactly.** Two refusals, nothing
+recorded, nothing paid, and the provider untouched.
+
+**The refusal the real schedule did NOT produce, said plainly.** D-D's first row — a
+second `run start` refused at **exit 3** by the run lock while a Run executes — **was
+not reached unattended**, and the reason is this session's own arming rather than
+anything about the product: the Run finished in 45 seconds and the second line had been
+armed two minutes later. It is asserted hermetically in consumer scenario `w` part 2,
+proven again in scenario `p`, and narrated in demo scenario `Y`. **No crash was
+manufactured to produce it**, and no attended invocation is described as unattended.
+
+**And the inversion worth recording.** D-D expected the grant-spent refusal to be the
+unreachable one and the run-lock refusal to be routine. On a real schedule it was the
+other way round.
+
+### Teardown, and the proof of absence
+
+`launchctl bootout` for both labels; both plists deleted; the wrapper, the install
+directory and the log removed. Afterwards: **no LaunchAgent with a Continuity label
+exists**, `launchctl print` cannot find either service, **no crontab line mentions
+Continuity**, **no process of this product is running**, and Nestfolio's working tree is
+**clean** with `.continuity/lock/` empty — no run lock, no writer lock.
+
+### What it cost
+
+The delegated worker is the consumer's own declared `claude -p --permission-mode
+acceptEdits --model sonnet`, billed to the Max subscription, which is the route the
+development loop prefers. **Continuity itself invoked no model and spent nothing.** Four
+provider operations were performed: three reads (the poll's issue page, the base
+branch's sha, the candidate ref's `ls-remote`) and the two writes the port declares —
+the branch push and the pull request. The issue was created with `gh` by the session
+acting as the operator, which the development loop authorises.
+
+### Nestfolio, before and after
+
+|                    | Before                      | After             |
+| ------------------ | --------------------------- | ----------------- |
+| commits            | 4202                        | **4204**          |
+| ledger             | 94 transitions / 128 events | **108 / 148**     |
+| open issues        | #42, #43                    | **#42, #43, #46** |
+| open pull requests | #44, #45                    | **#44, #45, #47** |
+| working tree       | clean                       | **clean**         |
+
+Two local commits, in the split increment 29 established: one staging the assertion, the
+Brief, the Procedure version and the Case proposal; one recording the run. **Nothing was
+merged, closed, commented on, labelled or deleted; PRs #44 and #45 were not touched; and
+`main` was not pushed.**
 
 ## Verification
 
-_To be completed by the implementation session._
+Every step run on the increment branch, reported **by exit code**, never by grepping
+output.
+
+| #   | Command                                                  | Exit  |
+| --- | -------------------------------------------------------- | ----- |
+| 1   | `pnpm install --frozen-lockfile`                         | **0** |
+| 2   | `pnpm format:check`                                      | **0** |
+| 3   | `pnpm lint`                                              | **0** |
+| 4   | `pnpm typecheck`                                         | **0** |
+| 5   | `pnpm contracts:check` — **no version moved**            | **0** |
+| 6   | `pnpm test`                                              | **0** |
+| 7   | `pnpm test:tap` — eleven facts                           | **0** |
+| 8   | `pnpm build`                                             | **0** |
+| 9   | `pnpm test:e2e` — both suites                            | **0** |
+| 10  | `pnpm test:consumer` — **683/683**, scenarios `a`–`w`    | **0** |
+| 11  | `pnpm test:runner-arc` — seven branches, **65/65**       | **0** |
+| 12  | `pnpm guards` — **eighteen**, guard 1 at zero exceptions | **0** |
+| 13  | `pnpm demo` — **twenty-five** endings                    | **0** |
+
+Consumer assertions rose **662 → 683**; scenarios `a`–`v` are byte-untouched. Demo
+scenarios `A`–`X` are byte-untouched. `pnpm test:runner-arc` stays at seven branches and
+65 assertions, and the reason is recorded rather than left as a silence: the arc proof
+has no scheduler and no provider, and nothing this increment adds can travel through it.
+
+`test:live`, `test:real-consumer` and `poll:real-tracker` were **not** run. The poll in
+this increment was a scheduled line, not a harness.
 
 ## Self-hosting
 
-_To be completed by the implementation session._
+This repository's own increment-30 Case: Signal `sig-53f485b0b09f`, Case
+`case-b16ae329041e` opened with `case open --from` the committed proposal, accepted **at
+a terminal** by a human (`dec-6fb901d124cf`), and run through
+`project.increment-is-complete@1.0.0` as `run-674fe42aef2c`. **All eleven declared facts
+passed with Proof.** Ledger **579 → 596** transitions, **760 → 790** events.
+
+**No twelfth fact**, for the reason D-P gives. **And the Case was run at a terminal
+deliberately** — its Procedure has no delegation step and no publish step, so a schedule
+would have proved nothing new while making the increment's own definition of done depend
+on one. **This increment did not self-host the thing it is about.**
 
 ## Consequences
 
-_To be completed by the implementation session._
+**The sentence this increment ends:** _no timer has ever run on any machine._ One has
+now, four times, on a real repository, with nobody present — and ADR-0030 carries a dated
+note saying when its own two sentences stopped being true.
+
+**What that bought, and it is deliberately small.** No field, no surface, no refusal, no
+mechanism, no schema move, no guard, no wording rule, no §7 entry, and no trigger's
+wording moved. Being unattended granted Continuity nothing, which is the finding rather
+than a shortfall: everything an unattended caller needs was built in increment 22 for a
+caller that did not exist, and what was missing was the caller.
+
+**What it found, which is what an increment like this is for.**
+
+1. **A line that finds nothing still writes.** Three open asks, three events, three
+   transitions, every firing, into a file with no size bound. Kept, because the event is
+   a fact; now said out loud, because an operator choosing an interval is choosing a
+   growth rate.
+2. **A declared command is not Continuity**, and since C3 the door it walks through is
+   open. It grants nothing a process running as the operator did not already have, and
+   every available defence is one the script could remove. Written down in §9, and
+   nowhere else.
+3. **The refusals fire in the opposite order to the one the design expected.** On a Case
+   that published and completed, the spent-grant refusal comes first; the lifecycle
+   refusal never gets a turn.
+4. **`FORBIDDEN_CLAIMS` never had the property its own comment claimed**, and this
+   repository's records break it in **two** places rather than the one increment 29
+   found.
+5. **The environment is where an unattended pass breaks first.** Firing 1a exited 127
+   because a scheduler has no shell. The fix was one line in the operator's own wrapper,
+   and it is now the second thing the README's timer section tells a reader.
+
+**What it does not prove**, and every report says so: one machine, one operator, one
+scheduler, one repository, one day. Nothing about `cron`, about Linux, about a machine
+asleep or logged out, about a second consumer, or about a failure mode that did not
+occur. **It does not prove that anybody would notice if it went wrong** — that is the
+third trade in D-S. **It demonstrates invariant 7 not at all**, §7 entry 19's trigger has
+not fired, and §7 entry 2's machinery half **did not fire either** — the unattended pass
+is evidence against it, because nobody was blocked from anything they needed.
+
+**Build-order step 8 is still blocked**, its wording untouched, and D-N records that a
+fourth source for a delegated worker's tree was looked for and not found.
