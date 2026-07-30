@@ -17,6 +17,7 @@ import {
 import { startRunCommand } from './application/runs.js';
 import { submitSignal } from './application/signals.js';
 import { buildStudioSnapshot } from './application/studio.js';
+import { UsageError } from './errors.js';
 import type { ApplicationPorts, LedgerPort, LedgerReplay } from './ports.js';
 import {
   createTestPorts,
@@ -38,6 +39,18 @@ import {
  * *nothing beyond the sweep it was owed*, because `withWriteSession` sweeps
  * abandoned Runs before its body runs. No Run is left pending in these fixtures,
  * so the sweep is owed nothing and the ledger deltas below are exact.
+ *
+ * **The matrix's six rows, and where each is satisfied.** No row was removed;
+ * three tests were added beyond them.
+ *
+ * | §6 row                       | Here                                                         |
+ * | ---------------------------- | ------------------------------------------------------------ |
+ * | missing materialization      | "refuses a missing materialization deterministically"         |
+ * | drifted materialization      | "refuses a drifted materialization by name"                   |
+ * | interrupted materialization  | "leaves an interrupted materialization to the next locked command" |
+ * | one command, many queries    | "replays once for a command that asks four questions"         |
+ * | between two commands         | "gives command B the new Profile while command A is unchanged" |
+ * | inside one command           | "answers from the projection it constructed"                  |
  */
 
 const CHECK_ID = 'official.declared-test-passes';
@@ -166,7 +179,11 @@ async function interruptedMaterialization(ports: ApplicationPorts): Promise<{
   return { onDisk, accepted: accepted.profile };
 }
 
-/** Every read-only query, run against one project, so "each" is a list and not a sample. */
+/**
+ * Every read-only query, each in its own session, so "each read-only query" is
+ * a list rather than a sample. `inferenceBrief` joins them where the fixture
+ * declares an inference step; these eight are the ones every project has.
+ */
 async function everyReadOnlyQuery(
   ports: ApplicationPorts,
   ids: { signalId: string; caseId: string; runId: string },
@@ -184,6 +201,40 @@ async function everyReadOnlyQuery(
     }),
   );
   await withReadSession(ports, (session) => buildStudioSnapshot(session, SNAPSHOT_OPTIONS));
+}
+
+/** Every read-only query, and the refusal each of them owes. */
+async function everyReadOnlyQueryRefuses(
+  ports: ApplicationPorts,
+  ids: { signalId: string; caseId: string; runId: string },
+  refusal: RegExp,
+): Promise<void> {
+  const attempts: (() => Promise<unknown>)[] = [
+    () => withReadSession(ports, listSignals),
+    () => withReadSession(ports, listCases),
+    () => withReadSession(ports, listRuns),
+    () => withReadSession(ports, listAcceptedBriefs),
+    () => withReadSession(ports, (session) => inspectSignal(session, ids.signalId)),
+    () => withReadSession(ports, (session) => inspectCase(session, ids.caseId)),
+    () =>
+      withReadSession(ports, (session) =>
+        explainRun(session, ids.runId, {
+          capturePolicy: SNAPSHOT_OPTIONS.capturePolicy,
+          projectRoot: SNAPSHOT_OPTIONS.projectRoot,
+        }),
+      ),
+    () => withReadSession(ports, (session) => buildStudioSnapshot(session, SNAPSHOT_OPTIONS)),
+  ];
+  for (const attempt of attempts) {
+    const error = await attempt().then(
+      () => null,
+      (thrown: unknown) => thrown,
+    );
+    // Judged by type and exit code, never by reading the message for a verdict.
+    expect(error).toBeInstanceOf(UsageError);
+    expect((error as UsageError).exitCode).toBe(2);
+    expect((error as UsageError).message).toMatch(refusal);
+  }
 }
 
 // ------------------------------------------------- a read writes nothing --
@@ -226,10 +277,10 @@ describe('C03: a read-only query writes no file and appends no event', () => {
     const eventsBefore = (await walked.ports.ledger.read()).length;
     store.profile = null;
 
-    await expect(withReadSession(walked.ports, listCases)).rejects.toThrow(
-      /no reviewed Project Profile/,
-    );
+    await everyReadOnlyQueryRefuses(walked.ports, walked, /no reviewed Project Profile/);
 
+    // The file is still absent: a read does not reconstruct it, even though the
+    // record carries the bytes that would (ADR-0042, finding 1).
     expect(store.profile).toBeNull();
     expect((await walked.ports.ledger.read()).length).toBe(eventsBefore);
   });
@@ -248,12 +299,27 @@ describe('C03: a read-only query writes no file and appends no event', () => {
     store.profile = edited;
     const eventsBefore = (await walked.ports.ledger.read()).length;
 
-    await expect(withReadSession(walked.ports, listCases)).rejects.toThrow(
-      /has changed since it was accepted/,
-    );
+    await everyReadOnlyQueryRefuses(walked.ports, walked, /has changed since it was accepted/);
 
     expect(store.profile).toEqual(edited);
     expect((await walked.ports.ledger.read()).length).toBe(eventsBefore);
+  });
+
+  it('leaves an interrupted materialization to the next locked command', async () => {
+    const walked = await walkedProject();
+    const { onDisk, accepted } = await interruptedMaterialization(walked.ports);
+    const store = walked.ports.profiles as InMemoryProfileStore;
+    const eventsBefore = (await walked.ports.ledger.read()).length;
+
+    await everyReadOnlyQuery(walked.ports, walked);
+    expect(store.profile).toEqual(onDisk);
+    expect((await walked.ports.ledger.read()).length).toBe(eventsBefore);
+
+    // …and the file changes only when a command that takes the writer lock runs.
+    await submitSignal(walked.ports, TEST_ENVELOPE, {
+      envelope: { ...SIGNAL_ENVELOPE, id: 'SIG-1046' },
+    });
+    expect(store.profile?.profileId).toBe(accepted.profileId);
   });
 });
 
@@ -341,24 +407,95 @@ describe('C03: a command answers from one moment', () => {
     expect(diagnostics['payload_limit_bytes']).not.toBe(4096);
   });
 
-  it('sees a Profile accepted before it, and only what was accepted before it', async () => {
+  /**
+   * The matrix's "between two commands" row. Command A holds its session open
+   * for its whole life while a Profile is accepted; command B is opened after.
+   * A answers with what it read, B answers with what is there now, and the two
+   * rendered Profile identities are how it is decided.
+   */
+  it('gives command B the new Profile while command A is unchanged for its whole life', async () => {
     const walked = await walkedProject();
-    const first = await readState(walked.ports);
 
-    const proposal = await proposeProfile(walked.ports);
-    const accepted = await acceptProfileProposal(walked.ports, TEST_ENVELOPE, {
-      proposal: {
-        ...proposal,
-        commands: { test: { ...proposal.commands.test, maxOutputBytes: 8192 } },
+    const { firstSeenAtOpen, firstSeenAtClose, accepted } = await withReadSession(
+      walked.ports,
+      async (commandA) => {
+        const firstSeenAtOpen = commandA.profileIdentity.profileId;
+
+        const proposal = await proposeProfile(walked.ports);
+        const accepted = await acceptProfileProposal(walked.ports, TEST_ENVELOPE, {
+          proposal: {
+            ...proposal,
+            commands: { test: { ...proposal.commands.test, maxOutputBytes: 8192 } },
+          },
+          reasonCode: 'reviewed-and-accepted',
+        });
+
+        // A's session is what it was when it opened, at the end of A's life.
+        const snapshot = await buildStudioSnapshot(commandA, SNAPSHOT_OPTIONS);
+        return {
+          firstSeenAtOpen,
+          firstSeenAtClose: snapshot.project.profile_id,
+          accepted: accepted.profile.profileId,
+        };
       },
-      reasonCode: 'reviewed-and-accepted',
-    });
+    );
 
-    const second = await withReadSession(walked.ports, (session) =>
+    const commandB = await withReadSession(walked.ports, (session) =>
       buildStudioSnapshot(session, SNAPSHOT_OPTIONS),
     );
 
-    expect(first.profile?.profileId).not.toBe(accepted.profile.profileId);
-    expect(second.project.profile_id).toBe(accepted.profile.profileId);
+    expect(firstSeenAtClose).toBe(firstSeenAtOpen);
+    expect(firstSeenAtClose).not.toBe(accepted);
+    expect(commandB.project.profile_id).toBe(accepted);
+  });
+
+  /**
+   * The matrix's "inside one command" row, with the write session as the seam:
+   * a real command commits between session construction and query execution,
+   * and the session's answer is still the projection it constructed.
+   */
+  it('answers from the projection it constructed, not the one that exists now', async () => {
+    const walked = await walkedProject();
+    const before = await readState(walked.ports);
+
+    await withReadSession(walked.ports, async (session) => {
+      await submitSignal(walked.ports, TEST_ENVELOPE, {
+        envelope: {
+          ...SIGNAL_ENVELOPE,
+          id: 'SIG-1047',
+          data: { ...SIGNAL_ENVELOPE.data, fingerprint: 'tiny-orders:test.regressed:second' },
+        },
+      });
+
+      // The record now holds a second Signal. This command does not.
+      expect(await listSignals(session)).toHaveLength(before.signals.size);
+      expect(session.ledger.eventCount).toBe(before.events.length);
+      expect(session.ledger.lastSeq).toBe(before.lastSeq);
+    });
+
+    const after = await withReadSession(walked.ports, listSignals);
+    expect(after).toHaveLength(before.signals.size + 1);
+  });
+
+  it('states both counts, and they are different facts', async () => {
+    const walked = await walkedProject();
+
+    const ledger = await withReadSession(walked.ports, async (session) => session.ledger);
+
+    expect(ledger.eventCount).toBe((await walked.ports.ledger.read()).length);
+    expect(ledger.transitionCount).toBe((await walked.ports.ledger.replay()).transitionCount);
+    // One transition appends one or more events, so the ledger always holds at
+    // least as many events as transitions, and this fixture holds more.
+    expect(ledger.transitionCount).toBeLessThan(ledger.eventCount);
+    expect(ledger.lastSeq).toBe(ledger.eventCount);
+  });
+
+  it('answers nothing after the command that opened it has finished', async () => {
+    const walked = await walkedProject();
+    const escaped = await withReadSession(walked.ports, async (session) => session);
+
+    expect(() => escaped.state).toThrow(/used after the command that opened it finished/);
+    expect(() => escaped.profile).toThrow(/never retained, cached, or shared/);
+    expect(() => escaped.ledger).toThrow(/read session/);
   });
 });
