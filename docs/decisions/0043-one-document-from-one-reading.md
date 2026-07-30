@@ -5,7 +5,7 @@
 - Scope: consolidation session `C04` — **the Studio snapshot and the one act the
   served surface performs**. Two internal application entry points
   (`readStudioSnapshot`, `readStudioCaseAct`), one optional internal input on an
-  existing application command, one rendered label corrected in three places, and
+  existing application command, one rendered label corrected in four places, and
   a port-surface proof taken from port granularity to method granularity. **No
   runtime schema, event, record, executor, exit code, official Check, CLI verb or
   flag changes, and no contract version moves.** One public field keeps its name,
@@ -282,8 +282,13 @@ In this order.
    is **red** because the endpoint records a superseding Decision the record never
    proposed, and the ledger grows.
 3. **The port-surface proof cannot fail.** Method-granular observation over a
-   body that writes through an allowed port. It is **red** because the baseline
-   assertion is port-granular and reports no violation.
+   body that writes through an allowed port. **This one is a characterization,
+   not a red proof, and saying so is the honest report**: the assertion it
+   strengthens passes over the untouched tree, because the snapshot build does
+   not write — what it could not do is _notice_ if it did. The demonstration is
+   executable and lives beside the strengthened assertion: over a body that
+   writes through `profiles`, the method-granular verdict names the violation and
+   the port-granular observation is byte-for-byte the same set it always was.
 4. **The count and its label disagree.** Over a record whose transition count and
    event count differ, the rendered masthead string is compared against **both**.
    It is **red** because the number is the event count and the word is
@@ -300,4 +305,98 @@ no schema, no event, no CLI output and no page.
 
 ## Consequences
 
-_(Completed at the closing checkpoint.)_
+### What is true after this session
+
+**One Studio document derives from one reading, and a proof fails if any of it
+stops doing so.** `packages/core/src/studio-snapshot.test.ts` is the session's
+proof set — nine tests, of which two were red on the untouched tree — beside two
+in the served-surface suite and two in the browser page suite.
+
+| Proof                                                               | On the baseline                                                                                                                                                                       | Now                                               |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| Answering the served act's one question                             | `clock.now`, `definitions.loadProcedure`, `definitions.loadModelCatalog`, `diagnostics.summarize`, `evidence.read`, `evidence.has`, `digest.sha256`, `ledger.replay`, `profiles.read` | `digest.sha256`, `ledger.replay`, `profiles.read` |
+| A Case accepted between the POST's preflight and the lock           | 303, and **two** `case-acceptance` Decisions on the record                                                                                                                            | refused; **one**, from the command a person ran   |
+| The page masthead over a record of 12 events in fewer transitions   | `12 recorded transitions`                                                                                                                                                             | `12 recorded events`                              |
+| The CLI's file-mode line over a record of 4 events in 3 transitions | `from 4 recorded transitions`                                                                                                                                                         | `from 4 recorded events`                          |
+| A snapshot build that writes through an allowed port                | the port-granular assertion sees nothing                                                                                                                                              | `a snapshot read wrote through profiles.write`    |
+
+**The measured effect on one served accept POST**, over a record holding one
+Signal, two Cases and one Run — instrumented at `4552654` and at this branch's
+head, counting what the request reads before it acts:
+
+| Across one POST                       | `4552654` | this branch |
+| ------------------------------------- | --------- | ----------- |
+| Run explanations built before the act | 1         | **0**       |
+| Procedure definitions loaded          | 1         | **0**       |
+| Whole documents composed              | 1         | **0**       |
+| Ledger replays                        | 3         | 3           |
+
+**The replay count did not move, and that is the honest number.** The three are
+the act's own lockless preflight, `acceptCaseCommand`'s lockless Profile
+preflight, and the writer's replay under the lock; each is deliberate and named
+in ADR-0042 D-E. What moved is the **work**: the explanation and inspection
+counts scale with the record, so on this repository's own 30 Signals, 32 Cases
+and 30 Runs the old path composed 30 run explanations, 32 Case inspections and 30
+Signal inspections to answer one question about one Case. It now composes none.
+
+**A stale page is never authority.** The refusal is reachable only in the window
+between the preflight and the lock, it is served-mode only, and it is the one
+behaviour change in the session.
+
+**Public output moved by one line, deliberately.** `pnpm demo` was run at
+`4552654` and at this branch's head and the two narrations compared line by line:
+**1,562 lines each**, and after normalizing identifiers, digests, timestamps,
+ports, paths and durations the diff is **exactly one line** — the CLI's
+file-mode Studio line, `13 recorded transitions` → `13 recorded events`, which
+work-package item 4 requires. `pnpm test:consumer` is **686/686**, the floor
+`C01` set; nothing was deleted from it.
+
+**No contract version moved**, no schema, event, record, executor, exit code,
+reason code, official Check, CLI verb or flag changed, and the public vocabulary
+gained nothing. `StudioCaseAct` is internal, appears in no schema, no event, no
+CLI output and no page, and `event_count` keeps its name, its type and its value.
+
+**Guards stay at nineteen**, and guard 16's served-surface allowlist is strictly
+narrower than it was: the module no longer constructs a read session of its own.
+
+**Invariant 2's read side is what this session exercises**, and nothing else — the
+same one `C03` exercised, now including the surface that acts. It demonstrates no
+other invariant. Invariant 4's floor is untouched: the served act still records
+only the Decision a person chose, still cannot ask for a publication grant, and
+the locked check makes it record **fewer** Decisions than before, never more.
+
+### What remains false
+
+**R1, R2, R3, R5 and R6 are untouched.** V1 is still only started — 41 bespoke
+scenario drivers remain. P1, P2 and P3 stay proposed until `C14`. The Studio
+still performs exactly one act and still has no live updates.
+
+**The `Json` view readers survive** (`studio.ts:85-126`) and with them every
+`?? ''` that is not a session-authoritative value. They are the seam where a
+typed query result is re-read as untyped JSON, and `C11` owns replacing them.
+
+### Deviations from the design checkpoint
+
+1. **The port-surface extension is a characterization, not a red proof.** The
+   design listed it third among the fail-first proofs; it is not one, because the
+   assertion it strengthens passes on the untouched tree. The gap it closes is
+   real and is demonstrated executably — see the fail-first section, corrected
+   above rather than left claiming a fourth failure.
+2. **The extraction landed as its own commit before the proofs.** `readStudioCaseAct`
+   was moved out of the handler verbatim first, so that the failing assertion and
+   the fix named one function. Its third argument disappeared with the whole
+   document, and three test call sites lost an argument between red and green;
+   nothing else about those assertions moved.
+3. **A fourth mislabelled count was found and fixed.** The program's evidence
+   named three sites. A Run's timeline is one entry per event and was labelled
+   transitions too (`RunsView.tsx:236`, `queries.ts:628`). Fixing three and
+   leaving the fourth would have been fixing the list rather than the defect.
+4. **`DECISION_REASON_CODES` became a literal tuple.** Making the meanings map
+   exhaustive at compile time — item 3 — needed the four codes to be literals
+   rather than a widened `ReasonCode[]`. It is a type change in
+   `application/context.ts` with no runtime effect, and `assertDecisionReasonCode`
+   keeps its signature.
+5. **Checkpoints 3 to 6 are one commit.** The count and its label, the
+   port-surface proof and the matrix's rows are what makes the four red proofs
+   green; committing them apart would have meant committing a tree where a proof
+   this session wrote was failing for a reason this session had already answered.
