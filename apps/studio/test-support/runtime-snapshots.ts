@@ -304,6 +304,35 @@ export async function interruptedRunSnapshot(): Promise<StudioSnapshot> {
 }
 
 /**
+ * A snapshot **and the two counts of the record it was read from** (ADR-0043
+ * D-D): how many accepted events the ledger holds, and how many accepted
+ * transitions appended them. They are different facts and the page states one
+ * of them, so the rendering test needs both to decide whether the number and
+ * the word beside it agree.
+ */
+export async function snapshotWithLedgerCounts(): Promise<{
+  snapshot: StudioSnapshot;
+  eventCount: number;
+  transitionCount: number;
+}> {
+  const ports = await acceptedProject({});
+  const opened = await acceptedCase(ports);
+  await startRunCommand(ports, TEST_ENVELOPE, {
+    caseId: opened.caseId,
+    procedureId: 'official.verify-declared-test',
+    procedureVersion: '1.0.0',
+  });
+  const replayed = await ports.ledger.replay();
+  return {
+    snapshot: await withReadSession(ports, (session) =>
+      buildStudioSnapshot(session, SNAPSHOT_OPTIONS),
+    ),
+    eventCount: replayed.events.length,
+    transitionCount: replayed.transitionCount,
+  };
+}
+
+/**
  * A Check evaluator whose process never answers, so a Run dies **after** its
  * inference step recorded — the one shape that leaves something a continuation
  * can carry.

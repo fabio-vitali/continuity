@@ -21,6 +21,7 @@ import {
   interruptedRunSnapshot,
   resumableInterruptedRunSnapshot,
   resumedRunSnapshot,
+  snapshotWithLedgerCounts,
   unconfirmedPublishSnapshot,
 } from './runtime-snapshots';
 
@@ -361,6 +362,44 @@ describe('rule 10, amended — the page says which mode it is', () => {
       expect(text()).toContain(`${snapshot.snapshot.awaiting_count} thing`);
       expect(text()).toContain('await');
     }
+  });
+
+  /**
+   * ADR-0043 D-D, and the matrix's "rendering" row. The masthead states a count
+   * and labels it. Two counts are true of the same reading — accepted events and
+   * the accepted transitions that appended them — and until 2026-07-30 the page
+   * printed the first under the name of the second, on a repository whose
+   * ledger holds 790 and 595.
+   */
+  it('names the count in the masthead for what it is, against both counts', async () => {
+    const { snapshot, eventCount, transitionCount } = await snapshotWithLedgerCounts();
+    expect(transitionCount).toBeLessThan(eventCount);
+    expect(snapshot.snapshot.event_count).toBe(eventCount);
+
+    for (const surface of [FILE, SERVED]) {
+      const { view } = renderPage(snapshot, surface);
+      const masthead = view.container.querySelector('.masthead__meta')?.textContent ?? '';
+
+      expect(masthead).toContain(`${eventCount} recorded events`);
+      expect(masthead).not.toContain('transitions');
+      expect(masthead).not.toContain(`${transitionCount} recorded`);
+    }
+  });
+
+  /**
+   * The same defect, a second time, found by `C04` rather than named by the
+   * program: a Run's timeline is one entry per **event** (`queries.ts:628`) and
+   * was labelled transitions too. A session that fixed only the three sites the
+   * evidence listed would have left this one saying the wrong word.
+   */
+  it('names a Run’s timeline count for what it is: the events that Run recorded', async () => {
+    const snapshot = await delegatedRunSnapshot();
+    const entries = snapshot.runs[0]?.timeline.length ?? 0;
+    expect(entries).toBeGreaterThan(0);
+
+    const { text } = renderPage(snapshot);
+    expect(text()).toContain(`Timeline (${entries} recorded events)`);
+    expect(text()).not.toContain('recorded transitions');
   });
 
   it('makes none of rule 11’s forbidden claims on the surface that acts', async () => {

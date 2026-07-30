@@ -829,3 +829,144 @@ describe('the record refuses: the page answers, beside the Case it refused', () 
     expect(await ledger()).toBe(before);
   });
 });
+
+/**
+ * `C04`'s proofs for the served surface (ADR-0043), and the two rows of the
+ * consolidation program's §6 matrix this module owns.
+ */
+describe('C04: one document, and a page that is never authority', () => {
+  /**
+   * ADR-0043 D-A. The two modes are two renderings of one document, and this is
+   * the form of that claim a test can decide: the same project, read by the CLI
+   * arm and by the served GET, produces domain data that is equal field for
+   * field. `generated_at` is the one thing a second reading may move.
+   */
+  it('serves the same document file mode writes, through the one construction', async () => {
+    out = [];
+    const code = await runCli(['studio', '--format', 'json'], deps());
+    expect(code).toBe(0);
+    const fileMode = JSON.parse(out.join('')) as Record<string, unknown>;
+
+    const served = snapshotOf(await handlerFor().handle(get('/')));
+
+    const withoutGeneratedAt = (document: Record<string, unknown>) => ({
+      ...document,
+      snapshot: { ...(document['snapshot'] as Record<string, unknown>), generated_at: '' },
+    });
+    expect(withoutGeneratedAt(served)).toEqual(withoutGeneratedAt(fileMode));
+  });
+
+  /**
+   * The matrix's "served accept" row: **a stale page is never authority**.
+   *
+   * The seam is deterministic — a ledger wrapper that, after the POST's own
+   * preflight replay and before any lock is taken, accepts the Case through the
+   * real CLI in a separate composition. The endpoint must then refuse: what it
+   * read before the lock is a reading, and the record under the lock is the
+   * authority.
+   */
+  it('refuses when the Case is accepted between the preflight and the lock', async () => {
+    let interleaved = false;
+    const seam = async () => {
+      if (interleaved) return;
+      interleaved = true;
+      await cli([
+        'case',
+        'accept',
+        caseId,
+        '--reason',
+        'outcome-agreed',
+        '--idempotency-key',
+        'x1',
+      ]);
+    };
+
+    const handler = createStudioHandler({
+      openSession: () => {
+        const key = newIdempotencyKey();
+        const composition = compose({
+          projectRoot: root,
+          capturePolicy: 'standard',
+          idempotencyKey: key,
+          env: process.env,
+          warn: () => {
+            /* these tests read records */
+          },
+        });
+        const ledgerPort = composition.ports.ledger;
+        return {
+          ports: {
+            ...composition.ports,
+            ledger: {
+              read: async () => {
+                const events = await ledgerPort.read();
+                await seam();
+                return events;
+              },
+              replay: async () => {
+                const replayed = await ledgerPort.replay();
+                await seam();
+                return replayed;
+              },
+              append: (events) => ledgerPort.append(events),
+            },
+          },
+          envelope: {
+            actor: 'human:the-operator',
+            correlationId: key,
+            causationId: key,
+            idempotencyKey: key,
+          },
+          shutdown: composition.shutdown,
+        };
+      },
+      template: TEMPLATE,
+      projectRoot: root,
+      capturePolicy: 'standard',
+      continuityVersion: '0.1.0',
+      actor: 'human:the-operator',
+      print: (line) => printed.push(line),
+      authority: AUTHORITY,
+      bootstrapToken: BOOTSTRAP,
+      sessionToken: SESSION,
+      csrfToken: CSRF,
+    });
+
+    const response = await handler.handle(acceptance());
+    const after = await ledger();
+
+    expect(interleaved).toBe(true);
+    // The interleaved acceptance is on the record; the POST's is not. One
+    // Decision, from the command a person ran, and no supersession the page
+    // never proposed.
+    expect(response.status).toBe(200);
+    expect(after.match(/"kind":"case-acceptance"/g) ?? []).toHaveLength(1);
+    expect(
+      String((surfaceOf(response)['refusal'] as Record<string, unknown>)['message']),
+    ).toContain('awaiting');
+  });
+
+  /**
+   * ADR-0043 D-D. The CLI's own closing line states a count and labels it, and
+   * the label was the wrong noun: what `event_count` carries is accepted
+   * events, and the ledger's transitions are fewer.
+   */
+  it('names the count it prints for what it is: accepted events', async () => {
+    out = [];
+    const code = await runCli(['studio', '--out', join(root, 'page.html')], deps());
+    expect(code).toBe(0);
+
+    const line = out.join('');
+    const lines = (await ledger()).split('\n').filter(Boolean);
+    // Line one is the format header; every other line is one accepted
+    // transition, holding one or more accepted events.
+    const transitions = lines.length - 1;
+    const events = lines
+      .slice(1)
+      .reduce((total, entry) => total + (JSON.parse(entry) as unknown[]).length, 0);
+
+    expect(transitions).toBeLessThan(events);
+    expect(line).toContain(`from ${events} recorded events`);
+    expect(line).not.toContain('recorded transitions');
+  });
+});
