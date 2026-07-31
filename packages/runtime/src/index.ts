@@ -95,4 +95,5 @@ export {
   type TapPlan,
   type TapReport,
 } from './tap.js';
+export { GitLedgerHistoryReader, type GitLedgerHistoryReaderOptions } from './ledger-history.js';
 export { GitSourceRevisionReader, type GitSourceRevisionReaderOptions } from './source-revision.js';

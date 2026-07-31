@@ -116,6 +116,13 @@ export type Command =
    */
   | { readonly kind: 'studio'; readonly out: string | null; readonly serve: boolean }
   | { readonly kind: 'list'; readonly what: 'signals' | 'cases' | 'runs' }
+  /**
+   * No arguments beyond the globals. It reads this project's committed ledger
+   * history and judges it; there is nothing to choose, and a flag that let a
+   * caller choose which revisions to check would be a flag that lets them pass
+   * (ADR-0052 D-G).
+   */
+  | { readonly kind: 'verify-history' }
   | {
       readonly kind: 'inspect';
       readonly what: 'signal' | 'case' | 'run';
@@ -542,6 +549,14 @@ export function parseArguments(
         );
       }
       return { options: globals(), command: { kind: 'studio', out, serve } };
+    }
+
+    case 'verify-history': {
+      bag.rejectUnknown(GLOBAL_FLAGS);
+      if (second !== undefined) {
+        throw new UsageError('Usage: continuity verify-history');
+      }
+      return { options: globals(), command: { kind: 'verify-history' } };
     }
 
     case 'list': {

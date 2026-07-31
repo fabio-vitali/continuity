@@ -47,6 +47,7 @@ import type {
   EvidenceStorePort,
   IdGenerator,
   IdKind,
+  LedgerHistoryPort,
   LedgerPort,
   LedgerReplay,
   LockHolder,
@@ -1096,6 +1097,7 @@ export interface TestPortsOverrides {
   readonly telemetry?: TelemetryPort;
   readonly tracker?: TrackerObservationPort;
   readonly publication?: PublicationPort;
+  readonly ledgerHistory?: LedgerHistoryPort;
 }
 
 export function createTestPorts(overrides: TestPortsOverrides = {}): ApplicationPorts {
@@ -1122,6 +1124,10 @@ export function createTestPorts(overrides: TestPortsOverrides = {}): Application
     reports: new StubTestReport(),
     models: overrides.models ?? new StubModelInvocation(),
     sourceRevision: { read: async () => ({ head: 'f'.repeat(40), dirty: false }) },
+    // A project with no committed ledger history at all — the honest default
+    // for a domain test that never asks. A test that means to verify a history
+    // hands in its own revisions.
+    ledgerHistory: overrides.ledgerHistory ?? { revisions: async () => [] },
     submissions: overrides.submissions ?? new InMemorySubmissionStore(),
     tracker: overrides.tracker ?? new StubTracker(),
     publication: overrides.publication ?? new StubPublication(),

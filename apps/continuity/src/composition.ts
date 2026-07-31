@@ -1,3 +1,5 @@
+import { relative } from 'node:path';
+
 import type { CapturePolicy } from '@continuity/contracts/runtime';
 import {
   project,
@@ -15,6 +17,7 @@ import {
   GitCloneWorkspace,
   GitHubIssuesSource,
   GitHubPublicationSource,
+  GitLedgerHistoryReader,
   GitSourceRevisionReader,
   OfficialCheckEvaluators,
   OfficialDefinitionSource,
@@ -181,6 +184,13 @@ export function compose(options: CompositionOptions): Composition {
     checks: new OfficialCheckEvaluators(),
     reports: new TapTestReport(),
     sourceRevision: new GitSourceRevisionReader({ cwd: options.projectRoot }),
+    // What this project's own version control can say about its committed
+    // ledger. `verify-history` is the only reader, and the path is the
+    // repository-relative one git knows the file by.
+    ledgerHistory: new GitLedgerHistoryReader({
+      cwd: options.projectRoot,
+      ledgerPath: relative(options.projectRoot, paths.ledgerFile),
+    }),
     // The one tracker a poll may read: one bounded authenticated GET, and no
     // write method anywhere in the port or the adapter.
     tracker: new GitHubIssuesSource({

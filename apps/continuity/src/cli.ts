@@ -30,6 +30,7 @@ import {
   submitAgentAnswer,
   submitSignal,
   UsageError,
+  verifyLedgerHistory,
   withReadSession,
   type ApplicationPorts,
   type Clock,
@@ -181,6 +182,17 @@ const HELP = `continuity ${CONTINUITY_VERSION} — observe mode
   continuity agent submit --case <id> --procedure <id@version> --reported-model <id>
        [--cite <assertion>]... [--step <id>] [--overwrite]
                                                    submit a Case-bound answer with provenance
+  continuity verify-history                        judge this project's own committed ledger history:
+                                                   every committed revision of
+                                                   .continuity/ledger/events.jsonl must be a
+                                                   byte-prefix of the one committed after it, so a
+                                                   revision that was rewritten, truncated or edited
+                                                   after it was accepted is named rather than
+                                                   trusted. It reads git and the file's committed
+                                                   bytes; it checks out nothing, writes nothing, and
+                                                   changes no record. Exit 0 when the history is
+                                                   append-only, 1 when it is not, 2 when there is no
+                                                   committed history to judge
   continuity list <signals|cases|runs>
   continuity inspect <signal|case|run> <id>
   continuity studio [--out <path>]                 write one self-contained page showing this
@@ -1046,6 +1058,27 @@ async function dispatch(
     // D-F). The session is this command's one look at the record: it is not
     // stored, not shared with the next command, and unusable after this arm
     // returns.
+    case 'verify-history': {
+      const verdict = await verifyLedgerHistory(ports);
+      emit(
+        {
+          ok: verdict.ok,
+          revisions: verdict.revisions,
+          seams: verdict.seams,
+          detail: verdict.detail,
+        },
+        verdict.ok
+          ? `The committed ledger history is append-only: ${verdict.detail}.`
+          : `The committed ledger history is NOT append-only: ${verdict.detail}.\n\n` +
+              'This is a fact about the commits, not about the file in front of you. An accepted ' +
+              'event ledger is portable truth because it only ever grows; a revision that is not ' +
+              'a byte-prefix of the next one was rewritten, truncated or edited after it was ' +
+              'accepted. Nothing here has been changed — recover the history, or record what ' +
+              'happened to it.',
+      );
+      return verdict.ok ? 0 : 1;
+    }
+
     case 'list': {
       return withReadSession<ExitCode>(ports, async (session) => {
         if (command.what === 'signals') {

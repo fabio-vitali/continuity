@@ -2088,6 +2088,62 @@ function runCommittedRunHistoryScenario(tarball) {
     digestTree(source) === sourceDigestAfterRunHistory && porcelain(source).length === 0,
   );
 
+  // 5. V4, in a consumer clone: `continuity verify-history` (ADR-0052 D-G).
+  //
+  //    The append-only property was checkable only inside the repository that
+  //    claimed it — the rule lived in `tools/`, which no consumer receives.
+  //    Here it is asked of a consumer's own committed history, through the
+  //    packed artefact, in the repository whose history this scenario built:
+  //    two commits of the ledger, the second a byte-extension of the first.
+  const sourceCli = sidecarInstall.cliFor(source);
+  const verified = sourceCli(['verify-history', '--format', 'json']);
+  const verdict = verified.stdout ? JSON.parse(verified.stdout) : {};
+  check(
+    'verify-history judges the twin’s own committed ledger history append-only, from the packed artefact',
+    verified.status === 0 && verdict.ok === true && verdict.revisions >= 2 && verdict.seams === 0,
+    `${verified.status}: ${verified.stdout || verified.stderr}`,
+  );
+  check(
+    'the twin source is still byte-identical: verifying a history changes nothing',
+    digestTree(source) === sourceDigestAfterRunHistory && porcelain(source).length === 0,
+  );
+
+  //    And the half that matters: a rewritten history is named, not trusted.
+  //    The rewrite happens in a throwaway clone, so the twin is never touched.
+  const tampered = prepareTrackedBytesCopy(source, 'l-rewritten');
+  writeFileSync(join(tampered, ledgerPath), acceptancePrefix, 'utf8');
+  mustRun('git', ['add', ledgerPath], { cwd: tampered });
+  mustRun('git', ['commit', '--quiet', '-m', 'roll the ledger back'], { cwd: tampered });
+  const refused = sidecarInstall.cliFor(tampered)(['verify-history', '--format', 'json']);
+  const refusal = refused.stdout ? JSON.parse(refused.stdout) : {};
+  check(
+    'verify-history refuses a rolled-back history with exit 1, naming the revision that is not a prefix',
+    refused.status === 1 && refusal.ok === false && /not a byte-prefix/.test(refusal.detail ?? ''),
+    `${refused.status}: ${refused.stdout || refused.stderr}`,
+  );
+  //    Exit 2, and two different sentences, where there is nothing to judge:
+  //    a project that is no repository at all, and a repository that has never
+  //    committed its ledger. They are different mistakes and only one of them
+  //    is fixed by committing.
+  const notARepository = prepareConsumer('l-no-repository');
+  const bare = sidecarInstall.cliFor(notARepository)(['verify-history']);
+  check(
+    'verify-history refuses a project that is not a repository with exit 2',
+    bare.status === 2 && /not a git repository/.test(bare.stderr),
+    `${bare.status}: ${bare.stderr}`,
+  );
+  const noLedgerCommit = prepareConsumer('l-no-history');
+  gitInit(noLedgerCommit, 'the project, before Continuity ever ran');
+  const nothing = sidecarInstall.cliFor(noLedgerCommit)(['verify-history']);
+  check(
+    'verify-history refuses a repository with no committed ledger history with exit 2',
+    nothing.status === 2 && /no committed history to verify/.test(nothing.stderr),
+    `${nothing.status}: ${nothing.stderr}`,
+  );
+  disposeConsumer(tampered);
+  disposeConsumer(notARepository);
+  disposeConsumer(noLedgerCommit);
+
   if (KEEP) {
     console.log(`  CONTINUITY_KEEP_FIXTURE=1 — preserved at ${copy}`);
   } else {

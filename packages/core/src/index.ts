@@ -191,6 +191,12 @@ export {
   type ReviewedAcceptance,
   type ReviewedArtifactWords,
 } from './reviewed-artifact.js';
+export {
+  verifyLedgerHistory,
+  verifyLedgerRevisions,
+  type LedgerHistoryPorts,
+  type LedgerHistoryVerdict,
+} from './ledger-history.js';
 export type {
   CaseAcceptPorts,
   CaseOpenPorts,
@@ -233,6 +239,7 @@ export type {
   EvidenceStorePort,
   IdGenerator,
   IdKind,
+  LedgerHistoryPort,
   LedgerPort,
   LedgerReplay,
   LockHandle,

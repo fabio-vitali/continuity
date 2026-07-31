@@ -916,6 +916,21 @@ export interface SourceRevisionPort {
   read(): Promise<SourceRevision>;
 }
 
+/**
+ * What a project's own version control can say about its committed ledger
+ * (ADR-0052 D-G).
+ *
+ * It reads and never writes, and it answers with the ledger file's committed
+ * revisions **oldest first** — the bytes at each commit that touched it — or
+ * `null` when the project is not a repository at all. There is no third answer:
+ * an empty array means "a repository that has never committed the ledger",
+ * which is a different thing from "no repository", and the command says so
+ * differently.
+ */
+export interface LedgerHistoryPort {
+  revisions(): Promise<readonly string[] | null>;
+}
+
 /** Everything the application layer composes. Apps are the only composition roots. */
 export interface ApplicationPorts {
   readonly clock: Clock;
@@ -950,6 +965,8 @@ export interface ApplicationPorts {
   readonly models: ModelInvocationPort;
   readonly submissions: AnswerSubmissionStorePort;
   readonly sourceRevision: SourceRevisionPort;
+  /** The committed revisions of this project's own ledger, for `verify-history`. */
+  readonly ledgerHistory: LedgerHistoryPort;
   /** The one tracker a poll may read. Present always; it refuses when it has no credential. */
   readonly tracker: TrackerObservationPort;
   /**
