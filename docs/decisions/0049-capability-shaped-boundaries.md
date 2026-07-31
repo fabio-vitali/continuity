@@ -253,42 +253,72 @@ is.
 **A narrowed type keeps a command out of a surface exactly when the command
 needs a port the surface does not hold.** Measured against the map in D-C:
 
-| Guard 13 forbids the poll | Why it is forbidden                                                                                                      | Held by                         |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------- |
-| `./runs.js`               | `startRunCommand` needs the aggregate                                                                                    | **the compiler**                |
-| `./cases.js`              | opening needs `definitions`; accepting needs `publication`                                                               | **the compiler**                |
-| `./procedures.js`         | `acceptProjectProcedure` needs `definitions`                                                                             | **the compiler**                |
-| `./onboarding.js`         | `acceptProfileProposal` needs `profiles`, `ids`, `digest` and a write session — **and the poll holds every one of them** | **guard 13, and only guard 13** |
+**A third answer appeared once it was measured**, and it is the one worth
+having. A refusal can be _capability-shaped_ — the surface lacks a port the
+command needs — or it can be an artefact of a **declaration that is wider than
+its need**, which looks identical to the compiler and is not the same fact at
+all. Each of guard 13's four strings, measured against the code rather than
+against the map:
 
-The fourth row is not an oversight and cannot be closed by narrowing further.
-The poll must read the accepted Profile, and it must open a write session to
-record a Signal; a write session's prologue repairs an interrupted Profile
-materialization (ADR-0042 D-C), so `profiles.write` is on the poll's surface by
-construction. Accepting a Profile needs nothing else. **Two commands that need
-the same capabilities are indistinguishable to a structural type**, and the only
-way to distinguish them is to brand the objects — which D-B refused, for the
-reason D-B gives.
+| Guard 13 forbids the poll | Refused by the compiler?        | Why                                                                                                                                                        |
+| ------------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `./runs.js`               | **yes, by capability**          | `startRunCommand` needs the aggregate, and a Run genuinely does                                                                                            |
+| `./cases.js`              | **yes, by capability**          | opening needs `definitions`; accepting needs `publication.resolveTarget`                                                                                   |
+| `./procedures.js`         | **yes, by capability**          | `acceptProjectProcedure` needs `definitions`                                                                                                               |
+| `./onboarding.js`         | yes — **but not by capability** | `acceptProfileProposal` still _declares_ the aggregate; what it **uses** is `profiles`, `ids`, `digest` and one write session, and the poll holds all four |
 
-Guard 16 divides the same way: `startRunCommand`, `pollTracker`,
-`submitAgentAnswer` and every publication write become unreachable from
-`StudioSurfacePorts` **by type**; `acceptProjectProcedure`, `acceptProjectBrief`,
-`acceptProfileProposal` and `openCaseCommand` stay reachable, because the served
-surface legitimately holds `definitions`, `digest` and `ids`.
+The fourth row is the finding. The poll must read the accepted Profile, and it
+must open a write session to record a Signal; a write session's prologue repairs
+an interrupted Profile materialization (ADR-0042 D-C), so `profiles.write` is on
+the poll's surface by construction. Accepting a Profile needs nothing else.
+**Two commands that need the same capabilities are indistinguishable to a
+structural type** — the only way to tell them apart is to brand the objects,
+which D-B refused for the reason D-B gives — and the refusal that exists today
+would evaporate the day somebody narrows `acceptProfileProposal` for tidiness.
+**A boundary that survives only while a declaration stays too wide is not a
+boundary.**
+
+Guard 16 divides the same way and further in the guard's favour.
+`startRunCommand`, `pollTracker`, `submitAgentAnswer` and both publication writes
+are unreachable from `StudioSurfacePorts` **by capability**. `openCaseCommand`
+and `submitSignal` are **reachable**: opening a Case needs a write session and
+the Check definitions, and a page holds both because it names a Run's executors
+from them. For those two the import allowlist is not defence in depth — it is the
+only defence there is.
 
 So:
 
-- **guards stay nineteen.** Neither 13 nor 16 is removed. Both are **narrowed**:
-  each drops the clauses the compiler now holds, keeps the clauses it cannot,
-  and gains one new clause — **the module names no cast back to the aggregate
-  port surface** — which is the escape hatch D-G names and no type can close.
-- each guard's description changes to say what it now holds, so a reader is
-  never told a guard is doing work the compiler is doing.
+- **guards stay nineteen, and no clause was struck for being redundant.** For
+  the six clauses the compiler now holds by capability, a redundant refusal costs
+  nothing and a struck one cannot come back; for the rest, striking would have
+  removed the only defence.
+- **each guard gains one clause** — **the module names no cast back to the
+  aggregate port surface, and no suppression directive** — which is the escape
+  hatch D-G names and no type can close. Both new clauses were verified to fire
+  by injecting one violation each and observing the named failure.
+- **guard 16's allowlist did lose two entries**, `UsageError` and
+  `PersistenceError`: the served module imports neither, and an allowlist entry
+  nothing uses permits a capability for no reason. That is the session's one real
+  narrowing of a lexical guard, and it is a narrowing rather than a removal.
+- each guard's comment now attributes its clauses, so a reader is never told a
+  guard is doing work the compiler is doing — or the reverse.
 - **guard 1 stays at zero exceptions.** Nothing here touches it.
 
+**Every line of that attribution is checked rather than asserted.** Ten fixtures
+in `capability-boundaries.test.ts` carry one claim per clause, and one of them —
+`servedCouldOpenACase` — **compiles on purpose**: it is the statement that the
+allowlist is load-bearing, and its comment is the instruction for the day it
+stops compiling.
+
 The risk row this session exists to satisfy — _"Type narrowing leads to
-premature guard deletion"_ — is satisfied by not deleting one. The ratchet's
-condition ("only after its structural replacement is green") is met for six of
-the eight clauses that moved, and the two that did not move are named above.
+premature guard deletion"_ — is satisfied by deleting none.
+
+**What the design checkpoint got wrong, said plainly.** It predicted this
+division and predicted it one row too coarsely: it recorded that the compiler
+_cannot_ hold `./onboarding.js`, when in fact the compiler refuses it today for a
+reason that is not the boundary. The conclusion — the guard keeps the clause —
+is unchanged; the reason is sharper, and it is the sharper reason that tells a
+later session what to watch.
 
 ## D-I. What does not move
 

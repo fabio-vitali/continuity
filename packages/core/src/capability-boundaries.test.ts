@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { acceptCaseCommand } from './application/cases.js';
+import { acceptCaseCommand, type openCaseCommand } from './application/cases.js';
+import { type acceptProfileProposal } from './application/onboarding.js';
+import { type acceptProjectProcedure } from './application/procedures.js';
 import { actOnPublication } from './application/publication-act.js';
 import type { PublicationIdentity, PullRequestText } from './application/publication-act.js';
 import type { ReadSession } from './application/read-session.js';
 import {
   type runCheckStep,
+  type startRunCommand,
   type runCommandStep,
   type runDelegationStep,
   type runInferenceStep,
@@ -13,6 +16,7 @@ import {
 } from './application/runs.js';
 import { type readStudioSnapshot } from './application/studio.js';
 import { type pollTracker } from './application/tracker.js';
+import type { StudioSurfacePorts } from './capabilities.js';
 import type { ApplicationPorts } from './ports.js';
 import { createTestPorts, TEST_ENVELOPE } from './test-doubles.js';
 
@@ -187,6 +191,108 @@ function sessionReach(ports: ReadSession['ports']): string {
   return typeof ports.evidence.read;
 }
 
+// ------------------------- which of guard 13's clauses the compiler now holds --
+
+/**
+ * **Guard 13's four strings, one fixture each** (ADR-0049 D-H).
+ *
+ * The guard forbids `tracker.ts` from importing four modules. Three of those
+ * refusals are now the compiler's as well, and each is refused **because of a
+ * capability the poll does not hold** — which is what makes the guard redundant
+ * rather than load-bearing for them. The fourth is different, and its comment
+ * says how.
+ *
+ * The shape is assignability rather than a call, because a call long enough to
+ * wrap puts the error on a line the directive above it does not cover.
+ */
+function pollCannotOpenACase(ports: PollSurface): void {
+  // @ts-expect-error - C10: a poll resolves no Check definition, so it opens no Case
+  const asCaseOpen: Parameters<typeof openCaseCommand>[0] = ports;
+  void asCaseOpen;
+}
+
+function pollCannotStartARun(ports: PollSurface): void {
+  // @ts-expect-error - C10: a poll holds none of what a Run executes with
+  const asRunStart: Parameters<typeof startRunCommand>[0] = ports;
+  void asRunStart;
+}
+
+function pollCannotAcceptAProcedure(ports: PollSurface): void {
+  // @ts-expect-error - C10: a poll resolves no Check definition, so it accepts no Procedure
+  const asProcedureAccept: Parameters<typeof acceptProjectProcedure>[0] = ports;
+  void asProcedureAccept;
+}
+
+/**
+ * **The fourth string, and the reason guard 13 keeps it.**
+ *
+ * This does not compile either — but not for a reason that is about capability.
+ * `acceptProfileProposal` still declares `ApplicationPorts`, and what it
+ * actually uses is `profiles`, `ids`, `digest` and one write session: **the poll
+ * holds all four**, because it must read the accepted Profile and must open a
+ * write session to record a Signal, and a write session's prologue repairs an
+ * interrupted materialization (ADR-0042 D-C).
+ *
+ * So the refusal here is an artefact of a declaration that is wider than its
+ * need, and it would evaporate the day somebody narrows that declaration for
+ * tidiness. A boundary that survives only while a declaration stays too wide is
+ * not a boundary, so **guard 13's `./onboarding.js` clause is the real defence
+ * and stays**. If this directive ever reports itself unused, the declaration has
+ * been narrowed and the guard has become the only thing holding the property —
+ * which is the state it is already written for.
+ */
+function pollCannotAcceptAProfile(ports: PollSurface): void {
+  // @ts-expect-error - C10: refused by a wide declaration, not by a missing capability
+  const asProfileAccept: Parameters<typeof acceptProfileProposal>[0] = ports;
+  void asProfileAccept;
+}
+
+// ------------------------- which of guard 16's clauses the compiler now holds --
+
+/**
+ * **The served surface's allowlist, judged the same way** (ADR-0049 D-H).
+ *
+ * `StudioSurfacePorts` is one composed read and one act, so a Run, a poll and an
+ * answer submission are refused by capability. What it does **not** refuse is a
+ * command that needs only the ports a page legitimately holds — opening a Case
+ * needs `definitions`, which a page needs to name a Run's executors, and
+ * submitting a Signal needs a write session and nothing else. Those are guard
+ * 16's allowlist's own work, and the two functions below are what say so:
+ * `servedCouldOpenACase` compiles, deliberately, and its comment is the
+ * instruction for the day it stops.
+ */
+type ServedSurface = StudioSurfacePorts;
+
+function servedCannotStartARun(ports: ServedSurface): void {
+  // @ts-expect-error - C10: a page holds none of what a Run executes with
+  const asRunStart: Parameters<typeof startRunCommand>[0] = ports;
+  void asRunStart;
+}
+
+function servedCannotPoll(ports: ServedSurface): void {
+  // @ts-expect-error - C10: a page reads no tracker
+  const asPoll: Parameters<typeof pollTracker>[0] = ports;
+  void asPoll;
+}
+
+function servedCannotPublish(ports: ServedSurface): void {
+  // @ts-expect-error - C10: a page holds one publication read and neither write
+  const asPublication: Parameters<typeof actOnPublication>[0] = ports;
+  void asPublication;
+}
+
+/**
+ * **This compiles, and that is the point.** Opening a Case needs a write session
+ * and the Check definitions, and the served surface holds both — so nothing in
+ * the type system keeps `studio-server.ts` from opening one, and guard 16's
+ * import allowlist is the whole of what does. When this line stops compiling,
+ * the capability has become the compiler's and the allowlist clause may be
+ * struck; until then striking it would remove the only defence there is.
+ */
+function servedCouldOpenACase(ports: ServedSurface): Parameters<typeof openCaseCommand>[0] {
+  return ports;
+}
+
 // ------------------------------------ no widening, and therefore no locator --
 
 /**
@@ -272,15 +378,23 @@ describe('C10: capability claims match type-level reachability', () => {
     // These exist to be compiled, not called: each carries a `@ts-expect-error`
     // that is the assertion. Naming them here is what keeps them from being
     // deleted as unused, and what makes the count visible.
-    expect(
-      [
-        pollAcceptsCase,
-        studioPublishes,
-        widenPoll,
-        widenStudio,
-        widenCommandStep,
-        widenSession,
-      ].map((fixture) => typeof fixture),
-    ).toEqual(['function', 'function', 'function', 'function', 'function', 'function']);
+    const fixtures = [
+      pollAcceptsCase,
+      studioPublishes,
+      pollCannotOpenACase,
+      pollCannotStartARun,
+      pollCannotAcceptAProcedure,
+      pollCannotAcceptAProfile,
+      servedCannotStartARun,
+      servedCannotPoll,
+      servedCannotPublish,
+      servedCouldOpenACase,
+      widenPoll,
+      widenStudio,
+      widenCommandStep,
+      widenSession,
+    ];
+    expect(fixtures.every((fixture) => typeof fixture === 'function')).toBe(true);
+    expect(fixtures).toHaveLength(14);
   });
 });

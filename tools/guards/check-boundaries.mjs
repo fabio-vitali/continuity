@@ -177,9 +177,53 @@ const CREDENTIAL_VARIABLES = [
  * Gateway and read-only queries, and nothing that opens, accepts, or starts
  * anything. The type checker cannot express "this module may not import that
  * one", so this guard does.
+ *
+ * **Since `C10` this guard says which half of the property is its own**
+ * (ADR-0049 D-H). `pollTracker` takes `PollPorts`, so three of the four modules
+ * below are refused by the type checker too, and refused *by capability*: a Case
+ * needs Check definitions, a Run needs the aggregate, and accepting a Procedure
+ * needs definitions. For those three this guard is defence in depth and no
+ * clause was struck, because a redundant refusal costs nothing and a struck one
+ * cannot come back.
+ *
+ * **The fourth is this guard's own work and nothing else's.** Accepting a
+ * Project Profile needs `profiles`, `ids`, `digest` and one write session, and a
+ * poll holds all four — it reads the accepted Profile, and a write session's
+ * prologue repairs an interrupted materialization. The compiler refuses it today
+ * only because `acceptProfileProposal` still declares the aggregate, which is a
+ * declaration being wider than its need rather than a boundary.
+ *
+ * `capability-boundaries.test.ts` carries one type-level fixture per string and
+ * is where "which is which" is checked rather than asserted here.
  */
 const POLL_MODULE = join('packages', 'core', 'src', 'application', 'tracker.ts');
 const POLL_FORBIDDEN_IMPORTS = ['./cases.js', './runs.js', './onboarding.js', './procedures.js'];
+
+/**
+ * **The escape hatch no type can close** (ADR-0049 D-G).
+ *
+ * A narrowed port surface is defeated by one cast: `ports as unknown as
+ * ApplicationPorts` hands a module every capability its type says it does not
+ * have, and a suppression directive does the same for one line. A type can make
+ * the cast **necessary** — the widening fixtures prove it is — and only a lexical
+ * check can refuse the cast itself.
+ *
+ * It is applied to the two modules whose claims review finding R5 named, and to
+ * those alone. That bound is deliberate and is the honest limit: this is not a
+ * repository-wide prohibition on casting, and a module outside these two can
+ * still write one.
+ *
+ * The needles are assembled from fragments, exactly as guards 8, 11, 12, 14, 16,
+ * 17 and 18 assemble theirs, so this file does not match its own guard.
+ */
+const NARROWED_SURFACE_ESCAPES = [
+  {
+    needle: ['as ', 'Application', 'Ports'].join(''),
+    label: 'casts back to the aggregate port surface',
+  },
+  { needle: ['@ts-', 'ignore'].join(''), label: 'suppresses a type error' },
+  { needle: ['@ts-', 'expect', '-error'].join(''), label: 'suppresses a type error' },
+];
 
 /**
  * Everything the product may never do at a provider or to a ref (ADR-0029 D-L).
@@ -262,8 +306,9 @@ const SERVED_ALLOWED_IMPORTS = {
     'readStudioSnapshot',
     'readStudioCaseAct',
     'ContinuityError',
-    'UsageError',
-    'PersistenceError',
+    // `UsageError` and `PersistenceError` left this list in `C10`: the module
+    // imports neither, and an allowlist entry nothing uses permits a capability
+    // for no reason. `ContinuityError` stays because the handler catches it.
     // The ports one request's session is handed. It was `ApplicationPorts` until
     // `C10`; the type is now the whole of what this surface can do (ADR-0049).
     'StudioSurfacePorts',
@@ -869,6 +914,11 @@ function credentialAllowlists(node, found = []) {
 //     accepts one, or starts a Run. A type checker cannot express "this module
 //     may not import that one", so this does; the ledger-footprint test in
 //     `tracker.test.ts` proves the same property from the other side.
+//
+//     Since `C10` it carries a second clause — the module never casts its
+//     narrowed port surface back to the aggregate — and its constant above
+//     records which of the four imports the type checker now refuses on its own
+//     and which one it cannot (ADR-0049 D-H).
 const pollSource = existsSync(join(workspaceRoot, POLL_MODULE))
   ? readFileSync(join(workspaceRoot, POLL_MODULE), 'utf8')
   : null;
@@ -876,9 +926,14 @@ guard(
   'the poll reaches nothing that opens, accepts, or authorises',
   pollSource === null
     ? [`${POLL_MODULE} is missing, so this guard is guarding nothing`]
-    : POLL_FORBIDDEN_IMPORTS.filter((module) =>
-        new RegExp(`from '${module.replace('.', '\\.')}'`).test(pollSource),
-      ).map((module) => `${POLL_MODULE} imports ${module}`),
+    : [
+        ...POLL_FORBIDDEN_IMPORTS.filter((module) =>
+          new RegExp(`from '${module.replace('.', '\\.')}'`).test(pollSource),
+        ).map((module) => `${POLL_MODULE} imports ${module}`),
+        ...NARROWED_SURFACE_ESCAPES.filter((entry) => pollSource.includes(entry.needle)).map(
+          (entry) => `${POLL_MODULE} ${entry.label}`,
+        ),
+      ],
 );
 
 // 14. The product cannot merge, close, delete, or comment — and cannot force a
@@ -929,10 +984,21 @@ guard(
 );
 
 // 16. The served surface reaches nothing that runs, publishes, or accepts an
-//     artefact. Two clauses: what it may import from the application layer is a
-//     short allowlist, and it never names a permission to publish anywhere in
-//     its own source. Together they are what makes "this surface records a
-//     judgment; it performs no work" a property of the code (ADR-0033 D-J).
+//     artefact. Three clauses since `C10`: what it may import from the
+//     application layer is a short allowlist, it never names a permission to
+//     publish anywhere in its own source, and it never casts its narrowed port
+//     surface back to the aggregate. Together they are what makes "this surface
+//     records a judgment; it performs no work" a property of the code
+//     (ADR-0033 D-J, ADR-0049 D-H).
+//
+//     **What the allowlist still holds, and what it stopped holding.** The
+//     session's ports are `StudioSurfacePorts`, so a Run, a poll, an answer
+//     submission and both publication writes are refused by the type checker as
+//     well. Opening a Case and submitting a Signal are **not**: both need only a
+//     write session and the definitions a page already loads, so for those the
+//     allowlist is the only defence there is. A fixture in
+//     `packages/core/src/capability-boundaries.test.ts` compiles on purpose to
+//     say so, and its comment is the instruction for the day it stops.
 const servedSource = existsSync(join(workspaceRoot, SERVED_MODULE))
   ? readFileSync(join(workspaceRoot, SERVED_MODULE), 'utf8')
   : null;
@@ -948,6 +1014,9 @@ guard(
         ),
         ...PUBLISH_GRANT_NEEDLES.filter((needle) => servedSource.includes(needle)).map(
           () => `${SERVED_MODULE} names a permission to publish`,
+        ),
+        ...NARROWED_SURFACE_ESCAPES.filter((entry) => servedSource.includes(entry.needle)).map(
+          (entry) => `${SERVED_MODULE} ${entry.label}`,
         ),
       ],
 );
