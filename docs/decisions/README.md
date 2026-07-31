@@ -6,10 +6,13 @@
 >
 > **Audited 2026-07-31 by `C14`** (ADR-0053 D-A). Every row's file exists and
 > carries the status this index gives it. One statement in the tables below was
-> false — "thirty type-level fixtures", cited to ADR-0049, which contains no such
-> number — and **this index was the one maintained document the claims check
-> could not see**, because it excluded the whole of `docs/decisions/` along with
-> the immutable ADRs it indexes. It is scanned by name now.
+> false: it gave the type-level fixture count as thirty, citing ADR-0049, which
+> contains no such number. And **this index was the one maintained document the
+> claims check could not see**, because it excluded the whole of
+> `docs/decisions/` along with the immutable ADRs it indexes. It is scanned by
+> name now — which is also why the sentence you are reading does not repeat the
+> false claim in its own shape: a lexical check cannot tell a claim from a
+> quotation of one, and the first draft of this note turned the lane red.
 
 **ADR files are immutable.** A decision is never rewritten to match what
 happened later: it is superseded, amended, or appended to with a dated note. That
