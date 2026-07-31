@@ -384,16 +384,24 @@ state a number for `C09`; it says to count them and say the number, because
 it is, and ADR-0047's dated note directs one more — the half-failure — so this
 session's set is **eight**. No row is removed.
 
-| #   | Row (§6, then the added one)                                              | Where it is proven        |
-| --- | ------------------------------------------------------------------------- | ------------------------- |
-| 1   | interrupt after delegation, delete the clone, continue in a fresh process | filled in at checkpoint 6 |
-| 2   | a command result changes so a passing Check now fails                     | "                         |
-| 3   | the artifact is missing or corrupt                                        | "                         |
-| 4   | the Procedure, Brief or Check digest changes                              | "                         |
-| 5   | the Case's latest Decision changes                                        | "                         |
-| 6   | a publishing Run is continued: the ref is inherited                       | "                         |
-| 7   | old verification is never carried                                         | "                         |
-| 8   | **added** — a publication that pushed and could not open its pull request | "                         |
+| #   | Row (§6, then the added one)                                              | Where it is proven, and what judged it                                                                                                                                                                                                                                         |
+| --- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | interrupt after delegation, delete the clone, continue in a fresh process | `delegated-continuation.test.ts` row 1: the ledger's next append throws after the delegation step; the Run disposes its clone on the way out; the continuation's `resumes_run_id`, its `replayed_from`, the restore request's own digest, and one `check.evaluated` of its own |
+| 2   | a command result changes so a passing Check now fails                     | the same file: the origin's Check passed and is on the record; the continuation's fails, its Case stays open, and the provider's push and pull-request counts do not move                                                                                                      |
+| 3   | the artifact is missing or corrupt                                        | the same file: the restore refuses, the Run **fails closed** with the adapter's own reason code, `run.failed` is on the record, and no push happened. The adapter's four refusals are `candidate-artifact.test.ts`'s, unchanged                                                |
+| 4   | the Procedure, Brief or Check digest changes                              | the same file: a moved Procedure digest refuses at exit 2 naming both digests, and the unmoved one continues                                                                                                                                                                   |
+| 5   | the Case's latest Decision changes                                        | the same file, both ways: an acceptance without `--may-publish` refuses and nothing is pushed; an acceptance with it continues, and the continuation's `decision_id` is **not** the origin's                                                                                   |
+| 6   | a publishing Run is continued: the ref is inherited                       | the same file, and **scenario `o` at the packed CLI**: the pushed ref names the **origin** Run and not the continuation, and the provider's branch count does not move                                                                                                         |
+| 7   | old verification is never carried                                         | rows 1 and 2: the continuation's own `check.evaluated` events, and its own `check` steps carrying no `replayed_from`                                                                                                                                                           |
+| 8   | **added** — a publication that pushed and could not open its pull request | the same file, and **scenario `o`**, driven rather than forced: the Run fails closed at `publication-unsettled`, the Case does not complete, a fresh Run under the same grant is refused, and the continuation opens **only** the pull request against a real git server       |
+
+**One row proven twice on purpose.** Rows 1, 6 and 8 also run at the **packed
+CLI**, in scenario `o`, against a real git server, a real HTTP endpoint, a real
+git bundle and the product's own `restoreCandidate` — and each `continuity`
+invocation there is a separate OS process, so "a fresh process" is literal rather
+than argued. The in-process proofs are what make the fault injection
+deterministic; the packed one is what makes the claim true of the shipped
+artifact.
 
 ## Explicit non-goals
 
@@ -409,4 +417,68 @@ provider or a hermetic double.
 
 ## Consequences
 
-Filled in at the closing checkpoint, from observed results.
+**What is true now.** A delegated, publishing Run **survives the loss of its
+process and its workspace**. A continuation is a new Run naming the one it
+continues; it restores the exact candidate from the durable artifact its record
+names, re-runs every command, re-evaluates every Check, carries no verification
+of any kind, and re-enters the publish arm under the **origin** Run's identity —
+so it observes what the provider already holds and writes only the half that is
+missing. **One human grant is still one branch**, and the provider's own branch
+count is what says so, at the packed CLI against a real git server. Missing or
+incompatible durable state refuses honestly by name, at exit 2 before the Run
+starts where the record can decide it, and as a Run that fails closed with the
+adapter's own reason code where only the filesystem can. **Build-order step 8 is
+landed, and invariant 5 was closed by implementing rather than by weakening.**
+
+**A publication that is half applied no longer completes its Case.** ADR-0047's
+dated note is implemented whole: one predicate, three uses — the Run fails closed
+at `publication-unsettled`, the reservation catches the state, and a continuation
+settles it. The Case stays open for exactly one act, and a fresh Run under the
+same grant is refused, so the fix trades no false "done" for a permanent "stuck".
+
+**What is false, and stated rather than left to be discovered.**
+
+- **A delegated Procedure that does not publish still cannot be continued**, and
+  the reason is now the one that is true of it: ADR-0046 D-I makes an artifact
+  only when a publish step is declared, so such a Run's record names no candidate
+  and there is nothing to restore. Widening that is a decision about the carrier,
+  not about continuation, and this session did not take it.
+- **A Procedure with two delegation steps cannot be continued**, because the tree
+  an intermediate one left is on no record. No such Procedure exists.
+- **Studio still has no resume control**, and ADR-0033's cut is why — not "the
+  semantics are not real yet", which they now are.
+- R5 untouched until `C10`, R6 half-answered until `C11`, V1 still only started —
+  **41 bespoke scenario drivers remain, and guard 19's list did not move**. P1, P2
+  and P3 stay proposed until `C14`. **Invariant 7 is still never demonstrated.**
+- **No real provider act was performed.** Every proof ran against the fixture
+  provider, a hermetic double, or a local git server this repository started.
+
+**Complexity delta.** **No contract version moved** — `pnpm contracts:check`
+green. One reason code added (`publication-unsettled`), which is not an envelope
+move (ADR-0046 D-J's precedent); the `replayed_from` description corrected, which
+is prose and no shape. **No new event, no new record, no new field, no new public
+noun, no new CLI verb, no new flag, no new executor kind, no new application
+command, no new query, and no new guard — guards stay nineteen**, and guard 17
+still holds `resume-plan.ts` to the record alone. One internal type gained two
+values (`ContinuationDisposition`), and one internal export replaced another
+(`CONTINUATION_OF` for `RESUMABLE_EXECUTORS`) — the same fact, as a **total
+function** instead of a membership test, so a sixth executor kind now fails to
+compile. Provider reads stay **five**; provider writes stay **two**;
+`FORBIDDEN_EFFECTS` untouched at ten needles. `resume-plan.ts` +212/−51,
+`runs.ts` +139/−2, `run-plan.ts` +60/−16, `publication.ts` +46/−4. Consumer
+assertions 696 → **702**.
+
+**Demo narration: one passage moved, and it had to.** Scenario U prints a product
+refusal **verbatim**, and that refusal changed, so the narration around it changed
+with it — it said a delegated recipe "cannot be continued at all", which is now
+false. Everything else across twenty-five endings is byte-identical under a
+normalizer validated by two captures of the baseline commit before it judged
+anything.
+
+**One thing this session found and did not fix**, recorded for whoever wants it:
+`failClosed` returned a readout with no `publication` field, so a Run that acted
+at the provider and then failed told a person it had failed and not what it had
+done first. It was invisible until this session created the first failure that
+happens **after** a provider write, and it is fixed here — but it is worth
+recording that the shape of `StartRunResult` let a whole fact fall out of a
+readout silently, which is `C11`'s subject.
