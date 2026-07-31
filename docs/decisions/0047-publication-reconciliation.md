@@ -469,3 +469,54 @@ completes the Case, and is therefore never reconcilable — the branch stays on 
 provider with no pull request, forever. It is not a crash and no matrix row names
 it; fixing it would mean leaving a Case open on a _recorded_ half-failure, which
 is a product decision about ADR-0029 D-I and not this session's to take.
+
+---
+
+## Dated note, 2026-07-31 — the half-failure decision, taken
+
+The Consequences above recorded one found defect and deferred it as "a product
+decision about ADR-0029 D-I and not this session's to take". The owner's answer,
+the same day, was that inside this program the decision belongs to the session
+that found it. So it is taken here, on the record — appended rather than
+rewritten, as the program requires.
+
+**The decision.** A publication that observed its push and could not open the
+pull request — branch on the provider, `observed.pull_request` null — **must not
+complete its Case.**
+
+ADR-0029 D-I stays correct for the effect that was **not** applied: nothing
+reached the provider, the verified work completes, the effect simply failed, and
+publishing again is a new human act. It is wrong for the effect that was **half**
+applied, and the reason is that completion is what makes the half-state
+permanent: a completed Case refuses every future Run at the engine, so the act
+the human authorized — one candidate branch _and_ one pull request — becomes
+unfinishable by the product, forever, while the record reads "done". A product
+whose subject is trustworthy records must not say "done" about a Case whose
+authorized effect is dangling.
+
+**The behavior decided**, in three parts that are one piece:
+
+1. A publish step that pushed and could not open the pull request **fails the
+   Run closed with a typed reason** — `publication-unsettled`, or whatever name
+   `C11`'s vocabulary later gives it — instead of allowing completion. The Case
+   stays open, and its attention line says exactly what dangles: the Run, the
+   ref, the observed sha, and the missing half.
+2. The spent-grant derivation says what ADR-0030 D-H always meant: a grant is
+   spent by one **candidate**. Settling the first candidate's pull request is
+   never a second spend; a second candidate stays refused, because the
+   reservation learns to catch a recorded-unsettled publication exactly as it
+   catches an unrecorded one — so no fresh Run can push a second branch, and R2
+   stays closed under the new rule.
+3. The settle path is the continuation: re-enter `actOnPublication` with the
+   **origin** identity, observe `matching`/`absent`, open only the pull request.
+   That is the arm this session built and proved, doing the one thing it was
+   built for.
+
+**Why it lands whole in `C09` and not here.** Part 1 without part 3 ships a Case
+no Run can finish — every fresh Run is refused by part 2, and no continuation
+exists yet — which would trade a false "done" for a permanent "stuck", and stuck
+is not better. The three parts are one behavior and land together, red-first, in
+the session whose subject is continuation; `C09`'s handoff carries this note as a
+directed work item, not an observation. Until then the state stays reachable only
+through a real provider half-failure, and this program performs no real provider
+act — so no shipped path carries the defect while the fix waits one session.
