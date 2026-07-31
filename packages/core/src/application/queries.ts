@@ -584,6 +584,10 @@ export async function explainRun(
             },
             ...(delegation.exitCode === undefined ? {} : { exitCode: delegation.exitCode }),
             timedOut: delegation.timedOut,
+            // Stated, never implied by an absent `bounded_output`: until 0.6.0
+            // this was a sentence inside the rendering, and a fact inside a
+            // rendering is a fact that leaves when the rendering does.
+            patchRetained: boundedOutput !== undefined,
             workspace: {
               baseRevision: delegation.workspace.baseRevision,
               isolation: 'workspace-not-security',

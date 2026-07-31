@@ -63,6 +63,10 @@ export function renderDelegationDetails(
     `boundary (runner-observed, ${details.boundary.excludes} excluded): the consumer ` +
       `repository was ${details.boundary.unchanged ? 'unchanged' : 'CHANGED'} while the ` +
       'worker ran.',
+    details.patchRetained
+      ? 'the observed diff is retained, and is shown below.'
+      : 'the observed diff is no longer retained here, which is a fact about this machine and ' +
+        'not about what was observed.',
   ];
 }
 

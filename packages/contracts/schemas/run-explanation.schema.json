@@ -762,7 +762,16 @@
       "title": "RunExplanationDelegationDetails",
       "description": "What the runner OBSERVED of a delegated worker, and none of it is what the worker said about itself. The Brief is system-input and never system-output (ADR-0025 D-B); the worker's own stdout is Proof and is read by nothing. Until 0.6.0 every field here was a sentence in `bounded_output` above the patch, which is exactly the shape that invites a later surface to read it back.",
       "type": "object",
-      "required": ["kind", "worker_ref", "brief", "timed_out", "workspace", "diff", "boundary"],
+      "required": [
+        "kind",
+        "worker_ref",
+        "brief",
+        "timed_out",
+        "patch_retained",
+        "workspace",
+        "diff",
+        "boundary"
+      ],
       "properties": {
         "kind": { "const": "delegation" },
         "worker_ref": {
@@ -786,6 +795,10 @@
           "type": ["integer", "null"]
         },
         "timed_out": { "type": "boolean" },
+        "patch_retained": {
+          "description": "Whether the evidence store still holds the observed diff. Computed from the store as it is now, never rewritten into history: in a fresh clone the payload is absent, `bounded_output` is absent with it, and this is what says so. Until 0.6.0 the absence was a sentence inside the rendering, which is exactly the kind of fact that falls out of a readout when the rendering changes.",
+          "type": "boolean"
+        },
         "workspace": {
           "description": "The standalone clone the worker ran in, and the one thing this product refuses to overstate about it.",
           "type": "object",

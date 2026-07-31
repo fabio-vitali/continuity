@@ -2006,6 +2006,10 @@ export interface RunExplanationDelegationDetails {
   exit_code?: number | null;
   timed_out: boolean;
   /**
+   * Whether the evidence store still holds the observed diff. Computed from the store as it is now, never rewritten into history: in a fresh clone the payload is absent, `bounded_output` is absent with it, and this is what says so. Until 0.6.0 the absence was a sentence inside the rendering, which is exactly the kind of fact that falls out of a readout when the rendering changes.
+   */
+  patch_retained: boolean;
+  /**
    * The standalone clone the worker ran in, and the one thing this product refuses to overstate about it.
    */
   workspace: {

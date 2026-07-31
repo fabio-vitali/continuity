@@ -368,6 +368,7 @@ describe('C11 proof 3: rendering is exhaustive per executor detail variant', () 
       brief: { briefId: 'project.brief', version: '1.0.0', digest: `sha256:${'a'.repeat(64)}` },
       exitCode: 0,
       timedOut: false,
+      patchRetained: true,
       workspace: { baseRevision: 'b'.repeat(40), isolation: 'workspace-not-security' },
       diff: { filesChanged: 1, insertions: 3, deletions: 1, pathsTruncated: false },
       boundary: { unchanged: true, excludes: 1 },
