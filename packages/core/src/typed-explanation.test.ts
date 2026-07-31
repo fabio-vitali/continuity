@@ -1,4 +1,10 @@
-import type { DomainEvent, PendingEvent, ProcedureDefinition } from '@continuity/contracts/runtime';
+import type {
+  DomainEvent,
+  PendingEvent,
+  ProcedureDefinition,
+  RunExplanationPublishDetails,
+  RunExplanationStepDetails,
+} from '@continuity/contracts/runtime';
 import { describe, expect, it } from 'vitest';
 
 import { acceptCaseCommand, openCaseCommand } from './application/cases.js';
@@ -14,10 +20,11 @@ import {
   listSignals,
 } from './application/queries.js';
 import { withReadSession } from './application/read-session.js';
-import { restorableDelegation } from './application/resume-plan.js';
+import { resumeReadiness, type ResumeReadiness } from './application/resume-plan.js';
 import { startRunCommand } from './application/runs.js';
 import { submitSignal } from './application/signals.js';
 import { composeStudioSnapshot, type StudioSnapshotInputs } from './application/studio.js';
+import { renderPublicationRows, renderStepDetails } from './explanation-text.js';
 import { PersistenceError } from './errors.js';
 import type { ApplicationPorts, LedgerPort } from './ports.js';
 import { candidateRef } from './publication-text.js';
@@ -157,28 +164,31 @@ async function gather(ports: ApplicationPorts): Promise<StudioSnapshotInputs> {
           }),
         ),
       ),
-      procedureExecutors: new Map(
+      // What a continuation would carry for each Run, from the module the
+      // command decides from (ADR-0050 D-H).
+      resumeReadiness: new Map(
         await Promise.all(
-          [...new Set(runs.map((run) => run.procedure))].map(
-            async (key): Promise<[string, readonly string[] | null]> => {
-              const [id, version] = key.split('@');
-              try {
-                const resolved = await ports.definitions.loadProcedure(id ?? '', version ?? '');
-                return [key, resolved.definition.steps.map((step) => step.executor)];
-              } catch {
-                return [key, null];
-              }
-            },
-          ),
-        ),
-      ),
-      runsWithRestorableCandidate: new Set(
-        runs
-          .filter((run) => {
+          runs.map(async (run): Promise<[string, ResumeReadiness]> => {
             const recorded = state.runs.get(run.runId);
-            return recorded !== undefined && restorableDelegation(recorded) !== null;
-          })
-          .map((run) => run.runId),
+            const [id, version] = run.procedure.split('@');
+            let procedure: ProcedureDefinition | null = null;
+            try {
+              procedure = (await ports.definitions.loadProcedure(id ?? '', version ?? ''))
+                .definition;
+            } catch {
+              procedure = null;
+            }
+            if (!recorded) return [run.runId, { can: false, why: 'no record' }];
+            return [
+              run.runId,
+              resumeReadiness({
+                run: recorded,
+                owner: state.cases.get(recorded.record.caseId),
+                procedure,
+              }),
+            ];
+          }),
+        ),
       ),
     };
   });
@@ -271,18 +281,19 @@ describe('C11 proof 2: a page offers a continuation exactly when the command all
     const half = await runPublishing(ports, caseId);
     expect(half.execution).toBe('failed');
 
-    // The command allows it, and this is the proof of that rather than an
-    // assumption about it: a continuation settles the act.
-    const settling = new StubPublication();
-    settling.remoteRefs.set(candidateRef(half.run.runId), CANDIDATE_COMMIT);
-    const probe = await continueRun({ ...ports, publication: settling }, half.run.runId);
-    expect(probe.run.resumesRunId).toBe(half.run.runId);
-
-    // The page, asked about the same record before that continuation happened,
-    // must have offered it.
+    // The page is read **first**, because a continuation completes the Case and
+    // would change the question this asks. This is the assertion: it offers it.
     const page = composeStudioSnapshot(await gather(ports));
     const failed = page.runs.find((run) => run.run_id === half.run.runId);
     expect(failed?.next_command?.command).toBe(`continuity run start --resume ${half.run.runId}`);
+
+    // And the command allows it — proof of that rather than an assumption about
+    // it: the provider recovers, and the continuation settles the act.
+    const settling = new StubPublication();
+    settling.remoteRefs.set(candidateRef(half.run.runId), CANDIDATE_COMMIT);
+    const continued = await continueRun({ ...ports, publication: settling }, half.run.runId);
+    expect(continued.run.resumesRunId).toBe(half.run.runId);
+    expect(continued.execution).toBe('succeeded');
   });
 
   it('offers none for an interrupted Run whose Case a later Run completed — nor does the command', async () => {
@@ -339,3 +350,88 @@ class DeadAfter implements LedgerPort {
     return this.delegate.append(events);
   }
 }
+
+// ------------------------------------------------------------ proof three --
+
+/**
+ * **Every executor detail variant renders, and each one says something the
+ * others do not.**
+ *
+ * The runtime half of the program's third proof; the type-level half is in
+ * `explanation-boundaries.test.ts`, where a sixth variant stops the renderer
+ * compiling. This one catches what a type cannot: a variant that compiles and
+ * renders nothing, or renders the same sentence as its neighbour.
+ */
+describe('C11 proof 3: rendering is exhaustive per executor detail variant', () => {
+  const VARIANTS: readonly RunExplanationStepDetails[] = [
+    { kind: 'command', exitCode: 0, timedOut: false, outputRetained: true },
+    {
+      kind: 'delegation',
+      workerRef: 'worker',
+      brief: { briefId: 'project.brief', version: '1.0.0', digest: `sha256:${'a'.repeat(64)}` },
+      exitCode: 0,
+      timedOut: false,
+      workspace: { baseRevision: 'b'.repeat(40), isolation: 'workspace-not-security' },
+      diff: { filesChanged: 1, insertions: 3, deletions: 1, pathsTruncated: false },
+      boundary: { unchanged: true, excludes: 1 },
+    },
+    { kind: 'inference', answerRef: 'agent-answer.schema.json', answerRetained: true },
+    { kind: 'check', resultId: 'res-0123456789ab' },
+    {
+      kind: 'publish',
+      intent: {
+        decisionId: 'dec-0123456789ab',
+        grant: 'publish:github:octo/tiny-orders',
+        provider: 'github',
+        container: 'octo/tiny-orders',
+        host: 'github.com',
+        ref: 'refs/heads/continuity/candidate/run-0123456789ab',
+        baseBranch: 'main',
+        diffDigest: `sha256:${'c'.repeat(64)}`,
+        commit: 'd'.repeat(40),
+      },
+      act: {
+        push: { attempted: true, reportedSuccess: true, refspec: 'HEAD:refs/heads/x' },
+        pullRequest: { attempted: true, status: 201 },
+      },
+      observed: { remoteRefSha: 'd'.repeat(40), pullRequest: null },
+    },
+  ];
+
+  it('renders every variant the contract declares, and no two alike', () => {
+    // One row per `kind` the closed union has: a variant added without a row
+    // here is a variant nobody wrote a sentence for.
+    expect(VARIANTS.map((variant) => variant.kind)).toEqual([
+      'command',
+      'delegation',
+      'inference',
+      'check',
+      'publish',
+    ]);
+    const rendered = VARIANTS.map((variant) => renderStepDetails(variant).join(' '));
+    for (const [index, lines] of rendered.entries()) {
+      expect(lines.length, VARIANTS[index]?.kind).toBeGreaterThan(0);
+      expect(lines, VARIANTS[index]?.kind).not.toContain('no renderer claims');
+    }
+    expect(new Set(rendered).size).toBe(VARIANTS.length);
+  });
+
+  it('keeps a publish step at three rows, and puts why a half was skipped inside the act', () => {
+    const skipped: RunExplanationStepDetails = {
+      ...(VARIANTS[4] as RunExplanationPublishDetails),
+      act: { push: { attempted: false }, pullRequest: { attempted: false } },
+      observed: {
+        alreadyHeld: { branch: 'matching', pullRequest: 'matching' },
+        remoteRefSha: 'd'.repeat(40),
+        pullRequest: null,
+      },
+    };
+    // Rule 6: three rows, and still three. A push that did not happen because
+    // the provider already held the candidate is not a failure, and a reader
+    // who is not told that reads it as one.
+    expect(renderStepDetails(skipped)).toHaveLength(3);
+    const rows = renderPublicationRows(skipped as RunExplanationPublishDetails);
+    expect(rows.act).toContain('already held this candidate');
+    expect(rows.act).toContain('already open for this head');
+  });
+});

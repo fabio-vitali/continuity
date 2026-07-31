@@ -7,10 +7,36 @@ import { decodeEvent, encodeEvent } from './event-codec.js';
 import { canonicalSchemas } from './generated/schemas.js';
 import { SEMCONV_VERSION } from './semconv.js';
 import type { DomainEvent } from './records.js';
-import { CURRENT_EVENT_SCHEMA_VERSION, DOMAIN_EVENT_TYPES } from './records.js';
+import {
+  CURRENT_EVENT_SCHEMA_VERSION,
+  CURRENT_RUN_EXPLANATION_VERSION,
+  DOMAIN_EVENT_TYPES,
+} from './records.js';
 import { assertRecord, SchemaValidationError, validateRecord } from './validators.js';
 
 const schemasDir = new URL('../../schemas/', import.meta.url);
+
+/**
+ * The newest run-explanation version the canonical schema accepts.
+ *
+ * The three assertions below read a `const` until 2026-07-31 and are amended in
+ * place rather than deleted, exactly as ADR-0034 D-R directed the last time this
+ * literal moved. What they pin is unchanged — that this contract moves only when
+ * a session decides it does — and what moved is where the answer lives: the
+ * schema now states what it **accepts**, an enum spanning every shipped version,
+ * and `CURRENT_RUN_EXPLANATION_VERSION` states what this runtime **writes**
+ * (ADR-0050 D-F). Asserting the two agree is strictly stronger than asserting
+ * one literal, because it also catches a schema that accepts a version nothing
+ * emits.
+ */
+function explanationVersion(): string {
+  const declared = (
+    canonicalSchemas['run-explanation.schema.json'] as {
+      properties: { schema_version: { enum: readonly string[] } };
+    }
+  ).properties.schema_version.enum;
+  return declared.at(-1) ?? '';
+}
 
 const SNAKE_CASE = /^[a-z][a-z0-9]*(_[a-z][a-z0-9]*)*$/;
 
@@ -505,10 +531,7 @@ describe('additive versioning over immutable instances', () => {
     expect(validateRecord('procedure-definition.schema.json', procedureFor('0.5.0')).valid).toBe(
       false,
     );
-    expect(
-      (canonicalSchemas['run-explanation.schema.json'] as { properties: Record<string, unknown> })
-        .properties['schema_version'],
-    ).toMatchObject({ const: '0.5.0' });
+    expect(explanationVersion()).toBe(CURRENT_RUN_EXPLANATION_VERSION);
   });
 
   /**
@@ -657,10 +680,7 @@ describe('additive versioning over immutable instances', () => {
       '0.3.0',
       '0.4.0',
     ]);
-    expect(
-      (canonicalSchemas['run-explanation.schema.json'] as { properties: Record<string, unknown> })
-        .properties['schema_version'],
-    ).toMatchObject({ const: '0.5.0' });
+    expect(explanationVersion()).toBe(CURRENT_RUN_EXPLANATION_VERSION);
     // Increment 27 moved it to 0.4.0, and for a reason that has nothing to do
     // with a publish step: two reason codes entered (ADR-0035 D-L). Increment 28
     // leaves it alone: what a publication now observes is **product truth**, and
@@ -706,10 +726,7 @@ describe('additive versioning over immutable instances', () => {
         }
       ).properties.schema_version.enum.at(-1),
     ).toBe('0.4.0');
-    expect(
-      (canonicalSchemas['run-explanation.schema.json'] as { properties: Record<string, unknown> })
-        .properties['schema_version'],
-    ).toMatchObject({ const: '0.5.0' });
+    expect(explanationVersion()).toBe(CURRENT_RUN_EXPLANATION_VERSION);
     expect(SEMCONV_VERSION).toBe('continuity.semconv/0.4.0');
     expect(
       (

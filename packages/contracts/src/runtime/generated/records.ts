@@ -89,6 +89,39 @@ export type SourceRevision =
        */
       untracked: true;
     };
+/**
+ * What the Run ran against, when the record names it (ADR-0024 D-D). Absent on Runs the first epoch recorded, which named none. It states what was true then; no surface compares it with a tree as it is now.
+ */
+export type SourceRevision1 =
+  | {
+      /**
+       * A git object id, in either hash the repository was created with: 40 hex characters under the default sha1 object format, 64 under --object-format=sha256 (ADR-0026 D-C, F1).
+       */
+      head: string;
+      /**
+       * Whether the working tree differed from HEAD when the Run started.
+       */
+      dirty: boolean;
+    }
+  | {
+      /**
+       * The workspace is not a git repository. Stated explicitly, never a silent absence.
+       */
+      untracked: true;
+    };
+/**
+ * This step's own facts, discriminated on `kind` (ADR-0050). Added at 0.6.0 and OPTIONAL: absent means the document was written before typed details existed, which is a fact about the document and never a gap to fill by parsing its prose.
+ *
+ * `kind` is the discriminant, and `executor` beside it is not: `executor` is a free string this contract has never constrained, and a surface that switched on it was inferring behaviour from a name. The five variants are the five kinds the compiled plan has (ADR-0045); the frozen `agent` alias reads as `inference` here for the same reason the projection upcasts it — the read model speaks one spelling.
+ *
+ * Everything here is derived from the record and is bounded by construction: no field carries a payload, an unbounded list, a raw prompt, a credential, or a byte a worker or a model wrote. The bounded EXTERNAL bytes a step produced stay where they have always been, in `bounded_output`, which is an evidence payload and nothing else.
+ */
+export type RunExplanationStepDetails =
+  | RunExplanationCommandDetails
+  | RunExplanationDelegationDetails
+  | RunExplanationInferenceDetails
+  | RunExplanationCheckDetails
+  | RunExplanationPublishDetails;
 
 export interface ContinuityRecordBundle {
   EventEnvelope: EventEnvelope;
@@ -111,6 +144,8 @@ export interface ContinuityRecordBundle {
   StepExecution: StepExecution;
   ModelCatalog: ModelCatalog;
   RecordedAnswers: RecordedAnswers;
+  RunExplanation: RunExplanation;
+  RunExplanationThrough02: RunExplanationThrough02;
 }
 export interface EnvelopeDecisionRecorded {
   type: 'decision.recorded';
@@ -1721,4 +1756,556 @@ export interface AnswerProvenance1 {
   submitted_by: string;
   reported_model_id: string;
   submitted_at: string;
+}
+/**
+ * Review-draft shared structured explanation for Studio, CLI, and read-only MCP inspection. 0.4.0 carries durable Run resumption (ADR-0034 D-O): `resumes_run_id` names the interrupted Run this attempt continues, and a step may carry `replayed_from` saying it was not performed here. Both are optional and purely additive; the never-emitted, undescribed Stage-0 `prior_run_id` is replaced by the first of them. 0.5.0 adds one optional string to a step, `publication_note` (ADR-0036 D-F): how much of what a person is being asked to review was verified, derived from the record for every surface that renders a published candidate. It is a note beside the three rows and never a fourth row — a publish step renders three facts, and it still renders three. 0.6.0 adds one optional object to a step, `details` (ADR-0050): the step's own facts, discriminated on `kind`, one variant per executor kind. Until it existed those facts travelled as sentences and one surface read them back out by their labels; a fact now travels as a fact, and prose is what a renderer makes of it. It is purely additive, so every 0.3.0, 0.4.0 and 0.5.0 document is still exactly what it was and still validates here.
+ *
+ * WHY `schema_version` IS AN ENUM. From 0.6.0 this schema states what it ACCEPTS, and `CURRENT_RUN_EXPLANATION_VERSION` states what this runtime WRITES — the same separation `event-envelope.schema.json` has always had. Those two sentences were one until 2026-07-31, expressed as a `const`, which meant every version this product had ever emitted became unreadable the moment the next one shipped. The retired shape — one fused `status`, before ADR-0024 D-C split it into two facts — is `run-explanation-through-0-2.schema.json`: decoded, never written.
+ */
+export interface RunExplanation {
+  schema_version: '0.3.0' | '0.4.0' | '0.5.0' | '0.6.0';
+  signal_id: string;
+  case_id: string;
+  run_id: string;
+  /**
+   * How the attempt ended. Two facts are reported as two: nothing here re-fuses them into a single status word (ADR-0024 D-C).
+   */
+  execution: 'pending' | 'succeeded' | 'failed' | 'interrupted';
+  /**
+   * What the declared Checks said, `pending` when they never ran.
+   */
+  verification: 'pending' | 'passed' | 'failed';
+  source_revision?: SourceRevision1;
+  attempt: number;
+  /**
+   * The interrupted Run this attempt continues (ADR-0034 D-C, D-O). It replaces the Stage-0 `prior_run_id`, which nothing had ever emitted and which carried no description at all — leaving two fields that almost mean the same thing is precisely what this contract refuses. Absent means this Run began from nothing.
+   */
+  resumes_run_id?: string;
+  decision: {
+    id: string;
+    kind: string;
+    status: string;
+    target: {
+      type: string;
+      id: string;
+    };
+    basis: {
+      id: string;
+      version: string;
+    };
+    /**
+     * @minItems 1
+     */
+    scope: [string, ...string[]];
+    requested_by: string;
+    requested_at: string;
+    actor?: string;
+    decided_at?: string;
+    summary: string;
+    reason_code: string;
+  };
+  procedure: {
+    id: string;
+    version: string;
+  };
+  trace_id: string;
+  correlation_id: string;
+  causation_id: string;
+  capture_policy: 'minimal' | 'standard' | 'diagnostic';
+  completion_conditions: {
+    id: string;
+    statement: string;
+    check_ids: string[];
+  }[];
+  timeline: {
+    event_id: string;
+    at: string;
+    kind: string;
+    title: string;
+    detail: string;
+    signal_id: string;
+    case_id: string;
+    run_id: string;
+    procedure_id: string;
+    procedure_version: string;
+    decision_id: string;
+    step_id?: string;
+    check_id?: string;
+    trace_id: string;
+    correlation_id: string;
+    causation_id: string;
+    reason_code?: string;
+  }[];
+  steps: {
+    step_id: string;
+    title: string;
+    executor: string;
+    status: string;
+    action: string;
+    duration_ms?: number;
+    retry?: number;
+    /**
+     * This step was not performed by this Run: its answer was replayed from the named Run's record, at the position it held there (ADR-0034 D-H). Absent on every step this Run actually ran. A carried answer is never a carried verification — every Check is re-evaluated by the Run that reports it.
+     */
+    replayed_from?: {
+      run_id: string;
+      step_index: number;
+    };
+    check_id?: string;
+    bounded_output?: string;
+    /**
+     * How much of what a person is being asked to review was actually verified (ADR-0036 D-F). Present only on a publish step whose effect was recorded; derived from `publication_result.observed`, stored nowhere, and identical in wording to the paragraph the pull-request body carries. It answers one question — is the diff a reader is shown the change that was verified? — and never states what a provider's page will list, because a pull request pins its own comparison point and renders on its own rules.
+     */
+    publication_note?: string;
+    details?: RunExplanationStepDetails;
+    effect_ids: string[];
+    execution?: {
+      model: {
+        id: string;
+        label: string;
+        cost_relative: number;
+      };
+      effort: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+      selected_by?: 'human' | 'policy' | 'agent-proposed';
+      /**
+       * The Model Catalog version that resolved this execution's channel. Absent on every execution recorded before this field existed; absence is not an error.
+       */
+      catalog_version?: string;
+      escalated?: boolean;
+      justification: string;
+      composed_context?: {
+        recipe_of?: string;
+        objective: string;
+        scope_area_ids: string[];
+        packs: {
+          id: string;
+          layer: 'core' | 'extension' | 'project';
+          summary?: string;
+        }[];
+        included: {
+          type: string;
+          label: string;
+          bytes: number;
+          area_id?: string;
+        }[];
+        excluded: {
+          label: string;
+          reason: string;
+        }[];
+        est_tokens: number;
+        rationale: string;
+      };
+      redaction: {
+        sanitized: true;
+        contains_model_reasoning: false;
+        authored_text: {
+          field: string;
+          authored_by: 'human' | 'system';
+        }[];
+      };
+    };
+  }[];
+  checks: {
+    result_id: string;
+    check_id: string;
+    version: string;
+    name: string;
+    status: string;
+    completion_condition_ids: string[];
+    proof: {
+      id: string;
+      digest: string;
+      availability: string;
+      sanitized: boolean;
+      truncated: boolean;
+    }[];
+    duration_ms: number;
+    reason_code: string;
+    feedback_signal_id?: string;
+  }[];
+  effects: {
+    effect_id: string;
+    type: string;
+    summary: string;
+    reversible: boolean;
+    files?: string[];
+  }[];
+  failures: {
+    code: string;
+    category: string;
+    message: string;
+    retryable: boolean;
+    step_id: string;
+  }[];
+  reason_codes: string[];
+  /**
+   * Optional since 0.2.0. A surface that implements no FeedbackGuard omits this object entirely rather than reporting limits nothing enforces (ADR-0009).
+   */
+  feedback_safety?: {
+    origin_run_id: string;
+    feedback_depth: number;
+    maximum_depth: number;
+    deduplication_window: string;
+    rate_limit: string;
+    circuit_breaker: 'closed' | 'open';
+    mutation_authority: false;
+  };
+  diagnostics: {
+    bundle_available: boolean;
+    required_truth_record_count: number;
+    optional_telemetry_record_count: number;
+    expires_at: string | null;
+    redaction_count: number;
+    truncated_record_count: number;
+    payload_limit_bytes: number;
+    verbosity_changes_truth: false;
+  };
+}
+/**
+ * What the reviewed bound command did. `status` beside it says whether the step passed; these say why, and until 0.6.0 the exit code reached a reader only inside a sentence in `failures[]`.
+ */
+export interface RunExplanationCommandDetails {
+  kind: 'command';
+  /**
+   * What the process exited with. `null` when it was killed by a signal or never produced one — an absence stated rather than a zero invented.
+   */
+  exit_code?: number | null;
+  /**
+   * Whether the reviewed timeout for this binding was exceeded. Reviewed bounds are a Profile fact; this is what happened against them.
+   */
+  timed_out: boolean;
+  /**
+   * Whether the evidence store still holds this step's output. Computed from the store as it is now, never rewritten into history: in a fresh clone the payload is absent, and `bounded_output` is then absent too while the recorded Check result stands unchanged.
+   */
+  output_retained: boolean;
+  /**
+   * Which tree it ran in. Absent means the consumer's own, which is the ordinary case; `delegated-workspace` means the clone a delegation step left behind.
+   */
+  workspace?: 'delegated-workspace';
+}
+/**
+ * What the runner OBSERVED of a delegated worker, and none of it is what the worker said about itself. The Brief is system-input and never system-output (ADR-0025 D-B); the worker's own stdout is Proof and is read by nothing. Until 0.6.0 every field here was a sentence in `bounded_output` above the patch, which is exactly the shape that invites a later surface to read it back.
+ */
+export interface RunExplanationDelegationDetails {
+  kind: 'delegation';
+  /**
+   * The reviewed bound command the worker ran as. A human accepted the binding and its bounds; nothing here is a path or a command line.
+   */
+  worker_ref: string;
+  /**
+   * The Brief the worker was given, by identity and by the digest the acceptance pinned. Its text is not here: what was accepted is bytes a person read, and the digest is what binds them.
+   */
+  brief: {
+    brief_id: string;
+    version: string;
+    digest: string;
+  };
+  /**
+   * What the worker exited with. An observation, which decided nothing: a Check decides.
+   */
+  exit_code?: number | null;
+  timed_out: boolean;
+  /**
+   * The standalone clone the worker ran in, and the one thing this product refuses to overstate about it.
+   */
+  workspace: {
+    /**
+     * The revision the clone was made from, and the candidate commit's only parent.
+     */
+    base_revision: string;
+    /**
+     * Workspace isolation, and not a security boundary: the worker ran under the operator's own OS user and nothing confined it. A closed value rather than a sentence, so a renderer states the whole qualification and cannot compress it into a chip.
+     */
+    isolation: 'workspace-not-security';
+  };
+  /**
+   * The shape of the change, as the RUNNER measured it against the revision the clone was made from. The worker was never asked what it changed. The patch itself is the evidence payload in `bounded_output`.
+   */
+  diff: {
+    files_changed: number;
+    insertions: number;
+    deletions: number;
+    /**
+     * Whether the changed-path list the record carries hit its bound. Stated, so a reader never mistakes a bounded list for a complete one.
+     */
+    paths_truncated: boolean;
+  };
+  /**
+   * Whether the consumer's own repository was unchanged while the worker ran, and how many paths the observation excluded. Runner-observed, and the Run is failed on it when it is false.
+   */
+  boundary: {
+    unchanged: boolean;
+    excludes: number;
+  };
+}
+/**
+ * What shape the answer was asked for, and whether the answer itself is still retained. The answer is the evidence payload in `bounded_output`; no prompt, no reasoning channel and no model text reaches this object, because none is ever requested or stored.
+ */
+export interface RunExplanationInferenceDetails {
+  kind: 'inference';
+  /**
+   * The declared answer shape this step was bound to. A recorded answer that no longer matches it is what refuses a continuation by name, and until 0.6.0 no surface said what the shape was.
+   */
+  answer_ref: string;
+  answer_retained: boolean;
+}
+/**
+ * The recorded Check result this step produced. The step's `check_id` names WHICH Check; this names WHICH RESULT, and the result is the entry in `checks[]` that carries the Proof.
+ */
+export interface RunExplanationCheckDetails {
+  kind: 'check';
+  result_id: string;
+}
+/**
+ * An effect's three facts, kept as three and kept structural (ADR-0029 D-F): what was authorized, what was attempted, and what the provider ANSWERED. It mirrors `event-run-step-completed.schema.json`'s `publication_result`, which is the authoritative copy; this is the explanation's reading of it and is derived from nothing else.
+ *
+ * Two differences from the record, both deliberate. The per-half DURATIONS are not here: a timing is operational telemetry and this plane is explanation, and the step's own `duration_ms` is the one timing an explanation carries. And a publish step carries no `bounded_output` at all — there was never an evidence payload under it, which is precisely why the version before this one used that field to transport these facts as three labelled lines.
+ */
+export interface RunExplanationPublishDetails {
+  kind: 'publish';
+  /**
+   * What was authorized and resolved, before anything was attempted.
+   */
+  intent: {
+    decision_id: string;
+    grant: string;
+    provider: string;
+    container: string;
+    host: string;
+    ref: string;
+    base_branch: string;
+    diff_digest: string;
+    commit: string;
+  };
+  /**
+   * What was attempted, and how each half ended. An unattempted half carries none of the fields that describe an attempt.
+   */
+  act: {
+    push: {
+      attempted: boolean;
+      refspec?: string;
+      /**
+       * What git's exit code claimed. It is a claim; `observed.remote_ref_sha` is the observation.
+       */
+      reported_success?: boolean;
+      detail?: string;
+    };
+    pull_request: {
+      attempted: boolean;
+      status?: number;
+      detail?: string;
+    };
+  };
+  /**
+   * What the provider ANSWERED, read back rather than inferred.
+   */
+  observed: {
+    /**
+     * What the provider already held for this candidate identity BEFORE the act began (ADR-0047 D-D). Absent on a publication recorded before the arm observed before acting.
+     */
+    already_held?: {
+      branch: 'absent' | 'matching' | 'conflicting';
+      pull_request: 'absent' | 'matching' | 'conflicting' | 'unobserved';
+    };
+    remote_ref_sha: string | null;
+    pull_request: {
+      number: number;
+      state: string;
+      url: string;
+    } | null;
+    /**
+     * What the base branch held when the candidate was pushed. Absent on a record written before the observation existed, and an absence is never a zero.
+     */
+    base_branch?: {
+      sha: string | null;
+      contains_base_revision: boolean | null;
+      commits_not_on_base_branch: number | null;
+    };
+  };
+}
+/**
+ * The retired explanation shape, DECODED AND NEVER WRITTEN — the same standing `case-through-0-3.schema.json` and `run-through-0-3.schema.json` have (ADR-0024 D-C). It carries one fused `status` where every version from 0.3.0 carries two facts, `execution` and `verification`, because "how the attempt ended" and "what the declared Checks said" are different questions and one word could not answer both.
+ *
+ * It is the bytes as they shipped, taken from this repository's own history rather than re-derived: 0.1.0 required a `feedback_safety` report from a runtime that implemented no FeedbackGuard, and 0.2.0 made it optional (ADR-0009). `prior_run_id` is declared here because it was declared then; nothing ever emitted it, which is why the current schema could drop it without making a single real document unreadable (ADR-0034 D-O).
+ *
+ * WHY THIS FILE EXISTS AT ALL. An explanation is derived at read time and persisted nowhere, so unlike an event there are no old bytes of it on this machine. There may be old bytes on somebody else's: this is the contract Studio, the CLI and read-only inspection share, and a third party may still hold a document it wrote. Making that document unreadable is what `consolidation-program.md` §7 forbids, and this is the file that stops it.
+ */
+export interface RunExplanationThrough02 {
+  schema_version: '0.1.0' | '0.2.0';
+  signal_id: string;
+  case_id: string;
+  run_id: string;
+  /**
+   * The fused Run status of the first epoch: `running`, `complete`, `failed` or `interrupted`. Decoded into `execution` and `verification` by the same mapping `projection.ts` applies to a first-epoch Run record — `complete` meant the attempt succeeded AND the declared Checks passed, and it is read as both.
+   */
+  status: string;
+  attempt: number;
+  prior_run_id?: string;
+  decision: {
+    id: string;
+    kind: string;
+    status: string;
+    target: {
+      type: string;
+      id: string;
+    };
+    basis: {
+      id: string;
+      version: string;
+    };
+    /**
+     * @minItems 1
+     */
+    scope: [string, ...string[]];
+    requested_by: string;
+    requested_at: string;
+    actor?: string;
+    decided_at?: string;
+    summary: string;
+    reason_code: string;
+  };
+  procedure: {
+    id: string;
+    version: string;
+  };
+  trace_id: string;
+  correlation_id: string;
+  causation_id: string;
+  capture_policy: 'minimal' | 'standard' | 'diagnostic';
+  completion_conditions: {
+    id: string;
+    statement: string;
+    check_ids: string[];
+  }[];
+  timeline: {
+    event_id: string;
+    at: string;
+    kind: string;
+    title: string;
+    detail: string;
+    signal_id: string;
+    case_id: string;
+    run_id: string;
+    procedure_id: string;
+    procedure_version: string;
+    decision_id: string;
+    step_id?: string;
+    check_id?: string;
+    trace_id: string;
+    correlation_id: string;
+    causation_id: string;
+    reason_code?: string;
+  }[];
+  steps: {
+    step_id: string;
+    title: string;
+    executor: string;
+    status: string;
+    action: string;
+    duration_ms?: number;
+    retry?: number;
+    check_id?: string;
+    bounded_output?: string;
+    effect_ids: string[];
+    execution?: {
+      model: {
+        id: string;
+        label: string;
+        cost_relative: number;
+      };
+      effort: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+      selected_by?: 'human' | 'policy' | 'agent-proposed';
+      /**
+       * The Model Catalog version that resolved this execution's channel. Absent on every execution recorded before this field existed; absence is not an error.
+       */
+      catalog_version?: string;
+      escalated?: boolean;
+      justification: string;
+      composed_context?: {
+        recipe_of?: string;
+        objective: string;
+        scope_area_ids: string[];
+        packs: {
+          id: string;
+          layer: 'core' | 'extension' | 'project';
+          summary?: string;
+        }[];
+        included: {
+          type: string;
+          label: string;
+          bytes: number;
+          area_id?: string;
+        }[];
+        excluded: {
+          label: string;
+          reason: string;
+        }[];
+        est_tokens: number;
+        rationale: string;
+      };
+      redaction: {
+        sanitized: true;
+        contains_model_reasoning: false;
+        authored_text: {
+          field: string;
+          authored_by: 'human' | 'system';
+        }[];
+      };
+    };
+  }[];
+  checks: {
+    result_id: string;
+    check_id: string;
+    version: string;
+    name: string;
+    status: string;
+    completion_condition_ids: string[];
+    proof: {
+      id: string;
+      digest: string;
+      availability: string;
+      sanitized: boolean;
+      truncated: boolean;
+    }[];
+    duration_ms: number;
+    reason_code: string;
+    feedback_signal_id?: string;
+  }[];
+  effects: {
+    effect_id: string;
+    type: string;
+    summary: string;
+    reversible: boolean;
+    files?: string[];
+  }[];
+  failures: {
+    code: string;
+    category: string;
+    message: string;
+    retryable: boolean;
+    step_id: string;
+  }[];
+  reason_codes: string[];
+  /**
+   * Optional since 0.2.0. A surface that implements no FeedbackGuard omits this object entirely rather than reporting limits nothing enforces (ADR-0009).
+   */
+  feedback_safety?: {
+    origin_run_id: string;
+    feedback_depth: number;
+    maximum_depth: number;
+    deduplication_window: string;
+    rate_limit: string;
+    circuit_breaker: 'closed' | 'open';
+    mutation_authority: false;
+  };
+  diagnostics: {
+    bundle_available: boolean;
+    required_truth_record_count: number;
+    optional_telemetry_record_count: number;
+    expires_at: string | null;
+    redaction_count: number;
+    truncated_record_count: number;
+    payload_limit_bytes: number;
+    verbosity_changes_truth: false;
+  };
 }

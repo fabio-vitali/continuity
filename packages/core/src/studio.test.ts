@@ -1,3 +1,4 @@
+import type { ProcedureDefinition } from '@continuity/contracts/runtime';
 import { FORBIDDEN_CLAIMS, findForbiddenClaims } from '@continuity/contracts/runtime';
 import { describe, expect, it } from 'vitest';
 
@@ -22,7 +23,7 @@ import {
 } from './application/queries.js';
 import { readState } from './application/context.js';
 import { withReadSession } from './application/read-session.js';
-import { restorableDelegation } from './application/resume-plan.js';
+import { resumeReadiness, type ResumeReadiness } from './application/resume-plan.js';
 import type { ApplicationPorts } from './ports.js';
 import {
   createTestPorts,
@@ -118,35 +119,33 @@ async function gather(ports: ApplicationPorts): Promise<StudioSnapshotInputs> {
           }),
         ),
       ),
-      // The executors each Run's Procedure declares (ADR-0034 D-L). It is read
-      // from the same definitions port `explainRun` already reads the catalog
-      // from, so the port surface below is unchanged.
-      procedureExecutors: new Map(
+      // What a continuation would carry for each Run, decided by the module the
+      // command decides from (ADR-0050 D-H). It reads the projection this
+      // session already built and the same definitions port `explainRun` reads
+      // the catalog from, so the port surface below is unchanged.
+      resumeReadiness: new Map(
         await Promise.all(
-          [...new Set(runs.map((run) => run.procedure))].map(
-            async (key): Promise<[string, readonly string[] | null]> => {
-              const [id, version] = key.split('@');
-              try {
-                const resolved = await ports.definitions.loadProcedure(id ?? '', version ?? '');
-                return [key, resolved.definition.steps.map((step) => step.executor)];
-              } catch {
-                return [key, null];
-              }
-            },
-          ),
-        ),
-      ),
-      // Whether a Run's record holds a delegation step carrying a durable
-      // candidate, decided by the module the command decides from (ADR-0048
-      // D-L). Like the map above, it reads only the projection this session
-      // already built, so the port surface below is unchanged.
-      runsWithRestorableCandidate: new Set(
-        runs
-          .filter((run) => {
+          runs.map(async (run): Promise<[string, ResumeReadiness]> => {
+            const [id, version] = run.procedure.split('@');
+            let procedure: ProcedureDefinition | null = null;
+            try {
+              procedure = (await ports.definitions.loadProcedure(id ?? '', version ?? ''))
+                .definition;
+            } catch {
+              procedure = null;
+            }
             const recorded = state.runs.get(run.runId);
-            return recorded !== undefined && restorableDelegation(recorded) !== null;
-          })
-          .map((run) => run.runId),
+            if (!recorded) return [run.runId, { can: false, why: 'no record' }];
+            return [
+              run.runId,
+              resumeReadiness({
+                run: recorded,
+                owner: state.cases.get(recorded.record.caseId),
+                procedure,
+              }),
+            ];
+          }),
+        ),
       ),
     };
   });

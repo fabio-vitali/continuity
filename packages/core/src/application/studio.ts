@@ -1,5 +1,7 @@
 import type {
   CapturePolicy,
+  DecodedRunExplanation,
+  ProcedureDefinition,
   ProjectProfile,
   StudioActKind,
   StudioCase,
@@ -27,8 +29,9 @@ import type {
 
 import { DECISION_REASON_CODES, type DecisionReasonCode } from './context.js';
 import type { QueryPorts } from '../capabilities.js';
+import { renderDelegationDetails, renderPublicationRows } from '../explanation-text.js';
 import { withReadSession, type ReadSession } from './read-session.js';
-import { restorableDelegation } from './resume-plan.js';
+import { resumeReadiness, type ResumeReadiness } from './resume-plan.js';
 import {
   explainRun,
   inspectCase,
@@ -104,16 +107,6 @@ function maybeStr(source: Json, key: string): string | null {
   return typeof value === 'string' ? value : null;
 }
 
-function num(source: Json, key: string, fallback = 0): number {
-  const value = source[key];
-  return typeof value === 'number' ? value : fallback;
-}
-
-function bool(source: Json, key: string, fallback = false): boolean {
-  const value = source[key];
-  return typeof value === 'boolean' ? value : fallback;
-}
-
 function list(source: Json, key: string): Json[] {
   const value = source[key];
   return Array.isArray(value) ? value.filter(isJson) : [];
@@ -180,6 +173,17 @@ const PUBLISH_CONFIRMED_NOTE =
 const PUBLISH_UNCONFIRMED_NOTE =
   'The provider did not confirm it. A push exiting 0 is a claim, and this Run has no observation ' +
   'behind it.';
+
+/**
+ * Why a publication is shown as one block rather than as three rows: the record
+ * was written before a publish step carried its facts as facts (ADR-0050 D-G).
+ * It is a fact about the record, and it is never a parse that failed.
+ */
+const PUBLISH_PREDATES_TYPED_FACTS = (version: string): string =>
+  `This explanation was written at ${version}, before a publish step carried its facts as ` +
+  'facts. What that version recorded is shown whole, exactly as it was recorded: the three ' +
+  'rows are not reconstructed from it, because reading them back out of a sentence is what ' +
+  'this contract stopped doing.';
 
 const PRODUCT_PROCEDURE_NOTE = 'Product-shipped: it came with this version of Continuity.';
 
@@ -258,31 +262,19 @@ export interface StudioSnapshotInputs {
   /** `inspectCase` results, in the order of `cases`. */
   readonly inspectedCases: readonly Json[];
   /** `explainRun` results, in the order of `runs`. */
-  readonly explainedRuns: readonly Json[];
+  readonly explainedRuns: readonly DecodedRunExplanation[];
   /**
-   * The executors each Run's Procedure **declares**, keyed `id@version`, or
-   * `null` where the definition does not load here (ADR-0034 D-L).
+   * **What a continuation would carry for each Run, or why there would be
+   * nothing to continue** — keyed by Run id, and decided by `resume-plan.ts`
+   * (ADR-0050 D-H).
    *
-   * It is the one input this list gained in increment 26, on the footing
-   * ADR-0032 D-I established for `listAcceptedBriefs`: extend the declared list
-   * rather than reach past it. It exists because rule 15 forbids offering a
-   * resumption the command would refuse, and a Run that died before reaching
-   * its delegation step recorded no delegation step — so the transcript cannot
-   * answer the question and the definition can.
+   * It replaces the two inputs increments 26 and `C09` added — a list of
+   * declared executor **names**, and a set of Runs holding a restorable
+   * candidate — because both were halves of a question this now answers whole.
+   * Rule 15 forbids offering a resumption the command would refuse; the page and
+   * the command run the same code, so it cannot.
    */
-  readonly procedureExecutors: ReadonlyMap<string, readonly string[] | null>;
-  /**
-   * The Runs whose record holds a delegation step carrying a durable candidate,
-   * decided by `resume-plan.ts`'s own predicate (ADR-0048 D-L).
-   *
-   * It is the second input this list gained, on the footing `procedureExecutors`
-   * established: extend the declared list rather than reach past it. It exists
-   * for the same reason that one does — rule 15 forbids offering a resumption
-   * the command would refuse — and it is a fact about the **record**, which is
-   * where ADR-0048 D-D moved the question a continuation of a delegated Run
-   * turns on.
-   */
-  readonly runsWithRestorableCandidate: ReadonlySet<string>;
+  readonly resumeReadiness: ReadonlyMap<string, ResumeReadiness>;
 }
 
 /**
@@ -306,16 +298,25 @@ export function composeStudioSnapshot(inputs: StudioSnapshotInputs): StudioSnaps
     if (spent) publishConfirmedRunIds.add(spent);
   }
 
-  const runs = inputs.runs.map((listed, index) =>
-    composeRun(
-      listed,
-      inputs.explainedRuns[index] ?? {},
-      caseTitles,
-      publishConfirmedRunIds,
-      inputs.procedureExecutors.get(listed.procedure) ?? null,
-      inputs.runsWithRestorableCandidate.has(listed.runId),
-    ),
-  );
+  const runs = inputs.runs.flatMap((listed, index) => {
+    const explanation = inputs.explainedRuns[index];
+    // A Run with no explanation beside it is a caller error, not a page state:
+    // the two lists are built from one another. It is dropped rather than
+    // rendered from an empty object, which is what the untyped composer did.
+    if (!explanation) return [];
+    return [
+      composeRun(
+        listed,
+        explanation,
+        caseTitles,
+        publishConfirmedRunIds,
+        inputs.resumeReadiness.get(listed.runId) ?? {
+          can: false,
+          why: 'This page did not resolve whether it can be continued.',
+        },
+      ),
+    ];
+  });
   const runsByCase = new Map<string, StudioRun[]>();
   for (const run of runs) {
     const bucket = runsByCase.get(run.case_id);
@@ -616,81 +617,74 @@ function caseNextCommand(listed: ListedCase, runs: readonly StudioRun[]): Studio
 
 function composeRun(
   listed: ListedRun,
-  explanation: Json,
+  explanation: DecodedRunExplanation,
   caseTitles: ReadonlyMap<string, string>,
   publishConfirmedRunIds: ReadonlySet<string>,
-  declaredExecutors: readonly string[] | null,
-  restorable: boolean,
+  resumable: ResumeReadiness,
 ): StudioRun {
-  const decisionRecord = obj(explanation, 'decision') ?? {};
-  const procedureRecord = obj(explanation, 'procedure') ?? {};
-  const revisionRecord = obj(explanation, 'source_revision');
-  const diagnosticsRecord = obj(explanation, 'diagnostics') ?? {};
+  const decision = explanation.decision;
+  const revision = explanation.sourceRevision;
 
-  const decision: StudioDecision = {
-    decision_id: str(decisionRecord, 'id'),
-    kind: str(decisionRecord, 'kind'),
-    status: str(decisionRecord, 'status'),
-    scope: strings(decisionRecord, 'scope'),
-    requested_by: str(decisionRecord, 'requested_by'),
-    requested_at: str(decisionRecord, 'requested_at'),
-    actor: str(decisionRecord, 'actor'),
-    decided_at: str(decisionRecord, 'decided_at'),
-    summary: str(decisionRecord, 'summary'),
-    reason_code: str(decisionRecord, 'reason_code'),
-  };
-
-  const sourceRevision: StudioSourceRevision | null = revisionRecord
+  const sourceRevision: StudioSourceRevision | null = revision
     ? {
-        head: maybeStr(revisionRecord, 'head'),
-        dirty: typeof revisionRecord['dirty'] === 'boolean' ? revisionRecord['dirty'] : null,
-        untracked: bool(revisionRecord, 'untracked'),
+        head: 'head' in revision ? revision.head : null,
+        dirty: 'dirty' in revision ? revision.dirty : null,
+        untracked: 'untracked' in revision ? revision.untracked : false,
         note: SOURCE_REVISION_NOTE,
       }
     : null;
 
   const confirmed = publishConfirmedRunIds.has(listed.runId);
-  const steps = list(explanation, 'steps').map((step) => composeStep(step, confirmed));
+  const steps = explanation.steps.map((step) =>
+    composeStep(step, confirmed, explanation.schemaVersion),
+  );
 
   return {
     run_id: listed.runId,
     case_id: listed.caseId,
-    signal_id: str(explanation, 'signal_id'),
+    signal_id: explanation.signalId,
     case_title: caseTitles.get(listed.caseId) ?? listed.caseId,
     attempt: listed.attempt,
     // A resumed Run is a new Run that names the one it continues (rule 15). No
     // view may render it as the same Run.
-    resumes_run_id: maybeStr(explanation, 'resumes_run_id'),
+    resumes_run_id: explanation.resumesRunId ?? null,
     execution: listed.execution,
     verification: listed.verification,
     started_at: listed.startedAt,
-    procedure: { id: str(procedureRecord, 'id'), version: str(procedureRecord, 'version') },
+    procedure: { id: explanation.procedure.id, version: explanation.procedure.version },
     source_revision: sourceRevision,
-    decision,
-    capture_policy: str(explanation, 'capture_policy'),
-    trace_id: str(explanation, 'trace_id'),
-    completion_conditions: list(explanation, 'completion_conditions').map((condition) => ({
-      id: str(condition, 'id'),
-      statement: str(condition, 'statement'),
-      check_ids: strings(condition, 'check_ids'),
+    decision: {
+      decision_id: decision.id,
+      kind: decision.kind,
+      status: decision.status,
+      scope: [...decision.scope],
+      requested_by: decision.requestedBy,
+      requested_at: decision.requestedAt,
+      actor: decision.actor ?? '',
+      decided_at: decision.decidedAt ?? '',
+      summary: decision.summary,
+      reason_code: decision.reasonCode,
+    },
+    capture_policy: explanation.capturePolicy,
+    trace_id: explanation.traceId,
+    completion_conditions: explanation.completionConditions.map((condition) => ({
+      id: condition.id,
+      statement: condition.statement,
+      check_ids: [...condition.checkIds],
     })),
     steps,
-    checks: list(explanation, 'checks').map(composeCheck),
-    effects: list(explanation, 'effects').map(composeEffect),
-    failures: list(explanation, 'failures').map(composeFailure),
-    timeline: list(explanation, 'timeline').map(composeTimelineEntry),
+    checks: explanation.checks.map(composeCheck),
+    effects: explanation.effects.map(composeEffect),
+    failures: explanation.failures.map(composeFailure),
+    timeline: explanation.timeline.map(composeTimelineEntry),
     diagnostics: {
-      required_truth_record_count: num(diagnosticsRecord, 'required_truth_record_count'),
-      optional_telemetry_record_count: num(diagnosticsRecord, 'optional_telemetry_record_count'),
-      redaction_count: num(diagnosticsRecord, 'redaction_count'),
-      truncated_record_count: num(diagnosticsRecord, 'truncated_record_count'),
+      required_truth_record_count: explanation.diagnostics.requiredTruthRecordCount,
+      optional_telemetry_record_count: explanation.diagnostics.optionalTelemetryRecordCount,
+      redaction_count: explanation.diagnostics.redactionCount,
+      truncated_record_count: explanation.diagnostics.truncatedRecordCount,
       verbosity_changes_truth: false,
     },
-    next_command: runNextCommand(
-      listed,
-      procedureRecord,
-      resumeReadiness(explanation, declaredExecutors, restorable),
-    ),
+    next_command: runNextCommand(listed, explanation.procedure, resumable),
   };
 }
 
@@ -704,15 +698,23 @@ function composeRun(
  * own cut, unchanged and with its own trigger: **a resumed Run is a Run, and a
  * Run is work rather than a Decision.** A future session reading "the semantics
  * are real" must not read it as permission.
+ *
+ * **What decides it is `resume-plan.ts` and nothing here** (ADR-0050 D-H). Until
+ * 2026-07-31 this asked only whether the Run was recorded interrupted, which was
+ * wrong in both directions: it offered nothing for a **failed** Run, although
+ * since ADR-0048 D-E a publication that pushed and could not open its pull
+ * request is exactly the failure a continuation answers; and it offered a
+ * continuation for a Run whose Case a later Run had completed, which the command
+ * refuses by name.
  */
 function runNextCommand(
   listed: ListedRun,
-  procedure: Json,
+  procedure: DecodedRunExplanation['procedure'],
   resumable: ResumeReadiness,
 ): StudioNextCommand | null {
-  if (listed.execution !== 'interrupted') return null;
-  const freshAttempt = `continuity run start --case ${listed.caseId} --procedure ${str(procedure, 'id')}@${str(procedure, 'version')}`;
+  const freshAttempt = `continuity run start --case ${listed.caseId} --procedure ${procedure.id}@${procedure.version}`;
   if (!resumable.can) {
+    if (listed.execution !== 'interrupted') return null;
     // Never silence, and never a disabled control: the line is the fresh
     // attempt, and the page says **why this Run cannot be resumed**.
     return {
@@ -730,9 +732,9 @@ function runNextCommand(
     };
   }
   const answers =
-    resumable.carries === 0
+    resumable.replays === 0
       ? ''
-      : `${resumable.carries} recorded ${resumable.carries === 1 ? 'answer' : 'answers'}`;
+      : `${resumable.replays} recorded ${resumable.replays === 1 ? 'answer' : 'answers'}`;
   const candidate = resumable.restores
     ? 'the candidate its delegated worker produced, rebuilt from the durable artifact its record ' +
       'names'
@@ -740,8 +742,11 @@ function runNextCommand(
   const carried = [answers, candidate].filter((part) => part.length > 0).join(', and ');
   return {
     what:
-      'The process that owned this Run exited, and its record holds something a continuation can ' +
-      'carry.',
+      listed.execution === 'interrupted'
+        ? 'The process that owned this Run exited, and its record holds something a continuation ' +
+          'can carry.'
+        : 'This Run failed with its publication unsettled — the branch is on the provider and the ' +
+          'pull request is not. A continuation answers that reason rather than skipping it.',
     command: `continuity run start --resume ${listed.runId}`,
     complete: true,
     note:
@@ -756,164 +761,104 @@ function runNextCommand(
 }
 
 /**
- * Whether an interrupted Run can be continued, decided from the record and from
- * the executors its Procedure declares.
+ * One step, from its typed facts (ADR-0050).
  *
- * The **declared** executors matter rather than the recorded ones: a Run that
- * died before reaching its delegation step recorded no delegation step, and a
- * page that read only what was recorded would offer a resumption the command
- * refuses. Rule 15 forbids exactly that — "resume" is never shown where it is
- * not possible — so the definition is asked, not the transcript.
- *
- * What stays a command-time refusal, and is right to: a digest that moved under
- * the Run, a Case a later Run completed, an ambiguous record. Those are decided
- * against a freshly replayed ledger at the moment of acting, which is where a
- * decision belongs; a page prints a line, and a printed line is a proposal.
+ * `details.kind` selects the rendering, not the free-string `executor` beside
+ * it: until 2026-07-31 this compared `executor === 'publish'` and
+ * `executor === 'delegation'`, which is behaviour inferred from a name the
+ * contract has never constrained.
  */
-interface ResumeReadiness {
-  readonly can: boolean;
-  /** How many recorded answers a continuation would replay. */
-  readonly carries: number;
-  /** Whether it would also restore a delegated candidate from its artifact. */
-  readonly restores?: boolean;
-  readonly why: string;
-}
-
-function resumeReadiness(
-  explanation: Json,
-  declaredExecutors: readonly string[] | null,
-  /**
-   * Whether this Run's record holds a delegation step carrying a candidate —
-   * decided by `resume-plan.ts`, which is the module the *command* decides from
-   * (ADR-0048 D-L). One deciding place, two readers, so a page cannot offer a
-   * resumption the command would refuse.
-   */
-  restorable: boolean,
-) {
-  if (declaredExecutors === null) {
-    return {
-      can: false,
-      carries: 0,
-      why:
-        'Its Procedure does not load here, so nothing can be bound to the version this Run ' +
-        'pinned.',
-    } satisfies ResumeReadiness;
-  }
-  // A continuation restores the tree as the **last** delegation step left it,
-  // and the tree an earlier one left is on no record (ADR-0048 D-D).
-  const delegations = declaredExecutors.filter((executor) => executor === 'delegation').length;
-  if (delegations > 1) {
-    return {
-      can: false,
-      carries: 0,
-      why:
-        `Its Procedure declares ${delegations} delegation steps, and a continuation restores the ` +
-        'tree as the last one left it — so the steps between them would run against a tree they ' +
-        'never saw.',
-    } satisfies ResumeReadiness;
-  }
-  if (delegations === 1 && !restorable) {
-    return {
-      can: false,
-      carries: 0,
-      why:
-        'Its delegation step left no durable candidate on the record, so there is nothing to ' +
-        'restore the workspace from and the delegated work would have to be done again. A ' +
-        'candidate is made durable only when the Procedure publishes and the worker changed ' +
-        'something.',
-    } satisfies ResumeReadiness;
-  }
-  const carries = list(explanation, 'steps').filter(
-    (step) => obj(step, 'execution') !== null,
-  ).length;
-  if (carries === 0 && !restorable) {
-    return {
-      can: false,
-      carries: 0,
-      why:
-        'Nothing on its record can be carried forward: every step it recorded is one a resumed ' +
-        'attempt would redo, so a fresh attempt is the same act.',
-    } satisfies ResumeReadiness;
-  }
-  return { can: true, carries, restores: restorable, why: '' } satisfies ResumeReadiness;
-}
-
-function composeStep(step: Json, publishConfirmed: boolean): StudioStep {
-  const replayed = obj(step, 'replayed_from');
-  const executionRecord = obj(step, 'execution');
-  const executor = str(step, 'executor');
-  const boundedOutput = maybeStr(step, 'bounded_output');
+function composeStep(
+  step: DecodedRunExplanation['steps'][number],
+  publishConfirmed: boolean,
+  version: DecodedRunExplanation['schemaVersion'],
+): StudioStep {
+  const executionRecord = step.execution;
+  const details = step.details;
 
   const execution: StudioStepExecution | null = executionRecord
     ? {
-        model_id: str(obj(executionRecord, 'model') ?? {}, 'id'),
-        model_label: str(obj(executionRecord, 'model') ?? {}, 'label'),
-        effort: str(executionRecord, 'effort'),
-        selected_by: str(executionRecord, 'selected_by'),
-        catalog_version: maybeStr(executionRecord, 'catalog_version'),
-        justification: str(executionRecord, 'justification'),
-        objective: str(obj(executionRecord, 'composed_context') ?? {}, 'objective'),
-        rationale: str(obj(executionRecord, 'composed_context') ?? {}, 'rationale'),
-        est_tokens: num(obj(executionRecord, 'composed_context') ?? {}, 'est_tokens'),
+        model_id: executionRecord.model.id,
+        model_label: executionRecord.model.label,
+        effort: executionRecord.effort,
+        selected_by: executionRecord.selectedBy ?? '',
+        catalog_version: executionRecord.catalogVersion ?? null,
+        justification: executionRecord.justification,
+        objective: executionRecord.composedContext?.objective ?? '',
+        rationale: executionRecord.composedContext?.rationale ?? '',
+        est_tokens: executionRecord.composedContext?.estTokens ?? 0,
         contains_model_reasoning: false,
       }
     : null;
 
   return {
-    step_id: str(step, 'step_id'),
-    title: str(step, 'title'),
-    executor,
-    status: str(step, 'status'),
-    action: str(step, 'action'),
-    duration_ms: num(step, 'duration_ms'),
-    check_id: maybeStr(step, 'check_id'),
-    bounded_output: boundedOutput,
+    step_id: step.stepId,
+    title: step.title,
+    executor: step.executor,
+    status: step.status,
+    action: step.action,
+    duration_ms: step.durationMs ?? 0,
+    check_id: step.checkId ?? null,
+    bounded_output: step.boundedOutput ?? null,
     execution,
-    replayed_from: replayed
+    replayed_from: step.replayedFrom
       ? {
-          run_id: str(replayed, 'run_id'),
-          step_index: num(replayed, 'step_index'),
+          run_id: step.replayedFrom.runId,
+          step_index: step.replayedFrom.stepIndex,
           note: REPLAYED_STEP_NOTE,
         }
       : null,
-    publish:
-      executor === 'publish'
-        ? publishFacts(boundedOutput ?? '', publishConfirmed, maybeStr(step, 'publication_note'))
+    publish: publishFacts(step, publishConfirmed, version),
+    delegation:
+      details?.kind === 'delegation'
+        ? { observations: [...renderDelegationDetails(details)], isolation_note: ISOLATION_NOTE }
         : null,
-    isolation_note: executor === 'delegation' ? ISOLATION_NOTE : null,
+    isolation_note: details?.kind === 'delegation' ? ISOLATION_NOTE : null,
   };
 }
 
 /**
  * A publish step's three facts, kept as three (rule 6).
  *
- * The three lines are the runtime's own rendering, taken apart by their own
- * labels; `confirmed` is **not** read from them — it is derived from whether
- * this Run spent the Case's grant, which is itself derived from an observation
- * the ledger recorded. So the act's success can never read as the
- * observation's, even if the act line says "reported success".
+ * They are **rendered from the typed facts** the explanation carries, by the one
+ * module that holds every sentence this product says about a publication. Until
+ * 2026-07-31 they were read back out of the step's own rendering by their
+ * labels, so a label nobody had declared decided whether two of the three facts
+ * existed at all (ADR-0050).
+ *
+ * `confirmed` is **not** among them: it is derived from whether this Run spent
+ * the Case's grant, which is itself derived from an observation the ledger
+ * recorded. So the act's success can never read as the observation's, even when
+ * the act row says "reported success".
+ *
+ * **The fallback survives, with its reason replaced** (ADR-0050 D-G). A publish
+ * step from a document written before `0.6.0` carries no typed details, and its
+ * recorded rendering is shown **whole** rather than silently emptied — an
+ * unreadable record is a fact about the record, not a licence to invent one. It
+ * now fires on the document's version rather than on a failed match, so it says
+ * something true about *why*. `explainRun` always emits the current version, so
+ * this path is proven by the historical fixtures and unreached in production.
  */
 function publishFacts(
-  boundedOutput: string,
+  step: DecodedRunExplanation['steps'][number],
   confirmed: boolean,
-  baseNote: string | null,
-): StudioPublishFacts {
-  const lines = boundedOutput.split('\n');
-  const pick = (prefix: string) =>
-    lines
-      .find((line) => line.startsWith(prefix))
-      ?.slice(prefix.length)
-      .trim() ?? '';
-  const intent = pick('intent: ');
-  const act = pick('act: ');
-  const observed = pick('observed: ');
+  version: DecodedRunExplanation['schemaVersion'],
+): StudioPublishFacts | null {
+  const details = step.details;
+  if (details !== undefined && details.kind !== 'publish') return null;
+  if (details === undefined && step.executor !== 'publish') return null;
+
+  const rows =
+    details === undefined
+      ? {
+          intent: step.boundedOutput ?? '',
+          act: '',
+          observed: '',
+        }
+      : renderPublicationRows(details);
+
   return {
-    // A publish step whose recorded rendering does not carry the three labels
-    // is shown whole rather than silently emptied: an unreadable record is a
-    // fact about the record, not a licence to invent one.
-    intent: intent === '' ? boundedOutput : intent,
-    act,
-    observed,
+    ...rows,
     confirmed,
     confirmation_note: confirmed ? PUBLISH_CONFIRMED_NOTE : PUBLISH_UNCONFIRMED_NOTE,
     merge_note: PUBLISH_MERGE_NOTE,
@@ -921,58 +866,62 @@ function publishFacts(
     // A fourth **note**, never a fourth row (ADR-0036 D-F). It is the runtime's
     // own sentence, read from the explanation rather than composed here, so
     // this page cannot say something the CLI and the pull request do not.
-    base_note: baseNote,
+    base_note: step.publicationNote ?? null,
+    // Why the rows are what they are, when the record predates typed facts.
+    predates_typed_facts: details === undefined ? PUBLISH_PREDATES_TYPED_FACTS(version) : null,
   };
 }
 
-function composeCheck(check: Json): StudioCheck {
+function composeCheck(check: DecodedRunExplanation['checks'][number]): StudioCheck {
   return {
-    result_id: str(check, 'result_id'),
-    check_id: str(check, 'check_id'),
-    version: str(check, 'version'),
-    name: str(check, 'name'),
-    status: str(check, 'status'),
-    completion_condition_ids: strings(check, 'completion_condition_ids'),
-    proof: list(check, 'proof').map((proof) => ({
-      id: str(proof, 'id'),
-      digest: str(proof, 'digest'),
-      availability: str(proof, 'availability'),
-      sanitized: bool(proof, 'sanitized'),
-      truncated: bool(proof, 'truncated'),
+    result_id: check.resultId,
+    check_id: check.checkId,
+    version: check.version,
+    name: check.name,
+    status: check.status,
+    completion_condition_ids: [...check.completionConditionIds],
+    proof: check.proof.map((proof) => ({
+      id: proof.id,
+      digest: proof.digest,
+      availability: proof.availability,
+      sanitized: proof.sanitized,
+      truncated: proof.truncated,
     })),
-    duration_ms: num(check, 'duration_ms'),
-    reason_code: str(check, 'reason_code'),
+    duration_ms: check.durationMs,
+    reason_code: check.reasonCode,
   };
 }
 
-function composeEffect(effect: Json): StudioEffect {
+function composeEffect(effect: DecodedRunExplanation['effects'][number]): StudioEffect {
   return {
-    effect_id: str(effect, 'effect_id'),
-    type: str(effect, 'type'),
-    summary: str(effect, 'summary'),
-    reversible: bool(effect, 'reversible'),
+    effect_id: effect.effectId,
+    type: effect.type,
+    summary: effect.summary,
+    reversible: effect.reversible,
   };
 }
 
-function composeFailure(failure: Json): StudioFailure {
+function composeFailure(failure: DecodedRunExplanation['failures'][number]): StudioFailure {
   return {
-    code: str(failure, 'code'),
-    category: str(failure, 'category'),
-    message: str(failure, 'message'),
-    retryable: bool(failure, 'retryable'),
-    step_id: str(failure, 'step_id'),
+    code: failure.code,
+    category: failure.category,
+    message: failure.message,
+    retryable: failure.retryable,
+    step_id: failure.stepId,
   };
 }
 
-function composeTimelineEntry(entry: Json): StudioTimelineEntry {
+function composeTimelineEntry(
+  entry: DecodedRunExplanation['timeline'][number],
+): StudioTimelineEntry {
   return {
-    event_id: str(entry, 'event_id'),
-    at: str(entry, 'at'),
-    kind: str(entry, 'kind'),
-    title: str(entry, 'title'),
-    detail: str(entry, 'detail'),
-    step_id: maybeStr(entry, 'step_id'),
-    reason_code: maybeStr(entry, 'reason_code'),
+    event_id: entry.eventId,
+    at: entry.at,
+    kind: entry.kind,
+    title: entry.title,
+    detail: entry.detail,
+    step_id: entry.stepId ?? null,
+    reason_code: entry.reasonCode ?? null,
   };
 }
 
@@ -1018,7 +967,7 @@ export async function buildStudioSnapshot(
   for (const entry of cases) {
     inspectedCases.push(await inspectCase(session, entry.caseId));
   }
-  const explainedRuns: Json[] = [];
+  const explainedRuns: DecodedRunExplanation[] = [];
   for (const run of runs) {
     explainedRuns.push(
       await explainRun(session, run.runId, {
@@ -1028,33 +977,36 @@ export async function buildStudioSnapshot(
     );
   }
 
-  // Which executors each Run's Procedure declares. A definition that no longer
-  // loads is `null` rather than an error: this is a read-only page, and a
-  // drifted or absent definition is a fact about the project it must be able to
-  // show rather than a reason to refuse to render (ADR-0034 D-L).
-  const procedureExecutors = new Map<string, readonly string[] | null>();
+  // Each Run's Procedure as it loads now. A definition that no longer loads is
+  // `null` rather than an error: this is a read-only page, and a drifted or
+  // absent definition is a fact about the project it must be able to show rather
+  // than a reason to refuse to render (ADR-0034 D-L).
+  const definitions = new Map<string, ProcedureDefinition | null>();
   for (const run of runs) {
-    if (procedureExecutors.has(run.procedure)) continue;
+    if (definitions.has(run.procedure)) continue;
     const [id, version] = run.procedure.split('@');
     try {
       const resolved = await ports.definitions.loadProcedure(id ?? '', version ?? '');
-      procedureExecutors.set(
-        run.procedure,
-        resolved.definition.steps.map((step) => step.executor),
-      );
+      definitions.set(run.procedure, resolved.definition);
     } catch {
-      procedureExecutors.set(run.procedure, null);
+      definitions.set(run.procedure, null);
     }
   }
 
-  // One fact per Run, from the module the *command* decides continuation from,
-  // so a printed line and a refusal can never disagree (ADR-0048 D-L).
-  const runsWithRestorableCandidate = new Set<string>();
+  // One answer per Run, **from the module the command decides from**, so a
+  // printed line and a refusal cannot disagree (ADR-0050 D-H).
+  const readiness = new Map<string, ResumeReadiness>();
   for (const run of runs) {
     const recorded = session.state.runs.get(run.runId);
-    if (recorded && restorableDelegation(recorded) !== null) {
-      runsWithRestorableCandidate.add(run.runId);
-    }
+    if (!recorded) continue;
+    readiness.set(
+      run.runId,
+      resumeReadiness({
+        run: recorded,
+        owner: session.state.cases.get(recorded.record.caseId),
+        procedure: definitions.get(run.procedure) ?? null,
+      }),
+    );
   }
 
   return composeStudioSnapshot({
@@ -1074,8 +1026,7 @@ export async function buildStudioSnapshot(
     inspectedSignals,
     inspectedCases,
     explainedRuns,
-    procedureExecutors,
-    runsWithRestorableCandidate,
+    resumeReadiness: readiness,
   });
 }
 

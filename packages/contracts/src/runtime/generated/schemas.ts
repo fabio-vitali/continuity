@@ -2220,12 +2220,408 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
     },
     additionalProperties: false,
   },
+  'run-explanation-through-0-2.schema.json': {
+    $schema: 'https://json-schema.org/draft/2020-12/schema',
+    $id: 'https://continuity.local/schemas/run-explanation-through-0-2.schema.json',
+    title: 'RunExplanationThrough02',
+    description:
+      'The retired explanation shape, DECODED AND NEVER WRITTEN — the same standing `case-through-0-3.schema.json` and `run-through-0-3.schema.json` have (ADR-0024 D-C). It carries one fused `status` where every version from 0.3.0 carries two facts, `execution` and `verification`, because "how the attempt ended" and "what the declared Checks said" are different questions and one word could not answer both.\n\nIt is the bytes as they shipped, taken from this repository\'s own history rather than re-derived: 0.1.0 required a `feedback_safety` report from a runtime that implemented no FeedbackGuard, and 0.2.0 made it optional (ADR-0009). `prior_run_id` is declared here because it was declared then; nothing ever emitted it, which is why the current schema could drop it without making a single real document unreadable (ADR-0034 D-O).\n\nWHY THIS FILE EXISTS AT ALL. An explanation is derived at read time and persisted nowhere, so unlike an event there are no old bytes of it on this machine. There may be old bytes on somebody else\'s: this is the contract Studio, the CLI and read-only inspection share, and a third party may still hold a document it wrote. Making that document unreadable is what `consolidation-program.md` §7 forbids, and this is the file that stops it.',
+    type: 'object',
+    required: [
+      'schema_version',
+      'signal_id',
+      'case_id',
+      'run_id',
+      'status',
+      'attempt',
+      'decision',
+      'procedure',
+      'trace_id',
+      'correlation_id',
+      'causation_id',
+      'capture_policy',
+      'completion_conditions',
+      'timeline',
+      'steps',
+      'checks',
+      'effects',
+      'failures',
+      'reason_codes',
+      'diagnostics',
+    ],
+    properties: {
+      schema_version: { enum: ['0.1.0', '0.2.0'] },
+      signal_id: { type: 'string', minLength: 1 },
+      case_id: { type: 'string', minLength: 1 },
+      run_id: { type: 'string', minLength: 1 },
+      status: {
+        description:
+          'The fused Run status of the first epoch: `running`, `complete`, `failed` or `interrupted`. Decoded into `execution` and `verification` by the same mapping `projection.ts` applies to a first-epoch Run record — `complete` meant the attempt succeeded AND the declared Checks passed, and it is read as both.',
+        type: 'string',
+        minLength: 1,
+      },
+      attempt: { type: 'integer', minimum: 1 },
+      prior_run_id: { type: 'string', minLength: 1 },
+      decision: {
+        type: 'object',
+        required: [
+          'id',
+          'kind',
+          'status',
+          'target',
+          'basis',
+          'scope',
+          'requested_by',
+          'requested_at',
+          'summary',
+          'reason_code',
+        ],
+        properties: {
+          id: { type: 'string' },
+          kind: { type: 'string' },
+          status: { type: 'string' },
+          target: {
+            type: 'object',
+            required: ['type', 'id'],
+            properties: { type: { type: 'string' }, id: { type: 'string' } },
+            additionalProperties: false,
+          },
+          basis: {
+            type: 'object',
+            required: ['id', 'version'],
+            properties: { id: { type: 'string' }, version: { type: 'string' } },
+            additionalProperties: false,
+          },
+          scope: { type: 'array', minItems: 1, items: { type: 'string' } },
+          requested_by: { type: 'string' },
+          requested_at: { type: 'string' },
+          actor: { type: 'string' },
+          decided_at: { type: 'string' },
+          summary: { type: 'string' },
+          reason_code: { type: 'string' },
+        },
+        additionalProperties: false,
+      },
+      procedure: {
+        type: 'object',
+        required: ['id', 'version'],
+        properties: { id: { type: 'string' }, version: { type: 'string' } },
+        additionalProperties: false,
+      },
+      trace_id: { type: 'string', pattern: '^[0-9a-f]{32}$' },
+      correlation_id: { type: 'string', minLength: 1 },
+      causation_id: { type: 'string', minLength: 1 },
+      capture_policy: { enum: ['minimal', 'standard', 'diagnostic'] },
+      completion_conditions: {
+        type: 'array',
+        items: {
+          type: 'object',
+          required: ['id', 'statement', 'check_ids'],
+          properties: {
+            id: { type: 'string' },
+            statement: { type: 'string' },
+            check_ids: { type: 'array', items: { type: 'string' } },
+          },
+          additionalProperties: false,
+        },
+      },
+      timeline: {
+        type: 'array',
+        items: {
+          type: 'object',
+          required: [
+            'event_id',
+            'at',
+            'kind',
+            'title',
+            'detail',
+            'signal_id',
+            'case_id',
+            'run_id',
+            'procedure_id',
+            'procedure_version',
+            'decision_id',
+            'trace_id',
+            'correlation_id',
+            'causation_id',
+          ],
+          properties: {
+            event_id: { type: 'string' },
+            at: { type: 'string' },
+            kind: { type: 'string' },
+            title: { type: 'string' },
+            detail: { type: 'string' },
+            signal_id: { type: 'string' },
+            case_id: { type: 'string' },
+            run_id: { type: 'string' },
+            procedure_id: { type: 'string' },
+            procedure_version: { type: 'string' },
+            decision_id: { type: 'string' },
+            step_id: { type: 'string' },
+            check_id: { type: 'string' },
+            trace_id: { type: 'string' },
+            correlation_id: { type: 'string' },
+            causation_id: { type: 'string' },
+            reason_code: { type: 'string' },
+          },
+          additionalProperties: false,
+        },
+      },
+      steps: {
+        type: 'array',
+        items: {
+          type: 'object',
+          required: ['step_id', 'title', 'executor', 'status', 'action', 'effect_ids'],
+          properties: {
+            step_id: { type: 'string' },
+            title: { type: 'string' },
+            executor: { type: 'string' },
+            status: { type: 'string' },
+            action: { type: 'string' },
+            duration_ms: { type: 'integer', minimum: 0 },
+            retry: { type: 'integer', minimum: 0 },
+            check_id: { type: 'string' },
+            bounded_output: { type: 'string' },
+            effect_ids: { type: 'array', items: { type: 'string' } },
+            execution: {
+              type: 'object',
+              required: ['model', 'effort', 'justification', 'redaction'],
+              properties: {
+                model: {
+                  type: 'object',
+                  required: ['id', 'label', 'cost_relative'],
+                  properties: {
+                    id: { type: 'string' },
+                    label: { type: 'string' },
+                    cost_relative: { type: 'number', minimum: 0 },
+                  },
+                  additionalProperties: false,
+                },
+                effort: { enum: ['low', 'medium', 'high', 'xhigh', 'max'] },
+                selected_by: { enum: ['human', 'policy', 'agent-proposed'] },
+                catalog_version: {
+                  description:
+                    "The Model Catalog version that resolved this execution's channel. Absent on every execution recorded before this field existed; absence is not an error.",
+                  $ref: './common.schema.json#/$defs/semantic_version',
+                },
+                escalated: { type: 'boolean' },
+                justification: { type: 'string' },
+                composed_context: {
+                  type: 'object',
+                  required: [
+                    'objective',
+                    'scope_area_ids',
+                    'packs',
+                    'included',
+                    'excluded',
+                    'est_tokens',
+                    'rationale',
+                  ],
+                  properties: {
+                    recipe_of: { type: 'string' },
+                    objective: { type: 'string' },
+                    scope_area_ids: { type: 'array', items: { type: 'string' } },
+                    packs: {
+                      type: 'array',
+                      items: {
+                        type: 'object',
+                        required: ['id', 'layer'],
+                        properties: {
+                          id: { type: 'string' },
+                          layer: { enum: ['core', 'extension', 'project'] },
+                          summary: { type: 'string' },
+                        },
+                        additionalProperties: false,
+                      },
+                    },
+                    included: {
+                      type: 'array',
+                      items: {
+                        type: 'object',
+                        required: ['type', 'label', 'bytes'],
+                        properties: {
+                          type: { type: 'string' },
+                          label: { type: 'string' },
+                          bytes: { type: 'integer', minimum: 0 },
+                          area_id: { type: 'string' },
+                        },
+                        additionalProperties: false,
+                      },
+                    },
+                    excluded: {
+                      type: 'array',
+                      items: {
+                        type: 'object',
+                        required: ['label', 'reason'],
+                        properties: { label: { type: 'string' }, reason: { type: 'string' } },
+                        additionalProperties: false,
+                      },
+                    },
+                    est_tokens: { type: 'integer', minimum: 0 },
+                    rationale: { type: 'string' },
+                  },
+                  additionalProperties: false,
+                },
+                redaction: {
+                  type: 'object',
+                  required: ['sanitized', 'contains_model_reasoning', 'authored_text'],
+                  properties: {
+                    sanitized: { const: true },
+                    contains_model_reasoning: { const: false },
+                    authored_text: {
+                      type: 'array',
+                      items: {
+                        type: 'object',
+                        required: ['field', 'authored_by'],
+                        properties: {
+                          field: { type: 'string' },
+                          authored_by: { enum: ['human', 'system'] },
+                        },
+                        additionalProperties: false,
+                      },
+                    },
+                  },
+                  additionalProperties: false,
+                },
+              },
+              additionalProperties: false,
+            },
+          },
+          additionalProperties: false,
+        },
+      },
+      checks: {
+        type: 'array',
+        items: {
+          type: 'object',
+          required: [
+            'result_id',
+            'check_id',
+            'version',
+            'name',
+            'status',
+            'completion_condition_ids',
+            'proof',
+            'duration_ms',
+            'reason_code',
+          ],
+          properties: {
+            result_id: { type: 'string' },
+            check_id: { type: 'string' },
+            version: { type: 'string' },
+            name: { type: 'string' },
+            status: { type: 'string' },
+            completion_condition_ids: { type: 'array', items: { type: 'string' } },
+            proof: {
+              type: 'array',
+              items: {
+                type: 'object',
+                required: ['id', 'digest', 'availability', 'sanitized', 'truncated'],
+                properties: {
+                  id: { type: 'string' },
+                  digest: { type: 'string', pattern: '^sha256:[0-9a-f]{64}$' },
+                  availability: { type: 'string' },
+                  sanitized: { type: 'boolean' },
+                  truncated: { type: 'boolean' },
+                },
+                additionalProperties: false,
+              },
+            },
+            duration_ms: { type: 'integer', minimum: 0 },
+            reason_code: { type: 'string' },
+            feedback_signal_id: { type: 'string' },
+          },
+          additionalProperties: false,
+        },
+      },
+      effects: {
+        type: 'array',
+        items: {
+          type: 'object',
+          required: ['effect_id', 'type', 'summary', 'reversible'],
+          properties: {
+            effect_id: { type: 'string' },
+            type: { type: 'string' },
+            summary: { type: 'string' },
+            reversible: { type: 'boolean' },
+            files: { type: 'array', items: { type: 'string' } },
+          },
+          additionalProperties: false,
+        },
+      },
+      failures: {
+        type: 'array',
+        items: {
+          type: 'object',
+          required: ['code', 'category', 'message', 'retryable', 'step_id'],
+          properties: {
+            code: { type: 'string' },
+            category: { type: 'string' },
+            message: { type: 'string' },
+            retryable: { type: 'boolean' },
+            step_id: { type: 'string' },
+          },
+          additionalProperties: false,
+        },
+      },
+      reason_codes: { type: 'array', items: { type: 'string' } },
+      feedback_safety: {
+        description:
+          'Optional since 0.2.0. A surface that implements no FeedbackGuard omits this object entirely rather than reporting limits nothing enforces (ADR-0009).',
+        type: 'object',
+        required: [
+          'origin_run_id',
+          'feedback_depth',
+          'maximum_depth',
+          'deduplication_window',
+          'rate_limit',
+          'circuit_breaker',
+          'mutation_authority',
+        ],
+        properties: {
+          origin_run_id: { type: 'string' },
+          feedback_depth: { type: 'integer', minimum: 0 },
+          maximum_depth: { type: 'integer', minimum: 1 },
+          deduplication_window: { type: 'string' },
+          rate_limit: { type: 'string' },
+          circuit_breaker: { enum: ['closed', 'open'] },
+          mutation_authority: { const: false },
+        },
+        additionalProperties: false,
+      },
+      diagnostics: {
+        type: 'object',
+        required: [
+          'bundle_available',
+          'required_truth_record_count',
+          'optional_telemetry_record_count',
+          'expires_at',
+          'redaction_count',
+          'truncated_record_count',
+          'payload_limit_bytes',
+          'verbosity_changes_truth',
+        ],
+        properties: {
+          bundle_available: { type: 'boolean' },
+          required_truth_record_count: { type: 'integer', minimum: 0 },
+          optional_telemetry_record_count: { type: 'integer', minimum: 0 },
+          expires_at: { type: ['string', 'null'] },
+          redaction_count: { type: 'integer', minimum: 0 },
+          truncated_record_count: { type: 'integer', minimum: 0 },
+          payload_limit_bytes: { type: 'integer', minimum: 1 },
+          verbosity_changes_truth: { const: false },
+        },
+        additionalProperties: false,
+      },
+    },
+    additionalProperties: false,
+  },
   'run-explanation.schema.json': {
     $schema: 'https://json-schema.org/draft/2020-12/schema',
     $id: 'https://continuity.local/schemas/run-explanation.schema.json',
-    title: 'Continuity Run Explanation',
+    title: 'RunExplanation',
     description:
-      'Review-draft shared structured explanation for Studio, CLI, and read-only MCP inspection. 0.4.0 carries durable Run resumption (ADR-0034 D-O): `resumes_run_id` names the interrupted Run this attempt continues, and a step may carry `replayed_from` saying it was not performed here. Both are optional and purely additive; the never-emitted, undescribed Stage-0 `prior_run_id` is replaced by the first of them. 0.5.0 adds one optional string to a step, `publication_note` (ADR-0036 D-F): how much of what a person is being asked to review was verified, derived from the record for every surface that renders a published candidate. It is a note beside the three rows and never a fourth row — a publish step renders three facts, and it still renders three.',
+      "Review-draft shared structured explanation for Studio, CLI, and read-only MCP inspection. 0.4.0 carries durable Run resumption (ADR-0034 D-O): `resumes_run_id` names the interrupted Run this attempt continues, and a step may carry `replayed_from` saying it was not performed here. Both are optional and purely additive; the never-emitted, undescribed Stage-0 `prior_run_id` is replaced by the first of them. 0.5.0 adds one optional string to a step, `publication_note` (ADR-0036 D-F): how much of what a person is being asked to review was verified, derived from the record for every surface that renders a published candidate. It is a note beside the three rows and never a fourth row — a publish step renders three facts, and it still renders three. 0.6.0 adds one optional object to a step, `details` (ADR-0050): the step's own facts, discriminated on `kind`, one variant per executor kind. Until it existed those facts travelled as sentences and one surface read them back out by their labels; a fact now travels as a fact, and prose is what a renderer makes of it. It is purely additive, so every 0.3.0, 0.4.0 and 0.5.0 document is still exactly what it was and still validates here.\n\nWHY `schema_version` IS AN ENUM. From 0.6.0 this schema states what it ACCEPTS, and `CURRENT_RUN_EXPLANATION_VERSION` states what this runtime WRITES — the same separation `event-envelope.schema.json` has always had. Those two sentences were one until 2026-07-31, expressed as a `const`, which meant every version this product had ever emitted became unreadable the moment the next one shipped. The retired shape — one fused `status`, before ADR-0024 D-C split it into two facts — is `run-explanation-through-0-2.schema.json`: decoded, never written.",
     type: 'object',
     required: [
       'schema_version',
@@ -2251,7 +2647,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
       'diagnostics',
     ],
     properties: {
-      schema_version: { const: '0.5.0' },
+      schema_version: { enum: ['0.3.0', '0.4.0', '0.5.0', '0.6.0'] },
       signal_id: { type: 'string', minLength: 1 },
       case_id: { type: 'string', minLength: 1 },
       run_id: { type: 'string', minLength: 1 },
@@ -2411,6 +2807,11 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
               description:
                 "How much of what a person is being asked to review was actually verified (ADR-0036 D-F). Present only on a publish step whose effect was recorded; derived from `publication_result.observed`, stored nowhere, and identical in wording to the paragraph the pull-request body carries. It answers one question — is the diff a reader is shown the change that was verified? — and never states what a provider's page will list, because a pull request pins its own comparison point and renders on its own rules.",
               type: 'string',
+            },
+            details: {
+              description:
+                "This step's own facts, discriminated on `kind` (ADR-0050). Added at 0.6.0 and OPTIONAL: absent means the document was written before typed details existed, which is a fact about the document and never a gap to fill by parsing its prose.\n\n`kind` is the discriminant, and `executor` beside it is not: `executor` is a free string this contract has never constrained, and a surface that switched on it was inferring behaviour from a name. The five variants are the five kinds the compiled plan has (ADR-0045); the frozen `agent` alias reads as `inference` here for the same reason the projection upcasts it — the read model speaks one spelling.\n\nEverything here is derived from the record and is bounded by construction: no field carries a payload, an unbounded list, a raw prompt, a credential, or a byte a worker or a model wrote. The bounded EXTERNAL bytes a step produced stay where they have always been, in `bounded_output`, which is an evidence payload and nothing else.",
+              $ref: '#/$defs/step_details',
             },
             effect_ids: { type: 'array', items: { type: 'string' } },
             execution: {
@@ -2646,6 +3047,273 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
     },
     additionalProperties: false,
     $defs: {
+      step_details: {
+        title: 'RunExplanationStepDetails',
+        description:
+          'The closed set of step details. A sixth member is a product decision — a sixth executor kind — and not an extension point, exactly as `CompiledStep` is closed on the execution side (ADR-0045).',
+        oneOf: [
+          { $ref: '#/$defs/command_details' },
+          { $ref: '#/$defs/delegation_details' },
+          { $ref: '#/$defs/inference_details' },
+          { $ref: '#/$defs/check_details' },
+          { $ref: '#/$defs/publish_details' },
+        ],
+      },
+      command_details: {
+        title: 'RunExplanationCommandDetails',
+        description:
+          'What the reviewed bound command did. `status` beside it says whether the step passed; these say why, and until 0.6.0 the exit code reached a reader only inside a sentence in `failures[]`.',
+        type: 'object',
+        required: ['kind', 'timed_out', 'output_retained'],
+        properties: {
+          kind: { const: 'command' },
+          exit_code: {
+            description:
+              'What the process exited with. `null` when it was killed by a signal or never produced one — an absence stated rather than a zero invented.',
+            type: ['integer', 'null'],
+          },
+          timed_out: {
+            description:
+              'Whether the reviewed timeout for this binding was exceeded. Reviewed bounds are a Profile fact; this is what happened against them.',
+            type: 'boolean',
+          },
+          output_retained: {
+            description:
+              "Whether the evidence store still holds this step's output. Computed from the store as it is now, never rewritten into history: in a fresh clone the payload is absent, and `bounded_output` is then absent too while the recorded Check result stands unchanged.",
+            type: 'boolean',
+          },
+          workspace: {
+            description:
+              "Which tree it ran in. Absent means the consumer's own, which is the ordinary case; `delegated-workspace` means the clone a delegation step left behind.",
+            enum: ['delegated-workspace'],
+          },
+        },
+        additionalProperties: false,
+      },
+      delegation_details: {
+        title: 'RunExplanationDelegationDetails',
+        description:
+          "What the runner OBSERVED of a delegated worker, and none of it is what the worker said about itself. The Brief is system-input and never system-output (ADR-0025 D-B); the worker's own stdout is Proof and is read by nothing. Until 0.6.0 every field here was a sentence in `bounded_output` above the patch, which is exactly the shape that invites a later surface to read it back.",
+        type: 'object',
+        required: ['kind', 'worker_ref', 'brief', 'timed_out', 'workspace', 'diff', 'boundary'],
+        properties: {
+          kind: { const: 'delegation' },
+          worker_ref: {
+            description:
+              'The reviewed bound command the worker ran as. A human accepted the binding and its bounds; nothing here is a path or a command line.',
+            type: 'string',
+            minLength: 1,
+          },
+          brief: {
+            description:
+              'The Brief the worker was given, by identity and by the digest the acceptance pinned. Its text is not here: what was accepted is bytes a person read, and the digest is what binds them.',
+            type: 'object',
+            required: ['brief_id', 'version', 'digest'],
+            properties: {
+              brief_id: { type: 'string' },
+              version: { type: 'string' },
+              digest: { $ref: './common.schema.json#/$defs/sha256_digest' },
+            },
+            additionalProperties: false,
+          },
+          exit_code: {
+            description:
+              'What the worker exited with. An observation, which decided nothing: a Check decides.',
+            type: ['integer', 'null'],
+          },
+          timed_out: { type: 'boolean' },
+          workspace: {
+            description:
+              'The standalone clone the worker ran in, and the one thing this product refuses to overstate about it.',
+            type: 'object',
+            required: ['base_revision', 'isolation'],
+            properties: {
+              base_revision: {
+                description:
+                  "The revision the clone was made from, and the candidate commit's only parent.",
+                type: 'string',
+                pattern: '^[0-9a-f]{40,64}$',
+              },
+              isolation: {
+                description:
+                  "Workspace isolation, and not a security boundary: the worker ran under the operator's own OS user and nothing confined it. A closed value rather than a sentence, so a renderer states the whole qualification and cannot compress it into a chip.",
+                const: 'workspace-not-security',
+              },
+            },
+            additionalProperties: false,
+          },
+          diff: {
+            description:
+              'The shape of the change, as the RUNNER measured it against the revision the clone was made from. The worker was never asked what it changed. The patch itself is the evidence payload in `bounded_output`.',
+            type: 'object',
+            required: ['files_changed', 'insertions', 'deletions', 'paths_truncated'],
+            properties: {
+              files_changed: { type: 'integer', minimum: 0 },
+              insertions: { type: 'integer', minimum: 0 },
+              deletions: { type: 'integer', minimum: 0 },
+              paths_truncated: {
+                description:
+                  'Whether the changed-path list the record carries hit its bound. Stated, so a reader never mistakes a bounded list for a complete one.',
+                type: 'boolean',
+              },
+            },
+            additionalProperties: false,
+          },
+          boundary: {
+            description:
+              "Whether the consumer's own repository was unchanged while the worker ran, and how many paths the observation excluded. Runner-observed, and the Run is failed on it when it is false.",
+            type: 'object',
+            required: ['unchanged', 'excludes'],
+            properties: {
+              unchanged: { type: 'boolean' },
+              excludes: { type: 'integer', minimum: 0 },
+            },
+            additionalProperties: false,
+          },
+        },
+        additionalProperties: false,
+      },
+      inference_details: {
+        title: 'RunExplanationInferenceDetails',
+        description:
+          'What shape the answer was asked for, and whether the answer itself is still retained. The answer is the evidence payload in `bounded_output`; no prompt, no reasoning channel and no model text reaches this object, because none is ever requested or stored.',
+        type: 'object',
+        required: ['kind', 'answer_ref', 'answer_retained'],
+        properties: {
+          kind: { const: 'inference' },
+          answer_ref: {
+            description:
+              'The declared answer shape this step was bound to. A recorded answer that no longer matches it is what refuses a continuation by name, and until 0.6.0 no surface said what the shape was.',
+            type: 'string',
+            minLength: 1,
+          },
+          answer_retained: { type: 'boolean' },
+        },
+        additionalProperties: false,
+      },
+      check_details: {
+        title: 'RunExplanationCheckDetails',
+        description:
+          "The recorded Check result this step produced. The step's `check_id` names WHICH Check; this names WHICH RESULT, and the result is the entry in `checks[]` that carries the Proof.",
+        type: 'object',
+        required: ['kind', 'result_id'],
+        properties: { kind: { const: 'check' }, result_id: { type: 'string', minLength: 1 } },
+        additionalProperties: false,
+      },
+      publish_details: {
+        title: 'RunExplanationPublishDetails',
+        description:
+          "An effect's three facts, kept as three and kept structural (ADR-0029 D-F): what was authorized, what was attempted, and what the provider ANSWERED. It mirrors `event-run-step-completed.schema.json`'s `publication_result`, which is the authoritative copy; this is the explanation's reading of it and is derived from nothing else.\n\nTwo differences from the record, both deliberate. The per-half DURATIONS are not here: a timing is operational telemetry and this plane is explanation, and the step's own `duration_ms` is the one timing an explanation carries. And a publish step carries no `bounded_output` at all — there was never an evidence payload under it, which is precisely why the version before this one used that field to transport these facts as three labelled lines.",
+        type: 'object',
+        required: ['kind', 'intent', 'act', 'observed'],
+        properties: {
+          kind: { const: 'publish' },
+          intent: {
+            description: 'What was authorized and resolved, before anything was attempted.',
+            type: 'object',
+            required: [
+              'decision_id',
+              'grant',
+              'provider',
+              'container',
+              'host',
+              'ref',
+              'base_branch',
+              'diff_digest',
+              'commit',
+            ],
+            properties: {
+              decision_id: { type: 'string' },
+              grant: { type: 'string' },
+              provider: { type: 'string' },
+              container: { type: 'string' },
+              host: { type: 'string' },
+              ref: { type: 'string' },
+              base_branch: { type: 'string' },
+              diff_digest: { type: 'string' },
+              commit: { type: 'string' },
+            },
+            additionalProperties: false,
+          },
+          act: {
+            description:
+              'What was attempted, and how each half ended. An unattempted half carries none of the fields that describe an attempt.',
+            type: 'object',
+            required: ['push', 'pull_request'],
+            properties: {
+              push: {
+                type: 'object',
+                required: ['attempted'],
+                properties: {
+                  attempted: { type: 'boolean' },
+                  refspec: { type: 'string' },
+                  reported_success: {
+                    description:
+                      "What git's exit code claimed. It is a claim; `observed.remote_ref_sha` is the observation.",
+                    type: 'boolean',
+                  },
+                  detail: { type: 'string' },
+                },
+                additionalProperties: false,
+              },
+              pull_request: {
+                type: 'object',
+                required: ['attempted'],
+                properties: {
+                  attempted: { type: 'boolean' },
+                  status: { type: 'integer' },
+                  detail: { type: 'string' },
+                },
+                additionalProperties: false,
+              },
+            },
+            additionalProperties: false,
+          },
+          observed: {
+            description: 'What the provider ANSWERED, read back rather than inferred.',
+            type: 'object',
+            required: ['remote_ref_sha', 'pull_request'],
+            properties: {
+              already_held: {
+                description:
+                  'What the provider already held for this candidate identity BEFORE the act began (ADR-0047 D-D). Absent on a publication recorded before the arm observed before acting.',
+                type: 'object',
+                required: ['branch', 'pull_request'],
+                properties: {
+                  branch: { enum: ['absent', 'matching', 'conflicting'] },
+                  pull_request: { enum: ['absent', 'matching', 'conflicting', 'unobserved'] },
+                },
+                additionalProperties: false,
+              },
+              remote_ref_sha: { type: ['string', 'null'] },
+              pull_request: {
+                type: ['object', 'null'],
+                required: ['number', 'state', 'url'],
+                properties: {
+                  number: { type: 'integer' },
+                  state: { type: 'string' },
+                  url: { type: 'string' },
+                },
+                additionalProperties: false,
+              },
+              base_branch: {
+                description:
+                  'What the base branch held when the candidate was pushed. Absent on a record written before the observation existed, and an absence is never a zero.',
+                type: 'object',
+                required: ['sha', 'contains_base_revision', 'commits_not_on_base_branch'],
+                properties: {
+                  sha: { type: ['string', 'null'] },
+                  contains_base_revision: { type: ['boolean', 'null'] },
+                  commits_not_on_base_branch: { type: ['integer', 'null'] },
+                },
+                additionalProperties: false,
+              },
+            },
+            additionalProperties: false,
+          },
+        },
+        additionalProperties: false,
+      },
       source_revision: {
         title: 'SourceRevision',
         description:

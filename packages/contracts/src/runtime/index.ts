@@ -11,6 +11,11 @@ export { toDomain, toRecord, type Camelize, type SnakeToCamel } from './case-con
 export { decodeEvent, encodeEvent, EVENT_ENVELOPE_SCHEMA } from './event-codec.js';
 export * from './records.js';
 export { INFERENCE_EXECUTORS, isInferenceStep } from './procedure-steps.js';
+export {
+  decodeRunExplanation,
+  RunExplanationVersionError,
+  type DecodedRunExplanation,
+} from './run-explanation.js';
 export { sanitizeText, type SanitizedText, type SanitizeOptions } from './sanitize.js';
 export type * from './studio-snapshot.js';
 export {

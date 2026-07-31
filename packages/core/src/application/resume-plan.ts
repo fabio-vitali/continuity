@@ -92,6 +92,108 @@ export const CONTINUATION_OF: Readonly<Record<ProcedureStep['executor'], Continu
     publish: 'reconciled',
   };
 
+/**
+ * What a continuation would do with each declared step, in order.
+ *
+ * The one thing a **reader** of a Procedure needs from the table, exposed so
+ * that no surface has to filter executor-name strings to answer it (ADR-0050
+ * D-H). `CompiledStep.continuation` carries the same value on the execution
+ * side; this is the same rule read off a definition that has not been compiled,
+ * which is the most a read-only page can ask for.
+ */
+export function continuationDispositions(
+  definition: ProcedureDefinition,
+): readonly ContinuationDisposition[] {
+  return definition.steps.map((step) => CONTINUATION_OF[step.executor]);
+}
+
+/**
+ * Why a continuation is refused, in a closed set (ADR-0050 D-H).
+ *
+ * Every refusal this module raises carries one, by construction: {@link refuse}
+ * takes it as an argument, so a refusal cannot be added without deciding what a
+ * reader is told. The **command** renders it as the long message with the
+ * fresh-attempt line; a **page** renders it as one sentence. One decision, two
+ * renderings, and no page can offer a continuation the command would refuse.
+ */
+export type ResumeRefusal =
+  | 'unknown-run'
+  | 'not-interrupted'
+  | 'case-not-open'
+  | 'definitions-moved'
+  | 'two-delegation-steps'
+  | 'delegation-not-reached'
+  | 'ambiguous-delegation'
+  | 'no-durable-candidate'
+  | 'ambiguous-answer'
+  | 'answer-shape-drifted'
+  | 'execution-missing'
+  | 'nothing-to-carry';
+
+/**
+ * The sentence a **page** shows for each refusal — a total function over the
+ * set, so a new refusal does not compile until somebody writes one.
+ *
+ * They are page sentences and not the command's: a printed line proposes, and
+ * the command re-judges against a freshly replayed ledger at the moment of
+ * acting. Neither says anything the other does not.
+ */
+export const RESUME_REFUSAL_SENTENCES: Readonly<Record<ResumeRefusal, string>> = {
+  'unknown-run': 'It is not on this project’s record.',
+  'not-interrupted':
+    'It is not an interrupted Run, and the one failure a continuation answers rather than skips ' +
+    'is a publication that pushed and could not open its pull request.',
+  'case-not-open':
+    'Its Case is completed, so there is nothing left to continue. A new goal is a new Case.',
+  'definitions-moved':
+    'The definitions it pinned no longer load at the digests it recorded. What was reviewed is ' +
+    'what runs, and that holds across a continuation too.',
+  'two-delegation-steps':
+    'Its Procedure declares two delegation steps, and a continuation restores the tree as the ' +
+    'last one left it — so the steps between them would run against a tree they never saw.',
+  'delegation-not-reached':
+    'It did not reach its delegation step, so there is no candidate on its record and no ' +
+    'workspace to restore.',
+  'ambiguous-delegation':
+    'Its record holds more than one delegation step under one step id, and it does not say which ' +
+    'candidate to restore.',
+  'no-durable-candidate':
+    'Its delegation step left no durable candidate on the record, so there is nothing to restore ' +
+    'the workspace from and the delegated work would have to be done again. A candidate is made ' +
+    'durable only when the Procedure publishes and the worker changed something.',
+  'ambiguous-answer':
+    'Its record holds more than one recorded answer under one step id, and it does not say which ' +
+    'a continuation would carry.',
+  'answer-shape-drifted':
+    'A recorded answer no longer matches the shape its Procedure declares for that step.',
+  'execution-missing':
+    'A recorded answer has no execution beside it, so a continuation could not say how it was ' +
+    'obtained.',
+  'nothing-to-carry':
+    'Nothing on its record can be carried forward: every step it recorded is one a resumed ' +
+    'attempt would redo, so a fresh attempt is the same act.',
+};
+
+/** The key each refusal carries in its `details`, so the two renderings share one decision. */
+const REFUSAL_DETAIL = 'resumeRefusal';
+
+/** Raise a refusal that names, in a closed value, why a continuation is impossible. */
+function refuse(
+  code: ResumeRefusal,
+  message: string,
+  reasonCode: string,
+  details: Readonly<Record<string, string>> = {},
+): UsageError {
+  return new UsageError(message, reasonCode, { ...details, [REFUSAL_DETAIL]: code });
+}
+
+/** The closed code a caught refusal carries, or `null` if it came from somewhere else. */
+function refusalOf(error: unknown): ResumeRefusal | null {
+  if (!(error instanceof UsageError)) return null;
+  const code = error.details[REFUSAL_DETAIL];
+  return code !== undefined && code in RESUME_REFUSAL_SENTENCES ? (code as ResumeRefusal) : null;
+}
+
 /** What an `inference` step recorded: the shape it was asked for, and the answer. */
 type RecordedAnswer = NonNullable<RunStepCompletedData['agentResult']>;
 
@@ -193,7 +295,8 @@ const NOTHING_HAPPENED = 'Nothing ran, and nothing was recorded.';
 export function requireRunToResume(state: ProjectionState, resumeRunId: string): RunState {
   const run = state.runs.get(resumeRunId);
   if (run) return run;
-  throw new UsageError(
+  throw refuse(
+    'unknown-run',
     `No Run with id ${resumeRunId} is on this project’s record, so there is nothing to ` +
       'continue. `continuity list runs` shows every Run this project has recorded, with the ' +
       `attempt number and the outcome of each. ${NOTHING_HAPPENED}`,
@@ -214,7 +317,7 @@ export function requireRunToResume(state: ProjectionState, resumeRunId: string):
 export function assertResumableNow(run: RunState, owner: CaseState | undefined): void {
   const record = run.record;
   if (run.execution !== 'interrupted' && !answeredByContinuation(run)) {
-    throw new UsageError(notInterruptedMessage(run), 'other', {
+    throw refuse('not-interrupted', notInterruptedMessage(run), 'other', {
       runId: record.runId,
       execution: run.execution,
     });
@@ -223,7 +326,8 @@ export function assertResumableNow(run: RunState, owner: CaseState | undefined):
   // later Run may have verified every condition it declares, and re-doing work
   // on a completed Case is authorising nothing.
   if (!owner || owner.lifecycle !== 'open') {
-    throw new UsageError(
+    throw refuse(
+      'case-not-open',
       `Case ${record.caseId} ${owner ? 'is completed' : 'is not on this project’s record'}, so ` +
         'there is nothing left to continue. Run ' +
         `${record.runId} stays in the ledger exactly as it is; a new goal is a new Case. ` +
@@ -296,18 +400,43 @@ export function deriveResumePlan(inputs: ResumePlanInputs): ResumePlan {
   const record = inputs.run.record;
   const restored = resolveRestoredDelegation(inputs.run, inputs.procedure.definition);
   assertDefinitionsUnchanged(record, inputs.procedure.digest, inputs.checkDigests);
+  const replayed = resolveReplayedAnswers(inputs.run, inputs.procedure.definition);
+  assertSomethingToCarry(record, replayed, restored);
 
+  return {
+    resumesRunId: record.runId,
+    caseId: record.caseId,
+    procedureId: record.procedureId,
+    procedureVersion: record.procedureVersion,
+    replayed,
+    restored,
+  };
+}
+
+/**
+ * **Refusals 7 and 5, and the answers a continuation would replay.**
+ *
+ * Lifted out of {@link deriveResumePlan} unchanged (ADR-0050 D-H) so that the
+ * page and the command run the same code rather than two implementations of one
+ * sentence. No refusal's message, reason code or order moved with it.
+ */
+function resolveReplayedAnswers(
+  run: RunState,
+  definition: ProcedureDefinition,
+): ReadonlyMap<string, ReplayedStep> {
+  const record = run.record;
   const replayed = new Map<string, ReplayedStep>();
-  for (const step of inputs.procedure.definition.steps) {
+  for (const step of definition.steps) {
     if (!isInferenceStep(step)) continue;
-    const recorded = inputs.run.steps.filter(
+    const recorded = run.steps.filter(
       (candidate) => candidate.stepId === step.stepId && carriesAnswer(candidate),
     );
     // Refusal 7. More than one recorded answer under one step id is a record
     // that does not say which answer a continuation would carry, and guessing
     // is the one thing a record-derived plan may never do.
     if (recorded.length > 1) {
-      throw new UsageError(
+      throw refuse(
+        'ambiguous-answer',
         `Run ${record.runId} recorded ${recorded.length} inference steps carrying the step id ` +
           `"${step.stepId}". A resumption replays exactly one recorded answer per step, and this ` +
           'record does not say which — so it refuses rather than guessing. Start a fresh ' +
@@ -331,7 +460,8 @@ export function deriveResumePlan(inputs: ResumePlanInputs): ResumePlan {
     // comparison the type system calls impossible is the wrong reason to stop
     // making it.
     if (String(result.answerRef) !== String(step.answerRef)) {
-      throw new UsageError(
+      throw refuse(
+        'answer-shape-drifted',
         `Run ${record.runId} recorded an answer for step "${step.stepId}" under the shape ` +
           `"${result.answerRef}", and ${record.procedureId}@${record.procedureVersion} declares ` +
           `"${step.answerRef}" for it. The record and the definition disagree, which is a fact ` +
@@ -346,7 +476,8 @@ export function deriveResumePlan(inputs: ResumePlanInputs): ResumePlan {
     }
     const validation = validateRecord('agent-answer.schema.json', toRecord<unknown>(result.answer));
     if (!validation.valid) {
-      throw new UsageError(
+      throw refuse(
+        'answer-shape-drifted',
         `Run ${record.runId} recorded an answer for step "${step.stepId}" that no longer matches ` +
           `the declared "${step.answerRef}" shape, so it was not carried. ` +
           new SchemaValidationError('agent-answer.schema.json', validation.errors).message +
@@ -366,27 +497,96 @@ export function deriveResumePlan(inputs: ResumePlanInputs): ResumePlan {
     });
   }
 
-  // Refusal 8. A continuation that carries nothing is a fresh attempt wearing a
-  // better word, and putting `resumes_run_id` on its record would be a claim the
-  // record does not earn.
-  if (replayed.size === 0 && restored.size === 0) {
-    throw new UsageError(
-      'Nothing on this Run’s record can be carried forward: every step it recorded is one a ' +
-        'resumed attempt would redo. A fresh attempt is the same act, and it is the act.\n' +
-        `${freshAttemptLine(record)}\n${NOTHING_HAPPENED}`,
-      'other',
-      { runId: record.runId },
-    );
-  }
+  return replayed;
+}
 
-  return {
-    resumesRunId: record.runId,
-    caseId: record.caseId,
-    procedureId: record.procedureId,
-    procedureVersion: record.procedureVersion,
-    replayed,
-    restored,
-  };
+/**
+ * **Refusal 8.** A continuation that carries nothing is a fresh attempt wearing
+ * a better word, and putting `resumes_run_id` on its record would be a claim the
+ * record does not earn.
+ */
+function assertSomethingToCarry(
+  record: Run,
+  replayed: ReadonlyMap<string, ReplayedStep>,
+  restored: ReadonlyMap<string, RestoredDelegation>,
+): void {
+  if (replayed.size > 0 || restored.size > 0) return;
+  throw refuse(
+    'nothing-to-carry',
+    'Nothing on this Run’s record can be carried forward: every step it recorded is one a ' +
+      'resumed attempt would redo. A fresh attempt is the same act, and it is the act.\n' +
+      `${freshAttemptLine(record)}\n${NOTHING_HAPPENED}`,
+    'other',
+    { runId: record.runId },
+  );
+}
+
+/**
+ * What a continuation would carry, or why there would be nothing to continue —
+ * **the same question the command answers, answered by the same code**
+ * (ADR-0050 D-H).
+ *
+ * A read-only surface may not throw a refusal at a reader, so this returns one.
+ * What it does **not** do is decide anything itself: it runs the command's own
+ * refusals and reports the closed code the caught one carries. Until this
+ * existed, `studio.ts` counted recorded steps with an `execution` and called
+ * that "what a continuation carries", which is not what the command carries —
+ * a record with two answers under one step id, or one whose answer no longer
+ * matches its declared shape, was counted here and refused there.
+ *
+ * **One refusal is deliberately not evaluated**: the digest-drift refusal
+ * (refusal 4) compares the definitions **as they load now**, and a page is a
+ * snapshot of a moment that has already passed. The command re-judges it under
+ * the lock, which is where a judgment about the present belongs, and the page's
+ * own text says the act re-judges.
+ */
+export type ResumeReadiness =
+  | {
+      readonly can: true;
+      /** How many recorded answers a continuation would replay. */
+      readonly replays: number;
+      /** Whether it would also restore a delegated candidate from its artifact. */
+      readonly restores: boolean;
+    }
+  | { readonly can: false; readonly why: string };
+
+/** The Procedure does not load here, so nothing can be bound to the version this Run pinned. */
+const PROCEDURE_DOES_NOT_LOAD =
+  'Its Procedure does not load here, so nothing can be bound to the version this Run pinned.';
+
+/**
+ * A refusal this module raised without a closed code, which
+ * {@link refuse} makes unreachable. It is stated rather than swallowed: a page
+ * that could not say why would otherwise quietly offer the act anyway.
+ */
+const REFUSED_FOR_A_REASON_THIS_PAGE_CANNOT_RESTATE =
+  'The command refuses to continue it, for a reason this page cannot restate. Run it to see the ' +
+  'refusal in full.';
+
+export function resumeReadiness(inputs: {
+  readonly run: RunState;
+  readonly owner: CaseState | undefined;
+  /** The Procedure as it loads now, or `null` where the definition does not load here. */
+  readonly procedure: ProcedureDefinition | null;
+}): ResumeReadiness {
+  const { run, owner, procedure } = inputs;
+  if (procedure === null) return { can: false, why: PROCEDURE_DOES_NOT_LOAD };
+  try {
+    assertResumableNow(run, owner);
+    const restored = resolveRestoredDelegation(run, procedure);
+    const replayed = resolveReplayedAnswers(run, procedure);
+    assertSomethingToCarry(run.record, replayed, restored);
+    return { can: true, replays: replayed.size, restores: restored.size > 0 };
+  } catch (error) {
+    const code = refusalOf(error);
+    return {
+      can: false,
+      why:
+        code === null
+          ? REFUSED_FOR_A_REASON_THIS_PAGE_CANNOT_RESTATE
+          : RESUME_REFUSAL_SENTENCES[code],
+    };
+  }
 }
 
 /**
@@ -410,7 +610,8 @@ function carriesAnswer(step: RunStepCompletedData): boolean {
  * execution the record does not carry cannot be rendered honestly.
  */
 function missingExecution(record: Run, stepId: string): never {
-  throw new UsageError(
+  throw refuse(
+    'execution-missing',
     `Run ${record.runId} recorded an answer for step "${stepId}" with no execution beside it, so ` +
       'a continuation could not say how the answer was obtained. Start a fresh attempt:\n' +
       `${freshAttemptLine(record)}\n${NOTHING_HAPPENED}`,
@@ -464,8 +665,13 @@ function resolveRestoredDelegation(
   const restored = new Map<string, RestoredDelegation>();
   if (declared.length === 0) return restored;
 
-  const refusal = (why: string, details: Record<string, string> = {}): UsageError =>
-    new UsageError(
+  const refusal = (
+    code: ResumeRefusal,
+    why: string,
+    details: Record<string, string> = {},
+  ): UsageError =>
+    refuse(
+      code,
       `Run ${record.runId} cannot be continued. ${why} Start a fresh attempt:\n` +
         `${freshAttemptLine(record)}\n${NOTHING_HAPPENED}`,
       'other',
@@ -474,6 +680,7 @@ function resolveRestoredDelegation(
 
   if (declared.length > 1) {
     throw refusal(
+      'two-delegation-steps',
       `Its Procedure ${record.procedureId}@${record.procedureVersion} declares ` +
         `${declared.length} delegation steps, and a continuation restores the tree as the **last** ` +
         'one left it. The tree an earlier delegation step left is on no record, so the steps ' +
@@ -489,6 +696,7 @@ function resolveRestoredDelegation(
   );
   if (recorded.length === 0) {
     throw refusal(
+      'delegation-not-reached',
       `It did not reach its delegation step ("${step.stepId}"), so there is no candidate on its ` +
         'record and no workspace to restore. A continuation would have to delegate the work ' +
         'again, and that is a fresh attempt wearing a better word.',
@@ -497,6 +705,7 @@ function resolveRestoredDelegation(
   }
   if (recorded.length > 1) {
     throw refusal(
+      'ambiguous-delegation',
       `It recorded ${recorded.length} delegation steps carrying the step id "${step.stepId}". A ` +
         'continuation restores exactly one recorded candidate, and this record does not say ' +
         'which — so it refuses rather than guessing.',
@@ -508,6 +717,7 @@ function resolveRestoredDelegation(
   const candidate = only?.delegationResult?.candidate;
   if (!only || !only.delegationResult || !candidate) {
     throw refusal(
+      'no-durable-candidate',
       `Its delegation step ("${step.stepId}") recorded no durable candidate, so there is nothing ` +
         'to restore the workspace from. A candidate is made — and made durable — only when the ' +
         'Procedure declares a publish step and the delegated worker changed something; either ' +
@@ -542,7 +752,8 @@ function assertDefinitionsUnchanged(
   checkDigests: ReadonlyMap<string, string>,
 ): void {
   if (procedureDigest !== record.procedureDigest) {
-    throw new UsageError(
+    throw refuse(
+      'definitions-moved',
       `Run ${record.runId} pinned ${record.procedureId}@${record.procedureVersion} at digest ` +
         `${record.procedureDigest}, and it now loads at ${procedureDigest}. What was reviewed is ` +
         'what runs, and that holds across a continuation too: a resumed attempt is bound to the ' +
@@ -557,7 +768,8 @@ function assertDefinitionsUnchanged(
     const key = `${pinned.checkId}@${pinned.version}`;
     const loaded = checkDigests.get(key);
     if (loaded === pinned.digest) continue;
-    throw new UsageError(
+    throw refuse(
+      'definitions-moved',
       `Run ${record.runId} pinned Check ${key} at digest ${pinned.digest}, and it now ` +
         `${loaded === undefined ? 'does not resolve at all' : `loads at ${loaded}`}. What was ` +
         'reviewed is what runs, and that holds across a continuation too. Start a fresh attempt, ' +

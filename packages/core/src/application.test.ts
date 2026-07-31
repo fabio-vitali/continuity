@@ -644,38 +644,37 @@ describe('the first `agent` step', () => {
         projectRoot: '/tmp/consumer',
       }),
     );
-    const validation = validateRecord('run-explanation.schema.json', explanation);
+    // The explanation is typed in memory and `snake_case` on the wire; the
+    // schema judges the wire form, which is what a consumer receives (ADR-0050).
+    const validation = validateRecord('run-explanation.schema.json', toRecord(explanation));
     expect(validation, JSON.stringify(validation)).toMatchObject({ valid: true });
 
-    const steps = explanation['steps'] as Record<string, unknown>[];
-    const agentStep = steps.find((step) => step['executor'] === 'inference');
-    expect(agentStep?.['execution']).toMatchObject({
+    const agentStep = explanation.steps.find((step) => step.executor === 'inference');
+    expect(agentStep?.execution).toMatchObject({
       model: {
         id: 'recorded.no-model-invoked',
         label: 'Recorded answer — no model was invoked',
-        cost_relative: 0,
+        costRelative: 0,
       },
       effort: 'low',
-      selected_by: 'policy',
-      redaction: { sanitized: true, contains_model_reasoning: false },
+      selectedBy: 'policy',
+      redaction: { sanitized: true, containsModelReasoning: false },
     });
     // Only system-authored free text is listed. The citations are not: they are
     // quotations from the project's own report, and the grounding Check — not a
     // provenance label — is what guarantees that.
-    const execution = agentStep?.['execution'] as {
-      redaction: { authored_text: { field: string; authored_by: string }[] };
-    };
-    expect(execution.redaction.authored_text.map((entry) => entry.field)).toEqual([
+    const authored = agentStep?.execution?.redaction.authoredText ?? [];
+    expect(authored.map((entry) => entry.field)).toEqual([
       'justification',
       'composed_context.objective',
       'composed_context.rationale',
       'composed_context.included[0].label',
       'composed_context.included[1].label',
     ]);
-    expect(execution.redaction.authored_text.every((entry) => entry.authored_by === 'system')).toBe(
-      true,
-    );
-    expect(agentStep?.['bounded_output']).toContain(TEST_NAME);
+    expect(authored.every((entry) => entry.authoredBy === 'system')).toBe(true);
+    expect(agentStep?.boundedOutput).toContain(TEST_NAME);
+    // The declared answer shape, which no version before 0.6.0 said out loud.
+    expect(agentStep?.details).toMatchObject({ kind: 'inference', answerRetained: true });
   });
 
   it('says a recorded model is unknown rather than inventing one for it', async () => {
@@ -705,16 +704,13 @@ describe('the first `agent` step', () => {
         projectRoot: '/tmp/consumer',
       }),
     );
-    expect(validateRecord('run-explanation.schema.json', explanation)).toEqual({ valid: true });
+    expect(validateRecord('run-explanation.schema.json', toRecord(explanation))).toEqual({
+      valid: true,
+    });
 
-    const steps = explanation['steps'] as Record<string, unknown>[];
-    const model = (
-      steps.find((step) => step['executor'] === 'inference')?.['execution'] as {
-        model: { id: string; label: string };
-      }
-    ).model;
-    expect(model.id).toBe('recorded.no-model-invoked');
-    expect(model.label).toBe("Unknown model (not in this version's catalog)");
+    const model = explanation.steps.find((step) => step.executor === 'inference')?.execution?.model;
+    expect(model?.id).toBe('recorded.no-model-invoked');
+    expect(model?.label).toBe("Unknown model (not in this version's catalog)");
   });
 
   it('hands the grounding Check both the answer and the report, and Proof over both', async () => {
@@ -2837,13 +2833,14 @@ describe('a resumed Run continues the one it names, and carries only a recorded 
       }),
     );
 
-    expect(validateRecord('run-explanation.schema.json', explanation)).toEqual({ valid: true });
-    expect(explanation['schema_version']).toBe('0.5.0');
-    expect(explanation['resumes_run_id']).toBe(priorRunId);
-    const steps = explanation['steps'] as Record<string, unknown>[];
-    const marked = steps.filter((step) => step['replayed_from'] !== undefined);
+    expect(validateRecord('run-explanation.schema.json', toRecord(explanation))).toEqual({
+      valid: true,
+    });
+    expect(explanation.schemaVersion).toBe('0.6.0');
+    expect(explanation.resumesRunId).toBe(priorRunId);
+    const marked = explanation.steps.filter((step) => step.replayedFrom !== undefined);
     expect(marked).toHaveLength(1);
-    expect(marked[0]?.['replayed_from']).toEqual({ run_id: priorRunId, step_index: 2 });
+    expect(marked[0]?.replayedFrom).toEqual({ runId: priorRunId, stepIndex: 2 });
 
     // The Run it continues names no predecessor, and says so by absence.
     const prior = await withReadSession(ports, (session) =>
@@ -2852,13 +2849,13 @@ describe('a resumed Run continues the one it names, and carries only a recorded 
         projectRoot: '/tmp/project',
       }),
     );
-    expect(prior).not.toHaveProperty('resumes_run_id');
+    expect(prior).not.toHaveProperty('resumesRunId');
   });
 });
 
 describe('the structured Run explanation', () => {
   const validate = (explanation: unknown) =>
-    validateRecord('run-explanation.schema.json', explanation);
+    validateRecord('run-explanation.schema.json', toRecord(explanation));
 
   it('validates against the shared contract and omits the guard it does not implement', async () => {
     const ports = await acceptedProject();
@@ -2874,14 +2871,14 @@ describe('the structured Run explanation', () => {
 
     const validation = validate(explanation);
     expect(validation, JSON.stringify(validation)).toMatchObject({ valid: true });
-    expect(explanation['schema_version']).toBe('0.5.0');
+    expect(explanation.schemaVersion).toBe('0.6.0');
     // No FeedbackGuard exists, so no report about one is emitted (ADR-0009).
-    expect(explanation).not.toHaveProperty('feedback_safety');
-    expect(explanation['diagnostics']).toMatchObject({
-      bundle_available: false,
-      expires_at: null,
-      optional_telemetry_record_count: 0,
-      verbosity_changes_truth: false,
+    expect(explanation).not.toHaveProperty('feedbackSafety');
+    expect(explanation.diagnostics).toMatchObject({
+      bundleAvailable: false,
+      expiresAt: null,
+      optionalTelemetryRecordCount: 0,
+      verbosityChangesTruth: false,
     });
   });
 
@@ -2908,11 +2905,15 @@ describe('the structured Run explanation', () => {
 
     const validation = validate(explanation);
     expect(validation, JSON.stringify(validation)).toMatchObject({ valid: true });
-    expect(explanation['reason_codes']).toContain('test-skipped');
-    expect(explanation['reason_codes']).toContain('test-skipped');
-    const checks = explanation['checks'] as { status: string; proof: unknown[] }[];
-    expect(checks[0]?.status).toBe('failed');
-    expect(checks[0]?.proof).toHaveLength(1);
+    expect(explanation.reasonCodes).toContain('test-skipped');
+    expect(explanation.checks[0]?.status).toBe('failed');
+    expect(explanation.checks[0]?.proof).toHaveLength(1);
+    // The step names the result it recorded, and the result carries the Proof.
+    const checkStep = explanation.steps.find((step) => step.executor === 'check');
+    expect(checkStep?.details).toEqual({
+      kind: 'check',
+      resultId: explanation.checks[0]?.resultId,
+    });
   });
 
   it('redacts absolute paths out of the bounded preview', async () => {
@@ -2931,13 +2932,10 @@ describe('the structured Run explanation', () => {
       }),
     );
 
-    const steps = explanation['steps'] as { bounded_output?: string }[];
-    const preview = steps.find((step) => step.bounded_output)?.bounded_output ?? '';
+    const preview = explanation.steps.find((step) => step.boundedOutput)?.boundedOutput ?? '';
     expect(preview).toContain('<project>/src/orders.test.ts');
     expect(preview).not.toContain('/Users/someone');
-    expect(
-      (explanation['diagnostics'] as { redaction_count: number }).redaction_count,
-    ).toBeGreaterThan(0);
+    expect(explanation.diagnostics.redactionCount).toBeGreaterThan(0);
   });
 });
 
@@ -3219,10 +3217,9 @@ describe('the inference surface: brief and submit', () => {
         projectRoot: '/tmp/consumer',
       }),
     );
-    const validation = validateRecord('run-explanation.schema.json', explanation);
+    const validation = validateRecord('run-explanation.schema.json', toRecord(explanation));
     expect(validation, JSON.stringify(validation)).toMatchObject({ valid: true });
-    const steps = explanation['steps'] as Record<string, unknown>[];
-    const agentStep = steps.find((step) => step['executor'] === 'inference');
-    expect(agentStep?.['execution']).toMatchObject({ catalog_version: '1.2.0' });
+    const agentStep = explanation.steps.find((step) => step.executor === 'inference');
+    expect(agentStep?.execution).toMatchObject({ catalogVersion: '1.2.0' });
   });
 });

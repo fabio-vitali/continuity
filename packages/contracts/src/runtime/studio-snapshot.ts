@@ -317,6 +317,28 @@ export interface StudioPublishFacts {
    * zero. It never states what a provider's page will show.
    */
   readonly base_note: string | null;
+  /**
+   * Why the three rows are one block: the explanation was written before a
+   * publish step carried its facts as facts (ADR-0050 D-G). `null` on every
+   * record this product writes now. It is a statement about the record's
+   * **version**, never about a parse that failed — nothing parses.
+   */
+  readonly predates_typed_facts: string | null;
+}
+
+/**
+ * What the runner observed of a delegated worker, as sentences composed from the
+ * step's typed facts (ADR-0050 D-D).
+ *
+ * Until 2026-07-31 these lines were a header the query prepended to the observed
+ * patch inside `bounded_output`, so a page showed them by printing a text blob
+ * it had not composed. They are facts now, and this is a rendering of them.
+ */
+export interface StudioDelegationFacts {
+  /** Each an observation, and each says so. None of them is a verdict. */
+  readonly observations: readonly string[];
+  /** Rule 8: the whole sentence, never a chip reading "isolated". */
+  readonly isolation_note: string;
 }
 
 export interface StudioStepExecution {
@@ -351,6 +373,8 @@ export interface StudioStep {
    */
   readonly replayed_from: StudioReplayedFrom | null;
   readonly publish: StudioPublishFacts | null;
+  /** What the runner observed of a delegated worker. `null` on every other step. */
+  readonly delegation: StudioDelegationFacts | null;
   /** Rule 8: the whole sentence, never a chip reading "isolated". */
   readonly isolation_note: string | null;
 }

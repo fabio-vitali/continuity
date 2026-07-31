@@ -48,6 +48,11 @@ const RECORD_SCHEMAS = [
   'step-execution',
   'model-catalog',
   'recorded-answers',
+  // Not persisted — derived at read time and exchanged (ADR-0050). It is here
+  // for the same reason every other entry is: JSON Schema is the source of
+  // truth, and a hand-written parallel type is what drifts from it.
+  'run-explanation',
+  'run-explanation-through-0-2',
 ];
 
 const typeNameOf = (slug) =>

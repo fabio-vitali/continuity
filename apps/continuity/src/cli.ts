@@ -1068,7 +1068,10 @@ async function dispatch(
             capturePolicy: options.capture,
             projectRoot,
           });
-          deps.stdout(`${JSON.stringify(explanation, null, 2)}\n`);
+          // The explanation is typed and camelCase in memory, and `snake_case`
+          // on the wire — one conversion, at the edge, by the same function
+          // every other exchanged record uses (ADR-0050 D-E).
+          deps.stdout(`${JSON.stringify(toRecord(explanation), null, 2)}\n`);
           return 0;
         }
         const record =

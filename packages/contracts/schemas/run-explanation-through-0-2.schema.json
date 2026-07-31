@@ -1,0 +1,690 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://continuity.local/schemas/run-explanation-through-0-2.schema.json",
+  "title": "RunExplanationThrough02",
+  "description": "The retired explanation shape, DECODED AND NEVER WRITTEN \u2014 the same standing `case-through-0-3.schema.json` and `run-through-0-3.schema.json` have (ADR-0024 D-C). It carries one fused `status` where every version from 0.3.0 carries two facts, `execution` and `verification`, because \"how the attempt ended\" and \"what the declared Checks said\" are different questions and one word could not answer both.\n\nIt is the bytes as they shipped, taken from this repository's own history rather than re-derived: 0.1.0 required a `feedback_safety` report from a runtime that implemented no FeedbackGuard, and 0.2.0 made it optional (ADR-0009). `prior_run_id` is declared here because it was declared then; nothing ever emitted it, which is why the current schema could drop it without making a single real document unreadable (ADR-0034 D-O).\n\nWHY THIS FILE EXISTS AT ALL. An explanation is derived at read time and persisted nowhere, so unlike an event there are no old bytes of it on this machine. There may be old bytes on somebody else's: this is the contract Studio, the CLI and read-only inspection share, and a third party may still hold a document it wrote. Making that document unreadable is what `consolidation-program.md` \u00a77 forbids, and this is the file that stops it.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "signal_id",
+    "case_id",
+    "run_id",
+    "status",
+    "attempt",
+    "decision",
+    "procedure",
+    "trace_id",
+    "correlation_id",
+    "causation_id",
+    "capture_policy",
+    "completion_conditions",
+    "timeline",
+    "steps",
+    "checks",
+    "effects",
+    "failures",
+    "reason_codes",
+    "diagnostics"
+  ],
+  "properties": {
+    "schema_version": {
+      "enum": ["0.1.0", "0.2.0"]
+    },
+    "signal_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "case_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "status": {
+      "description": "The fused Run status of the first epoch: `running`, `complete`, `failed` or `interrupted`. Decoded into `execution` and `verification` by the same mapping `projection.ts` applies to a first-epoch Run record \u2014 `complete` meant the attempt succeeded AND the declared Checks passed, and it is read as both.",
+      "type": "string",
+      "minLength": 1
+    },
+    "attempt": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "prior_run_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "decision": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind",
+        "status",
+        "target",
+        "basis",
+        "scope",
+        "requested_by",
+        "requested_at",
+        "summary",
+        "reason_code"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "target": {
+          "type": "object",
+          "required": ["type", "id"],
+          "properties": {
+            "type": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "basis": {
+          "type": "object",
+          "required": ["id", "version"],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "scope": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        },
+        "requested_by": {
+          "type": "string"
+        },
+        "requested_at": {
+          "type": "string"
+        },
+        "actor": {
+          "type": "string"
+        },
+        "decided_at": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "reason_code": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "procedure": {
+      "type": "object",
+      "required": ["id", "version"],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "trace_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "correlation_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "causation_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "capture_policy": {
+      "enum": ["minimal", "standard", "diagnostic"]
+    },
+    "completion_conditions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "statement", "check_ids"],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "statement": {
+            "type": "string"
+          },
+          "check_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "timeline": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "event_id",
+          "at",
+          "kind",
+          "title",
+          "detail",
+          "signal_id",
+          "case_id",
+          "run_id",
+          "procedure_id",
+          "procedure_version",
+          "decision_id",
+          "trace_id",
+          "correlation_id",
+          "causation_id"
+        ],
+        "properties": {
+          "event_id": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "signal_id": {
+            "type": "string"
+          },
+          "case_id": {
+            "type": "string"
+          },
+          "run_id": {
+            "type": "string"
+          },
+          "procedure_id": {
+            "type": "string"
+          },
+          "procedure_version": {
+            "type": "string"
+          },
+          "decision_id": {
+            "type": "string"
+          },
+          "step_id": {
+            "type": "string"
+          },
+          "check_id": {
+            "type": "string"
+          },
+          "trace_id": {
+            "type": "string"
+          },
+          "correlation_id": {
+            "type": "string"
+          },
+          "causation_id": {
+            "type": "string"
+          },
+          "reason_code": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["step_id", "title", "executor", "status", "action", "effect_ids"],
+        "properties": {
+          "step_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "executor": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "duration_ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "retry": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "check_id": {
+            "type": "string"
+          },
+          "bounded_output": {
+            "type": "string"
+          },
+          "effect_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "execution": {
+            "type": "object",
+            "required": ["model", "effort", "justification", "redaction"],
+            "properties": {
+              "model": {
+                "type": "object",
+                "required": ["id", "label", "cost_relative"],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "cost_relative": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "additionalProperties": false
+              },
+              "effort": {
+                "enum": ["low", "medium", "high", "xhigh", "max"]
+              },
+              "selected_by": {
+                "enum": ["human", "policy", "agent-proposed"]
+              },
+              "catalog_version": {
+                "description": "The Model Catalog version that resolved this execution's channel. Absent on every execution recorded before this field existed; absence is not an error.",
+                "$ref": "./common.schema.json#/$defs/semantic_version"
+              },
+              "escalated": {
+                "type": "boolean"
+              },
+              "justification": {
+                "type": "string"
+              },
+              "composed_context": {
+                "type": "object",
+                "required": [
+                  "objective",
+                  "scope_area_ids",
+                  "packs",
+                  "included",
+                  "excluded",
+                  "est_tokens",
+                  "rationale"
+                ],
+                "properties": {
+                  "recipe_of": {
+                    "type": "string"
+                  },
+                  "objective": {
+                    "type": "string"
+                  },
+                  "scope_area_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "packs": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": ["id", "layer"],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "layer": {
+                          "enum": ["core", "extension", "project"]
+                        },
+                        "summary": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "included": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": ["type", "label", "bytes"],
+                      "properties": {
+                        "type": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "bytes": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "area_id": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "excluded": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": ["label", "reason"],
+                      "properties": {
+                        "label": {
+                          "type": "string"
+                        },
+                        "reason": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "est_tokens": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "rationale": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "redaction": {
+                "type": "object",
+                "required": ["sanitized", "contains_model_reasoning", "authored_text"],
+                "properties": {
+                  "sanitized": {
+                    "const": true
+                  },
+                  "contains_model_reasoning": {
+                    "const": false
+                  },
+                  "authored_text": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": ["field", "authored_by"],
+                      "properties": {
+                        "field": {
+                          "type": "string"
+                        },
+                        "authored_by": {
+                          "enum": ["human", "system"]
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "result_id",
+          "check_id",
+          "version",
+          "name",
+          "status",
+          "completion_condition_ids",
+          "proof",
+          "duration_ms",
+          "reason_code"
+        ],
+        "properties": {
+          "result_id": {
+            "type": "string"
+          },
+          "check_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "completion_condition_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "proof": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "digest", "availability", "sanitized", "truncated"],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "digest": {
+                  "type": "string",
+                  "pattern": "^sha256:[0-9a-f]{64}$"
+                },
+                "availability": {
+                  "type": "string"
+                },
+                "sanitized": {
+                  "type": "boolean"
+                },
+                "truncated": {
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "duration_ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reason_code": {
+            "type": "string"
+          },
+          "feedback_signal_id": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "effects": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["effect_id", "type", "summary", "reversible"],
+        "properties": {
+          "effect_id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "reversible": {
+            "type": "boolean"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "failures": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["code", "category", "message", "retryable", "step_id"],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "retryable": {
+            "type": "boolean"
+          },
+          "step_id": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "reason_codes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "feedback_safety": {
+      "description": "Optional since 0.2.0. A surface that implements no FeedbackGuard omits this object entirely rather than reporting limits nothing enforces (ADR-0009).",
+      "type": "object",
+      "required": [
+        "origin_run_id",
+        "feedback_depth",
+        "maximum_depth",
+        "deduplication_window",
+        "rate_limit",
+        "circuit_breaker",
+        "mutation_authority"
+      ],
+      "properties": {
+        "origin_run_id": {
+          "type": "string"
+        },
+        "feedback_depth": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "maximum_depth": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "deduplication_window": {
+          "type": "string"
+        },
+        "rate_limit": {
+          "type": "string"
+        },
+        "circuit_breaker": {
+          "enum": ["closed", "open"]
+        },
+        "mutation_authority": {
+          "const": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "diagnostics": {
+      "type": "object",
+      "required": [
+        "bundle_available",
+        "required_truth_record_count",
+        "optional_telemetry_record_count",
+        "expires_at",
+        "redaction_count",
+        "truncated_record_count",
+        "payload_limit_bytes",
+        "verbosity_changes_truth"
+      ],
+      "properties": {
+        "bundle_available": {
+          "type": "boolean"
+        },
+        "required_truth_record_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "optional_telemetry_record_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "expires_at": {
+          "type": ["string", "null"]
+        },
+        "redaction_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "truncated_record_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "payload_limit_bytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "verbosity_changes_truth": {
+          "const": false
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,5 +1,19 @@
-import type { CapturePolicy, ModelCatalog, StepExecution } from '@continuity/contracts/runtime';
-import { canonicalJson, sanitizeText, toRecord } from '@continuity/contracts/runtime';
+import type {
+  CapturePolicy,
+  ModelCatalog,
+  PublicationResult,
+  RunExplanation,
+  RunExplanationPublishDetails,
+  RunExplanationStep,
+  RunExplanationStepDetails,
+  StepExecution,
+} from '@continuity/contracts/runtime';
+import {
+  canonicalJson,
+  CURRENT_RUN_EXPLANATION_VERSION,
+  sanitizeText,
+  toRecord,
+} from '@continuity/contracts/runtime';
 
 import { caseAttention } from '../engine.js';
 import { UsageError } from '../errors.js';
@@ -317,7 +331,7 @@ function describeModel(catalog: ModelCatalog, modelId: string) {
     return {
       id: modelId,
       label: "Unknown model (not in this version's catalog)",
-      cost_relative: 0,
+      costRelative: 0,
     };
   }
   return {
@@ -325,7 +339,7 @@ function describeModel(catalog: ModelCatalog, modelId: string) {
     label: model.label,
     // A catalog price tag, never a charge: nothing here is multiplied by
     // anything, and no Run in this version cost money.
-    cost_relative: model.costRelative,
+    costRelative: model.costRelative,
   };
 }
 
@@ -340,17 +354,20 @@ function describeModel(catalog: ModelCatalog, modelId: string) {
  * construction: the port has no concept of a reasoning channel, so there is
  * nothing to strip.
  */
-function stepExecutionExplanation(execution: StepExecution, catalog: ModelCatalog) {
+function stepExecutionExplanation(
+  execution: StepExecution,
+  catalog: ModelCatalog,
+): NonNullable<RunExplanationStep['execution']> {
   const composed = execution.composedContext;
   return {
     model: describeModel(catalog, execution.modelId),
     effort: execution.effort,
-    selected_by: execution.selectedBy,
-    ...(execution.catalogVersion ? { catalog_version: execution.catalogVersion } : {}),
+    selectedBy: execution.selectedBy,
+    ...(execution.catalogVersion ? { catalogVersion: execution.catalogVersion } : {}),
     justification: execution.justification,
-    composed_context: {
+    composedContext: {
       objective: composed.objective,
-      scope_area_ids: [...composed.scopeAreaIds],
+      scopeAreaIds: [...composed.scopeAreaIds],
       packs: composed.packs.map((pack) => ({ id: pack.id, layer: pack.layer })),
       included: composed.included.map((slice) => ({
         type: slice.type,
@@ -358,21 +375,110 @@ function stepExecutionExplanation(execution: StepExecution, catalog: ModelCatalo
         bytes: slice.bytes,
       })),
       excluded: composed.excluded.map((entry) => ({ label: entry.label, reason: entry.reason })),
-      est_tokens: composed.estTokens,
+      estTokens: composed.estTokens,
       rationale: composed.rationale,
     },
     redaction: {
       sanitized: true as const,
-      contains_model_reasoning: false as const,
-      authored_text: [
-        { field: 'justification', authored_by: 'system' },
-        { field: 'composed_context.objective', authored_by: 'system' },
-        { field: 'composed_context.rationale', authored_by: 'system' },
+      containsModelReasoning: false as const,
+      authoredText: [
+        { field: 'justification', authoredBy: 'system' },
+        { field: 'composed_context.objective', authoredBy: 'system' },
+        { field: 'composed_context.rationale', authoredBy: 'system' },
         ...composed.included.map((_slice, index) => ({
           field: `composed_context.included[${index}].label`,
-          authored_by: 'system',
+          authoredBy: 'system' as const,
         })),
       ],
+    },
+  };
+}
+
+/**
+ * A recorded executor no explanation claims.
+ *
+ * It takes `never`, so a sixth kind added to the event schema's executor enum
+ * stops the step loop compiling — the same closed-table property `CompiledStep`
+ * has on the execution side, and the same reason (ADR-0045 D-F). At runtime it
+ * is unreachable, and it refuses rather than returning a step whose facts were
+ * quietly left off.
+ */
+function unexplainedExecutor(executor: never, stepId: string): string {
+  return (
+    `Step "${stepId}" recorded executor "${String(executor)}", which no explanation claims. The ` +
+    'executor set is closed and this is unreachable; the explanation refuses rather than ' +
+    'reporting a step whose own facts it left out.'
+  );
+}
+
+/**
+ * The publication facts as the explanation carries them (ADR-0050 D-C).
+ *
+ * The record is the authoritative copy and this reads it; the two differences
+ * are deliberate and stated in the schema. Per-half **durations** are dropped,
+ * because a timing is operational telemetry and this plane is explanation. And
+ * both `detail` strings — the provider's or git's own message, the only bytes
+ * here that came from outside — pass through `sanitize`, so no absolute path
+ * and no credential reaches a public explanation whatever a provider said.
+ */
+function publicationDetails(
+  facts: PublicationResult,
+  sanitize: (text: string) => string,
+): RunExplanationPublishDetails {
+  const { push, pullRequest } = facts.act;
+  const observed = facts.observed;
+  return {
+    kind: 'publish',
+    intent: {
+      decisionId: facts.intent.decisionId,
+      grant: facts.intent.grant,
+      provider: facts.intent.provider,
+      container: facts.intent.container,
+      host: facts.intent.host,
+      ref: facts.intent.ref,
+      baseBranch: facts.intent.baseBranch,
+      diffDigest: facts.intent.diffDigest,
+      commit: facts.intent.commit,
+    },
+    act: {
+      push: {
+        attempted: push.attempted,
+        ...(push.refspec === undefined ? {} : { refspec: push.refspec }),
+        ...(push.reportedSuccess === undefined ? {} : { reportedSuccess: push.reportedSuccess }),
+        ...(push.detail === undefined ? {} : { detail: sanitize(push.detail) }),
+      },
+      pullRequest: {
+        attempted: pullRequest.attempted,
+        ...(pullRequest.status === undefined ? {} : { status: pullRequest.status }),
+        ...(pullRequest.detail === undefined ? {} : { detail: sanitize(pullRequest.detail) }),
+      },
+    },
+    observed: {
+      ...(observed.alreadyHeld === undefined
+        ? {}
+        : {
+            alreadyHeld: {
+              branch: observed.alreadyHeld.branch,
+              pullRequest: observed.alreadyHeld.pullRequest,
+            },
+          }),
+      remoteRefSha: observed.remoteRefSha,
+      pullRequest: observed.pullRequest
+        ? {
+            number: observed.pullRequest.number,
+            state: observed.pullRequest.state,
+            url: observed.pullRequest.url,
+          }
+        : null,
+      ...(observed.baseBranch === undefined
+        ? {}
+        : {
+            baseBranch: {
+              sha: observed.baseBranch.sha,
+              containsBaseRevision: observed.baseBranch.containsBaseRevision,
+              commitsNotOnBaseBranch: observed.baseBranch.commitsNotOnBaseBranch,
+            },
+          }),
     },
   };
 }
@@ -394,7 +500,7 @@ export async function explainRun(
   session: ReadSession,
   runId: string,
   options: RunExplanationOptions,
-): Promise<Record<string, unknown>> {
+): Promise<RunExplanation> {
   const ports = session.ports;
   const state = session.state;
   const { run, owner } = resolveRun(state, runId);
@@ -412,124 +518,159 @@ export async function explainRun(
   // as unknown rather than resolved into something plausible.
   const catalog = (await ports.definitions.loadModelCatalog()).definition;
 
-  const steps: Record<string, unknown>[] = [];
+  /**
+   * Read one bounded, sanitized evidence payload, or report that the store no
+   * longer holds it. **This is the whole of what `bounded_output` is** (ADR-0050
+   * D-D): bytes that came from outside Continuity and are kept as evidence.
+   * Everything Continuity itself knows travels on `details`.
+   */
+  const boundedEvidence = async (digest: string): Promise<string | undefined> => {
+    const payload = await ports.evidence.read(digest);
+    if (payload === null) return undefined;
+    const sanitized = sanitizeText(payload, {
+      replacements,
+      maxLength: options.boundedOutputChars ?? 2000,
+    });
+    redactionCount += sanitized.redactionCount;
+    return sanitized.text;
+  };
+
+  const steps: RunExplanationStep[] = [];
   /** The revision the clone was made from, carried forward to the publish step. */
   let baseRevision: string | null = null;
   for (const step of run.steps) {
     let boundedOutput: string | undefined;
     let publicationNote: string | undefined;
-    if (step.commandResult) {
-      const payload = await ports.evidence.read(step.commandResult.stdout.digest);
-      if (payload !== null) {
-        const sanitized = sanitizeText(payload, {
-          replacements,
-          maxLength: options.boundedOutputChars ?? 2000,
-        });
-        redactionCount += sanitized.redactionCount;
-        boundedOutput = sanitized.text;
+    let details: RunExplanationStepDetails | undefined;
+
+    // **Discriminated on the recorded executor, and closed.** The event schema
+    // declares exactly five kinds, so the `never` arm below is unreachable and
+    // a sixth would fail to compile here rather than silently produce a step
+    // with no details — the same property `CompiledStep`'s handler table has on
+    // the execution side (ADR-0045).
+    switch (step.executor) {
+      case 'command': {
+        const result = step.commandResult;
+        if (result) {
+          boundedOutput = await boundedEvidence(result.stdout.digest);
+          details = {
+            kind: 'command',
+            exitCode: result.exitCode,
+            timedOut: result.timedOut,
+            outputRetained: boundedOutput !== undefined,
+            ...(step.workspace === 'delegated-workspace' ? { workspace: step.workspace } : {}),
+          };
+        }
+        break;
       }
-    }
-    // A delegation step's bounded output is **Continuity's own observation**,
-    // never the worker's account of its own work: a system-authored header
-    // naming the boundary verdict and the diff's shape, then the observed patch
-    // itself, redacted and bounded exactly as command output is. The worker's
-    // own stdout is Proof in the record and is deliberately not surfaced here —
-    // nothing it printed is read, and putting it where a reader looks for facts
-    // would invite it to be (ADR-0025 D-E).
-    if (step.delegationResult) {
-      const delegation = step.delegationResult;
-      baseRevision = delegation.workspace.baseRevision;
-      const header =
-        `worker "${delegation.workerRef}" against Brief ${delegation.brief.briefId}@` +
-        `${delegation.brief.version} (${delegation.brief.digest}); exited ` +
-        `${delegation.exitCode ?? 'without an exit code'}` +
-        `${delegation.timedOut ? ', timed out' : ''} — an observation, which decided nothing.\n` +
-        `workspace: standalone clone of ${delegation.workspace.baseRevision}, ` +
-        'workspace isolation and not a security boundary.\n' +
-        `runner-observed diff: ${delegation.diff.filesChanged} file(s), ` +
-        `+${delegation.diff.insertions} -${delegation.diff.deletions}` +
-        `${delegation.diff.pathsTruncated ? ' (paths bounded)' : ''}.\n` +
-        `boundary (runner-observed, ${delegation.boundary.excludes} excluded): the consumer ` +
-        `repository was ${delegation.boundary.unchanged ? 'unchanged' : 'CHANGED'} while the ` +
-        `worker ran.\n`;
-      const patch = await ports.evidence.read(delegation.diff.patch.digest);
-      const sanitized = sanitizeText(header + (patch ?? '<the observed diff is not retained>'), {
-        replacements,
-        maxLength: options.boundedOutputChars ?? 2000,
-      });
-      redactionCount += sanitized.redactionCount;
-      boundedOutput = sanitized.text;
-    }
-    // A publish step's bounded output is the effect's three facts, in one
-    // reading (ADR-0029 D-F): what was authorized, what was attempted, and what
-    // the provider **answered**. The record on the step's own event is the
-    // authoritative copy; this is the rendering, inside the unchanged 0.3.0
-    // contract, whose `executor` is a free string and whose steps speak through
-    // `action` and `bounded_output` exactly as a delegation step does.
-    if (step.publicationResult) {
-      const facts = step.publicationResult;
-      // The base branch's sha joins the **observed** row, because that is what
-      // the provider said, and the sentence derived from it is a **note**
-      // beside the row rather than a fourth row (ADR-0036 D-F). Wording rule 6
-      // says a publish step renders three facts, and it still renders three.
-      publicationNote = baseBranchRelationLines({
-        host: facts.intent.host,
-        container: facts.intent.container,
-        baseBranch: facts.intent.baseBranch,
-        // The revision the clone was made from, read off the delegation step
-        // this Run already recorded — never the Run's `source_revision`, which
-        // is a reading taken at a different moment (ADR-0036 D-B).
-        baseRevision: baseRevision ?? facts.intent.commit,
-        observed: facts.observed.baseBranch ?? null,
-      }).join(' ');
-      const summary =
-        `intent: ${facts.intent.ref} at ${facts.intent.host}/${facts.intent.container}, ` +
-        `base ${facts.intent.baseBranch}, from commit ${facts.intent.commit} of the diff ` +
-        `${facts.intent.diffDigest}, under Decision ${facts.intent.decisionId} ` +
-        `(${facts.intent.grant}).\n` +
-        `act: push ${facts.act.push.reportedSuccess ? 'reported success' : 'reported failure'} ` +
-        `(${facts.act.push.refspec})` +
-        `${facts.act.push.detail ? ` — ${facts.act.push.detail}` : ''}; pull request ` +
-        `${
-          facts.act.pullRequest.attempted
-            ? `POST → ${facts.act.pullRequest.status ?? 'no status'}${
-                facts.act.pullRequest.detail ? ` — ${facts.act.pullRequest.detail}` : ''
-              }`
-            : 'not attempted'
-        }.\n` +
-        `observed: the remote reports ${facts.observed.remoteRefSha ?? 'no such ref'}; ` +
-        `${
-          facts.observed.pullRequest
-            ? `pull request #${facts.observed.pullRequest.number} (${facts.observed.pullRequest.state}) ` +
-              `at ${facts.observed.pullRequest.url}`
-            : 'no pull request'
-        }; ` +
-        `${facts.intent.baseBranch} held ${
-          facts.observed.baseBranch === undefined
-            ? 'nothing this record observed'
-            : (facts.observed.baseBranch.sha ?? 'no such ref')
-        } when the candidate was pushed.\n` +
-        'A push exiting 0 is a claim; the read-back is the observation. Nothing was merged, ' +
-        'and Continuity has no way to merge it.';
-      const sanitized = sanitizeText(summary, { replacements, maxLength: 2000 });
-      redactionCount += sanitized.redactionCount;
-      boundedOutput = sanitized.text;
-    }
-    // The answer takes the same bounded, redacted path as command output: it
-    // came from outside the product and is treated that way.
-    if (step.agentResult) {
-      const sanitized = sanitizeText(canonicalJson(toRecord(step.agentResult.answer)), {
-        replacements,
-        maxLength: options.boundedOutputChars ?? 2000,
-      });
-      redactionCount += sanitized.redactionCount;
-      boundedOutput = sanitized.text;
+      // A delegation step's facts are **Continuity's own observation**, never
+      // the worker's account of its own work; its bounded output is the observed
+      // patch and nothing else. The worker's own stdout is Proof in the record
+      // and is deliberately not surfaced here — nothing it printed is read, and
+      // putting it where a reader looks for facts would invite it to be
+      // (ADR-0025 D-E).
+      case 'delegation': {
+        const delegation = step.delegationResult;
+        if (delegation) {
+          baseRevision = delegation.workspace.baseRevision;
+          boundedOutput = await boundedEvidence(delegation.diff.patch.digest);
+          details = {
+            kind: 'delegation',
+            workerRef: delegation.workerRef,
+            brief: {
+              briefId: delegation.brief.briefId,
+              version: delegation.brief.version,
+              digest: delegation.brief.digest,
+            },
+            ...(delegation.exitCode === undefined ? {} : { exitCode: delegation.exitCode }),
+            timedOut: delegation.timedOut,
+            workspace: {
+              baseRevision: delegation.workspace.baseRevision,
+              isolation: 'workspace-not-security',
+            },
+            diff: {
+              filesChanged: delegation.diff.filesChanged,
+              insertions: delegation.diff.insertions,
+              deletions: delegation.diff.deletions,
+              pathsTruncated: delegation.diff.pathsTruncated ?? false,
+            },
+            boundary: {
+              unchanged: delegation.boundary.unchanged,
+              excludes: delegation.boundary.excludes.length,
+            },
+          };
+        }
+        break;
+      }
+      // The answer takes the same bounded, redacted path as command output: it
+      // came from outside the product and is treated that way.
+      case 'inference': {
+        const answered = step.agentResult;
+        if (answered) {
+          const sanitized = sanitizeText(canonicalJson(toRecord(answered.answer)), {
+            replacements,
+            maxLength: options.boundedOutputChars ?? 2000,
+          });
+          redactionCount += sanitized.redactionCount;
+          boundedOutput = sanitized.text;
+          details = {
+            kind: 'inference',
+            answerRef: answered.answerRef,
+            answerRetained: await ports.evidence.has(answered.answerEvidence.digest),
+          };
+        }
+        break;
+      }
+      case 'check': {
+        if (step.checkResultId) details = { kind: 'check', resultId: step.checkResultId };
+        break;
+      }
+      // A publish step's facts are the effect's three, kept as three and kept
+      // structural (ADR-0029 D-F): what was authorized, what was attempted, and
+      // what the provider **answered**. The record on the step's own event is
+      // the authoritative copy and this is the explanation's reading of it.
+      // Until 0.6.0 they travelled as three labelled lines in `bounded_output`,
+      // and one surface read them back out by those labels (ADR-0050).
+      case 'publish': {
+        const facts = step.publicationResult;
+        if (facts) {
+          // The base branch's sha joins the **observed** row, because that is
+          // what the provider said, and the sentence derived from it is a
+          // **note** beside the row rather than a fourth row (ADR-0036 D-F).
+          // Wording rule 6 says a publish step renders three facts, and it
+          // still renders three.
+          publicationNote = baseBranchRelationLines({
+            host: facts.intent.host,
+            container: facts.intent.container,
+            baseBranch: facts.intent.baseBranch,
+            // The revision the clone was made from, read off the delegation
+            // step this Run already recorded — never the Run's
+            // `source_revision`, which is a reading taken at a different
+            // moment (ADR-0036 D-B).
+            baseRevision: baseRevision ?? facts.intent.commit,
+            observed: facts.observed.baseBranch ?? null,
+          }).join(' ');
+          details = publicationDetails(facts, (text) => {
+            const sanitized = sanitizeText(text, { replacements, maxLength: 400 });
+            redactionCount += sanitized.redactionCount;
+            return sanitized.text;
+          });
+        }
+        break;
+      }
+      default:
+        throw new UsageError(unexplainedExecutor(step.executor, step.stepId));
     }
     const action = sanitizeText(step.action, { replacements, maxLength: 400 });
     redactionCount += action.redactionCount;
+    // Which Check this step evaluated, resolved through the result it recorded.
+    // `details.check` names the result; this names the definition.
+    const checkId = step.checkResultId
+      ? run.checkResults.find((result) => result.resultId === step.checkResultId)?.checkId
+      : undefined;
 
     steps.push({
-      step_id: step.stepId,
+      stepId: step.stepId,
       title: step.title,
       executor: step.executor,
       status: step.status,
@@ -537,42 +678,38 @@ export async function explainRun(
         step.workspace === 'delegated-workspace'
           ? `${action.text} (in the delegated workspace)`
           : action.text,
-      duration_ms: step.durationMs,
+      durationMs: step.durationMs,
       // The step was not performed by this Run: its answer came from the named
       // Run's record, at the position it held there (ADR-0034 D-H). Absent on
       // every step this Run actually ran, which is what makes "what ran twice"
       // readable without knowing the resume rules.
       ...(step.replayedFrom
         ? {
-            replayed_from: {
-              run_id: step.replayedFrom.runId,
-              step_index: step.replayedFrom.stepIndex,
+            replayedFrom: {
+              runId: step.replayedFrom.runId,
+              stepIndex: step.replayedFrom.stepIndex,
             },
           }
         : {}),
-      effect_ids: step.effects.map((effect) => effect.effectId),
-      ...(step.checkResultId
-        ? {
-            check_id: run.checkResults.find((result) => result.resultId === step.checkResultId)
-              ?.checkId,
-          }
-        : {}),
+      effectIds: step.effects.map((effect) => effect.effectId),
+      ...(checkId === undefined ? {} : { checkId }),
       ...(step.execution ? { execution: stepExecutionExplanation(step.execution, catalog) } : {}),
-      ...(boundedOutput === undefined ? {} : { bounded_output: boundedOutput }),
+      ...(boundedOutput === undefined ? {} : { boundedOutput }),
       // A note beside the three rows, never a fourth row (ADR-0036 D-F). Every
       // surface that renders a published candidate reads it from here, so the
       // CLI, Studio and the pull request cannot drift into three claims.
-      ...(publicationNote === undefined ? {} : { publication_note: publicationNote }),
+      ...(publicationNote === undefined ? {} : { publicationNote }),
+      ...(details === undefined ? {} : { details }),
     });
   }
 
   // Availability is computed from the store as it is now, never rewritten into
   // history: in a fresh clone the payload is absent, so `inspect` says so while
   // the recorded Check result stands unchanged.
-  const checks: Record<string, unknown>[] = [];
+  const checks: RunExplanation['checks'] = [];
   let truncatedRecordCount = 0;
   for (const result of run.checkResults) {
-    const proof: Record<string, unknown>[] = [];
+    const proof: RunExplanation['checks'][number]['proof'] = [];
     for (const evidence of result.proof) {
       const retained = await ports.evidence.has(evidence.digest);
       if (evidence.truncated) truncatedRecordCount += 1;
@@ -585,26 +722,26 @@ export async function explainRun(
       });
     }
     checks.push({
-      result_id: result.resultId,
-      check_id: result.checkId,
+      resultId: result.resultId,
+      checkId: result.checkId,
       version: result.version,
       name: result.name,
       status: result.status,
-      completion_condition_ids: result.completionConditionIds,
+      completionConditionIds: [...result.completionConditionIds],
       proof,
-      duration_ms: result.durationMs,
-      reason_code: result.reasonCode,
+      durationMs: result.durationMs,
+      reasonCode: result.reasonCode,
     });
   }
 
-  const failures: Record<string, unknown>[] = [];
+  const failures: RunExplanation['failures'] = [];
   if (run.failure) {
     failures.push({
       code: run.failure.reasonCode,
       category: 'executor',
       message: sanitizeText(run.failure.message, { replacements, maxLength: 400 }).text,
       retryable: run.failure.reasonCode === 'step-timeout',
-      step_id: run.failure.stepId ?? '',
+      stepId: run.failure.stepId ?? '',
     });
   }
   for (const step of run.steps) {
@@ -614,7 +751,7 @@ export async function explainRun(
       category: 'executor',
       message: `The declared command exited with code ${step.commandResult?.exitCode ?? 'unknown'}.`,
       retryable: true,
-      step_id: step.stepId,
+      stepId: step.stepId,
     });
   }
 
@@ -625,7 +762,7 @@ export async function explainRun(
       ? event.data.run.runId === runId
       : 'runId' in event.data && event.data.runId === runId,
   );
-  const timeline = runEvents.map((event) => {
+  const timeline: RunExplanation['timeline'] = runEvents.map((event) => {
     const stepId = 'stepId' in event.data ? event.data.stepId : undefined;
     const reasonCode =
       event.type === 'check.evaluated'
@@ -634,28 +771,28 @@ export async function explainRun(
           ? event.data.reasonCode
           : undefined;
     return {
-      event_id: event.eventId,
+      eventId: event.eventId,
       at: event.at,
       kind: event.type,
       title: TIMELINE_TITLES[event.type] ?? event.type,
       detail: describeEvent(event.type, stepId),
-      signal_id: record.signalId,
-      case_id: record.caseId,
-      run_id: runId,
-      procedure_id: record.procedureId,
-      procedure_version: record.procedureVersion,
-      decision_id: record.decisionId,
-      trace_id: event.traceId,
-      correlation_id: event.correlationId,
-      causation_id: event.causationId,
-      ...(stepId === undefined ? {} : { step_id: stepId }),
-      ...(reasonCode === undefined ? {} : { reason_code: reasonCode }),
+      signalId: record.signalId,
+      caseId: record.caseId,
+      runId,
+      procedureId: record.procedureId,
+      procedureVersion: record.procedureVersion,
+      decisionId: record.decisionId,
+      traceId: event.traceId,
+      correlationId: event.correlationId,
+      causationId: event.causationId,
+      ...(stepId === undefined ? {} : { stepId }),
+      ...(reasonCode === undefined ? {} : { reasonCode }),
     };
   });
 
   const reasonCodes = new Set<string>([decision.reasonCode]);
   for (const result of run.checkResults) reasonCodes.add(result.reasonCode);
-  for (const failure of failures) reasonCodes.add(String(failure['code']));
+  for (const failure of failures) reasonCodes.add(failure.code);
   const attention = caseAttention(state, owner.record.caseId);
   if (attention) reasonCodes.add(attention.reasonCode);
   if (owner.completion) reasonCodes.add('checks-passed');
@@ -674,67 +811,67 @@ export async function explainRun(
     // 0.4.0 carries the chain: which Run this attempt continues, and which of
     // its steps were replayed rather than performed (ADR-0034 D-O). 0.5.0 adds
     // one note to a publish step: how much of what a person is being asked to
-    // review was verified (ADR-0036 D-F).
-    schema_version: '0.5.0',
-    signal_id: record.signalId,
-    case_id: record.caseId,
-    run_id: runId,
+    // review was verified (ADR-0036 D-F). 0.6.0 gives every step its own typed
+    // facts, so that no executor or publication fact travels as a sentence and
+    // is read back out of one (ADR-0050).
+    schemaVersion: CURRENT_RUN_EXPLANATION_VERSION,
+    signalId: record.signalId,
+    caseId: record.caseId,
+    runId,
     execution: run.execution,
     verification: run.verification,
-    ...(record.sourceRevision
-      ? { source_revision: toRecord<Record<string, unknown>>(record.sourceRevision) }
-      : {}),
+    ...(record.sourceRevision ? { sourceRevision: record.sourceRevision } : {}),
     attempt: record.attempt,
     // The one hop backwards. A Run without it began from nothing; a reader
     // follows it to the Run this attempt continues, and no further (ADR-0034
     // D-C). It replaces the never-emitted Stage-0 `prior_run_id`.
-    ...(record.resumesRunId === undefined ? {} : { resumes_run_id: record.resumesRunId }),
+    ...(record.resumesRunId === undefined ? {} : { resumesRunId: record.resumesRunId }),
     decision: {
       id: decision.decisionId,
       kind: decision.kind,
       status: decision.status,
-      target: toRecord<Record<string, unknown>>(decision.target),
-      basis: toRecord<Record<string, unknown>>(decision.basis),
-      scope: decision.scope,
-      requested_by: decision.requestedBy,
-      requested_at: decision.requestedAt,
-      actor: decision.actor,
-      decided_at: decision.decidedAt,
+      target: { type: decision.target.type, id: decision.target.id },
+      basis: { id: decision.basis.id, version: decision.basis.version },
+      scope: [...decision.scope],
+      requestedBy: decision.requestedBy,
+      requestedAt: decision.requestedAt,
+      ...(decision.actor === undefined ? {} : { actor: decision.actor }),
+      ...(decision.decidedAt === undefined ? {} : { decidedAt: decision.decidedAt }),
       summary: decision.summary,
-      reason_code: decision.reasonCode,
+      reasonCode: decision.reasonCode,
     },
     procedure: { id: record.procedureId, version: record.procedureVersion },
-    trace_id: record.traceId,
-    correlation_id: record.correlationId,
-    causation_id: record.causationId,
-    capture_policy: options.capturePolicy,
-    completion_conditions: owner.record.completionConditions.map((condition) => ({
+    traceId: record.traceId,
+    correlationId: record.correlationId,
+    causationId: record.causationId,
+    capturePolicy: options.capturePolicy,
+    completionConditions: owner.record.completionConditions.map((condition) => ({
       id: condition.conditionId,
       statement: condition.statement,
-      check_ids: condition.checks.map((check) => check.checkId),
+      checkIds: condition.checks.map((check) => check.checkId),
     })),
     timeline,
     steps,
     checks,
     effects: run.steps.flatMap((step) =>
       step.effects.map((effect) => ({
-        effect_id: effect.effectId,
+        effectId: effect.effectId,
         type: effect.type,
         summary: effect.summary,
         reversible: effect.reversible,
       })),
     ),
     failures,
-    reason_codes: [...reasonCodes],
+    reasonCodes: [...reasonCodes],
     diagnostics: {
-      bundle_available: false,
-      required_truth_record_count: runEvents.length,
-      optional_telemetry_record_count: diagnostics.retainedSpanCount,
-      expires_at: diagnostics.expiresAt,
-      redaction_count: redactionCount,
-      truncated_record_count: truncatedRecordCount,
-      payload_limit_bytes: profile.commands.test.maxOutputBytes,
-      verbosity_changes_truth: false,
+      bundleAvailable: false,
+      requiredTruthRecordCount: runEvents.length,
+      optionalTelemetryRecordCount: diagnostics.retainedSpanCount,
+      expiresAt: diagnostics.expiresAt,
+      redactionCount,
+      truncatedRecordCount,
+      payloadLimitBytes: profile.commands.test.maxOutputBytes,
+      verbosityChangesTruth: false,
     },
   };
 }

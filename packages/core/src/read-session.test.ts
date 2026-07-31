@@ -402,9 +402,8 @@ describe('C03: a command answers from one moment', () => {
 
     // The bound reported is the bound of the Profile this command resolved —
     // never one that arrived while it was answering.
-    const diagnostics = explanation['diagnostics'] as Record<string, unknown>;
-    expect(diagnostics['payload_limit_bytes']).toBe(before.commands.test.maxOutputBytes);
-    expect(diagnostics['payload_limit_bytes']).not.toBe(4096);
+    expect(explanation.diagnostics.payloadLimitBytes).toBe(before.commands.test.maxOutputBytes);
+    expect(explanation.diagnostics.payloadLimitBytes).not.toBe(4096);
   });
 
   /**

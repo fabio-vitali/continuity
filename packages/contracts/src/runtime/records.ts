@@ -42,6 +42,14 @@ import type {
   ProjectProfileProposal as ProjectProfileProposalJson,
   RecordedAnswers as RecordedAnswersJson,
   Run as RunJson,
+  RunExplanation as RunExplanationJson,
+  RunExplanationThrough02 as RunExplanationThrough02Json,
+  RunExplanationStepDetails as RunExplanationStepDetailsJson,
+  RunExplanationCommandDetails as RunExplanationCommandDetailsJson,
+  RunExplanationDelegationDetails as RunExplanationDelegationDetailsJson,
+  RunExplanationInferenceDetails as RunExplanationInferenceDetailsJson,
+  RunExplanationCheckDetails as RunExplanationCheckDetailsJson,
+  RunExplanationPublishDetails as RunExplanationPublishDetailsJson,
   RunThrough03 as RunThrough03Json,
   SourceRevision as SourceRevisionJson,
   RunCompletedData as RunCompletedDataJson,
@@ -97,6 +105,8 @@ export type {
   ProjectProfileProposalJson,
   RecordedAnswersJson,
   RunJson,
+  RunExplanationJson,
+  RunExplanationThrough02Json,
   RunThrough03Json,
   SourceRevisionJson,
   RunCompletedDataJson,
@@ -193,6 +203,49 @@ export type RunExecution = Run['execution'];
 export type RunVerification = Run['verification'];
 /** What a Run ran against: a git revision, or an explicit "not a repository". */
 export type SourceRevision = Camelize<SourceRevisionJson>;
+
+/**
+ * The shared structured explanation of one Run (ADR-0050). Derived at read time
+ * from the ledger and persisted nowhere: it is what Studio, the CLI and
+ * read-only inspection each ask for, so that three surfaces cannot answer the
+ * same question differently.
+ */
+export type RunExplanation = Camelize<RunExplanationJson>;
+/** The retired explanation shape: one fused `status`. Decoded, never written. */
+export type RunExplanationThrough02 = Camelize<RunExplanationThrough02Json>;
+export type RunExplanationStep = RunExplanation['steps'][number];
+/**
+ * A step's own facts, discriminated on `kind` — never on the free-string
+ * `executor` beside it. The set is closed: a sixth member is a sixth executor
+ * kind, which is a product decision and not an extension point.
+ */
+export type RunExplanationStepDetails = Camelize<RunExplanationStepDetailsJson>;
+export type RunExplanationCommandDetails = Camelize<RunExplanationCommandDetailsJson>;
+export type RunExplanationDelegationDetails = Camelize<RunExplanationDelegationDetailsJson>;
+export type RunExplanationInferenceDetails = Camelize<RunExplanationInferenceDetailsJson>;
+export type RunExplanationCheckDetails = Camelize<RunExplanationCheckDetailsJson>;
+export type RunExplanationPublishDetails = Camelize<RunExplanationPublishDetailsJson>;
+/** Every explanation version this schema accepts. `0.1.0` and `0.2.0` are the retired shape. */
+export type RunExplanationVersion =
+  RunExplanationThrough02Json['schema_version'] | RunExplanationJson['schema_version'];
+
+/**
+ * The version every newly written explanation declares, stated apart from what
+ * the schema accepts — the same separation `CURRENT_EVENT_SCHEMA_VERSION` has.
+ * Until 2026-07-31 the two were one `const`, and every version this product had
+ * ever emitted stopped being readable the moment the next one shipped.
+ */
+export const CURRENT_RUN_EXPLANATION_VERSION = '0.6.0' satisfies RunExplanationVersion;
+
+/** Every version that has ever shipped, oldest first. Nothing else is accepted. */
+export const RUN_EXPLANATION_VERSIONS: readonly RunExplanationVersion[] = [
+  '0.1.0',
+  '0.2.0',
+  '0.3.0',
+  '0.4.0',
+  '0.5.0',
+  '0.6.0',
+];
 /** The retired fused enum, readable only on first-epoch records. */
 export type RunStatusThrough03 = RunThrough03['status'];
 export type SignalRecord = Camelize<SignalRecordJson>;
