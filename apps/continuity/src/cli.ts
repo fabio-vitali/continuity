@@ -141,23 +141,35 @@ const HELP = `continuity ${CONTINUITY_VERSION} — observe mode
                                                    names the one it continues: its own id, its own
                                                    attempt number, its own record. The interrupted
                                                    Run stays in the ledger exactly as it is.
-                                                   WHAT IT CARRIES: a recorded answer, and nothing
-                                                   else. An inference step whose answer is on the
-                                                   record is replayed, and no model is invoked for
-                                                   it. WHAT IT RE-RUNS: every command, every time,
-                                                   and every Check, every time — an observation
-                                                   cannot cross a process boundary without becoming
-                                                   a claim about a moment that has passed, so no
-                                                   verification is ever carried. A carried answer is
-                                                   checked against the report THIS Run produced, so
-                                                   a resumption can end worse than a fresh attempt
-                                                   and can never end better than the Checks say.
-                                                   WHAT IT REFUSES, by name and before anything
-                                                   runs: a Procedure that delegates or publishes;
-                                                   a Procedure or Check whose bytes no longer match
-                                                   what that Run pinned; a Run that is not
-                                                   interrupted; a Case that is no longer open; and a
-                                                   Run with nothing on its record to carry.
+                                                   WHAT IT CARRIES: a recorded answer, and a
+                                                   recorded candidate. An inference step whose
+                                                   answer is on the record is replayed and no model
+                                                   is invoked; a delegation step whose candidate is
+                                                   on the record is RESTORED from the durable
+                                                   artifact the record names, and no worker is
+                                                   invoked. WHAT IT RE-RUNS: every command, every
+                                                   time, and every Check, every time — an
+                                                   observation cannot cross a process boundary
+                                                   without becoming a claim about a moment that has
+                                                   passed, so no verification is ever carried. A
+                                                   carried answer is checked against the report THIS
+                                                   Run produced, so a resumption can end worse than
+                                                   a fresh attempt and can never end better than the
+                                                   Checks say. A continued publish step RECONCILES:
+                                                   it observes what the provider already holds under
+                                                   the origin Run's own candidate ref and writes
+                                                   only the half that is missing, so one grant is
+                                                   still one branch. WHAT IT REFUSES, by name and
+                                                   before anything runs: a delegation step whose
+                                                   record names no durable candidate, or whose
+                                                   artifact is gone or altered; a Procedure with two
+                                                   delegation steps; a Procedure or Check whose
+                                                   bytes no longer match what that Run pinned; a Run
+                                                   that is not interrupted, unless it failed because
+                                                   its publication is unsettled — the one failure a
+                                                   continuation answers rather than skips; a Case
+                                                   that is no longer open; and a Run with nothing on
+                                                   its record to carry.
                                                    --resume is alone: the Case and the Procedure
                                                    version come from the resumed Run's own record,
                                                    so --case, --procedure and --diff-out are all

@@ -22,6 +22,7 @@ import {
 } from './application/queries.js';
 import { readState } from './application/context.js';
 import { withReadSession } from './application/read-session.js';
+import { restorableDelegation } from './application/resume-plan.js';
 import type { ApplicationPorts } from './ports.js';
 import {
   createTestPorts,
@@ -134,6 +135,18 @@ async function gather(ports: ApplicationPorts): Promise<StudioSnapshotInputs> {
             },
           ),
         ),
+      ),
+      // Whether a Run's record holds a delegation step carrying a durable
+      // candidate, decided by the module the command decides from (ADR-0048
+      // D-L). Like the map above, it reads only the projection this session
+      // already built, so the port surface below is unchanged.
+      runsWithRestorableCandidate: new Set(
+        runs
+          .filter((run) => {
+            const recorded = state.runs.get(run.runId);
+            return recorded !== undefined && restorableDelegation(recorded) !== null;
+          })
+          .map((run) => run.runId),
       ),
     };
   });

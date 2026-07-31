@@ -28,6 +28,7 @@ import type {
 import { DECISION_REASON_CODES, type DecisionReasonCode } from './context.js';
 import type { ApplicationPorts } from '../ports.js';
 import { withReadSession, type ReadSession } from './read-session.js';
+import { restorableDelegation } from './resume-plan.js';
 import {
   explainRun,
   inspectCase,
@@ -270,6 +271,18 @@ export interface StudioSnapshotInputs {
    * answer the question and the definition can.
    */
   readonly procedureExecutors: ReadonlyMap<string, readonly string[] | null>;
+  /**
+   * The Runs whose record holds a delegation step carrying a durable candidate,
+   * decided by `resume-plan.ts`'s own predicate (ADR-0048 D-L).
+   *
+   * It is the second input this list gained, on the footing `procedureExecutors`
+   * established: extend the declared list rather than reach past it. It exists
+   * for the same reason that one does — rule 15 forbids offering a resumption
+   * the command would refuse — and it is a fact about the **record**, which is
+   * where ADR-0048 D-D moved the question a continuation of a delegated Run
+   * turns on.
+   */
+  readonly runsWithRestorableCandidate: ReadonlySet<string>;
 }
 
 /**
@@ -300,6 +313,7 @@ export function composeStudioSnapshot(inputs: StudioSnapshotInputs): StudioSnaps
       caseTitles,
       publishConfirmedRunIds,
       inputs.procedureExecutors.get(listed.procedure) ?? null,
+      inputs.runsWithRestorableCandidate.has(listed.runId),
     ),
   );
   const runsByCase = new Map<string, StudioRun[]>();
@@ -606,6 +620,7 @@ function composeRun(
   caseTitles: ReadonlyMap<string, string>,
   publishConfirmedRunIds: ReadonlySet<string>,
   declaredExecutors: readonly string[] | null,
+  restorable: boolean,
 ): StudioRun {
   const decisionRecord = obj(explanation, 'decision') ?? {};
   const procedureRecord = obj(explanation, 'procedure') ?? {};
@@ -674,7 +689,7 @@ function composeRun(
     next_command: runNextCommand(
       listed,
       procedureRecord,
-      resumeReadiness(explanation, declaredExecutors),
+      resumeReadiness(explanation, declaredExecutors, restorable),
     ),
   };
 }
@@ -714,6 +729,15 @@ function runNextCommand(
       printed_only_note: RUN_START_PRINTED_ONLY_NOTE,
     };
   }
+  const answers =
+    resumable.carries === 0
+      ? ''
+      : `${resumable.carries} recorded ${resumable.carries === 1 ? 'answer' : 'answers'}`;
+  const candidate = resumable.restores
+    ? 'the candidate its delegated worker produced, rebuilt from the durable artifact its record ' +
+      'names'
+    : '';
+  const carried = [answers, candidate].filter((part) => part.length > 0).join(', and ');
   return {
     what:
       'The process that owned this Run exited, and its record holds something a continuation can ' +
@@ -721,11 +745,10 @@ function runNextCommand(
     command: `continuity run start --resume ${listed.runId}`,
     complete: true,
     note:
-      `This starts a NEW Run that names this one. It carries ${resumable.carries} recorded ` +
-      `${resumable.carries === 1 ? 'answer' : 'answers'} and nothing else; every command is ` +
-      're-run and every Check is re-evaluated, so no verification is carried across. The Case ' +
-      'and the Procedure version come from this Run’s own record, and it runs under the Case’s ' +
-      'latest Decision. A fresh attempt is still available, and redoes everything:\n' +
+      `This starts a NEW Run that names this one. It carries ${carried} and nothing else; every ` +
+      'command is re-run and every Check is re-evaluated, so no verification is carried across. ' +
+      'The Case and the Procedure version come from this Run’s own record, and it runs under the ' +
+      'Case’s latest Decision. A fresh attempt is still available, and redoes everything:\n' +
       `  ${freshAttempt}`,
     act: null,
     printed_only_note: RUN_START_PRINTED_ONLY_NOTE,
@@ -749,11 +772,24 @@ function runNextCommand(
  */
 interface ResumeReadiness {
   readonly can: boolean;
+  /** How many recorded answers a continuation would replay. */
   readonly carries: number;
+  /** Whether it would also restore a delegated candidate from its artifact. */
+  readonly restores?: boolean;
   readonly why: string;
 }
 
-function resumeReadiness(explanation: Json, declaredExecutors: readonly string[] | null) {
+function resumeReadiness(
+  explanation: Json,
+  declaredExecutors: readonly string[] | null,
+  /**
+   * Whether this Run's record holds a delegation step carrying a candidate —
+   * decided by `resume-plan.ts`, which is the module the *command* decides from
+   * (ADR-0048 D-L). One deciding place, two readers, so a page cannot offer a
+   * resumption the command would refuse.
+   */
+  restorable: boolean,
+) {
   if (declaredExecutors === null) {
     return {
       can: false,
@@ -763,23 +799,34 @@ function resumeReadiness(explanation: Json, declaredExecutors: readonly string[]
         'pinned.',
     } satisfies ResumeReadiness;
   }
-  const unresumable = declaredExecutors.find(
-    (executor) => executor === 'delegation' || executor === 'publish',
-  );
-  if (unresumable) {
+  // A continuation restores the tree as the **last** delegation step left it,
+  // and the tree an earlier one left is on no record (ADR-0048 D-D).
+  const delegations = declaredExecutors.filter((executor) => executor === 'delegation').length;
+  if (delegations > 1) {
     return {
       can: false,
       carries: 0,
       why:
-        `Its Procedure declares a ${unresumable} step, and a continuation cannot carry one: the ` +
-        'standalone clone a delegated Run works in is destroyed when the Run ends, and ' +
-        'publishing is an effect outside this machine under a permission an observation spends.',
+        `Its Procedure declares ${delegations} delegation steps, and a continuation restores the ` +
+        'tree as the last one left it — so the steps between them would run against a tree they ' +
+        'never saw.',
+    } satisfies ResumeReadiness;
+  }
+  if (delegations === 1 && !restorable) {
+    return {
+      can: false,
+      carries: 0,
+      why:
+        'Its delegation step left no durable candidate on the record, so there is nothing to ' +
+        'restore the workspace from and the delegated work would have to be done again. A ' +
+        'candidate is made durable only when the Procedure publishes and the worker changed ' +
+        'something.',
     } satisfies ResumeReadiness;
   }
   const carries = list(explanation, 'steps').filter(
     (step) => obj(step, 'execution') !== null,
   ).length;
-  if (carries === 0) {
+  if (carries === 0 && !restorable) {
     return {
       can: false,
       carries: 0,
@@ -788,7 +835,7 @@ function resumeReadiness(explanation: Json, declaredExecutors: readonly string[]
         'attempt would redo, so a fresh attempt is the same act.',
     } satisfies ResumeReadiness;
   }
-  return { can: true, carries, why: '' } satisfies ResumeReadiness;
+  return { can: true, carries, restores: restorable, why: '' } satisfies ResumeReadiness;
 }
 
 function composeStep(step: Json, publishConfirmed: boolean): StudioStep {
@@ -1000,6 +1047,16 @@ export async function buildStudioSnapshot(
     }
   }
 
+  // One fact per Run, from the module the *command* decides continuation from,
+  // so a printed line and a refusal can never disagree (ADR-0048 D-L).
+  const runsWithRestorableCandidate = new Set<string>();
+  for (const run of runs) {
+    const recorded = session.state.runs.get(run.runId);
+    if (recorded && restorableDelegation(recorded) !== null) {
+      runsWithRestorableCandidate.add(run.runId);
+    }
+  }
+
   return composeStudioSnapshot({
     generatedAt: ports.clock.now(),
     continuityVersion: options.continuityVersion,
@@ -1018,6 +1075,7 @@ export async function buildStudioSnapshot(
     inspectedCases,
     explainedRuns,
     procedureExecutors,
+    runsWithRestorableCandidate,
   });
 }
 

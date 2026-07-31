@@ -418,15 +418,19 @@ export function parseArguments(
             );
           }
         }
-        // Refused by name rather than left silently inert: `--diff-out` names a
-        // delegated run's observed diff, and a delegated Procedure cannot be
-        // resumed at all.
+        // Refused by name rather than left silently inert, and the reason moved
+        // on 2026-07-31 (ADR-0048 D-L). A delegated Procedure **can** now be
+        // continued — but a continuation **restores** the delegation from the
+        // artifact the record names rather than performing it, so it observes no
+        // diff and has none to hand over. The one the origin Run observed is
+        // Proof on its own record.
         if (bag.has('diff-out')) {
           throw new UsageError(
             '--diff-out names the file that receives the diff a delegated run observed, and a ' +
-              'Run whose Procedure declares a delegation step cannot be resumed: the standalone ' +
-              'clone is destroyed when the Run ends and nothing on the record can rebuild it. ' +
-              'There is no diff a resumption could hand over.',
+              'continuation observes none: it restores the candidate its predecessor recorded ' +
+              'rather than delegating again, so no worker runs and no diff is taken. The diff ' +
+              'the interrupted Run observed is Proof on its record — read it with `continuity ' +
+              'inspect run <run-id>`.',
           );
         }
         if (resume.length === 0) {

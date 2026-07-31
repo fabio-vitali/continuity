@@ -944,10 +944,12 @@ describe('run start --resume: a flag, alone, on the verb that starts a Run', () 
   });
 
   /**
-   * Refused by name rather than left silently inert: `--diff-out` names a
-   * delegated run's observed diff, and a delegated Procedure cannot be resumed
-   * at all — so a person who typed it has misunderstood something, and being
-   * told beats being ignored.
+   * Refused by name rather than left silently inert, and the reason moved on
+   * 2026-07-31 (ADR-0048 D-L): a delegated Procedure **can** now be continued,
+   * and a continuation **restores** its delegation rather than performing it —
+   * so no worker runs, no diff is observed, and there is none to hand over. A
+   * person who typed it has misunderstood something, and being told beats being
+   * ignored.
    */
   it('refuses --diff-out by name rather than accepting it and doing nothing', async () => {
     expect(
@@ -960,8 +962,11 @@ describe('run start --resume: a flag, alone, on the verb that starts a Run', () 
         join(root, 'out.patch'),
       ]),
     ).toBe(2);
-    expect(stderr()).toContain('cannot be resumed');
-    expect(stderr()).toContain('standalone clone');
+    expect(stderr()).toContain('a continuation observes none');
+    expect(stderr()).toContain('restores the candidate its predecessor recorded');
+    // And it names where the diff that *was* observed lives, rather than only
+    // saying no.
+    expect(stderr()).toContain('inspect run');
   });
 
   it('refuses a Run the record does not carry, at exit 2, having written nothing', async () => {
@@ -1012,7 +1017,11 @@ describe('run start --resume: a flag, alone, on the verb that starts a Run', () 
     expect(help).toContain('WHAT IT CARRIES');
     expect(help).toContain('WHAT IT RE-RUNS');
     expect(help).toContain('WHAT IT REFUSES');
-    expect(help).toContain('delegates or publishes');
+    // The two dispositions ADR-0048 added, said in the help rather than left for
+    // a person to discover from a refusal.
+    expect(help).toContain('RESTORED from the durable');
+    expect(help).toContain('RECONCILES');
+    expect(help).toContain('names no durable candidate');
     expect(help).toContain('LATEST');
   });
 });
