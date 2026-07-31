@@ -1,4 +1,9 @@
 import type { DomainEvent, PendingEvent } from '@continuity/contracts/runtime';
+import {
+  CURRENT_EVENT_SCHEMA_VERSION,
+  decodeEvent,
+  encodeEvent,
+} from '@continuity/contracts/runtime';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
@@ -30,11 +35,41 @@ import {
 
 /**
  * Property-based transition tests. The durable contract permits these once the
- * Case Engine exists, and they are kept to four fast, meaningful properties
+ * Case Engine exists, and they are kept to a few fast, meaningful properties
  * rather than a slow exhaustive search.
+ *
+ * **What the model is, and what it is not** (ADR-0052 D-E). It models the
+ * transition space the product writes **today**: events are encoded through the
+ * product's own codec at the current envelope version, and refused by it if
+ * they do not satisfy the envelope schema. It is not a compatibility proof —
+ * historical decoding is lane 2's, in `canonical-schemas.test.ts` and
+ * `run-explanation.test.ts`, where every shipped version is decoded from a
+ * committed fixture. A model that stamps a retired version proves neither.
  */
 
 type Attempt = (state: ProjectionState) => PendingEvent[];
+
+/** The second accepted Profile a rescan acceptance supersedes the first with. */
+const SECOND_PROFILE = {
+  ...ACCEPTED_PROFILE,
+  profileId: 'prof-000000000002',
+  decisionId: 'dec-000000000003',
+};
+
+const SECOND_PROFILE_DECISION: typeof DECISION = {
+  ...DECISION,
+  decisionId: 'dec-000000000003',
+  target: { type: 'project-profile', id: SECOND_PROFILE.profileId },
+  summary: 'Accept the rescanned Project Profile.',
+  reasonCode: 'matches-observed-facts',
+};
+
+/** A second Decision over the same Case: re-acceptance supersedes, never rewrites. */
+const SECOND_CASE_DECISION: typeof CASE_DECISION = {
+  ...CASE_DECISION,
+  decisionId: 'dec-000000000004',
+  summary: 'Accept the Case again, with the outcome restated.',
+};
 
 const ATTEMPTS: Readonly<Record<string, Attempt>> = {
   'accept-profile': (state) =>
@@ -46,10 +81,33 @@ const ATTEMPTS: Readonly<Record<string, Attempt>> = {
       profile: ACCEPTED_PROFILE,
       decision: DECISION,
     }),
+  /**
+   * The rescan acceptance, under **its own** identity and **its own** Decision.
+   *
+   * Until `C13` the model had no such attempt: every `accept-profile` carried
+   * `DECISION`, so the second one returned the empty list at `acceptProfile`'s
+   * first line — the friendly no-op for a Decision the ledger already holds —
+   * and the supersession rule below it was unreachable. What the model asserted
+   * about acceptance counts was therefore a property of its own inputs
+   * (ADR-0052 D-A.3).
+   */
+  'supersede-profile': (state) =>
+    acceptProfile(state, CONTEXT, {
+      profileId: SECOND_PROFILE.profileId,
+      projectName: SECOND_PROFILE.projectName,
+      mode: SECOND_PROFILE.mode,
+      profileDigest: `sha256:${'2'.repeat(64)}`,
+      profile: SECOND_PROFILE,
+      decision: SECOND_PROFILE_DECISION,
+      supersedesProfileId: ACCEPTED_PROFILE.profileId,
+    }),
   'accept-signal': (state) => captureSignal(state, CONTEXT, { signal: SIGNAL }),
   'open-case': (state) => openCase(state, CONTEXT, { case: CASE }),
   'accept-case': (state) =>
     acceptCase(state, CONTEXT, { caseId: CASE.caseId, decision: CASE_DECISION }),
+  /** The same Case, accepted again under a distinct Decision: a supersession. */
+  're-accept-case': (state) =>
+    acceptCase(state, CONTEXT, { caseId: CASE.caseId, decision: SECOND_CASE_DECISION }),
   'start-run': (state) =>
     startRun(state, CONTEXT, { run: RUN, procedure: OFFICIAL_PROCEDURE, mode: 'observe' }),
   'command-step': (state) =>
@@ -134,6 +192,49 @@ function drive(sequence: readonly string[]): { events: DomainEvent[]; rejected: 
 }
 
 const sequences = fc.array(fc.constantFrom(...attemptNames), { minLength: 1, maxLength: 24 });
+
+describe('property: every recorded event is one the product’s own codec accepts', () => {
+  /**
+   * The model records what a ledger would record, or it records nothing. Both
+   * ledgers validate on the way out — `encodeEvent`'s own comment says
+   * "validation happens here rather than at the ledger so that an invalid event
+   * can never reach a file" — so a model that skips the codec is free to reach
+   * states no ledger could hold, and did (ADR-0052 D-A.3).
+   */
+  it('encodes and decodes every driven event at the version this build writes', () => {
+    fc.assert(
+      fc.property(sequences, (sequence) => {
+        const { events } = drive(sequence);
+        for (const event of events) {
+          expect(event.schemaVersion).toBe(CURRENT_EVENT_SCHEMA_VERSION);
+          expect(() => decodeEvent(encodeEvent(event))).not.toThrow();
+        }
+      }),
+      { numRuns: 100 },
+    );
+  });
+});
+
+describe('property: acceptance supersedes and never rewrites', () => {
+  /**
+   * The reachability half, stated so that the properties below cannot become
+   * true again by the model losing the ability to express a supersession.
+   */
+  it('reaches a superseded Profile and a re-accepted Case', () => {
+    const profile = drive(['accept-profile', 'supersede-profile']).events.filter(
+      (event) => event.type === 'profile.accepted',
+    );
+    expect(profile.length).toBe(2);
+    const cases = drive([
+      'accept-profile',
+      'accept-signal',
+      'open-case',
+      'accept-case',
+      're-accept-case',
+    ]).events.filter((event) => event.type === 'case.accepted');
+    expect(cases.length).toBe(2);
+  });
+});
 
 describe('property: replay is deterministic and idempotent', () => {
   it('yields an identical projection however often the ledger is replayed', () => {
