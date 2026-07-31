@@ -137,6 +137,14 @@ post-consolidation increment-31 brief. After `C14` a new increment-31 design
 handoff is generated from the consolidated baseline; the old bytes stay
 identifiable by the digest above.
 
+> **Done, 2026-07-31.** The digest was re-verified intact at the close — the file
+> was never executed and never edited — and the bytes are archived as
+> `~/continuity-handoffs/inc31-design.pre-consolidation.md`, which still hashes
+> to the value above. `~/continuity-handoffs/inc31-design.md` is now the brief
+> **regenerated from the accepted commit** `8223bda`, and it carries the old
+> one's four candidate destinations and its vision question forward, corrected
+> for what the program did.
+
 The freeze covers: new executor kinds; new evidence sources; new writers or
 external effects; new Studio actions; new API or MCP clients; new unattended
 behaviour; new provider abstractions; feature work selected by the current
