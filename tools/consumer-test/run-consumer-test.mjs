@@ -3284,6 +3284,40 @@ async function runCandidateScenario(tarball) {
       `${publishSteps().length} publish steps recorded`,
     );
 
+    // ── 4a. The arm looked before it acted (C08, ADR-0047 D-D).
+    //
+    // Against a real git server and a real HTTP endpoint, not a double: this is
+    // the first publication of this candidate, so both halves were **absent**,
+    // and the record says it observed that rather than assuming it. The same
+    // three values are what let a later attempt of the same identity finish an
+    // interrupted act instead of repeating it.
+    check(
+      'the record says what the provider already held, and it held nothing',
+      facts.observed?.already_held?.branch === 'absent' &&
+        facts.observed?.already_held?.pull_request === 'absent',
+      JSON.stringify(facts.observed?.already_held ?? {}),
+    );
+    check(
+      'having observed nothing, it performed both writes — and says which',
+      facts.act?.push?.attempted === true && facts.act?.pull_request?.attempted === true,
+      JSON.stringify({ push: facts.act?.push?.attempted, pr: facts.act?.pull_request?.attempted }),
+    );
+    // The fifth provider read happened, and the write surface did not move: the
+    // pulls collection was read once and written once, and nothing else at the
+    // provider was touched by anything but git's own push.
+    const pullsRequests = provider
+      .requests()
+      .filter(
+        (entry) => !entry.git && (entry.url ?? '').startsWith(`/repos/${PUBLISH_CONTAINER}/pulls`),
+      );
+    check(
+      'the pull requests were read once and written once — two operations, still',
+      pullsRequests.filter((entry) => entry.method === 'GET').length === 1 &&
+        pullsRequests.filter((entry) => entry.method === 'POST').length === 1 &&
+        pullsRequests.length === 2,
+      pullsRequests.map((entry) => `${entry.method} ${entry.url}`).join(', '),
+    );
+
     // ── 4b. The candidate survives the workspace (C07, ADR-0046).
     //
     // This is the whole-loss proof, and it is here because this is the only
