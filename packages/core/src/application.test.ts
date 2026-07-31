@@ -1646,6 +1646,40 @@ describe('the Brief: a human accepts the only free text a delegated worker is gi
     await expect(acceptBriefWith(ports, '\n  \n')).rejects.toThrow(/is empty/);
     expect(project(await ports.ledger.read()).acceptedBriefs.size).toBe(0);
   });
+
+  /**
+   * **`C12`'s fourth proof** (ADR-0051 D-E), and the one divergence the design
+   * checkpoint found between the two reviewed artifacts.
+   *
+   * The `official.` namespace is the product's and is reserved. For a Procedure
+   * that rule is applied **inside the application command**, through the
+   * injected validator. For a Brief it was applied inside the **CLI**, so the
+   * command itself would record a `decision.recorded` and a `brief.accepted`
+   * for an identity its own loader refuses by name — an acceptance whose
+   * artifact can never load.
+   *
+   * Latent rather than live: the CLI is the only surface that reaches this
+   * command today, and it asks first. It is closed because a second surface
+   * would not, and because the asymmetry is invisible from either file.
+   */
+  it('refuses a reserved-namespace Brief in the command, as the Procedure command does', async () => {
+    const ports = await acceptedProject();
+    await expect(
+      acceptProjectBrief(ports, TEST_ENVELOPE, {
+        text: BRIEF,
+        location: '.continuity/briefs/official.fix-the-suite.1.0.0.brief.md',
+        briefId: 'official.fix-the-suite',
+        version: '1.0.0',
+        reasonCode: 'reviewed-and-accepted',
+      }),
+    ).rejects.toThrow(/must begin with "project\."/);
+
+    // Nothing is recorded. The Procedure command's answer to the equivalent
+    // operation, and until this proof the Brief command's answer differed.
+    const state = project(await ports.ledger.read());
+    expect(state.acceptedBriefs.size).toBe(0);
+    expect(state.events.filter((event) => event.type === 'brief.accepted')).toEqual([]);
+  });
 });
 
 /**

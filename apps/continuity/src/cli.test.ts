@@ -1,8 +1,10 @@
+import { createHash } from 'node:crypto';
 import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { findForbiddenClaims, validateRecord } from '@continuity/contracts/runtime';
+import { OfficialDefinitionSource } from '@continuity/runtime';
 import { FixedClock } from '@continuity/storage';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -1634,6 +1636,46 @@ describe('scenario C and D: the first agent step, through the public surface', (
     expect(stdout()).toContain('never inferred');
     expect(stdout()).toContain('reported by that agent, not verified');
     expect(stdout()).toContain('nothing falls back');
+  });
+
+  /**
+   * **`C12`'s first proof** (ADR-0051 D-E), and the disagreement this repository
+   * ran on itself.
+   *
+   * `--help` is the third list of product-owned Checks, hand-written beside the
+   * two registries and related to neither.
+   * `official.change-matches-declared-scope` shipped in runtime increment 27 and
+   * never reached it, so the page told a reader this build evaluates three
+   * Checks while it evaluates four — for four increments, with nothing anywhere
+   * noticing.
+   *
+   * The prose stays hand-written on purpose: a definition's `title` is a label
+   * and its `description` is a paragraph, and rendering the page from either
+   * would make it worse. What is single-sourced is the **identity set**, and
+   * this is the relation that keeps it that way — `C02`'s pattern for the
+   * credential list, one noun over.
+   */
+  it('names in --help exactly the Checks this build ships, and no others', async () => {
+    await cli(['--help']);
+    const page = stdout();
+    const shipped = new OfficialDefinitionSource({
+      sha256: (input) => `sha256:${createHash('sha256').update(input).digest('hex')}`,
+    })
+      .catalogue()
+      .checks.map((entry) => entry.split('@')[0] ?? '');
+
+    expect(shipped.length).toBeGreaterThan(0);
+    for (const checkId of shipped) {
+      expect(page, `--help does not name ${checkId}, which this build ships`).toContain(checkId);
+    }
+
+    // And nothing the build does not ship: a page naming a retired Check would
+    // be as wrong as one missing a current Check, in the other direction.
+    for (const named of page.match(/official\.[a-z0-9-]+/g) ?? []) {
+      if (named.startsWith('official.name-verifying-tests')) continue;
+      if (named.startsWith('official.verify-declared-test')) continue;
+      expect(shipped, `--help names ${named}, which this build does not ship`).toContain(named);
+    }
   });
 });
 
