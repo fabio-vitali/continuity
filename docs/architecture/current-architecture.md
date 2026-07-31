@@ -282,7 +282,13 @@ appends one `signal.deduplicated` event per already-known ask, per firing.
 **The CLI** (`continuity`) is the complete surface: `init`, `signal submit`,
 `poll`, `case open`, `case accept`, `procedure accept`, `brief accept`,
 `inference brief`, `agent submit`, `run start`, `studio`, `list`, `inspect`,
-plus `help` and `version`.
+`verify-history`, plus `help` and `version`.
+
+`verify-history` is the newest and the smallest: it reads the committed
+revisions of this project's own `.continuity/ledger/events.jsonl` from git and
+judges them append-only — each a byte-prefix of the one committed after it,
+within its format epoch, across at most one digest-linked seam. It writes
+nothing, checks out nothing, and changes no record (ADR-0052 D-G).
 
 **Studio** has two modes over the same application queries:
 
@@ -333,7 +339,7 @@ Named here so that no reader has to infer it from silence.
 | Surfaces render from the same typed facts                | **True since 2026-07-31.** `explainRun` returns a type generated from its own schema, every step carries `details` discriminated on `kind`, and the CLI and Studio each render from those fields. **No surface parses product prose to recover a fact**: the publish step's three labelled lines and the one parser that read them back by prefix are both gone, and so are the two consumer-ladder assertions that read them by substring. A record written before the facts were typed is shown **whole**, and says which version wrote it.                                    | Was review finding R6's explanation half; closed by `C11` (ADR-0050). Its execution half was `C06` (ADR-0045).                  |
 | A shipped Check is one a Run can evaluate                | **True since 2026-07-31.** One registry row carries a Check's definition and its evaluator, so a definition this build resolves is one some evaluator implements — previously two unrelated lists, where a definition without its evaluator started a Run and threw from the `check` arm afterwards, leaving no recorded outcome. The registry closes it structurally; `No evaluator implements …` stays as an honest arm and is **proven and unreached**.                                                                                                                       | Not a review finding; `C12` (ADR-0051 D-D). The defect class is ADR-0045 D-F's.                                                 |
 | A Studio snapshot is one coherent read                   | **True since 2026-07-30.** One document, one reading, in both modes; the served act reads one Case rather than the whole record and re-derives it under the lock; `event_count` is the accepted-event count and every surface now says so.                                                                                                                                                                                                                                                                                                                                       | Was review finding R4's snapshot half; closed by `C04` (ADR-0043).                                                              |
-| The ledger's integrity property travels with the product | **It does not.** Append-only-across-history is proven only by repository tooling.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Review finding V4; `C13`.                                                                                                       |
+| The ledger's integrity property travels with the product | **True since 2026-07-31.** `continuity verify-history` runs the append-only rule in any clone, over that project's own committed ledger revisions, and the packed-consumer ladder exercises it in one. The self-host lane keeps its **own** implementation of the same rule on purpose, so that a defect in the product cannot make this repository's judgment of itself agree with it.                                                                                                                                                                                          | Was review finding V4; closed by `C13` (ADR-0052 D-G).                                                                          |
 
 ## 9. Contract versions
 

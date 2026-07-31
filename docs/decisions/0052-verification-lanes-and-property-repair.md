@@ -427,4 +427,128 @@ contract, and `verify-history` reads records it does not define.
 
 ## D-J. Measured outcome
 
-_Filled at the closing checkpoint._
+Item 8 asks for test duplication, duration and failure locality, before and
+after. All three are reported, including the one that did not improve — `C12`'s
+own lesson, and the failure mode `C14` audits for.
+
+### Duplication: gone, and coverage grew
+
+| Metric                                | Before  | After     |
+| ------------------------------------- | ------- | --------- |
+| Distinct test files                   | 61      | **65**    |
+| Distinct assertions                   | 971     | **1,024** |
+| **File executions per `pnpm verify`** | **105** | **65**    |
+| **Test executions per `pnpm verify`** | 1,652   | **1,024** |
+| Files executed twice                  | 44      | **0**     |
+| Assertions executed twice             | 681     | **0**     |
+
+Every file runs exactly once, and the check that says so is executable. Coverage
+did not shrink to get there: four files and fifty-three assertions were added —
+the nineteen guard fixtures, the lane assignment, the two `verify-history`
+proofs, the two new self-hosting-fact claims and their falsifiability tests —
+and six assertions moved lanes without changing what they assert.
+
+### Duration: down in work, up in wall clock, and here is why
+
+| Command                                    | Before      | After       |
+| ------------------------------------------ | ----------- | ----------- |
+| `pnpm test` (Nx, seven projects, no cache) | 21.61 s     | —           |
+| `pnpm test:tap` (44 + 9 files)             | 12.63 s     | —           |
+| **the two together**                       | **34.24 s** | —           |
+| the seven vitest lanes, in sequence        | —           | **36.29 s** |
+
+**Wall clock went up by about two seconds while the work went down by 38%.**
+The reason is not subtle: Nx ran its seven test targets **in parallel**, and the
+lanes run **in sequence**, because `pnpm test` composes them with `&&` so that
+`verify` stops at the first lane that fails and names it. Seven vitest startups
+in a row cost more than seven overlapped ones, and the 38% of executions that
+were the second copy were being paid inside that parallelism.
+
+Reported rather than tuned. A session that reported only the metric that
+improved would be the failure mode this program's closing audit looks for, and
+the honest sentence is that this change bought attributability and correctness,
+not speed. What it did buy a developer is smaller: **one lane costs 1.0–14.7 s**
+where the old answer to "run the tests" was 34 s of everything.
+
+### Failure locality: from two commands and fifty files to one command and seven
+
+| Metric                                                         | Before   | After    |
+| -------------------------------------------------------------- | -------- | -------- |
+| Commands reporting a failing `packages/**` file                | 2        | **1**    |
+| Files covered by the command that reports a failure            | 50 or 53 | **2–28** |
+| Median files covered by the reporting command                  | 51.5     | **7**    |
+| Lanes with an owner sentence naming what a failure there means | 0        | **8**    |
+
+And the two lanes the exit gate names explicitly now exist as commands:
+`pnpm lane:3-faults` runs the eight files that carry §6's seven matrices and
+nothing else, and `pnpm lane:5-studio` runs the page, the served surface and the
+browser suite and nothing else.
+
+### The other complexity metrics, unmoved
+
+Public nouns, event kinds, reason codes and contract versions: **unchanged**.
+Executor-kind switch sites: unchanged. Lexical guards: **nineteen**, none
+removed, each now with a negative fixture. Duplicated scenario drivers: **41**,
+unchanged — no session in this program ports one. Checkable documentation claims
+failing the claims guard: **zero**, and the guard gained two claims. Full ledger
+replays per command: **unchanged**; `MutatingSession.apply` still re-projects
+the whole event list on every append, O(events) per transition, and this session
+did not touch it (see D-K).
+
+One CLI verb was added — `verify-history` — and the program's `C13` entry
+authorizes exactly it.
+
+## D-K. What this session did not take, and hands to `C14`
+
+Named rather than left to be inferred, because the audit reads this list.
+
+1. **`inspectSignal` and `inspectCase` still return `Record<string, unknown>`**,
+   and `studio.ts` still decodes them with 41 defaulting accessor calls. `C11`
+   left it deliberately, `C12` did not touch it, and this session's subject is
+   the proof apparatus rather than a query's type. The recipe is `C11`'s and it
+   is bounded and mechanical. **Handed to `C14` explicitly.**
+2. **`CompiledStep.continuation` still has no production reader** (ADR-0050 D-H,
+   ADR-0051 D-G). The property work gave it none, so this is the fourth session
+   to decline to invent one.
+3. **`submitAgentAnswer` still re-loads the Procedure mid-Run and takes the
+   writer lock without `withWriteSession`**, so it sweeps no abandoned Run and
+   performs no collection. Open since `C03`. **Decided explicitly, and
+   declined**: it is a Run-execution correctness defect, not a verification
+   defect, and taking it in the session whose whole subject is the proof
+   apparatus would mean changing the code and the proofs that judge it in one
+   breath. It bears on audit gates 2 and 14, and `C14` should read it as a gap
+   rather than as an omission.
+4. **The definitions adapter still replays the ledger twice per project-artifact
+   load.** A caching decision, bounded, not authority (ADR-0044 D-F).
+5. **`MutatingSession.apply` still re-projects the entire event list on every
+   append.** Checked rather than assumed: the program does **not** name this
+   `C13`'s work — §4.7 names full ledger replays per command as a metric every
+   closing report measures, and `C13`'s work package names test duplication,
+   duration and failure locality. The handoff's claim that "the program named
+   this yours" is itself an instance of the drift observation 12 warns about.
+6. **`duplicate-fingerprint` is still a reason code with no emitter**, open
+   since `C02`.
+7. **The delegation candidate's identity is still on the record and on no
+   surface** (ADR-0050 D-C).
+8. **§4.6's phrase "lane-7 facts" now collides with a real lane 7.** The
+   program's §4.6 uses it for the old verification list's item 7 — `pnpm
+test:tap` — which is now **lane 6**. Nothing false follows from it and the
+   two facts it names are unchanged and still asserted; the collision is
+   recorded here because a reader of §4.6 after this session will otherwise
+   look in the wrong lane. Rewriting §4.6 is beyond a status update, so `C14`
+   disposes of it.
+
+## D-L. What is still false afterwards
+
+**V1 is still only started.** 41 bespoke scenario drivers remain and guard 19's
+list did not move, because no session in this program ports scenarios.
+
+**Invariant 7 is still never demonstrated.** This session exercises no invariant
+of its own: it changes what is proven and how, not what the product does. The one
+product-visible addition, `verify-history`, reads records and demonstrates no
+invariant.
+
+**P1, P2 and P3 stay proposed** until `C14` adopts them.
+
+**A ledger hash chain is still not built**, and remains its own recorded
+decision rather than a side effect of shipping `verify-history`.
