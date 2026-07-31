@@ -207,7 +207,7 @@ the typed value and reads fields. **No new mechanism is introduced** — §4.3's
 requirement — and the 96 untyped reads become field accesses the type checker
 judges.
 
-## D-F. Historical decoding: a decoder and fixtures, not five more schema files
+## D-F. Historical decoding, by the mechanism the event envelope already uses
 
 The control this session exists to satisfy is the program's own risk row —
 "Public contract churn breaks historical inspection: additive versions; preserve
@@ -216,21 +216,41 @@ preserve**: `schema_version` has always been a `const`, five versions have
 shipped (`0.1.0`, `0.2.0`, `0.3.0`, `0.4.0`, `0.5.0`), and nothing in the
 repository can read any of the first four.
 
-Two ways to fix that, and one of them is worse. Keeping five historical schema
-files, as the **event** contracts do with `*-through-0-3.schema.json`, is what
-that pattern is for: an event is **persisted**, so old bytes are still on disk
-and a validator must accept them. An explanation is **derived at read time** and
-persisted nowhere. What can hold an old one is a third party who captured it —
-so what it needs is something that **reads** it, not something that validates it
-in place.
+> **Corrected in the same session, before any production edit.** This section
+> first said "a decoder and fixtures, not five more schema files", reasoning
+> that an explanation is derived rather than persisted so a validator has
+> nothing to accept. That reached the right conclusion — one decoder, six
+> fixtures — through a wrong premise, and it would have left the decoder
+> checking shapes in hand-written code that a schema already describes. The
+> repository's own answer was two files away: **`event-envelope.schema.json`'s
+> `schema_version` is an `enum` spanning all eleven shipped versions**, with
+> `CURRENT_EVENT_SCHEMA_VERSION` naming the one that is written, and a retired
+> _shape_ gets one companion schema (`case-through-0-3`), not one per version.
+> The correction is recorded rather than swept, because a session that quietly
+> improves its own design checkpoint has removed the thing the checkpoint is
+> for.
 
-So: one decoder, `decodeRunExplanation`, over all six versions, with one fixture
-per version, and no historical schema files. It is the same shape `projection.ts`
-already uses for the two event epochs (`readRun` splits the fused `status`,
-`readStep` upcasts the retired executor name) — an existing mechanism extended,
-not a new one.
+So, applying that mechanism rather than inventing beside it:
 
-What it does, per version:
+- **`schema_version` becomes an `enum`**, `0.3.0` through `0.6.0`, on the
+  canonical schema. Those four versions share one shape: `execution` and
+  `verification` split apart at `0.3.0`, and everything since is an optional
+  addition;
+- **`run-explanation-through-0-2.schema.json`** holds the retired shape —
+  the one fused `status`, `feedback_safety` required at `0.1.0` — in the same
+  words `case-through-0-3` uses: **decoded, never written**;
+- **`CURRENT_RUN_EXPLANATION_VERSION`** names what this runtime emits, so
+  "what we accept" and "what we write" stop being the same statement. The
+  canonical-schema test that pins the version keeps pinning it, against the
+  constant.
+
+`decodeRunExplanation` then validates a document against whichever of the two
+schemas its version selects, and normalizes the retired shape — the same shape
+`projection.ts` already uses for the two event epochs, where `readRun` splits
+the fused `status` and `readStep` upcasts the retired executor name. **The
+decoder checks nothing a schema can check.**
+
+What decoding produces, per version:
 
 - `0.1.0`, `0.2.0` — the fused `status` becomes `execution` + `verification`, by
   the same mapping `readRun` uses; `feedback_safety` is carried; no
@@ -246,7 +266,9 @@ What it does, per version:
 
 `prior_run_id` is dropped rather than mapped. Nothing ever emitted it (ADR-0034
 D-O), and mapping an undescribed field onto `resumes_run_id` would be an
-invention about a Run nobody recorded.
+invention about a Run nobody recorded. It is why a real `0.3.0` document
+validates against the canonical schema unchanged, although that schema no longer
+declares the field: no document ever carried it.
 
 ## D-G. The fallback stops being a failed parse and becomes a version
 
