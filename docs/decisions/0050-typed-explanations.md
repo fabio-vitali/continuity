@@ -317,10 +317,28 @@ What stays a command-time refusal, and is right to: the digest-drift refusal
 a snapshot. The page's own text already says the command re-judges at the moment
 of acting.
 
-Studio's `procedureExecutors` input — a list of executor **name strings** —
-becomes a list of `ContinuationDisposition`, derived from `CONTINUATION_OF`. So
-the compiled plan's disposition gains the consumer `C09` promised it, and D-A's
-fifth reading has one fewer name comparison.
+Studio's two inputs — a list of executor **name strings**, and a set of Runs
+holding a restorable candidate — collapse into one, `resumeReadiness` keyed by
+Run id, because both were halves of a question this now answers whole.
+
+**And the rule itself becomes what classifies, not the name.** Both derivations
+inside the module selected their steps by comparing an executor's name —
+`step.executor === 'delegation'`, `isInferenceStep(step)`. They now select by
+`CONTINUATION_OF[step.executor] === 'restored'` and `=== 'replayed'`, which is
+the same set today and a different thing to have written: a sixth executor kind
+is sorted by the disposition somebody had to give it, rather than omitted by a
+filter that never heard of it.
+
+**What did not happen, said plainly.** `CompiledStep.continuation` — the field
+`C09` built and named `C11` its consumer — is still read by no production code,
+and this session did not invent one for it. The reason is structural: a
+resumption is decided from a **definition**, because a read-only page cannot
+compile a plan, and compiling one per Run per page is work `C05` and `C06` spent
+two sessions keeping bounded. What the field carries — the rule — is now what
+decides both surfaces, and a proof asserts the compiled field equals the table
+for every step of every fixture Procedure, so the two cannot drift. That proof
+is the field's only reader. Naming it a consumer would be generous; the honest
+sentence is that the carrier is still waiting for one, and `C12` inherits it.
 
 ## D-I. The proofs, and what each one would catch
 
@@ -356,17 +374,41 @@ Four, and each fails for the reason it names before anything is implemented.
   by the module that holds every word Continuity publishes.
 - **No assertion is deleted.** The two consumer-test assertions that read the
   publish prose by substring are **ported** to the typed facts they were
-  approximating, one for one.
+  approximating, one for one, and one is added beside them.
 - **No guard is added or removed.** Nineteen, unchanged.
 - **No scenario is ported.** The backlog stays guard 19's list.
 - **No provider write of any kind**, and no unattended schedule.
+
+## D-L. What was measured afterwards
+
+| Metric                                             | Before | After | Note                                                            |
+| -------------------------------------------------- | ------ | ----- | --------------------------------------------------------------- |
+| Untyped reads of the explanation in `studio.ts`    | 96     | 0     | 41 remain over `inspectSignal`/`inspectCase`, which are `C12`'s |
+| Renderings a surface parses back                   | 1      | 0     | `publishFacts` no longer splits or matches a prefix             |
+| Consumers reading publish facts out of prose       | 3      | 0     | Studio, and two consumer-ladder assertions                      |
+| Behaviour inferred from the free-string `executor` | 2      | 1     | the one left is the historical branch, and it is about version  |
+| Executor-name filters deciding a resumption        | 2      | 0     | both classify by `CONTINUATION_OF`'s disposition                |
+| Public contract versions moved                     | —      | 1     | run explanation `0.5.0` → `0.6.0`; the envelope stays `0.11.0`  |
+| Consumer assertions                                | 702    | 703   | non-decreasing, and not equal-by-deletion                       |
+| Guards                                             | 19     | 19    | none added, none removed                                        |
+| Demo narration passages moved                      | —      | 0     | byte-identical to the baseline after normalization              |
+
+**The demo not moving is worth a sentence**, because the handoff predicted it
+would. It does not run `inspect run` at all, and the CLI's run-outcome prose was
+already a renderer over `StartRunResult`'s typed facts — the prose this session
+removed lived **inside the explanation document**, which no demo scenario prints.
+The prediction was reasonable and the measurement disagreed with it; the
+measurement is what is reported.
 
 ## D-K. The honest limit
 
 Afterwards, no executor or publication fact is composed into prose and read back
 out of it, and one module decides what a continuation carries. **Invariant 7 is
 still never demonstrated.** V1 is still only started — 41 bespoke scenario
-drivers remain. The two clauses `C10` left lexical stay lexical. And the
-historical decoder is, by construction, proven and unreached: this product emits
-one version, and the other five exist because somebody else may still be holding
-one.
+drivers remain. The two clauses `C10` left lexical stay lexical. The historical
+decoder is, by construction, **proven and unreached**: this product emits one
+version, and the other five exist because somebody else may still be holding one
+— so the fixtures are the only thing that has ever exercised the retired shape,
+and the same is true of Studio's pre-`0.6.0` publish rendering. And
+`CompiledStep.continuation` still has no production reader, for the reason D-H
+gives.

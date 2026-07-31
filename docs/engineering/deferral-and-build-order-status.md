@@ -117,3 +117,11 @@ the same needs are indistinguishable to a structural type. Both guards gained on
 clause instead, the cast no type can forbid, and guard 16's import allowlist lost
 two entries the module does not use. Guards stay **nineteen**, wording rules
 **eighteen**, deferral entries **twenty**.
+
+**`C11` added none either, and it moved one wording rule's evidence rather than
+its wording** (ADR-0050). Rule 6 — a publish step renders three rows, never one —
+is unchanged, and what changed is where the three rows come from: they were
+composed by a query and taken apart again by their own labels, and they are
+rendered from typed fields now. A rule whose subject stops being a string is a
+rule with a stronger proof, not a new rule. Guards stay **nineteen**, wording
+rules **eighteen**, deferral entries **twenty**.
