@@ -19,10 +19,13 @@ import {
   requireRunToResume,
   restorableDelegation,
 } from './resume-plan.js';
+import { compileProcedure } from './procedure-plan.js';
 import {
   AGENT_PROCEDURE,
   DELEGATION_PROCEDURE,
   OFFICIAL_PROCEDURE,
+  PROPOSAL,
+  WORKER_COMMAND,
   CASE as SAMPLE_CASE,
 } from '../test-doubles.js';
 
@@ -295,6 +298,36 @@ describe('the continuation disposition table', () => {
     });
     // The frozen alias is dispatched identically, here as everywhere else.
     expect(CONTINUATION_OF.agent).toBe(CONTINUATION_OF.inference);
+  });
+
+  /**
+   * **The compiler carries the same rule this module decides by** (ADR-0050
+   * D-H).
+   *
+   * `CompiledStep.continuation` is assigned from this table on the execution
+   * side, and from `C11` this module classifies what a continuation restores and
+   * replays by the same table rather than by an executor's name. Asserting they
+   * agree is what stops the field and the rule from drifting into two answers —
+   * and it is, honestly, the field's **only** reader: a resumption is decided
+   * from a definition, because a read-only page cannot compile a plan.
+   */
+  it('carries onto the compiled step exactly what this table says', () => {
+    // Every executor kind that can appear in one plan, so the assertion covers
+    // the table rather than one row of it.
+    for (const definition of [OFFICIAL_PROCEDURE, AGENT_PROCEDURE, DELEGATION_PROCEDURE]) {
+      const compiled = compileProcedure({
+        definition,
+        commands: { ...PROPOSAL.commands, worker: WORKER_COMMAND },
+        checks: () => undefined,
+        consequence: 'so the Run cannot start',
+      });
+      expect(compiled.steps.length, definition.procedureId).toBeGreaterThan(0);
+      for (const [index, step] of compiled.steps.entries()) {
+        const declared = definition.steps[index];
+        if (!declared) throw new Error('the compiled plan has a step the definition does not');
+        expect(step.continuation, step.stepId).toBe(CONTINUATION_OF[declared.executor]);
+      }
+    }
   });
 });
 

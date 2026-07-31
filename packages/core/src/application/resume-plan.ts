@@ -93,21 +93,6 @@ export const CONTINUATION_OF: Readonly<Record<ProcedureStep['executor'], Continu
   };
 
 /**
- * What a continuation would do with each declared step, in order.
- *
- * The one thing a **reader** of a Procedure needs from the table, exposed so
- * that no surface has to filter executor-name strings to answer it (ADR-0050
- * D-H). `CompiledStep.continuation` carries the same value on the execution
- * side; this is the same rule read off a definition that has not been compiled,
- * which is the most a read-only page can ask for.
- */
-export function continuationDispositions(
-  definition: ProcedureDefinition,
-): readonly ContinuationDisposition[] {
-  return definition.steps.map((step) => CONTINUATION_OF[step.executor]);
-}
-
-/**
  * Why a continuation is refused, in a closed set (ADR-0050 D-H).
  *
  * Every refusal this module raises carries one, by construction: {@link refuse}
@@ -427,6 +412,12 @@ function resolveReplayedAnswers(
   const record = run.record;
   const replayed = new Map<string, ReplayedStep>();
   for (const step of definition.steps) {
+    // **Classified by the rule, not by the name.** `CONTINUATION_OF` is what
+    // decides that an `inference` step — under either spelling — is the one a
+    // continuation replays, so a sixth executor kind is sorted here by the
+    // disposition somebody had to give it rather than by a filter that would
+    // have silently omitted it (ADR-0050 D-H).
+    if (CONTINUATION_OF[step.executor] !== 'replayed') continue;
     if (!isInferenceStep(step)) continue;
     const recorded = run.steps.filter(
       (candidate) => candidate.stepId === step.stepId && carriesAnswer(candidate),
@@ -661,7 +652,10 @@ function resolveRestoredDelegation(
   definition: ProcedureDefinition,
 ): ReadonlyMap<string, RestoredDelegation> {
   const record = run.record;
-  const declared = definition.steps.filter((step) => step.executor === 'delegation');
+  // Classified by the rule rather than by the executor's name, exactly as the
+  // replay derivation above is: `restored` is what a continuation does with a
+  // delegation step, and the table is where that is decided (ADR-0050 D-H).
+  const declared = definition.steps.filter((step) => CONTINUATION_OF[step.executor] === 'restored');
   const restored = new Map<string, RestoredDelegation>();
   if (declared.length === 0) return restored;
 
