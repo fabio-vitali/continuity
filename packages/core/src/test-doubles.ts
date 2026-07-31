@@ -654,6 +654,12 @@ export class StubWorkspace implements DelegatedWorkspacePort {
   readonly commits: string[] = [];
   /** Every artifact this stub was asked to store, keyed by the digest it answered with. */
   readonly stored = new Map<string, StoreCandidateRequest & { artifact: StoredCandidate }>();
+  /**
+   * Every restore this stub was asked for, in order. It is what lets a proof say
+   * a continuation rebuilt the candidate **from the artifact the record names**
+   * rather than from anything else it could have reached for.
+   */
+  readonly restores: RestoreCandidateRequest[] = [];
   /** Every collection this stub was asked for, in order. */
   readonly collections: CollectCandidatesRequest[] = [];
 
@@ -743,6 +749,7 @@ export class StubWorkspace implements DelegatedWorkspacePort {
   }
 
   async restoreCandidate(request: RestoreCandidateRequest): Promise<DelegatedWorkspace> {
+    this.restores.push(request);
     const refusal = this.options.refuseRestore;
     if (refusal) throw new UsageError(refusal.message, refusal.reasonCode);
     if (!this.stored.has(request.artifact.digest)) {
