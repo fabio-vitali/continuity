@@ -34,7 +34,12 @@ import {
   recordStep,
   startRun,
 } from '../engine.js';
-import { AgentUnavailableError, ModelMismatchError, UsageError } from '../errors.js';
+import {
+  AgentUnavailableError,
+  ContinuityError,
+  ModelMismatchError,
+  UsageError,
+} from '../errors.js';
 import type {
   ApplicationPorts,
   CommandOutcome,
@@ -44,7 +49,7 @@ import type {
   ResolvedDefinition,
 } from '../ports.js';
 import type { RunState } from '../projection.js';
-import { readPublishGrant } from '../publication.js';
+import { readPublishGrant, unsettledPublication } from '../publication.js';
 import { candidateCommitMessage, pullRequestBody, pullRequestTitle } from '../publication-text.js';
 import {
   readState,
@@ -622,6 +627,99 @@ export async function startRunCommand(
           if (compiled.executor === 'delegation') {
             const step = compiled.step;
             const spec = compiled.spec;
+
+            // **The one thing a continuation restores** (ADR-0048 D-I). The
+            // observation is on the record and the tree is in the artifact the
+            // record names, so this step is rebuilt rather than performed again
+            // — no worker is invoked, nothing is paid for a second time, and
+            // the candidate the publish step is about is bit-for-bit the one
+            // the interrupted Run verified.
+            //
+            // What is deliberately **not** restored with it: any verification.
+            // Every Check below is re-evaluated against the tree this restore
+            // produced and the reports this Run's own commands print.
+            const restore = resumePlan?.restored.get(step.stepId);
+            if (restore) {
+              try {
+                workspace =
+                  workspace ??
+                  (await ports.workspace.restoreCandidate({
+                    artifact: restore.candidate.artifact,
+                    commit: restore.candidate.commit,
+                    ref: restore.candidate.ref,
+                    baseRevision: restore.result.workspace.baseRevision,
+                  }));
+              } catch (error) {
+                // The plan is derived from the record alone and guard 17 forbids
+                // it from naming a filesystem, so "is the artifact there, and are
+                // its bytes the recorded ones" is a question it structurally
+                // cannot ask. It is asked here, after `run.started`, and a
+                // `UsageError` may not escape a started Run (ADR-0045 D-F) — so
+                // the adapter's own reason code fails the Run closed.
+                const failure =
+                  error instanceof ContinuityError
+                    ? { reasonCode: error.reasonCode, message: error.message }
+                    : { reasonCode: 'other' as const, message: String(error) };
+                stepSpan.recordFailure(failure.reasonCode, failure.message);
+                return await failClosed(
+                  boundedReasonCode(failure.reasonCode),
+                  failure.message,
+                  step.stepId,
+                );
+              }
+
+              const observed = restore.result;
+              lastDelegation = {
+                changedPaths: observed.diff.changedPaths,
+                pathsTruncated: observed.diff.pathsTruncated,
+                patch: observed.diff.patch,
+              };
+              candidate = {
+                commit: restore.candidate.commit,
+                diffDigest: observed.diff.patch.digest,
+                delegation: observed,
+              };
+
+              recordedStepIndex += 1;
+              const restoredStep: RunStepCompletedData = {
+                runId,
+                caseId,
+                stepId: step.stepId,
+                stepIndex: recordedStepIndex,
+                title: step.title,
+                executor: 'delegation',
+                status: 'passed',
+                // System-authored, and it says what happened rather than what
+                // the worker did: no worker ran here, and the record must never
+                // let a restore read as a second delegation.
+                action:
+                  `Restore the candidate Run ${restore.from.runId} recorded at step ` +
+                  `${restore.from.stepIndex} from its durable artifact ` +
+                  `(${restore.candidate.artifact.digest}). No worker was invoked.`,
+                startedAt: stepStartedAt,
+                durationMs: Math.max(0, Date.parse(ports.clock.now()) - Date.parse(stepStartedAt)),
+                replayedFrom: { runId: restore.from.runId, stepIndex: restore.from.stepIndex },
+                // Verbatim: what the runner observed **is** the prior Run's
+                // observation, and re-deriving it would be a claim about a
+                // moment that has passed.
+                delegationResult: observed,
+                effects: [
+                  {
+                    effectId: ports.ids.next('effect'),
+                    type: compiled.effect,
+                    summary: NO_EFFECT_SUMMARY,
+                    reversible: true,
+                  },
+                ],
+              };
+              await transition(async (session) => {
+                await session.apply(
+                  recordStep(session.state, session.context, { step: restoredStep }),
+                );
+              });
+              continue;
+            }
+
             const brief = briefs.get(`${step.briefRef.briefId}@${step.briefRef.version}`);
             // Unreachable: the Brief map is built from the compiled plan's own
             // delegation steps. It fails the Run **closed** rather than throwing,
@@ -1061,6 +1159,39 @@ export async function startRunCommand(
             // verified work (ADR-0029 D-I). The step records what happened.
             await record(acted.settled ? 'passed' : 'failed', acted.action, acted.result);
             publication = acted.result;
+
+            // **The one exception ADR-0029 D-I never covered** (ADR-0047's dated
+            // note of 2026-07-31, implemented by ADR-0048 D-F). D-I is right
+            // about an effect that was **not** applied: nothing reached the
+            // provider, the verified work stands, and publishing again is a new
+            // human act. It is wrong about an effect that was **half** applied,
+            // because completion is what makes the half-state permanent: a
+            // completed Case refuses every future Run at the engine, so the act
+            // the human authorised — one branch *and* one pull request — would
+            // become unfinishable while the record read "done".
+            //
+            // So the Run fails closed, the Case stays open, and its attention
+            // line is this message. The act that answers it is the continuation
+            // named below, which re-enters this same arm under the same identity
+            // and opens only the half that is missing.
+            if (unsettledPublication(acted.result)) {
+              const observed = acted.result.observed.remoteRefSha;
+              const message =
+                `Run ${runId} pushed the candidate branch and did not open a pull request for it, ` +
+                `so the effect a human authorised is half applied and the Case is not complete. ` +
+                `${publish.ref} at ${publish.target.host}/${publish.target.container} ` +
+                (observed === null
+                  ? 'was pushed and could not be read back, so what the provider holds is unknown'
+                  : `holds ${observed.slice(0, 12)}`) +
+                `; no pull request against ${publish.baseBranch} exists on the record. ` +
+                'The verified work stands and nothing is redone: continue this Run, and it will ' +
+                'observe what the provider already holds and open only the pull request.\n' +
+                `  continuity run start --resume ${runId}\n` +
+                'The permission is not spent twice by doing so: a grant authorises one published ' +
+                'candidate, and this is that candidate being finished.';
+              stepSpan.recordFailure('publication-unsettled', message);
+              return await failClosed('publication-unsettled', message, step.stepId);
+            }
             continue;
           }
 

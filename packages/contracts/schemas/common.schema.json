@@ -71,6 +71,7 @@
         "candidate-artifact-altered",
         "candidate-artifact-unverifiable",
         "candidate-base-revision-missing",
+        "publication-unsettled",
         "other"
       ]
     },

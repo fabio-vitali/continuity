@@ -456,18 +456,30 @@ describe('the effect: intent, act, and what the provider answered', () => {
   });
 
   /**
-   * The half-failure: the branch is on the provider, the pull request is not,
-   * and the Case still completes. A failed effect must never un-complete
-   * verified work (ADR-0029 D-I).
+   * The half-failure: the branch is on the provider and the pull request is not.
+   *
+   * Until 2026-07-31 the Case completed anyway, on ADR-0029 D-I — a failed
+   * effect must never un-complete verified work. That is still right for an
+   * effect that was **not** applied, and ADR-0047's dated note found it wrong
+   * for one that was **half** applied: completion is what makes the half-state
+   * permanent, because a completed Case refuses every future Run at the engine,
+   * so the act the human authorised would become unfinishable while the record
+   * read "done". The Run now fails closed and the Case stays open; the act that
+   * answers it is a continuation, proven in `delegated-continuation.test.ts`.
    */
-  it('records both facts when the push lands and the pull request does not', async () => {
+  it('fails the Run closed when the push lands and the pull request does not', async () => {
     const publication = new StubPublication({ pullRequestStatus: 422 });
     const ports = await publishingProject({ publication });
     const opened = await acceptedCase(ports, true);
 
     const result = await startPublishingRun(ports, opened.caseId);
-    expect(result.verification).toBe('passed');
-    expect(result.execution).toBe('succeeded');
+    expect(result.execution).toBe('failed');
+    // Every declared Check passed, and its result is on the record exactly as it
+    // was. What the Run does **not** carry is a `verification` verdict: that is
+    // written by `completeRun`, which a failed Run never reaches — existing
+    // behaviour for every failed Run, unchanged here.
+    expect(result.checkResults.map((check) => check.status)).toEqual(['passed']);
+    expect(result.verification).toBe('pending');
 
     const step = result.steps.find((entry) => entry.executor === 'publish');
     expect(step?.status).toBe('failed');
@@ -477,9 +489,17 @@ describe('the effect: intent, act, and what the provider answered', () => {
     // The branch was published, so the effect is real and not reversible.
     expect(step?.effects[0]).toMatchObject({ type: 'external-publication', reversible: false });
 
-    // The Case completed anyway: verified work stays verified.
+    // The Case did **not** complete, and the record says by name why.
     const events = await ports.ledger.read();
-    expect(events.some((event) => event.type === 'case.completed')).toBe(true);
+    expect(events.some((event) => event.type === 'case.completed')).toBe(false);
+    const failed = events.find((event) => event.type === 'run.failed');
+    expect((failed?.data as { reasonCode?: string } | undefined)?.reasonCode).toBe(
+      'publication-unsettled',
+    );
+    // The attention line a person reads names the act that finishes it.
+    expect((failed?.data as { message?: string } | undefined)?.message).toContain(
+      `continuity run start --resume ${result.run.runId}`,
+    );
   });
 
   /**
@@ -499,6 +519,13 @@ describe('the effect: intent, act, and what the provider answered', () => {
     expect(step?.publicationResult?.act.pullRequest).toEqual({ attempted: false });
     expect(publication.pullRequests).toHaveLength(0);
     expect(step?.effects[0]?.type).toBe('none');
+    // A push was attempted and could not be read back, so what the provider
+    // holds is unknown — the same half-applied state as an unopened pull
+    // request, named by the same reason code (ADR-0048 D-F). The Case stays
+    // open, and the provider is asked again by whatever runs next.
+    expect(result.execution).toBe('failed');
+    const events = await ports.ledger.read();
+    expect(events.some((event) => event.type === 'case.completed')).toBe(false);
   });
 
   it('publishes into the reserved namespace, and never forces', async () => {

@@ -13,10 +13,11 @@ import { ContinuityError } from '../errors.js';
 import type { CaseState, ProjectionState, RunState } from '../projection.js';
 import { emptyProjection } from '../projection.js';
 import {
-  RESUMABLE_EXECUTORS,
+  CONTINUATION_OF,
   assertResumableNow,
   deriveResumePlan,
   requireRunToResume,
+  restorableDelegation,
 } from './resume-plan.js';
 import {
   AGENT_PROCEDURE,
@@ -118,6 +119,76 @@ function inferenceStep(overrides: Record<string, unknown> = {}): RunStepComplete
   });
 }
 
+/** The durable artifact a delegation step names once it has made a candidate. */
+const CANDIDATE_ARTIFACT = {
+  kind: 'git-bundle' as const,
+  digest: `sha256:${'7'.repeat(64)}`,
+  bytes: 512,
+};
+
+const PATCH_EVIDENCE: EvidenceReference = {
+  evidenceId: 'ev-0123456789ac',
+  digest: `sha256:${'8'.repeat(64)}`,
+  kind: 'workspace-diff',
+  bytes: 64,
+  truncated: false,
+  sanitized: false,
+  availability: 'retained',
+  retentionReason: 'explanation-context',
+  producer: 'runner',
+};
+
+/** What a delegation step records once it has committed and stored a candidate. */
+const DELEGATION_WITH_CANDIDATE = {
+  workerRef: 'worker',
+  brief: { briefId: 'project.stand-in', version: '1.0.0', digest: `sha256:${'3'.repeat(64)}` },
+  workspace: {
+    kind: 'standalone-clone',
+    isolation: 'workspace-isolation-not-a-security-boundary',
+    baseRevision: 'a'.repeat(40),
+  },
+  exitCode: 0,
+  signal: null,
+  timedOut: false,
+  durationMs: 5,
+  stdout: { ...PATCH_EVIDENCE, evidenceId: 'ev-0123456789ad', kind: 'worker-stdout' },
+  stderr: { ...PATCH_EVIDENCE, evidenceId: 'ev-0123456789ae', kind: 'worker-stderr' },
+  diff: {
+    producer: 'runner',
+    changedPaths: ['src/outbox.ts'],
+    pathsTruncated: false,
+    filesChanged: 1,
+    insertions: 3,
+    deletions: 1,
+    patch: PATCH_EVIDENCE,
+  },
+  boundary: {
+    producer: 'runner',
+    excludes: '.continuity/',
+    before: { head: 'a'.repeat(40), changedPaths: [], pathsTruncated: false },
+    after: { head: 'a'.repeat(40), changedPaths: [], pathsTruncated: false },
+    unchanged: true,
+  },
+  candidate: {
+    producer: 'runner',
+    originRunId: 'run-000000000001',
+    commit: 'c'.repeat(40),
+    ref: 'refs/heads/continuity/candidate/run-000000000001',
+    artifact: CANDIDATE_ARTIFACT,
+  },
+} as unknown as NonNullable<RunStepCompletedData['delegationResult']>;
+
+function delegationStep(overrides: Record<string, unknown> = {}): RunStepCompletedData {
+  return step({
+    stepId: 'delegate',
+    stepIndex: 1,
+    title: 'Delegate to the declared worker',
+    executor: 'delegation',
+    action: 'Delegate to the reviewed bound command "worker"',
+    ...overrides,
+  });
+}
+
 function runState(overrides: Partial<RunState> = {}, record: Partial<Run> = {}): RunState {
   const run: Run = {
     runId: 'run-000000000001',
@@ -204,15 +275,26 @@ function refusal(body: () => unknown): ContinuityError {
   throw new Error('expected a refusal, and nothing was thrown');
 }
 
-describe('the executor allowlist', () => {
+describe('the continuation disposition table', () => {
   /**
-   * D-B: a step is resumable exactly when everything a later step needs from it
-   * is on the record. The code says so as an allowlist rather than a list of
-   * refused executors, so a future executor refuses **by default** rather than
-   * by somebody remembering to add it.
+   * ADR-0034 D-B: a step is resumable exactly when everything a later step needs
+   * from it is on the record. Until 2026-07-31 the code said so as an allowlist
+   * of four names; ADR-0048 D-C makes it a **total function** over the executor
+   * set the Procedure schema declares, so a sixth kind fails to compile rather
+   * than being admitted or refused by omission. The rule did not move — the
+   * record did (`C07`'s artifact, `C08`'s idempotent arm).
    */
-  it('is an allowlist of exactly the four names a resumption carries or redoes', () => {
-    expect([...RESUMABLE_EXECUTORS]).toEqual(['command', 'check', 'inference', 'agent']);
+  it('gives every declared executor exactly one disposition, and the alias the same one', () => {
+    expect(CONTINUATION_OF).toEqual({
+      command: 'redone',
+      check: 'redone',
+      inference: 'replayed',
+      agent: 'replayed',
+      delegation: 'restored',
+      publish: 'reconciled',
+    });
+    // The frozen alias is dispatched identically, here as everywhere else.
+    expect(CONTINUATION_OF.agent).toBe(CONTINUATION_OF.inference);
   });
 });
 
@@ -328,46 +410,97 @@ describe('the eight refusals, each by name', () => {
     expect(() => assertResumableNow(runState(), caseState())).not.toThrow();
   });
 
-  it('3. refuses a Procedure declaring a step outside the allowlist, naming the step', () => {
-    const delegating = refusal(() =>
+  it('3. refuses a delegation the record cannot restore, with a sentence per absence', () => {
+    // (a) The Run never reached its delegation step, so no candidate is on the
+    //     record at all and a continuation would have to delegate again.
+    const neverReached = refusal(() =>
       planFor(
-        runState({}, { procedureId: DELEGATION_PROCEDURE.procedureId, procedureVersion: '1.0.0' }),
+        runState(
+          { steps: [] },
+          { procedureId: DELEGATION_PROCEDURE.procedureId, procedureVersion: '1.0.0' },
+        ),
         DELEGATION_PROCEDURE,
       ),
     );
-    expect(delegating.message).toContain('delegation');
-    expect(delegating.message).toContain('"delegate"');
-    expect(delegating.message).toContain('standalone clone');
+    expect(neverReached.message).toContain('did not reach');
+    expect(neverReached.message).toContain('"delegate"');
 
-    const publishing: ProcedureDefinition = {
+    // (b) It reached it and recorded no candidate — because the Procedure
+    //     publishes nothing, or because the worker changed nothing.
+    const noCandidate = refusal(() =>
+      planFor(
+        runState(
+          { steps: [delegationStep()] },
+          { procedureId: DELEGATION_PROCEDURE.procedureId, procedureVersion: '1.0.0' },
+        ),
+        DELEGATION_PROCEDURE,
+      ),
+    );
+    expect(noCandidate.message).toContain('no durable candidate');
+
+    // (c) Two delegation steps: the tree an intermediate one left is on no
+    //     record, so the steps between them would run against a tree they never
+    //     saw (ADR-0048 D-D).
+    const twice: ProcedureDefinition = {
       ...DELEGATION_PROCEDURE,
       steps: [
-        ...DELEGATION_PROCEDURE.steps,
-        { stepId: 'publish-candidate', title: 'Publish the candidate', executor: 'publish' },
-      ],
+        DELEGATION_PROCEDURE.steps[0] as ProcedureDefinition['steps'][number],
+        { ...(DELEGATION_PROCEDURE.steps[0] as { stepId: string }), stepId: 'delegate-again' },
+        ...DELEGATION_PROCEDURE.steps.slice(1),
+      ] as ProcedureDefinition['steps'],
     };
-    const publishingRefusal = refusal(() =>
-      planFor(runState({}, { procedureId: publishing.procedureId }), publishing),
+    const twiceRefusal = refusal(() =>
+      planFor(
+        runState(
+          { steps: [delegationStep({ delegationResult: DELEGATION_WITH_CANDIDATE })] },
+          { procedureId: twice.procedureId, procedureVersion: '1.0.0' },
+        ),
+        twice,
+      ),
     );
-    // The delegation step comes first in the Procedure, and a publish step
-    // structurally requires one before it — so the delegation refusal is what a
-    // publishing Procedure earns, and the publish half is unreachable by
-    // construction rather than by a second check.
-    expect(publishingRefusal.message).toContain('delegation');
+    expect(twiceRefusal.message).toContain('2 delegation steps');
 
-    const publishOnly: ProcedureDefinition = {
-      ...OFFICIAL_PROCEDURE,
-      steps: [
-        ...OFFICIAL_PROCEDURE.steps.filter((declared) => declared.executor === 'command'),
-        { stepId: 'publish-candidate', title: 'Publish the candidate', executor: 'publish' },
-      ],
-    };
-    const publishRefusal = refusal(() => planFor(runState({ steps: [step()] }), publishOnly));
-    expect(publishRefusal.message).toContain('publish');
-    expect(publishRefusal.message).toContain('outside this machine');
+    // (d) An ambiguous record: two recorded steps under one declared step id.
+    const ambiguous = refusal(() =>
+      planFor(
+        runState(
+          {
+            steps: [
+              delegationStep({ delegationResult: DELEGATION_WITH_CANDIDATE }),
+              delegationStep({ stepIndex: 2, delegationResult: DELEGATION_WITH_CANDIDATE }),
+            ],
+          },
+          { procedureId: DELEGATION_PROCEDURE.procedureId, procedureVersion: '1.0.0' },
+        ),
+        DELEGATION_PROCEDURE,
+      ),
+    );
+    expect(ambiguous.message).toContain('2 delegation steps carrying the step id');
 
-    // The fact that is true: a Procedure of command, inference and check passes.
+    // The fact that is true, twice over: a Procedure of command, inference and
+    // check carries its answers, and a delegation whose record names a candidate
+    // is restored rather than refused.
     expect(() => planFor(runState())).not.toThrow();
+    const restored = planFor(
+      runState(
+        { steps: [delegationStep({ delegationResult: DELEGATION_WITH_CANDIDATE })] },
+        { procedureId: DELEGATION_PROCEDURE.procedureId, procedureVersion: '1.0.0' },
+      ),
+      DELEGATION_PROCEDURE,
+    ).restored.get('delegate');
+    expect(restored?.candidate.artifact.digest).toBe(CANDIDATE_ARTIFACT.digest);
+    expect(restored?.from).toEqual({ runId: 'run-000000000001', stepIndex: 1 });
+  });
+
+  it('3b. offers the same verdict to a reader, so no page proposes what the command refuses', () => {
+    // Rule 15's mechanism: one deciding function, two readers (ADR-0048 D-L).
+    expect(
+      restorableDelegation(
+        runState({ steps: [delegationStep({ delegationResult: DELEGATION_WITH_CANDIDATE })] }),
+      )?.stepId,
+    ).toBe('delegate');
+    expect(restorableDelegation(runState({ steps: [delegationStep()] }))).toBeNull();
+    expect(restorableDelegation(runState({ steps: [] }))).toBeNull();
   });
 
   it('4. refuses definition drift, naming which definition and both digests', () => {

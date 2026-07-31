@@ -13,7 +13,7 @@ import { isInferenceStep } from '@continuity/contracts/runtime';
 import { UsageError } from '../errors.js';
 import type { ResolvedDefinition } from '../ports.js';
 
-import { RESUMABLE_EXECUTORS } from './resume-plan.js';
+import { CONTINUATION_OF, type ContinuationDisposition } from './resume-plan.js';
 
 /**
  * **What a Procedure is allowed to be** (ADR-0045).
@@ -54,12 +54,12 @@ export type EffectClass = 'none' | 'external-publication';
 
 /**
  * What a continuation does with this step, derived from the one rule that
- * decides it (ADR-0034 D-B) and from the allowlist `resume-plan.ts` owns.
+ * decides it (ADR-0034 D-B) and from the table `resume-plan.ts` owns.
  *
  * It is **carried** here and **decided** there: the import runs one way, so
  * there is one deciding module and one place for every consumer to read it.
  */
-export type ContinuationDisposition = 'replayed' | 'redone' | 'refused';
+export type { ContinuationDisposition };
 
 /** What a step reads, and the nearest earlier step that produces it. */
 export interface StepDependency {
@@ -371,10 +371,13 @@ function unbound(identity: string, ref: string, consequence: string): never {
   );
 }
 
-/** What a continuation does with an executor, derived from the allowlist that decides it. */
+/**
+ * What a continuation does with an executor, read from the total function that
+ * decides it. The compiled executor set is a subset of the declared one — the
+ * `agent` alias is resolved here — so the lookup is total by construction.
+ */
 function continuationOf(executor: CompiledStep['executor']): ContinuationDisposition {
-  if (!(RESUMABLE_EXECUTORS as readonly string[]).includes(executor)) return 'refused';
-  return executor === 'inference' ? 'replayed' : 'redone';
+  return CONTINUATION_OF[executor];
 }
 
 /**

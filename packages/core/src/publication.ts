@@ -1,4 +1,4 @@
-import type { Decision } from '@continuity/contracts/runtime';
+import type { Decision, PublicationResult } from '@continuity/contracts/runtime';
 
 import type { ProjectionState } from './projection.js';
 
@@ -162,6 +162,33 @@ export function publishedCandidateUnder(
   return null;
 }
 
+/**
+ * **The half-failure predicate** (ADR-0047's dated note of 2026-07-31,
+ * implemented by ADR-0048 D-F).
+ *
+ * > A recorded publication is _unsettled_ when it pushed, or may have pushed,
+ * > and no pull request was observed.
+ *
+ * It is one sentence used in three places, and that is what makes the note's
+ * three parts one behaviour rather than three that must be kept in step: the
+ * Run **fails closed** on it, the reservation below **catches** it, and a
+ * continuation **settles** it by re-entering the arm under the origin's
+ * identity. If the three used different tests, a Run could fail on a state the
+ * reservation did not hold, and a fresh Run would push a second branch under one
+ * grant — which is review finding R2 re-opened.
+ *
+ * **What is deliberately not unsettled**, so that a Case does not become
+ * unstartable and the reservation stays cheap: an arm that refused **before**
+ * pushing — an unreadable provider, or a conflicting branch that was never
+ * ours — attempted nothing and left nothing of this product's at the ref. A
+ * publish step that recorded no `publication_result` at all did not reach the
+ * arm, and {@link unreconciledCandidatesUnder} treats it the same way.
+ */
+export function unsettledPublication(result: PublicationResult): boolean {
+  const reachedTheProvider = result.act.push.attempted || result.observed.remoteRefSha !== null;
+  return reachedTheProvider && result.observed.pullRequest == null;
+}
+
 /** A candidate the record names and whose Run never recorded what it did with it. */
 export interface UnreconciledCandidate {
   /** The Run whose delegation step made it. */
@@ -190,6 +217,16 @@ export interface UnreconciledCandidate {
  * non-empty exactly after a crash, and the caller then asks the provider, which
  * is the authority on whether anything actually happened.
  *
+ * **Two states qualify, and ADR-0048 D-F added the second.** A candidate whose
+ * Run recorded no publish step at all — the crash — and a candidate whose publish
+ * step is {@link unsettledPublication}: it pushed, or may have, and no pull
+ * request was observed. "Recorded and unsettled" and "never recorded" are the
+ * same state as far as the provider is concerned, and the provider is the
+ * authority on which. The observed-push half of the second state is also caught
+ * by {@link publishedCandidateUnder}, which runs first and says "the grant is
+ * already used"; this catches the rest, and it catches all of it when a later
+ * acceptance has moved the Decision out from under that function.
+ *
  * Nothing here is stored, and that is the point: a persisted claim would be a
  * local guess about remote state standing next to the authority on it, and it
  * could be wrong in both directions. An observation cannot.
@@ -202,13 +239,18 @@ export function unreconciledCandidatesUnder(
   for (const run of state.runs.values()) {
     if (run.record.caseId !== caseId) continue;
     let candidate: UnreconciledCandidate | null = null;
-    let published = false;
+    let settled = false;
     for (const step of run.steps) {
       const made = step.delegationResult?.candidate;
       if (made) candidate = { runId: run.record.runId, ref: made.ref, commit: made.commit };
-      if (step.executor === 'publish') published = true;
+      if (step.executor !== 'publish') continue;
+      // A publish step that recorded no result did not reach the arm; one whose
+      // result is unsettled reached it and left something the record cannot
+      // account for. Everything else is settled and needs no provider read.
+      const facts = step.publicationResult;
+      if (!facts || !unsettledPublication(facts)) settled = true;
     }
-    if (candidate && !published) open.push(candidate);
+    if (candidate && !settled) open.push(candidate);
   }
   return open;
 }

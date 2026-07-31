@@ -174,6 +174,7 @@ export interface Decision {
     | 'candidate-artifact-altered'
     | 'candidate-artifact-unverifiable'
     | 'candidate-base-revision-missing'
+    | 'publication-unsettled'
     | 'other';
 }
 export interface EnvelopeProfileAcceptedThrough_0_3 {
@@ -1196,6 +1197,7 @@ export interface CheckResult {
     | 'candidate-artifact-altered'
     | 'candidate-artifact-unverifiable'
     | 'candidate-base-revision-missing'
+    | 'publication-unsettled'
     | 'other';
   detail: string;
 }
@@ -1268,6 +1270,7 @@ export interface RunFailedData {
     | 'candidate-artifact-altered'
     | 'candidate-artifact-unverifiable'
     | 'candidate-base-revision-missing'
+    | 'publication-unsettled'
     | 'other';
   message: string;
   step_id?: string;
@@ -1338,6 +1341,7 @@ export interface CaseBlockedData {
     | 'candidate-artifact-altered'
     | 'candidate-artifact-unverifiable'
     | 'candidate-base-revision-missing'
+    | 'publication-unsettled'
     | 'other';
   summary: string;
 }

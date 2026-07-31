@@ -346,6 +346,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
           'candidate-artifact-altered',
           'candidate-artifact-unverifiable',
           'candidate-base-revision-missing',
+          'publication-unsettled',
           'other',
         ],
       },

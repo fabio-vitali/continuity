@@ -193,14 +193,25 @@ async function preflightPublish(
   decision: Decision | undefined,
   /**
    * The **origin** Run of the continuation chain, not this Run (ADR-0039 D-G).
-   * Today they are the same string, and `C09` is when they stop being: a
-   * continuation is a new Run with a new id, and a ref computed from *that*
-   * would be a second branch under one grant.
+   * For a fresh Run they are the same string; for a continuation they are not,
+   * and a ref computed from *this* Run's id would be a second branch under one
+   * grant.
    */
   originRun: string,
   /** The Case whose earlier Runs may hold an unreconciled reservation. */
   caseId: string,
+  /**
+   * The candidate this attempt **inherits**, when it is a continuation whose
+   * origin already made one (ADR-0048 D-G). `null` for a fresh Run, which has
+   * made nothing yet and can inherit nothing.
+   *
+   * It is what turns three refusals from "anything at this name refuses" into
+   * "anything at this name that is not mine refuses" — and because the ref is a
+   * pure function of an origin, "mine" is decidable by comparing refs.
+   */
+  inherited: { readonly ref: string; readonly commit: string } | null,
 ): Promise<PublishPreflight> {
+  const ref = candidateRef(originRun);
   if (!decision) {
     throw new UsageError(
       'This Procedure publishes a candidate branch, and the Decision that authorises this Case ' +
@@ -229,8 +240,14 @@ async function preflightPublish(
   // state in which a grant is spent and the Case is still open is a crashed
   // publish, and that is `C08`'s row rather than a window this session can close
   // without pre-empting the mechanism `C08` has to choose.
+  // **A grant is spent by one candidate**, which is what ADR-0030 D-H always
+  // meant and what ADR-0047's dated note said in words. The ref is the
+  // candidate's name, so a recorded publication under **this** ref is this
+  // chain's own candidate being finished, and finishing it is never a second
+  // spend (ADR-0048 D-G). A fresh Run can never take this exception: its ref is
+  // a function of an id nothing has ever used.
   const spent = publishedCandidateUnder(state, decision.decisionId);
-  if (spent) {
+  if (spent && spent.ref !== ref) {
     throw new UsageError(
       `The permission this Case's Decision (${decision.decisionId}) carries has already been ` +
         `used: Run ${spent.runId} published ${spent.ref}, and the provider confirmed it. A grant ` +
@@ -272,7 +289,14 @@ async function preflightPublish(
   // prior Run is a more specific answer than a collision on a ref that is a pure
   // function of an id this Run has never used. Refusal precedence by layer
   // (ADR-0039 D-H) is preserved: nothing pure runs after anything that does I/O.
-  const unreconciled = unreconciledCandidatesUnder(state, caseId);
+  //
+  // **A continuation does not trip its own reservation.** The Run it continues
+  // is exactly such a Run — that is what makes it a continuation — and the
+  // reservation it holds is the one this attempt exists to settle, not one it
+  // collides with (ADR-0048 D-G).
+  const unreconciled = unreconciledCandidatesUnder(state, caseId).filter(
+    (open) => open.ref !== ref,
+  );
   if (unreconciled.length > MAX_RESERVATION_PROBES) {
     throw new UsageError(
       `This Case has ${unreconciled.length} Runs that made a candidate and never recorded what ` +
@@ -286,7 +310,7 @@ async function preflightPublish(
     if (held === null) continue;
     throw new UsageError(
       `Run ${open.runId} of this Case published ${open.ref} to ${target.host}/` +
-        `${target.container} and was interrupted before it could record having done so. The ` +
+        `${target.container} and its record does not account for what happened next. The ` +
         `provider still holds that branch, so the permission this Case's Decision ` +
         `(${decision.decisionId}) carries is already spent: a grant authorises **one** published ` +
         'candidate, and starting again here would put a second branch on somebody else’s server ' +
@@ -295,20 +319,33 @@ async function preflightPublish(
           ? 'The branch carries exactly the candidate that Run verified.'
           : `The branch carries ${held.slice(0, 12)}, and that Run's candidate was ` +
             `${open.commit.slice(0, 12)}.`) +
-        '\nPublishing again is a new decision:\n' +
+        `\nThat Run is the one to continue, and continuing it spends nothing further:\n` +
+        `  continuity run start --resume ${open.runId}\n` +
+        'Publishing a different candidate is a new decision:\n' +
         '  continuity case accept <case-id> --reason <code> --may-publish\n' +
         'Nothing ran, and nothing was recorded.',
     );
   }
 
-  const ref = candidateRef(originRun);
+  // **This attempt's own name at the provider.** For a fresh Run, anything at
+  // this ref refuses: the ref is a pure function of an id nothing has ever used.
+  // For a continuation, the branch its origin pushed **is** this ref, carrying
+  // this candidate's commit — that is the reservation being reconciled, and the
+  // arm observes it again at the moment of acting. Anything else there is
+  // somebody's, and it refuses (ADR-0048 D-G).
   const existing = await ports.publication.remoteRefSha(target, ref);
-  if (existing !== null) {
+  if (existing !== null && existing !== inherited?.commit) {
     throw new UsageError(
-      `The candidate branch this Run would create already exists at ${target.host}/` +
-        `${target.container} (${ref}). The ref is a pure function of the origin Run's id, so this ` +
-        'should be unreachable; Continuity never force-pushes and never replaces a branch it did ' +
-        'not create. Nothing ran, and nothing was recorded.',
+      `The candidate branch this Run would ${inherited ? 'reconcile' : 'create'} already exists ` +
+        `at ${target.host}/${target.container} (${ref})` +
+        (inherited
+          ? `, carrying ${existing.slice(0, 12)} rather than this candidate's ` +
+            `${inherited.commit.slice(0, 12)}. Continuity never force-pushes and never replaces a ` +
+            'branch it did not create, so the continuation refuses rather than reconciling ' +
+            'against bytes that are not its own.'
+          : ". The ref is a pure function of the origin Run's id, so this should be unreachable; " +
+            'Continuity never force-pushes and never replaces a branch it did not create.') +
+        ' Nothing ran, and nothing was recorded.',
     );
   }
 
@@ -585,10 +622,14 @@ export async function resolveRunPlan(
     // executes, before `run.started`, and before any lock — so a Run that could
     // never publish fails having recorded nothing, and having waited for nothing.
     // The candidate identity's anchor, derived from the record before anything
-    // depends on it (ADR-0039 D-G). Today it is `runId`: a Procedure with a
-    // delegation step refuses continuation by name, so a Run that publishes is
-    // always its own origin.
+    // depends on it (ADR-0039 D-G). For a fresh Run it is `runId`; for a
+    // continuation it is the first Run of the chain, and that is what keeps one
+    // human grant to one branch across an interruption.
     const origin = originRunId(opening, runId, resume?.resumesRunId ?? null);
+    // What this attempt inherits rather than makes: the candidate its origin
+    // already recorded. `null` for a fresh Run — and for a continuation of a
+    // Procedure that does not publish, which resolves no preflight at all.
+    const inheritedCandidate = [...(resume?.restored.values() ?? [])].at(0)?.candidate ?? null;
 
     const publish = publishes
       ? await preflightPublish(
@@ -597,6 +638,9 @@ export async function resolveRunPlan(
           opening.decisions.get(authority.decisionId),
           origin,
           caseId,
+          inheritedCandidate === null
+            ? null
+            : { ref: inheritedCandidate.ref, commit: inheritedCandidate.commit },
         )
       : null;
 

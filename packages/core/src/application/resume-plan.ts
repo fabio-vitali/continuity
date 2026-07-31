@@ -1,7 +1,9 @@
 import type {
   AgentAnswer,
+  DelegationResult,
   EvidenceReference,
   ProcedureDefinition,
+  ProcedureStep,
   Run,
   RunStepCompletedData,
   StepExecution,
@@ -26,18 +28,25 @@ import type { CaseState, ProjectionState, RunState } from '../projection.js';
  *
  * It sorts all five executors without a special case:
  *
- * | Executor    | What a later step needs   | On the record?                       | Verdict     |
- * | ----------- | ------------------------- | ------------------------------------ | ----------- |
- * | `command`   | its stdout, and any tree  | no — evidence is local and disposable | re-run      |
- * | `check`     | its result                | recorded, but carrying it negates 6   | re-evaluated|
- * | `inference` | its answer                | **yes**, whole and schema-validated   | **replayed**|
- * | `delegation`| the clone the rest runs in| no — the clone is destroyed           | refused     |
- * | `publish`   | —                         | an effect outside this machine        | refused     |
+ * | Executor    | What a later step needs   | On the record?                        | Verdict      |
+ * | ----------- | ------------------------- | ------------------------------------- | ------------ |
+ * | `command`   | its stdout, and any tree  | no — evidence is local and disposable | re-run       |
+ * | `check`     | its result                | recorded, but carrying it negates 6   | re-evaluated |
+ * | `inference` | its answer                | **yes**, whole and schema-validated   | **replayed** |
+ * | `delegation`| the clone the rest runs in| **yes**, since ADR-0046 — an artifact | **restored** |
+ * | `publish`   | —                         | **yes**, since ADR-0047 — an identity | **reconciled** |
+ *
+ * The last two rows moved on 2026-07-31 (ADR-0048 D-B), and **the rule did not
+ * move — the record did.** `C07` made the candidate a content-addressed artifact
+ * the delegation step names, and `C08` made the publish arm observe before it
+ * acts and therefore idempotent per identity. Both facts are now on the record,
+ * so the same sentence that refused those executors admits them.
  *
  * **Why a rule and not a list.** A list of resumable executors would admit a
- * future executor by omission. The rule refuses one by default, and this module
- * says so as an {@link RESUMABLE_EXECUTORS} allowlist — the shape guards 9 and
- * 16 already take.
+ * future executor by omission. {@link CONTINUATION_OF} is that rule as a **total
+ * function** over the executor set the Procedure schema declares, so a sixth
+ * kind does not compile until somebody decides what a continuation does with it
+ * — a strictly stronger form of the refusal guards 9 and 16 take.
  *
  * **Why this is its own module.** Guard 17 holds its boundary: it may import
  * only the contracts, this package's errors, and the projection, and it may name
@@ -52,11 +61,36 @@ import type { CaseState, ProjectionState, RunState } from '../projection.js';
  */
 
 /**
- * The executors a resumption admits. `agent` is the frozen alias of `inference`
- * and is dispatched identically; both are here for the same reason the Procedure
- * schema still admits both.
+ * What a continuation does with a step, one value per executor kind.
+ *
+ * `redone` — performed again, because what a later step needs from it is not on
+ * the record. `replayed` — the recorded answer is carried and no model is
+ * invoked. `restored` — the recorded observation is carried and the workspace is
+ * rebuilt from the durable artifact the record names; no worker is invoked.
+ * `reconciled` — the act is re-entered under the **origin's** identity, which
+ * observes before it acts and performs zero provider writes against a provider
+ * that already holds what the identity asked for.
  */
-export const RESUMABLE_EXECUTORS = ['command', 'check', 'inference', 'agent'] as const;
+export type ContinuationDisposition = 'redone' | 'replayed' | 'restored' | 'reconciled';
+
+/**
+ * The rule of ADR-0034 D-B, as a total function over the executor set.
+ *
+ * It is keyed by the **declared** executor union, so `agent` — the frozen alias
+ * of `inference` (ADR-0024 D-E) — carries the same disposition for the same
+ * reason the Procedure schema still admits both spellings. Because the key type
+ * is closed, a sixth executor kind fails to compile here rather than being
+ * admitted or refused by omission.
+ */
+export const CONTINUATION_OF: Readonly<Record<ProcedureStep['executor'], ContinuationDisposition>> =
+  {
+    command: 'redone',
+    check: 'redone',
+    inference: 'replayed',
+    agent: 'replayed',
+    delegation: 'restored',
+    publish: 'reconciled',
+  };
 
 /** What an `inference` step recorded: the shape it was asked for, and the answer. */
 type RecordedAnswer = NonNullable<RunStepCompletedData['agentResult']>;
@@ -78,13 +112,40 @@ export interface ReplayedStep {
   readonly from: { readonly runId: string; readonly stepIndex: number };
 }
 
+/** The candidate a delegation step recorded: the whole of what it left behind. */
+type RecordedCandidate = NonNullable<DelegationResult['candidate']>;
+
+/**
+ * One recorded delegation a resumed Run will restore instead of performing
+ * again (ADR-0048 D-I).
+ *
+ * The **observation** travels verbatim, exactly as a replayed answer's execution
+ * does: what the runner saw the worker change is a fact about a moment that has
+ * passed, and re-deriving it would be a claim about a different one. The
+ * **tree** is not here and could not be: it is rebuilt by the adapter from
+ * {@link candidate}'s artifact, which is the only path there is and the only
+ * path there may be (ADR-0046 D-G).
+ */
+export interface RestoredDelegation {
+  readonly stepId: string;
+  /** The recorded `delegation_result`, carried whole. */
+  readonly result: DelegationResult;
+  /** Its `candidate`, hoisted because its presence is what made this resumable. */
+  readonly candidate: RecordedCandidate;
+  /** The immediate predecessor and the position this step held there. */
+  readonly from: { readonly runId: string; readonly stepIndex: number };
+}
+
 /**
  * What a resumed attempt will do, derived from the record before anything runs.
  *
- * It carries recorded **answers** and nothing else. There is deliberately no
- * field for a command's report, a Check result, a verification, or a workspace:
- * carrying any of those is refused permanently rather than deferred (D-A cuts 3
- * and 4), and the absence of a field is what makes that structural.
+ * It carries recorded **answers** and recorded **observations**, and nothing
+ * else. There is deliberately no field for a command's report, a Check result or
+ * a verification: carrying any of those is refused permanently rather than
+ * deferred (ADR-0034 D-A cuts 3 and 4), and the absence of a field is what makes
+ * that structural. There is no field for a workspace either — a restored
+ * delegation carries the artifact's **identity**, and the bytes are the
+ * adapter's business.
  */
 export interface ResumePlan {
   /** The Run this attempt continues — one hop backwards, never a walk. */
@@ -93,11 +154,15 @@ export interface ResumePlan {
   readonly procedureId: string;
   readonly procedureVersion: string;
   /**
-   * Keyed by step id, because that is what a definition step is matched on. It
-   * is never empty: a continuation that would replay nothing refuses instead
-   * (refusal 8), so holding a plan is already knowing that something is carried.
+   * Keyed by step id, because that is what a definition step is matched on.
    */
   readonly replayed: ReadonlyMap<string, ReplayedStep>;
+  /**
+   * Keyed by step id, and at most one entry: a Procedure declaring two
+   * delegation steps cannot be continued at all, because the tree an
+   * intermediate one left is on no record (ADR-0048 D-D).
+   */
+  readonly restored: ReadonlyMap<string, RestoredDelegation>;
 }
 
 export interface ResumePlanInputs {
@@ -148,7 +213,7 @@ export function requireRunToResume(state: ProjectionState, resumeRunId: string):
  */
 export function assertResumableNow(run: RunState, owner: CaseState | undefined): void {
   const record = run.record;
-  if (run.execution !== 'interrupted') {
+  if (run.execution !== 'interrupted' && !answeredByContinuation(run)) {
     throw new UsageError(notInterruptedMessage(run), 'other', {
       runId: record.runId,
       execution: run.execution,
@@ -167,6 +232,28 @@ export function assertResumableNow(run: RunState, owner: CaseState | undefined):
       { caseId: record.caseId, runId: record.runId },
     );
   }
+}
+
+/**
+ * The reasons a **failed** Run is continued rather than refused — and it is a
+ * list of one (ADR-0048 D-E).
+ *
+ * Refusal 2's rule is not "a failed Run is never continued"; it is **a
+ * continuation must not skip the reason a Run failed**. For every reason this
+ * product has, a continuation would skip it. For exactly one — a publication
+ * that pushed and could not open its pull request — the continuation *is* the
+ * answer to the reason: it re-enters the arm with the origin's identity,
+ * observes the branch it left, and opens the pull request it could not. A list
+ * refuses everything else by default, which is the property that matters.
+ */
+const ANSWERED_BY_CONTINUATION: readonly string[] = ['publication-unsettled'];
+
+function answeredByContinuation(run: RunState): boolean {
+  return (
+    run.execution === 'failed' &&
+    run.failure != null &&
+    ANSWERED_BY_CONTINUATION.includes(run.failure.reasonCode)
+  );
 }
 
 /** Refusal 2's three sentences. They are three because the three states differ in kind. */
@@ -207,7 +294,7 @@ function notInterruptedMessage(run: RunState): string {
  */
 export function deriveResumePlan(inputs: ResumePlanInputs): ResumePlan {
   const record = inputs.run.record;
-  assertEveryExecutorIsResumable(record, inputs.procedure.definition);
+  const restored = resolveRestoredDelegation(inputs.run, inputs.procedure.definition);
   assertDefinitionsUnchanged(record, inputs.procedure.digest, inputs.checkDigests);
 
   const replayed = new Map<string, ReplayedStep>();
@@ -279,10 +366,10 @@ export function deriveResumePlan(inputs: ResumePlanInputs): ResumePlan {
     });
   }
 
-  // Refusal 8. A continuation that replays no step is a fresh attempt wearing a
+  // Refusal 8. A continuation that carries nothing is a fresh attempt wearing a
   // better word, and putting `resumes_run_id` on its record would be a claim the
   // record does not earn.
-  if (replayed.size === 0) {
+  if (replayed.size === 0 && restored.size === 0) {
     throw new UsageError(
       'Nothing on this Run’s record can be carried forward: every step it recorded is one a ' +
         'resumed attempt would redo. A fresh attempt is the same act, and it is the act.\n' +
@@ -298,6 +385,7 @@ export function deriveResumePlan(inputs: ResumePlanInputs): ResumePlan {
     procedureId: record.procedureId,
     procedureVersion: record.procedureVersion,
     replayed,
+    restored,
   };
 }
 
@@ -332,37 +420,110 @@ function missingExecution(record: Run, stepId: string): never {
 }
 
 /**
- * **Refusal 3.** The allowlist, applied to the Procedure the prior Run was bound
- * to. Two of the five executors get their own sentence, because the reason each
- * is impossible is different and a reader deserves the actual one.
+ * The recorded delegation step a continuation could restore from, or `null`.
+ *
+ * **Pure, and shared.** `deriveResumePlan` asks it to build a plan; the Studio
+ * snapshot asks it so that a page never offers a resumption the command would
+ * refuse (rule 15). One deciding place, two readers.
+ *
+ * A step qualifies when it recorded a `candidate` — the identity ADR-0046 D-C
+ * fixed, naming the artifact, the commit and the ref. Without one there is
+ * nothing to rebuild the tree from, and this session adds no other path
+ * (ADR-0046 D-G).
  */
-function assertEveryExecutorIsResumable(record: Run, definition: ProcedureDefinition): void {
-  for (const step of definition.steps) {
-    if ((RESUMABLE_EXECUTORS as readonly string[]).includes(step.executor)) continue;
-    const procedure = `${record.procedureId}@${record.procedureVersion}`;
-    const why =
-      step.executor === 'delegation'
-        ? 'The standalone clone a delegated Run works in is created in temporary space, its path ' +
-          'is never persisted, and it is destroyed when the Run ends — so nothing on the record ' +
-          'can rebuild it, and a continuation would have to redo the delegation. That is a fresh ' +
-          'attempt wearing a better word.'
-        : step.executor === 'publish'
-          ? 'Publishing is an irreversible effect outside this machine, under a permission a ' +
-            'human granted once and that an observation spends. Nothing on the record can say ' +
-            'whether a continuation would spend it a second time, so a publishing Run is never ' +
-            'resumed.'
-          : `A step is resumable exactly when everything a later step needs from it is on the ` +
-            `record, and that is decided by an allowlist — ` +
-            `${RESUMABLE_EXECUTORS.join(', ')} — so an executor this product has not judged ` +
-            'refuses by default rather than by omission.';
-    throw new UsageError(
-      `Run ${record.runId} cannot be continued: its Procedure ${procedure} declares a ` +
-        `${step.executor} step ("${step.stepId}"). ${why} Start a fresh attempt:\n` +
+export function restorableDelegation(run: RunState): RunStepCompletedData | null {
+  const recorded = run.steps.filter(
+    (step) => step.executor === 'delegation' && step.delegationResult?.candidate !== undefined,
+  );
+  // More than one is a record that does not say which candidate to restore, and
+  // a record-derived plan may never guess. `null` is the honest answer for a
+  // reader; `deriveResumePlan` refuses on the same fact, by name.
+  return recorded.length === 1 ? (recorded[0] ?? null) : null;
+}
+
+/**
+ * **Refusal 3, restated** (ADR-0048 D-D). It was a fact about the *definition*
+ * until 2026-07-31 — "this Procedure declares an executor the allowlist does not
+ * carry" — and it is now a fact about the **record**, which is where the rule
+ * always said it belonged: a delegation step is resumable exactly when what a
+ * later step needs from it is recorded, and what a later step needs is the tree,
+ * and the tree is on the record only when a `candidate` names its artifact.
+ *
+ * Three absences produce it, and each gets its own sentence because a reader
+ * deserves the actual one. The publish step needs no condition of its own:
+ * `assertPublishStepRules` already requires a delegation step before it, so a
+ * publishing Procedure whose delegation step recorded a candidate is exactly a
+ * publishing Procedure a continuation can carry.
+ */
+function resolveRestoredDelegation(
+  run: RunState,
+  definition: ProcedureDefinition,
+): ReadonlyMap<string, RestoredDelegation> {
+  const record = run.record;
+  const declared = definition.steps.filter((step) => step.executor === 'delegation');
+  const restored = new Map<string, RestoredDelegation>();
+  if (declared.length === 0) return restored;
+
+  const refusal = (why: string, details: Record<string, string> = {}): UsageError =>
+    new UsageError(
+      `Run ${record.runId} cannot be continued. ${why} Start a fresh attempt:\n` +
         `${freshAttemptLine(record)}\n${NOTHING_HAPPENED}`,
       'other',
-      { runId: record.runId, stepId: step.stepId, executor: step.executor },
+      { runId: record.runId, ...details },
+    );
+
+  if (declared.length > 1) {
+    throw refusal(
+      `Its Procedure ${record.procedureId}@${record.procedureVersion} declares ` +
+        `${declared.length} delegation steps, and a continuation restores the tree as the **last** ` +
+        'one left it. The tree an earlier delegation step left is on no record, so the steps ' +
+        'between them would run against a tree they never saw — which is a guess, and a ' +
+        'continuation never guesses.',
     );
   }
+  const step = declared[0];
+  if (!step) return restored;
+
+  const recorded = run.steps.filter(
+    (candidate) => candidate.stepId === step.stepId && candidate.executor === 'delegation',
+  );
+  if (recorded.length === 0) {
+    throw refusal(
+      `It did not reach its delegation step ("${step.stepId}"), so there is no candidate on its ` +
+        'record and no workspace to restore. A continuation would have to delegate the work ' +
+        'again, and that is a fresh attempt wearing a better word.',
+      { stepId: step.stepId },
+    );
+  }
+  if (recorded.length > 1) {
+    throw refusal(
+      `It recorded ${recorded.length} delegation steps carrying the step id "${step.stepId}". A ` +
+        'continuation restores exactly one recorded candidate, and this record does not say ' +
+        'which — so it refuses rather than guessing.',
+      { stepId: step.stepId },
+    );
+  }
+
+  const only = recorded[0];
+  const candidate = only?.delegationResult?.candidate;
+  if (!only || !only.delegationResult || !candidate) {
+    throw refusal(
+      `Its delegation step ("${step.stepId}") recorded no durable candidate, so there is nothing ` +
+        'to restore the workspace from. A candidate is made — and made durable — only when the ' +
+        'Procedure declares a publish step and the delegated worker changed something; either ' +
+        'this Procedure publishes nothing, or the worker changed nothing. The delegated work is ' +
+        'redone.',
+      { stepId: step.stepId },
+    );
+  }
+
+  restored.set(step.stepId, {
+    stepId: step.stepId,
+    result: only.delegationResult,
+    candidate,
+    from: { runId: record.runId, stepIndex: only.stepIndex },
+  });
+  return restored;
 }
 
 /**

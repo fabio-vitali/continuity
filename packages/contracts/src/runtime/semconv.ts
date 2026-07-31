@@ -88,6 +88,14 @@ export const REASON_CODE_VALUES = [
   'candidate-artifact-altered',
   'candidate-artifact-unverifiable',
   'candidate-base-revision-missing',
+  // The half-applied publication (ADR-0047's dated note of 2026-07-31,
+  // implemented by ADR-0048 D-F). It is the one state in which a Run that
+  // verified everything the Case declares must **not** complete it: the branch
+  // is on somebody else's server and the pull request the same human act
+  // authorised is not, and completing would make that permanent — a completed
+  // Case refuses every future Run. The code names what is true rather than what
+  // failed: the publication is not settled, and a continuation settles it.
+  'publication-unsettled',
   'other',
 ] as const;
 

@@ -2728,7 +2728,15 @@ describe('a resumed Run continues the one it names, and carries only a recorded 
     });
   });
 
-  it('refuses a delegated Procedure by name, before anything is loaded or written', async () => {
+  /**
+   * Until 2026-07-31 this asserted that a delegated Procedure refuses because
+   * "the standalone clone is destroyed when the Run ends". ADR-0048 D-D moved
+   * the fact the refusal is about, from the **definition** to the **record**:
+   * this Procedure declares no publish step, so ADR-0046 D-I stores no artifact
+   * for it, so there is nothing to restore and it still refuses — by the reason
+   * that is actually true of it.
+   */
+  it('refuses a delegated Run whose record names no candidate, before anything is written', async () => {
     const runLock = new RecordingLock(4242);
     const ports = await acceptedProject({
       runLock,
@@ -2758,7 +2766,7 @@ describe('a resumed Run continues the one it names, and carries only a recorded 
       ),
     ).rejects.toMatchObject({
       exitCode: 2,
-      message: expect.stringContaining('standalone clone'),
+      message: expect.stringContaining('no durable candidate'),
     });
   });
 
