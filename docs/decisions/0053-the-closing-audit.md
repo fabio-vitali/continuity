@@ -385,6 +385,42 @@ selects no product feature.
 ADR-0038. The program is complete when the audit passes **and** the owner
 accepts.
 
+## D-M. The acceptance, and P1's answer
+
+**Recorded 2026-07-31, after this ADR's other sections.** The owner read the
+closing report and **delegated the acceptance decision**, with the test he wanted
+applied: whether the diff between the current version and the one before the
+refactoring began satisfies every requirement of the prompt he started it with.
+His words are quoted in the audit document's §9, where the verification is
+carried out requirement by requirement against `5920a27..17e811c`.
+
+**Decision: accepted.** The three requirements the commissioning instruction
+made are met; the seven promises the approved plan made for the program's close
+are met, one of them in the narrower sense its own words used; the nine
+preservation guarantees hold, the ledger's **by byte-prefix** — 912,586 baseline
+bytes are a prefix of 916,180, so the entire program appended one transition and
+rewrote nothing; and nothing on the "does not claim" list was claimed or built.
+Four residues are named in §9.5 rather than absorbed, and the correctness one —
+`submitAgentAnswer` — is the first item for runtime increment 31.
+
+**What it moves.** ADR-0039 through ADR-0052 become `Accepted` in the index.
+**This ADR stays `Proposed`**, and that is the convention rather than a
+reservation: a phase's own record carries `Proposed` while the phase runs and is
+marked `Accepted` by the session that replaces the phase section. ADR-0037 was
+marked `Accepted` by increment 30's session, not by increment 29's; increment
+31's design session does the same for this one. **ADR-0038 is untouched**:
+increment 30 lies before this diff, and the delegation was scoped to the
+refactoring's own.
+
+**P1 is answered, and not by adoption.** Asked for a standing review cadence, the
+owner declined to formalize one and said he will ask for a review himself from
+time to time. **Recorded as a decision**: there is no scheduled whole-repository
+review, the wide look stays owner-triggered, and a session may not infer one.
+That closes P1 with the owner's own answer rather than with a mechanism. **P2 and
+P3 remain unadopted** — no same-increment correction slot, and no rule-retirement
+path, so nothing retires and the accretion the review named continues until he
+decides otherwise.
+
 ## D-L. Explicit non-goals
 
 No product feature is selected. This repository is not published: its branch

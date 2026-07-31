@@ -281,18 +281,27 @@ gates hold against executed commands and their exit codes; the nineteenth failed
 on four false statements in maintained records, all corrected in `C14`'s own
 commits and two of them turned into checkable claims.
 
-**It is not accepted.** The program's §8 is explicit: it completes when the audit
-passes **and** the owner accepts the closing report. Every consolidation ADR,
-ADR-0039 through ADR-0053, is `Proposed`, and so is ADR-0038 — increment 30's
-closing report was never accepted either, which ADR-0053 D-C states and disposes
-of.
+**It is accepted, and the queue is open** (2026-07-31). The owner **delegated
+the acceptance decision**, asking for it to be settled by verifying the
+whole-program diff `5920a27..17e811c` against the prompt that commissioned the
+refactoring rather than by his own reading. That verification is the audit
+document's §9 — the prompt's three requirements, the plan's seven closing
+promises, its nine preservation guarantees and its "does not claim" list, one at
+a time — and the decision, with four named residues it does not absorb, is
+ADR-0053 D-M. **ADR-0039 through ADR-0052 are `Accepted`.** ADR-0053 stays
+`Proposed` because it records **this** phase: a phase's own record is marked
+`Accepted` by the session that replaces the phase section, which is the next one.
+**ADR-0038 is untouched and stays `Proposed`** — increment 30 lies before this
+diff and its closing report was never accepted, which ADR-0053 D-C states.
 
-**So this heading names runtime increment 31 and nothing is authorized under it
-yet.** The queue reopens on the owner's acceptance; the fresh increment-31 design
-handoff is generated **from the accepted commit**, afterwards, by the session the
-owner asks for. The pre-consolidation `~/continuity-handoffs/inc31-design.md`
-(SHA-256 `2cc7291a…a3c62bff`) is evidence: it is **not** executed, **not** edited
-in place, and **not** used as the post-consolidation brief.
+**So this heading names runtime increment 31, and the next thing that happens is
+its design session.** That session replaces this phase section wholesale, writes
+increment 31's own ADR at `Proposed`, marks ADR-0053 `Accepted`, and produces the
+implementation handoff. Its brief is `~/continuity-handoffs/inc31-design.md`,
+**regenerated on 2026-07-31 from the accepted consolidated commit**. The
+pre-consolidation brief of the same name is archived beside it as
+`inc31-design.pre-consolidation.md` and keeps its recorded digest, SHA-256
+`2cc7291a…a3c62bff`: it is evidence, and it is **never executed unchanged**.
 
 **The one-session consolidation cadence has expired**, as ADR-0039 D-B said it
 would. Runtime increment 31 returns to the two-session loop
@@ -300,17 +309,35 @@ would. Runtime increment 31 returns to the two-session loop
 produces an implementation handoff, an implementation session that owns every
 repository mutation — unless the owner decides otherwise.
 
+### The wide look is owner-triggered, and that is a decision
+
+Asked on 2026-07-31 whether to adopt a standing review cadence — one
+whole-repository review every _N_ increments, run whether or not anything
+triggered it — the owner **declined to formalize one** and said he will ask for a
+review himself from time to time. **Recorded rather than left implicit** (ADR-0053
+D-M): there is no scheduled review, the wide look stays owner-triggered, and no
+session may infer one, arm one, or treat its absence as an oversight. The
+consolidated review of 2026-07-30 is what one looks like when he asks.
+
+The other two process proposals stay **unadopted**: there is no same-increment
+correction slot, and there is no rule-retirement path — so guards, wording rules
+and deferral entries still only accumulate, and
+[`deferral-and-build-order-status.md` §4](deferral-and-build-order-status.md)
+is where that is visible.
+
 ### Authorized in this phase
 
-- **nothing that changes the product.** No implementation session, no feature, no
-  contract move, no schema, no executor, no CLI verb, no reason code;
+- **the increment-31 design session**, under the two-session loop: it reads
+  `~/continuity-handoffs/inc31-design.md`, replaces this phase section wholesale,
+  writes increment 31's ADR at `Proposed`, marks ADR-0053 `Accepted`, and produces
+  the implementation handoff. It selects the increment's subject with the owner
+  and implements nothing;
 - **reading, reviewing and reporting**: answering questions about the program,
   reproducing any of the audit's measurements, and re-running any lane;
-- **the corrections a failed gate names**, if the owner asks for one, as its own
-  bounded consolidation increment on its own branch — never folded into feature
-  work;
-- **local commits only**, on a branch under `consolidation/` or the branch the
-  owner names.
+- **local commits only**, on the branch the design session names.
+
+Until that session runs, **nothing that changes the product** is authorized: no
+feature, no contract move, no schema, no executor, no CLI verb, no reason code.
 
 ### Not authorized in this phase
 
@@ -404,14 +431,14 @@ What the program left true, and what it did not:
 
 ### Recommended next operation
 
-The program is presented for acceptance. The next operation is the owner's:
+The program is accepted and the queue is open. The next operation is the
+increment-31 **design** session, under the restored two-session loop:
 
 ```text
-Accept — or refuse — the C14 closing report
+Run ~/continuity-handoffs/inc31-design.md
 ```
 
-On acceptance, the operation after it is a **design** session that produces a
-fresh `~/continuity-handoffs/inc31-design.md` from the accepted consolidated
-commit, under the restored two-session loop. The first named items waiting for
-it are in ADR-0053 D-F, and the correctness one is first:
-`submitAgentAnswer` takes the writer lock without `withWriteSession`.
+The named work waiting for it is in ADR-0053 D-F, and the correctness one is
+first: `submitAgentAnswer` takes the writer lock without `withWriteSession`, so
+it sweeps no abandoned Run and collects nothing — open since `C03`, declined by
+four sessions with reasons.

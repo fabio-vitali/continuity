@@ -476,3 +476,110 @@ Stated in the same breath as the verdict, and unchanged by it:
 - **This session authorized no push, no pull request, no issue mutation and no
   provider write of any kind.** It published nothing, selected no product
   feature, and armed no schedule.
+
+---
+
+## 9. The acceptance, delegated and executed
+
+**Added 2026-07-31, after §1–§8 were committed.** The owner read the closing
+report and **delegated the acceptance decision**, in his own words and in
+Italian, with the test he wanted applied:
+
+> _"accetta o rifiuta tu verificando che la diff tra la versione attuale e
+> quella prima di iniziare il refactoring soddisfi tutti i requisiti richiesti
+> dal prompt con cui ho iniziato il refactoring"_
+>
+> — accept or refuse it yourself, verifying that the diff between the current
+> version and the one before the refactoring started satisfies every requirement
+> the prompt I started the refactoring with asked for.
+
+So the subject changed from "did each session pass its own gate?" to **"does
+`5920a27..17e811c` satisfy the commissioning prompt?"** — a different question,
+answered here against the diff rather than against the sessions' reports.
+
+**The diff.** `5920a27` is an ancestor of `17e811c`; 101 commits, 172 files,
++33,800 / −5,711.
+
+### 9.1 The prompt's own requirements
+
+The commissioning instruction survives verbatim in ADR-0039 D-B; the question
+behind it is recorded in the consolidated review's §1.
+
+| Requirement, from the prompt                                                                      | Verdict against the diff                                                                                                                                                                                                 |
+| ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| _"elaborate a detailed multi-step operational plan (already defined at a high level in the doc)"_ | **Met.** `docs/engineering/consolidation-program.md`, in the repository rather than beside it: fifteen sessions, dependency order, per-session work package, exit gate and explicit cuts, plus §6's seven fault matrices |
+| _"each increment is encapsulated in one session … executed with Claude Code or Codex"_            | **Met.** Fifteen sessions, fifteen branches, fifteen ADRs (0039–0053), one accepted commit each; every handoff named one surface, one model, one effort, one baseline and one successor                                  |
+| _"Every other implementation session … will be deferred until the refactoring is complete"_       | **Met.** No runtime increment ran. `~/continuity-handoffs/inc31-design.md` still hashes to `2cc7291a…a3c62bff` — never executed, never edited                                                                            |
+| The question behind it: _did isolated session-by-session development fragment the architecture?_  | **Answered on both fronts, in the diff.** The static core had not fragmented and is untouched below; the dynamic seams had, and R1–R6 are closed by code with executed proofs                                            |
+
+### 9.2 The plan's seven promises for "when the program closes" (§1)
+
+Each is a sentence he approved when he said _procedi_, so each is a requirement.
+
+| Promise                                                                                    | Verdict                                                                                                                                                                              |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| one command reads one coherent state                                                       | **Met.** One `ReadSession` per command; replays per query 2 → **1**, per Studio snapshot ~164 → **1**, by executed counter (`C03`, `C04`)                                            |
+| one Run start has one revalidated authority rule                                           | **Met.** One `ResolvedRunPlan`, every input classified once, two re-derived under the writer session before `run.started` (`C05`)                                                    |
+| delegated work survives the loss of a temporary workspace                                  | **Met.** A fresh process rebuilds the identical commit sha from the durable bundle, the clone gone (`C07`)                                                                           |
+| publication is reconcilable across every known crash boundary                              | **Met.** Ten matrix rows, five crash points, judged by the fixture provider's own branch, pull-request and write counts (`C08`, `C09`)                                               |
+| surfaces reach only the capabilities their role requires                                   | **Met, with its exceptions named rather than hidden.** Eleven `Pick`s, 37 type fixtures executed by `pnpm typecheck`; two clauses a type cannot hold stay lexical (`C10` D-H)        |
+| the validation apparatus grows by declarative scenario rather than by hand-cloned function | **Met as worded** — guard 19 is a two-directional ratchet on _new_ scenarios. **Not met as one might hope**: 41 existing bespoke drivers remain, which `C01`'s explicit cuts allowed |
+| no repository document makes a checkably false claim about the repository                  | **Met at the head, and it took this session to make it true.** `C02` built the mechanism; `C14` found four claims it did not cover, corrected them, and made two checkable           |
+
+### 9.3 The nine things the plan promised to preserve unchanged (§1)
+
+Checked against the diff, not against the reports.
+
+| Preserved                                          | Evidence in the diff                                                                                                                     |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| the Case Engine as sole transition authority       | Two `ledger.append` sites in the whole product, both inside `withWriteSession` — its sweep and its `apply`. No parallel write path       |
+| the append-only JSONL ledger                       | **The baseline's 912,586 bytes are a byte-prefix of the head's 916,180.** The entire program appended one transition and rewrote nothing |
+| projection and replay as the read model            | No second store, no cache, no SQLite; every hit for those words is prose denying them                                                    |
+| the small public vocabulary                        | Eight nouns; **seventeen** writable event kinds at baseline and at head                                                                  |
+| explicit Decisions and the human floor             | `--may-publish` still the only door to a grant; no policy, no auto-run, no promotion                                                     |
+| version-bound Procedures, Briefs, Checks, Profiles | Digest pinning intact and now shared by one function; `pnpm contracts:check` reports no drift                                            |
+| the closed set of typed executors                  | Five `$defs` carry an `executor` at baseline and at head, the same five                                                                  |
+| the separation of execution from verification      | `assessCompletion` still reachable only through Check results; no verification crosses a continuation                                    |
+| the two-operation publication boundary             | `pushCandidate` and `openPullRequest`, two at baseline and two at head; no third write anywhere                                          |
+
+### 9.4 The "does not claim" list (§1)
+
+Exactly-once network effects, multi-user safety, multi-Run concurrency,
+machine-loss recovery, autonomous scheduling, a new storage architecture:
+**none is claimed and none is built.** The diff's only occurrences of
+"exactly-once" are the sentences refusing it.
+
+### 9.5 The verdict, and what it does not cover
+
+**Accepted.** Every requirement the commissioning prompt made is met by the
+diff; every promise the approved plan made for the program's close is met, one
+of them in the narrower sense its own words used; and every one of the nine
+preservation guarantees holds, the ledger's by byte-prefix.
+
+**Four residues the acceptance does not wash away**, named because an acceptance
+that listed only what passed would be the failure mode this audit exists to
+find:
+
+1. **41 bespoke scenario drivers remain unported.** V1 is `started` and no
+   session in the program ported one.
+2. **`submitAgentAnswer` takes the writer lock without `withWriteSession`**, so
+   it sweeps no abandoned Run and collects nothing. Surfaced by `C03`, declined
+   by four sessions with reasons, and still open — a correctness gap, and the
+   first named item for runtime increment 31.
+3. **Invariant 7 has never been demonstrated**, and nothing in the program moved
+   it.
+4. **`duplicate-fingerprint` is still a reason code with no emitter**, and the
+   delegation candidate's identity is still on the record and on no surface.
+
+**What the acceptance means for statuses.** ADR-0039 through ADR-0052 become
+`Accepted`. **ADR-0053 stays `Proposed`**, and not as a hedge: this repository's
+convention is that a phase's own record carries `Proposed` while the phase runs
+and is marked `Accepted` by the session that replaces the phase section —
+ADR-0037 was marked `Accepted` by increment 30's session, not by increment 29's.
+The phase ADR-0053 records is the one running now, and increment 31's design
+session closes it in the same commit as it opens the next.
+
+**ADR-0038 is untouched by this acceptance and stays `Proposed`.** Increment 30
+is before this diff, its closing report was never accepted, and the owner's
+delegation was scoped to the refactoring's own diff. Inventing an approval he
+did not give would be the opposite of what this record is for.
