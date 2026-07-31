@@ -48,7 +48,13 @@ import { repositoryRoot, unwrapLedger } from './ledger.js';
  * a false number in one of them is a defect rather than a record.
  */
 function maintainedDocuments(): string[] {
-  const paths: string[] = ['README.md', 'docs/diagrams/README.md'];
+  // `docs/decisions/README.md` is the **one** maintained file in a directory of
+  // immutable ones: the active index carries status, and the ADRs carry the
+  // decisions. It was excluded with them until `C14` found a number in it that
+  // no ADR contained — "thirty type-level fixtures", cited to ADR-0049, which
+  // says nothing of the kind. An index that states a fact about the code is a
+  // maintained document making a checkable claim, whatever directory it sits in.
+  const paths: string[] = ['README.md', 'docs/diagrams/README.md', 'docs/decisions/README.md'];
   for (const area of ['architecture', 'product', 'engineering']) {
     const dir = join(repositoryRoot, 'docs', area);
     for (const name of readdirSync(dir)) {
@@ -71,10 +77,12 @@ function maintainedDocuments(): string[] {
 /**
  * Exempt, and each exemption is a stated reason rather than a convenience.
  *
- * `docs/decisions/` and `docs/review/` are not listed because they are never
+ * The ADR files and `docs/review/` are not listed because they are never
  * scanned: ADRs are immutable and the reviews are dated snapshots the program
  * does not update (consolidation program §0, §4.1). The baseline inventory's
  * "Boundary guards: 18" is stale on purpose, and the fix is to leave it alone.
+ * `docs/decisions/README.md` is the exception and is scanned by name — see
+ * `maintainedDocuments()`.
  *
  * The currency inventory is the one maintained document that is exempt, and the
  * reason is that it **quotes the claims it inventories**: a check that read its
@@ -117,13 +125,37 @@ const NUMBER_WORDS: Readonly<Record<string, number>> = {
   eighteen: 18,
   nineteen: 19,
   twenty: 20,
+  thirty: 30,
+  forty: 40,
+  fifty: 50,
+  sixty: 60,
+  seventy: 70,
+  eighty: 80,
+  ninety: 90,
 };
 
-/** A stated count, in the two forms this repository's prose uses. */
+/**
+ * A stated count, in the forms this repository's prose uses: digits, a number
+ * word, or a hyphenated compound like `thirty-seven`.
+ *
+ * The compound was added by `C14`, and not for tidiness. A parser that reads
+ * `thirty` and not `thirty-seven` stops checking the moment somebody corrects
+ * the number upward, which is the failure mode the whole file's header calls
+ * worse than no check: it would have read the wrong claim and gone silent on the
+ * right one.
+ */
 export function statedNumber(token: string): number | null {
   if (/^\d+$/.test(token)) return Number(token);
-  const word = NUMBER_WORDS[token.toLowerCase()];
-  return word === undefined ? null : word;
+  const lowered = token.toLowerCase();
+  const word = NUMBER_WORDS[lowered];
+  if (word !== undefined) return word;
+  const compound = /^([a-z]+)-([a-z]+)$/.exec(lowered);
+  if (!compound) return null;
+  const tens = NUMBER_WORDS[compound[1] ?? ''];
+  const units = NUMBER_WORDS[compound[2] ?? ''];
+  if (tens === undefined || units === undefined) return null;
+  if (tens < 20 || tens % 10 !== 0 || units < 1 || units > 9) return null;
+  return tens + units;
 }
 
 export interface StatedRecordCounts {
@@ -216,6 +248,64 @@ async function selfHostedFactNames(): Promise<{ names: string[]; file: string }>
 export function statedFactCount(readme: string): number | null {
   const match = /The reviewed TAP slice publishes ([A-Za-z0-9-]+) facts/.exec(plainText(readme));
   return match ? statedNumber(match[1] ?? '') : null;
+}
+
+/**
+ * The ledger shape `current-architecture.md` §2 states about this repository.
+ *
+ * Added by `C14`. The sentence said 595 transition lines and 790 events while
+ * the ledger held 596 and 792: `C13` appended one transition — the Project
+ * Profile re-acceptance ADR-0052 D-D argued for — and no claim was watching the
+ * sentence. Two numbers in one clause, read together, because the pair is what
+ * makes them checkable against a replay.
+ */
+export function statedLedgerShape(
+  architecture: string,
+): { transitions: number | null; events: number | null } | null {
+  const match = /On this repository: ([A-Za-z0-9-]+) transition lines, ([A-Za-z0-9-]+) events/.exec(
+    plainText(architecture),
+  );
+  if (!match) return null;
+  return {
+    transitions: statedNumber(match[1] ?? ''),
+    events: statedNumber(match[2] ?? ''),
+  };
+}
+
+/**
+ * Every type-level-fixture count a document states.
+ *
+ * Added by `C14`, for the same reason. Two maintained records said **thirty**;
+ * the number appears nowhere in ADR-0049, which is the decision they both cite,
+ * and the files carry thirty-seven. A number restated in prose from a record
+ * that never contained it is the drift this whole check exists to catch.
+ */
+export function statedTypeFixtureCounts(document: string): number[] {
+  return [...plainText(document).matchAll(/([A-Za-z0-9-]+) type-level fixtures/g)]
+    .map((match) => statedNumber(match[1] ?? ''))
+    .filter((stated): stated is number => stated !== null);
+}
+
+/**
+ * The capability-boundary fixtures the type checker executes: one
+ * `@ts-expect-error` directive is one fixture, and `pnpm typecheck` is what runs
+ * it (ADR-0049 D-G). Counted from the two files that hold them, so the number
+ * cannot be stated without being true.
+ */
+const CAPABILITY_FIXTURE_FILES = [
+  'packages/core/src/capability-boundaries.test.ts',
+  'apps/continuity/src/capability-boundaries.test.ts',
+] as const;
+
+export function countDirectives(source: string): number {
+  return source.split('\n').filter((line) => /^\s*\/\/ @ts-expect-error\b/.test(line)).length;
+}
+
+function realTypeFixtureCount(): number {
+  return CAPABILITY_FIXTURE_FILES.reduce(
+    (total, file) => total + countDirectives(readFileSync(join(repositoryRoot, file), 'utf8')),
+    0,
+  );
 }
 
 /** Every `continuity.semconv/<version>` a document states. */
@@ -456,6 +546,39 @@ describe('self-hosting: no maintained document makes a checkably false claim', (
     ).toEqual([]);
   });
 
+  it('current-architecture §2 states the ledger shape this repository holds', async () => {
+    const architecture = readFileSync(
+      join(repositoryRoot, 'docs', 'architecture', 'current-architecture.md'),
+      'utf8',
+    );
+    const stated = statedLedgerShape(architecture);
+    expect(stated, 'current-architecture §2 no longer states its ledger shape').not.toBeNull();
+    const content = await readFile(
+      join(repositoryRoot, '.continuity', 'ledger', 'events.jsonl'),
+      'utf8',
+    );
+    const lines = content.split('\n').filter((line) => line.length > 0);
+    const transitions = lines.filter((line) => line.startsWith('[')).length;
+    const real = { transitions, events: unwrapLedger(content).length };
+    expect(
+      stated,
+      `§2 claims ${JSON.stringify(stated)}; the ledger holds ${JSON.stringify(real)}`,
+    ).toEqual(real);
+  });
+
+  it('every type-level-fixture count a maintained document states is the real one', () => {
+    const real = realTypeFixtureCount();
+    const wrong: string[] = [];
+    for (const path of maintainedDocuments()) {
+      for (const stated of statedTypeFixtureCounts(
+        readFileSync(join(repositoryRoot, path), 'utf8'),
+      )) {
+        if (stated !== real) wrong.push(`${path} states ${stated}`);
+      }
+    }
+    expect(wrong, `the capability-boundary files carry ${real} fixtures`).toEqual([]);
+  });
+
   it('every semantic-convention version a maintained document states is the shipped one', () => {
     const wrong: string[] = [];
     for (const path of maintainedDocuments()) {
@@ -536,6 +659,13 @@ describe('self-hosting: each claims decision fails when the document lies', () =
     expect(statedNumber('eleven')).toBe(11);
     expect(statedNumber('30')).toBe(30);
     expect(statedNumber('several')).toBeNull();
+    expect(statedNumber('thirty-seven')).toBe(37);
+    expect(statedNumber('ninety-nine')).toBe(99);
+    // A hyphenated phrase that is not a compound number stays unreadable, so a
+    // sentence about `well-known` facts never becomes a count.
+    expect(statedNumber('well-known')).toBeNull();
+    expect(statedNumber('seven-thirty')).toBeNull();
+    expect(statedNumber('twenty-zero')).toBeNull();
   });
 
   it('reads README’s record counts, and answers null when the sentence is gone', () => {
@@ -637,14 +767,57 @@ describe('self-hosting: each claims decision fails when the document lies', () =
     expect(published).not.toContain('a fact nobody wrote');
   });
 
+  it('reads the ledger shape §2 states, and answers null when the sentence is gone', () => {
+    expect(
+      statedLedgerShape(
+        'interior corruption. On this repository: 596 transition lines, 792 events',
+      ),
+    ).toEqual({ transitions: 596, events: 792 });
+    expect(
+      statedLedgerShape('On this repository: **596** transition lines, **792** events'),
+    ).toEqual({ transitions: 596, events: 792 });
+    expect(statedLedgerShape('the ledger is long')).toBeNull();
+  });
+
+  it('finds type-level-fixture counts as words and as digits, and nothing else', () => {
+    expect(
+      statedTypeFixtureCounts('and thirty-seven type-level fixtures fail compilation'),
+    ).toEqual([37]);
+    expect(statedTypeFixtureCounts('and thirty type-level fixtures fail compilation')).toEqual([
+      30,
+    ]);
+    expect(statedTypeFixtureCounts('37 type-level fixtures, executed by `pnpm typecheck`')).toEqual(
+      [37],
+    );
+    expect(statedTypeFixtureCounts('type-level fixtures that nobody counted')).toEqual([]);
+  });
+
+  it('counts a directive line and not a mention of one', () => {
+    expect(
+      countDirectives(
+        [
+          ' * a `@ts-expect-error` directive **is** the assertion, and `pnpm typecheck`',
+          '  // @ts-expect-error - C10: the poll holds no publication capability',
+          '    // @ts-expect-error — the manifest is plain JavaScript',
+          'const x = 1;',
+        ].join('\n'),
+      ),
+    ).toBe(2);
+    expect(countDirectives('')).toBe(0);
+  });
+
   it('the currency inventory is exempt, and nothing else maintained is', () => {
     const scanned = maintainedDocuments();
     expect(scanned).toContain('README.md');
     expect(scanned).toContain('packages/runtime/src/index.ts');
     expect(scanned).toContain('docs/architecture/current-architecture.md');
     expect(scanned).not.toContain('docs/engineering/doc-currency-inventory.md');
-    // Immutable records and dated snapshots are never scanned at all.
-    expect(scanned.some((path) => path.startsWith('docs/decisions/'))).toBe(false);
+    // Immutable records and dated snapshots are never scanned at all — except
+    // the active index, which is the one maintained file among them.
+    expect(scanned).toContain('docs/decisions/README.md');
+    expect(
+      scanned.filter((path) => path.startsWith('docs/decisions/') && !path.endsWith('README.md')),
+    ).toEqual([]);
     expect(scanned.some((path) => path.startsWith('docs/review/'))).toBe(false);
     expect(scanned.some((path) => path.startsWith('docs/evidence/'))).toBe(false);
     // The product's own records state what was true when a human wrote them.

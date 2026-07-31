@@ -272,6 +272,43 @@ narration, not the twelve the handoff predicted and not the forty a naive rule
 catches. The head-versus-baseline result is recorded in ADR-0053 D-G, because it
 is only decidable once this session's own commits exist.
 
+### 5.1 The repairs are red first, and here is them being red
+
+An audit that corrects a number and moves on has fixed the number, not the check.
+`C13`'s own lesson (ADR-0052 D-H) is that a number nobody derives drifts again,
+so F1 and F3 become **claims** in the lane that owns document currency — and each
+was executed against the **untouched baseline text**, read out of git, before the
+document was edited:
+
+```text
+$ node … git show d4f1fe9:docs/architecture/current-architecture.md
+BASELINE §2 stated: { transitions: 595, events: 790 }
+  — the ledger holds { transitions: 596, events: 792 }                    → RED
+
+$ node … git show d4f1fe9:docs/engineering/consolidation-program.md
+BASELINE consolidation-program.md states type-level fixtures: [ 30 ]
+BASELINE decisions/README.md      states type-level fixtures: [ 30 ]
+  — the two capability-boundary files carry 37 directives                 → RED
+```
+
+F5 was demonstrated the same way, by measurement rather than by reading: 68
+tracked test files, **65** claimed by lanes, three unclaimed — all three under
+`examples/tiny-orders/`, and all three invisible to a check whose walk began at
+`packages`, `apps` and `tools`.
+
+**One of the two new claims needed the parser widened, and that is a finding
+about the check.** `statedNumber` read `thirty` and not `thirty-seven`, so
+correcting the number upward would have made the claim **unreadable and
+silent** — the check would have stopped checking exactly when its subject was
+fixed. Compound number words are now read, with `well-known`, `seven-thirty` and
+`twenty-zero` refused as negative controls.
+
+**And the ADR index was outside the claims check entirely.** `maintainedDocuments()`
+excluded all of `docs/decisions/`, correctly for the immutable ADRs and wrongly
+for `README.md`, which is the one **maintained** file among them and the one that
+carried the false number. It is scanned by name now, and the exemption of its
+neighbours is asserted rather than assumed.
+
 ---
 
 ## 6. The complexity deltas (§4.7)

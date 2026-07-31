@@ -235,6 +235,24 @@ export const FAULT_MATRIX_OWNERS = Object.freeze({
 });
 
 /**
+ * The one root whose test files belong to **no** lane, and the reason.
+ *
+ * `examples/` holds fixture projects — `tiny-orders` and its scenario variants.
+ * Their `*.test.ts` files are not proofs of Continuity: they are the **subject**
+ * of proofs, the declared suite the product runs and reads a TAP report from. A
+ * lane owning one would mean this repository's verification depended on a
+ * fixture passing, which is the opposite of what the fixtures are for.
+ *
+ * It is named here rather than left to a walk that never visits the directory.
+ * `C14` found the exemption real and unstated: ADR-0052 D-B claims **every**
+ * test file in the repository is in exactly one lane, and three files were
+ * outside the claim because nothing looked at them. The check now walks this
+ * root too and fails **in both directions** — an unassigned file anywhere else,
+ * and a lane that claims a file in here.
+ */
+export const FIXTURE_TEST_ROOT = 'examples';
+
+/**
  * Directories a lane 1–3 proof may read from, relative to the workspace root.
  *
  * A package's own proofs read the workspace's sources and its committed

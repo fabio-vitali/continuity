@@ -7,7 +7,13 @@ import { describe, expect, it } from 'vitest';
 // @ts-expect-error — the lane manifest is plain JavaScript, and `tools/` is not
 // typechecked. Importing it here is what keeps this proof and the vitest
 // projects reading one authority rather than two copies.
-import { FAULT_MATRIX_OWNERS, LANES, WORKSPACE_READABLE_ROOTS, ownedFiles } from './lanes.mjs';
+import {
+  FAULT_MATRIX_OWNERS,
+  FIXTURE_TEST_ROOT,
+  LANES,
+  WORKSPACE_READABLE_ROOTS,
+  ownedFiles,
+} from './lanes.mjs';
 
 /**
  * The lane assignment (ADR-0052 D-B), proven rather than declared.
@@ -47,8 +53,11 @@ const scripts = (
   }
 ).scripts;
 
-const SCANNED_ROOTS = ['packages', 'apps', 'tools'];
+const SCANNED_ROOTS = ['packages', 'apps', 'tools', FIXTURE_TEST_ROOT as string];
 const SKIPPED = new Set(['node_modules', 'dist', 'coverage']);
+
+/** A fixture project's own test, which is a subject rather than a proof. */
+const isFixtureTest = (file: string) => file.startsWith(`${FIXTURE_TEST_ROOT as string}/`);
 
 /** Every test file in the repository, whoever runs it, in a stable order. */
 function testFiles(): string[] {
@@ -133,11 +142,28 @@ describe('every test file runs in exactly one lane', () => {
     expect(duplicated, 'these files are claimed by more than one lane').toEqual([]);
 
     const present = testFiles();
-    const unclaimed = present.filter((file) => !owned.includes(file));
+    const unclaimed = present.filter((file) => !owned.includes(file) && !isFixtureTest(file));
     expect(unclaimed, 'these test files belong to no lane — assign them in lanes.mjs').toEqual([]);
 
     const missing = owned.filter((file) => !existsSync(join(repositoryRoot, file)));
     expect(missing, 'these files are claimed by a lane and do not exist').toEqual([]);
+  });
+
+  it('claims nothing under the one root whose tests are subjects, and that root is not empty', () => {
+    // The exemption fails in the other direction too. A fixture project's own
+    // suite is what the product *runs*; a lane owning one would make this
+    // repository's verification depend on a fixture passing. And an exemption
+    // over an empty set is an exemption nobody is checking, so the root must
+    // still hold the files it is exempting.
+    const fixtures = testFiles().filter(isFixtureTest);
+    expect(fixtures.length, `${FIXTURE_TEST_ROOT as string}/ holds no test file`).toBeGreaterThan(
+      0,
+    );
+    const owned = ownedFiles() as string[];
+    expect(
+      fixtures.filter((file) => owned.includes(file)),
+      'a lane claims a fixture project’s own test, which is a subject and not a proof',
+    ).toEqual([]);
   });
 
   it('runs no test file under a second command', () => {
