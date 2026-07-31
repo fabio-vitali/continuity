@@ -4,6 +4,13 @@
 > (2026-07-30). Every session that changes an enforcement point, a lock or crash
 > boundary, or an executable proof updates the affected rows in the same commit;
 > `C14` audits the whole against the code.
+>
+> **Audited 2026-07-31 by `C14`** (ADR-0053 D-A). Every enforcement point, lock
+> boundary and named proof in the rows below was checked against a symbol or an
+> executed lane, and they hold. What did not was a **citation**: invariant 2
+> pointed at `context.ts:250` for a function that has been at `:302` since `C03`.
+> The three line citations this file carried are now name citations, which is the
+> rule ADR-0052 D-K observation 9 states and the reason it states it.
 
 The eight product invariants live in
 [`../engineering/agent-operating-contract.md`](../engineering/agent-operating-contract.md)

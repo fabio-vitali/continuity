@@ -87,8 +87,12 @@ falsified and then pinned in its falsified form rather than retired.
 The consolidated review proposes a **rule-retirement path symmetric to the
 deletion list** — a guard, a wording rule or a deferral entry may retire with a
 dated note and proof. **It is not adopted.** Adopting it is a process amendment
-that needs its own recorded decision, and `C14` is where the program's process
-amendments are put to the owner. Until then, nothing retires.
+that needs its own recorded decision. **`C14` put it to the owner on 2026-07-31**
+in the concrete form ADR-0053 D-H records — retirement with a dated note and a
+proof that what the rule defended is defended elsewhere, recorded in the same
+index that records the additions — together with the review cadence (P1) and the
+same-increment correction slot (P2). **Being put is not being adopted.** Until
+the owner accepts, nothing retires.
 
 **Guards moved 18 → 19 on 2026-07-30** (`C01`, ADR-0040 D-D): guard 19 requires a
 new scenario to enter through the declarative engine, and carries the porting
@@ -134,3 +138,18 @@ registry; no rule's subject and no rule's wording moved. One editorial list did:
 runtime increment 27, and it names four now, related to the registry by a proof
 so it cannot drift again. Guards stay **nineteen**, wording rules **eighteen**,
 deferral entries **twenty**.
+
+**`C13` added none either, and it made the nineteen falsifiable** (ADR-0052 D-F).
+Each guard became a value over an injectable world with a positive control and a
+focused negative fixture beside it — nineteen pairs, in the lane that owns them —
+so a kept guard is now a guard somebody has seen fail. That is entry 17's own
+stand-in made real rather than a new apparatus, and it is why the entry is
+recorded as measured-and-unfired above. Guards stay **nineteen**, wording rules
+**eighteen**, deferral entries **twenty**.
+
+**`C14` added none, removed none, and audited the count** (ADR-0053). The closing
+audit reads the populations from the code rather than from this file: guards from
+`GUARDS`'s own length, wording rules from `STUDIO_WORDING_RULES`, deferral
+entries from the spec's table. Guards **nineteen**, wording rules **eighteen**,
+deferral entries **twenty** — and the sentence above them is checked by
+`doc-claims.test.ts`, which is why this file states them at all.

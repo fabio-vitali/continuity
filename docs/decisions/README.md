@@ -3,6 +3,13 @@
 > **Status: maintained index.** Created by consolidation session `C00`
 > (2026-07-30). Every session that adds an ADR or changes one's standing updates
 > this file in the same commit; `C14` audits it against the files.
+>
+> **Audited 2026-07-31 by `C14`** (ADR-0053 D-A). Every row's file exists and
+> carries the status this index gives it. One statement in the tables below was
+> false — "thirty type-level fixtures", cited to ADR-0049, which contains no such
+> number — and **this index was the one maintained document the claims check
+> could not see**, because it excluded the whole of `docs/decisions/` along with
+> the immutable ADRs it indexes. It is scanned by name now.
 
 **ADR files are immutable.** A decision is never rewritten to match what
 happened later: it is superseded, amended, or appended to with a dated note. That

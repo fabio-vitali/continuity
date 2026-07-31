@@ -25,6 +25,14 @@
 > program, an increment that changes any structure named here updates it in the
 > increment's own commit. This document is wired to that obligation, which is
 > what the untriggered documents lacked.
+>
+> **Audited 2026-07-31 by `C14`, statement by statement** (ADR-0053 D-A). Two
+> statements were false and are corrected below: §2's ledger shape, which `C13`
+> moved without moving the sentence, and §6's enumeration of the four provider
+> reads, which named a local git call and omitted the one `C08` added. **Both are
+> claims now** rather than sentences — `tools/self-host/doc-claims.test.ts`
+> replays the ledger for the first — because a number nobody derives drifts
+> again. Everything else in this document was checked against a symbol and holds.
 
 ## 1. Shape
 
@@ -387,4 +395,5 @@ They are not repeated here, so that there is one place to update them.
 | What is deferred, what fired, and what is queued?                                  | [`../engineering/deferral-and-build-order-status.md`](../engineering/deferral-and-build-order-status.md)                                                                  |
 | Which documents make claims that must be kept true?                                | [`../engineering/doc-currency-inventory.md`](../engineering/doc-currency-inventory.md)                                                                                    |
 | What is the current work, and what comes next?                                     | [`../engineering/consolidation-program.md`](../engineering/consolidation-program.md)                                                                                      |
+| Which proof runs where, and what does a failure in it mean?                        | [`../../tools/lanes/lanes.mjs`](../../tools/lanes/lanes.mjs) — the eight lanes, one owner sentence and one file roster each (ADR-0052)                                    |
 | How is Continuity developed?                                                       | [`../engineering/development-loop.md`](../engineering/development-loop.md) and [`../engineering/agent-operating-contract.md`](../engineering/agent-operating-contract.md) |
