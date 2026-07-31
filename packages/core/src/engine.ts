@@ -160,8 +160,8 @@ function acceptReviewedArtifact(input: {
   readonly digest: string;
   readonly decision: Decision;
   readonly details: Readonly<Record<string, string>>;
-  /** The artifact's own acceptance event, built only once the rule permits it. */
-  readonly accepted: () => PendingEventPayload;
+  /** The artifact's own acceptance event, appended only when the rule permits it. */
+  readonly accepted: PendingEventPayload;
 }): PendingEvent[] {
   const { state, context, words, key, existing, digest, decision } = input;
   requireProfile(state);
@@ -180,7 +180,7 @@ function acceptReviewedArtifact(input: {
 
   return [
     pending(context, { type: 'decision.recorded', data: { decision } }),
-    pending(context, input.accepted()),
+    pending(context, input.accepted),
   ];
 }
 
@@ -207,7 +207,7 @@ export function acceptProcedureDefinition(
     digest: input.procedureDigest,
     decision: input.decision,
     details: { procedureId: input.procedureId, version: input.version },
-    accepted: () => ({
+    accepted: {
       type: 'procedure.accepted',
       data: {
         procedureId: input.procedureId,
@@ -217,7 +217,7 @@ export function acceptProcedureDefinition(
         decisionId: input.decision.decisionId,
         acceptedAt: context.at,
       },
-    }),
+    },
   });
 }
 
@@ -252,7 +252,7 @@ export function acceptBrief(
     digest: input.briefDigest,
     decision: input.decision,
     details: { briefId: input.briefId, version: input.version },
-    accepted: () => ({
+    accepted: {
       type: 'brief.accepted',
       data: {
         briefId: input.briefId,
@@ -263,7 +263,7 @@ export function acceptBrief(
         decisionId: input.decision.decisionId,
         acceptedAt: context.at,
       },
-    }),
+    },
   });
 }
 

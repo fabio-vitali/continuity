@@ -72,6 +72,7 @@ import type {
   CompiledDelegationStep,
   CompiledInferenceStep,
   CompiledPublishStep,
+  StepProduct,
 } from './procedure-plan.js';
 import { unhandledExecutor } from './procedure-plan.js';
 import { actOnPublication } from './publication-act.js';
@@ -1725,8 +1726,13 @@ export async function runCheckStep(
     // step reads a product an earlier step produces, or the Procedure
     // does not compile (ADR-0045 D-B). A scope Check is the one whose
     // evidence is not a command's report (ADR-0035 D-D).
-    const readsAgentAnswer = compiled.reads?.product === 'agent-answer';
-    const readsDelegationDiff = compiled.reads?.product === 'delegation-diff';
+    //
+    // It is carried as the compiler's own closed value rather than as two
+    // booleans derived from it. Until `C12` it was the pair, computed here and
+    // branched on again inside `proofFor` — a decision the compiler had already
+    // made, re-derived downstream in a shape that admits a state the union does
+    // not: both true (ADR-0051 D-A).
+    const reads = compiled.reads?.product ?? null;
 
     // One check step, one evaluation per completion condition it verifies —
     // each reading that condition's own parameters and attributed to it
@@ -1755,11 +1761,13 @@ export async function runCheckStep(
           : {}),
         // Grounding is a comparison, so the evaluator receives the answer and
         // the report it was composed from.
-        ...(readsAgentAnswer && lastAgentAnswer ? { agentAnswer: lastAgentAnswer.answer } : {}),
+        ...(reads === 'agent-answer' && lastAgentAnswer
+          ? { agentAnswer: lastAgentAnswer.answer }
+          : {}),
         // The runner's own observation of its own clone, and only that: the
         // patch reference is deliberately not handed over, so a Check
         // structurally cannot decide from an evidence payload.
-        ...(readsDelegationDiff && lastDelegation
+        ...(reads === 'delegation-diff' && lastDelegation
           ? {
               delegationDiff: {
                 changedPaths: lastDelegation.changedPaths,
@@ -1775,8 +1783,7 @@ export async function runCheckStep(
       // compiler refuses before `run.started` — so it is unreachable,
       // and it fails the Run closed rather than throwing (ADR-0045 D-F).
       const proof = proofFor({
-        readsAgentAnswer,
-        readsDelegationDiff,
+        reads,
         command: lastCommandOutcome,
         answer: lastAgentAnswer,
         delegation: lastDelegation,
@@ -1870,21 +1877,24 @@ export async function runCheckStep(
  *
  * `proof` has `minItems: 1`, so every branch produces at least one reference.
  * The scope Check's is the observed patch — cited, never read (ADR-0035 D-D).
+ *
+ * It switches on the compiled plan's own `StepProduct`, which is the value the
+ * compiler decided (ADR-0051 D-A). Two booleans said the same thing in a shape
+ * that admitted a fourth, impossible state.
  */
 function proofFor(input: {
-  readsAgentAnswer: boolean;
-  readsDelegationDiff: boolean;
+  reads: StepProduct | null;
   command: { evidence: { stdout: EvidenceReference } } | null;
   answer: { evidence: EvidenceReference } | null;
   delegation: { patch: EvidenceReference } | null;
 }): EvidenceReference[] | null {
-  if (input.readsDelegationDiff && input.delegation) return [input.delegation.patch];
+  if (input.reads === 'delegation-diff' && input.delegation) return [input.delegation.patch];
   // Unreachable: every other evidence source requires a preceding command step,
   // and the compiler refuses a Procedure in which none precedes it. `null` says
   // so to the caller, which fails the Run closed rather than throwing from a
   // Run that has already started (ADR-0045 D-F).
   if (!input.command) return null;
-  return input.readsAgentAnswer && input.answer
+  return input.reads === 'agent-answer' && input.answer
     ? [input.command.evidence.stdout, input.answer.evidence]
     : [input.command.evidence.stdout];
 }
