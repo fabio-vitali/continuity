@@ -1,4 +1,4 @@
-import type { PendingEvent, ReasonCode } from '@continuity/contracts/runtime';
+import type { Decision, PendingEvent, ReasonCode } from '@continuity/contracts/runtime';
 
 import type { EngineContext } from '../engine.js';
 import { interruptRun } from '../engine.js';
@@ -48,6 +48,47 @@ export function assertDecisionReasonCode(code: string): ReasonCode {
     'other',
     { reasonCode: code },
   );
+}
+
+/**
+ * The eight fields every Decision this product records carries identically
+ * (ADR-0051 D-C).
+ *
+ * There are four Decision constructions — a Procedure acceptance, a Brief
+ * acceptance, a Case acceptance and a Profile acceptance — and until `C12` each
+ * spelled out `status: 'approved'`, `basis: human-review@1.0.0`, the actor
+ * twice and the timestamp twice. What differs is what each Decision **decides**:
+ * its kind, its target, its scope and its summary, all of which stay at the call
+ * site where a reader can see them.
+ *
+ * The basis is `human-review` because there is no other: invariant 4's floor is
+ * that a human records every Decision, and a second basis would be the first
+ * place that stopped being true.
+ */
+export function humanReviewDecision(input: {
+  readonly decisionId: string;
+  readonly at: string;
+  readonly actor: string;
+  readonly reasonCode: ReasonCode;
+  readonly kind: Decision['kind'];
+  readonly target: Decision['target'];
+  readonly scope: readonly string[];
+  readonly summary: string;
+}): Decision {
+  return {
+    decisionId: input.decisionId,
+    kind: input.kind,
+    status: 'approved',
+    target: input.target,
+    basis: { id: 'human-review', version: '1.0.0' },
+    scope: [...input.scope],
+    requestedBy: input.actor,
+    requestedAt: input.at,
+    actor: input.actor,
+    decidedAt: input.at,
+    summary: input.summary,
+    reasonCode: input.reasonCode,
+  };
 }
 
 export function engineContext(

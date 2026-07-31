@@ -16,6 +16,13 @@ import type {
 import { TransitionRejectedError, UsageError } from './errors.js';
 import { assertProcedureAllowed, type RunAuthority } from './policy.js';
 import type { ProjectionState } from './projection.js';
+import {
+  BRIEF_WORDS,
+  PROCEDURE_WORDS,
+  reviewedArtifactKey,
+  type ReviewedAcceptance,
+  type ReviewedArtifactWords,
+} from './reviewed-artifact.js';
 
 /**
  * The Case Engine: the sole authority that accepts a lifecycle transition.
@@ -129,6 +136,54 @@ export function acceptProfile(
   ];
 }
 
+/**
+ * **The reviewed-artifact acceptance rule**, held once for both nouns
+ * (ADR-0051 D-C).
+ *
+ * Re-accepting the same version with the same digest is a friendly no-op: the
+ * consumer already did this, and saying so is kinder than failing. Re-accepting
+ * it with a *different* digest is refused, because a changed artifact is a new
+ * version and never a rewrite — invariant 8's "never silently rewrite accepted
+ * configuration", read from the artifact's side.
+ *
+ * It branches on nothing about which artifact it serves: the noun arrives as
+ * {@link ReviewedArtifactWords}, the caller supplies its own accepted event, and
+ * the refusal's `details` stay the caller's because they name the caller's own
+ * fields.
+ */
+function acceptReviewedArtifact(input: {
+  readonly state: ProjectionState;
+  readonly context: EngineContext;
+  readonly words: ReviewedArtifactWords;
+  readonly key: string;
+  readonly existing: ReviewedAcceptance | undefined;
+  readonly digest: string;
+  readonly decision: Decision;
+  readonly details: Readonly<Record<string, string>>;
+  /** The artifact's own acceptance event, built only once the rule permits it. */
+  readonly accepted: () => PendingEventPayload;
+}): PendingEvent[] {
+  const { state, context, words, key, existing, digest, decision } = input;
+  requireProfile(state);
+  if (state.decisions.has(decision.decisionId)) return [];
+
+  if (existing) {
+    if (existing.digest === digest) return [];
+    throw new TransitionRejectedError(
+      `${key} was already accepted on ${existing.acceptedAt}, with different contents. A changed ` +
+        `${words.artifact} is a new version, never a rewrite: publish it as the next version and ` +
+        'accept that. Restoring the accepted bytes is the other way out.',
+      'other',
+      { ...input.details, acceptedDigest: existing.digest },
+    );
+  }
+
+  return [
+    pending(context, { type: 'decision.recorded', data: { decision } }),
+    pending(context, input.accepted()),
+  ];
+}
+
 export interface AcceptProcedureInput {
   readonly procedureId: string;
   readonly version: string;
@@ -136,39 +191,23 @@ export interface AcceptProcedureInput {
   readonly decision: Decision;
 }
 
-/**
- * Accept a consumer-owned Procedure definition.
- *
- * Re-accepting the same version with the same digest is a friendly no-op: the
- * consumer already did this, and saying so is kinder than failing. Re-accepting
- * it with a *different* digest is refused, because a changed definition is a
- * new version and never a rewrite — invariant 8's "never silently rewrite
- * accepted configuration", read from the definition's side.
- */
+/** Accept a consumer-owned Procedure definition, under the rule above. */
 export function acceptProcedureDefinition(
   state: ProjectionState,
   context: EngineContext,
   input: AcceptProcedureInput,
 ): PendingEvent[] {
-  requireProfile(state);
-  if (state.decisions.has(input.decision.decisionId)) return [];
-
-  const key = `${input.procedureId}@${input.version}`;
-  const existing = state.acceptedProcedures.get(key);
-  if (existing) {
-    if (existing.digest === input.procedureDigest) return [];
-    throw new TransitionRejectedError(
-      `${key} was already accepted on ${existing.acceptedAt}, with different contents. A changed ` +
-        'definition is a new version, never a rewrite: publish it as the next version and accept ' +
-        'that. Restoring the accepted bytes is the other way out.',
-      'other',
-      { procedureId: input.procedureId, version: input.version, acceptedDigest: existing.digest },
-    );
-  }
-
-  return [
-    pending(context, { type: 'decision.recorded', data: { decision: input.decision } }),
-    pending(context, {
+  const key = reviewedArtifactKey(input.procedureId, input.version);
+  return acceptReviewedArtifact({
+    state,
+    context,
+    words: PROCEDURE_WORDS,
+    key,
+    existing: state.acceptedProcedures.get(key),
+    digest: input.procedureDigest,
+    decision: input.decision,
+    details: { procedureId: input.procedureId, version: input.version },
+    accepted: () => ({
       type: 'procedure.accepted',
       data: {
         procedureId: input.procedureId,
@@ -179,7 +218,7 @@ export function acceptProcedureDefinition(
         acceptedAt: context.at,
       },
     }),
-  ];
+  });
 }
 
 export interface AcceptBriefInput {
@@ -193,37 +232,27 @@ export interface AcceptBriefInput {
 /**
  * Accept a consumer-owned Brief — the Markdown a delegated worker is given.
  *
- * The rule is the Procedure's, verbatim, because the guarantee is the same one
- * (ADR-0025 D-B): re-accepting the same version with the same digest is a
- * friendly no-op, and re-accepting it with a *different* digest is refused —
- * a changed Brief is a new version, never a rewrite. Continuity never writes a
- * Brief; this record is the only thing acceptance writes, and it is what gives
- * a committed file any authority at all.
+ * It is the same rule, because the guarantee is the same one (ADR-0025 D-B),
+ * and since `C12` it is the same code rather than the same paragraph written
+ * twice. Continuity never writes a Brief; this record is the only thing
+ * acceptance writes, and it is what gives a committed file any authority at all.
  */
 export function acceptBrief(
   state: ProjectionState,
   context: EngineContext,
   input: AcceptBriefInput,
 ): PendingEvent[] {
-  requireProfile(state);
-  if (state.decisions.has(input.decision.decisionId)) return [];
-
-  const key = `${input.briefId}@${input.version}`;
-  const existing = state.acceptedBriefs.get(key);
-  if (existing) {
-    if (existing.digest === input.briefDigest) return [];
-    throw new TransitionRejectedError(
-      `${key} was already accepted on ${existing.acceptedAt}, with different contents. A changed ` +
-        'Brief is a new version, never a rewrite: publish it as the next version and accept ' +
-        'that. Restoring the accepted bytes is the other way out.',
-      'other',
-      { briefId: input.briefId, version: input.version, acceptedDigest: existing.digest },
-    );
-  }
-
-  return [
-    pending(context, { type: 'decision.recorded', data: { decision: input.decision } }),
-    pending(context, {
+  const key = reviewedArtifactKey(input.briefId, input.version);
+  return acceptReviewedArtifact({
+    state,
+    context,
+    words: BRIEF_WORDS,
+    key,
+    existing: state.acceptedBriefs.get(key),
+    digest: input.briefDigest,
+    decision: input.decision,
+    details: { briefId: input.briefId, version: input.version },
+    accepted: () => ({
       type: 'brief.accepted',
       data: {
         briefId: input.briefId,
@@ -235,7 +264,7 @@ export function acceptBrief(
         acceptedAt: context.at,
       },
     }),
-  ];
+  });
 }
 
 // ------------------------------------------------------------------ signals --

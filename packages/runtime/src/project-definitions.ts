@@ -11,7 +11,13 @@ import {
   toDomain,
 } from '@continuity/contracts/runtime';
 import {
+  assertProjectNamespace,
   assertPublishStepRules,
+  assertReviewedArtifactLoads,
+  PROCEDURE_WORDS,
+  procedureCheckRefs,
+  PROJECT_NAMESPACE,
+  reviewedArtifactKey,
   UsageError,
   type DefinitionSourcePort,
   type ResolvedDefinition,
@@ -33,8 +39,14 @@ import { assertModelsAreCatalogued, type OfficialDefinitionSource } from './defi
  * of the refusals.
  */
 
-/** The namespace a consumer owns. `official.*` is the product's and is reserved. */
-export const PROJECT_PROCEDURE_NAMESPACE = 'project.';
+/**
+ * The namespace a consumer owns. `official.*` is the product's and is reserved.
+ *
+ * It is `@continuity/core`'s `PROJECT_NAMESPACE`, re-exported under the name
+ * this package has always used: until `C12` the same string was declared twice,
+ * once here and once in `project-briefs.ts` (ADR-0051 D-A).
+ */
+export const PROJECT_PROCEDURE_NAMESPACE = PROJECT_NAMESPACE;
 
 /** One accepted definition, as the ledger recorded it. */
 export interface AcceptedProcedureRecord {
@@ -84,13 +96,7 @@ export function assertAcceptableProjectProcedure(
 
   // The product namespace is reserved by construction rather than by lookup:
   // a project id can never collide with a shipped one, whatever ships later.
-  if (!definition.procedureId.startsWith(PROJECT_PROCEDURE_NAMESPACE)) {
-    throw new UsageError(
-      `A project Procedure id must begin with "${PROJECT_PROCEDURE_NAMESPACE}", and ` +
-        `${definition.procedureId} does not. The "official." namespace belongs to the product ` +
-        'and is reserved.',
-    );
-  }
+  assertProjectNamespace(PROCEDURE_WORDS, definition.procedureId);
   if (definition.provenance !== 'project') {
     throw new UsageError(
       `${definition.procedureId}@${definition.version} declares provenance ` +
@@ -107,12 +113,11 @@ export function assertAcceptableProjectProcedure(
   // A check step may reference product-shipped Checks only. Project-provenance
   // Check definitions stay shut: evaluator code is product-owned, so a project
   // Check could only rebind an existing evaluator — surface without power.
-  for (const step of definition.steps) {
-    if (step.executor !== 'check') continue;
-    if (!step.checkId.startsWith('official.')) {
+  for (const ref of procedureCheckRefs(definition)) {
+    if (!ref.checkId.startsWith('official.')) {
       throw new UsageError(
-        `${definition.procedureId}@${definition.version} step "${step.stepId}" references Check ` +
-          `${step.checkId}, which is not product-shipped. A project Procedure may reference ` +
+        `${definition.procedureId}@${definition.version} step "${ref.stepId}" references Check ` +
+          `${ref.checkId}, which is not product-shipped. A project Procedure may reference ` +
           'product-shipped Checks only; project-provenance Check definitions do not exist in ' +
           'this version.',
       );
@@ -181,23 +186,14 @@ export class ProjectDefinitionSource implements DefinitionSourcePort {
       );
     }
 
-    const accepted = (await this.#options.acceptedProcedures()).get(`${id}@${version}`);
-    if (!accepted) {
-      throw new UsageError(
-        `${id}@${version} has not been accepted, so it does not load. A definition file has no ` +
-          'authority by presence — a file arriving is like a Signal arriving. Review it, then ' +
-          `record the Decision:\n  continuity procedure accept ${location} --reason ` +
-          'reviewed-and-accepted',
-      );
-    }
-    if (accepted.digest !== digest) {
-      throw new UsageError(
-        `${id}@${version} has changed since it was accepted on ${accepted.acceptedAt}, so it ` +
-          'does not load. What was reviewed is what runs. Restore the accepted bytes, or publish ' +
-          'the change as a new version and accept that: a changed definition is a new version, ' +
-          'never a rewrite.',
-      );
-    }
+    const key = reviewedArtifactKey(id, version);
+    assertReviewedArtifactLoads({
+      words: PROCEDURE_WORDS,
+      key,
+      location,
+      accepted: (await this.#options.acceptedProcedures()).get(key),
+      digest,
+    });
 
     return { definition, digest };
   }

@@ -255,6 +255,32 @@ export function assertWorkerRefsBound(
   }
 }
 
+/** One Check step's identity, as the Procedure declares it. */
+export interface ProcedureCheckRef {
+  readonly stepId: string;
+  readonly checkId: string;
+  readonly checkVersion: string;
+}
+
+/**
+ * **Every Check a Procedure names**, in declaration order, walked once
+ * (ADR-0051 D-C).
+ *
+ * Three callers ask this question for three different reasons and each used to
+ * walk the steps itself: acceptance resolves each into a definition, the Run
+ * preflight asserts the Case declares each, and the project validator asserts
+ * each is product-shipped. They ask the same question and now ask it the same
+ * way, so a fourth reason cannot arrive with a fourth spelling of the filter.
+ */
+export function procedureCheckRefs(definition: ProcedureDefinition): ProcedureCheckRef[] {
+  const refs: ProcedureCheckRef[] = [];
+  for (const step of definition.steps) {
+    if (step.executor !== 'check') continue;
+    refs.push({ stepId: step.stepId, checkId: step.checkId, checkVersion: step.checkVersion });
+  }
+  return refs;
+}
+
 /**
  * The publish step's own rules, and the `mutating` biconditional that goes with
  * them (ADR-0029 D-C, D-J).

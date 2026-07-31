@@ -73,9 +73,11 @@ export {
   assertPublishStepRules,
   assertWorkerRefsBound,
   compileProcedure,
+  procedureCheckRefs,
   TEST_COMMAND_REF,
   type CompiledProcedure,
   type CompiledStep,
+  type ProcedureCheckRef,
 } from './application/procedure-plan.js';
 export {
   explainRun,
@@ -178,6 +180,17 @@ export {
   type ProfileReviewTense,
   type ReviewedSpecView,
 } from './profile-diff.js';
+export {
+  assertProjectNamespace,
+  assertReviewedArtifactLoads,
+  BRIEF_WORDS,
+  PROCEDURE_WORDS,
+  PROJECT_NAMESPACE,
+  priorAcceptance,
+  reviewedArtifactKey,
+  type ReviewedAcceptance,
+  type ReviewedArtifactWords,
+} from './reviewed-artifact.js';
 export type {
   CaseAcceptPorts,
   CaseOpenPorts,

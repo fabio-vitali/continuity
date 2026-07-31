@@ -25,7 +25,8 @@ import {
 import { candidateBranch, candidateRef } from '../publication-text.js';
 
 import { originRunId } from './candidates.js';
-import { compileProcedure, type CompiledProcedure } from './procedure-plan.js';
+import { reviewedArtifactKey } from '../reviewed-artifact.js';
+import { compileProcedure, procedureCheckRefs, type CompiledProcedure } from './procedure-plan.js';
 import { withReadSession } from './read-session.js';
 import { deriveResumePlan, requireRunToResume, type ResumePlan } from './resume-plan.js';
 
@@ -382,12 +383,11 @@ export function assertProcedureChecksAreDeclared(
   procedure: ProcedureDefinition,
   resolved: ReadonlyMap<string, ResolvedDefinition<CheckDefinition>>,
 ): void {
-  for (const step of procedure.steps) {
-    if (step.executor !== 'check') continue;
-    if (resolved.has(`${step.checkId}@${step.checkVersion}`)) continue;
+  for (const ref of procedureCheckRefs(procedure)) {
+    if (resolved.has(reviewedArtifactKey(ref.checkId, ref.checkVersion))) continue;
     throw new UsageError(
       `Procedure ${procedure.procedureId}@${procedure.version} evaluates ` +
-        `${step.checkId}@${step.checkVersion}, which this Case does not declare as a ` +
+        `${ref.checkId}@${ref.checkVersion}, which this Case does not declare as a ` +
         'completion Check. A Run may only verify what the Case declares.',
       'other',
     );

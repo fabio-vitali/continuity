@@ -11,7 +11,12 @@ import { UsageError } from '../errors.js';
 import { assertModeSupported } from '../policy.js';
 import type { ApplicationPorts, ProjectScanOptions, ReviewedCommandBounds } from '../ports.js';
 import { boundScriptName, diffProfile, summarizeProfileDiff } from '../profile-diff.js';
-import { assertDecisionReasonCode, withWriteSession, type CommandEnvelope } from './context.js';
+import {
+  assertDecisionReasonCode,
+  humanReviewDecision,
+  withWriteSession,
+  type CommandEnvelope,
+} from './context.js';
 import { profileDigest, profileDriftError, requireAcceptedProfile } from './read-session.js';
 
 /**
@@ -262,17 +267,14 @@ export async function acceptProfileProposal(
     };
     const digest = ports.digest.sha256(canonicalJson(toRecord(profile)));
 
-    const decision: Decision = {
+    const decision = humanReviewDecision({
       decisionId,
-      kind: 'profile-change',
-      status: 'approved',
-      target: { type: 'project-profile', id: profileId },
-      basis: { id: 'human-review', version: '1.0.0' },
-      scope: ['project-profile'],
-      requestedBy: envelope.actor,
-      requestedAt: at,
+      at,
       actor: envelope.actor,
-      decidedAt: at,
+      reasonCode,
+      kind: 'profile-change',
+      target: { type: 'project-profile', id: profileId },
+      scope: ['project-profile'],
       // A supersession summary names what changed — the diff in words — so
       // product truth records what the review accepted, not merely that bytes
       // moved.
@@ -318,8 +320,7 @@ export async function acceptProfileProposal(
               : ` The reviewed bounds for "${name}": ${parts.join('; ')}.`;
           })
           .join(''),
-      reasonCode,
-    };
+    });
 
     // Product truth is persisted before the reviewed configuration it authorises:
     // a profile on disk with no accepted Decision behind it would be exactly the

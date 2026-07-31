@@ -1,10 +1,15 @@
 import type { CheckDefinition, Decision, ProcedureDefinition } from '@continuity/contracts/runtime';
 
 import { acceptProcedureDefinition } from '../engine.js';
-import { UsageError } from '../errors.js';
 import type { ApplicationPorts, ResolvedDefinition } from '../ports.js';
-import { assertDecisionReasonCode, withWriteSession, type CommandEnvelope } from './context.js';
-import { compileProcedure } from './procedure-plan.js';
+import { priorAcceptance, reviewedArtifactKey } from '../reviewed-artifact.js';
+import {
+  assertDecisionReasonCode,
+  humanReviewDecision,
+  withWriteSession,
+  type CommandEnvelope,
+} from './context.js';
+import { compileProcedure, procedureCheckRefs } from './procedure-plan.js';
 import { requireAcceptedProfile } from './read-session.js';
 
 /**
@@ -69,17 +74,16 @@ export async function resolveProcedureChecks(
   definition: ProcedureDefinition,
 ): Promise<(checkId: string, version: string) => ResolvedDefinition<CheckDefinition> | undefined> {
   const resolved = new Map<string, ResolvedDefinition<CheckDefinition>>();
-  for (const step of definition.steps) {
-    if (step.executor !== 'check') continue;
-    const key = `${step.checkId}@${step.checkVersion}`;
+  for (const ref of procedureCheckRefs(definition)) {
+    const key = reviewedArtifactKey(ref.checkId, ref.checkVersion);
     if (resolved.has(key)) continue;
     try {
-      resolved.set(key, await ports.definitions.loadCheck(step.checkId, step.checkVersion));
+      resolved.set(key, await ports.definitions.loadCheck(ref.checkId, ref.checkVersion));
     } catch {
       // Left unresolved on purpose. See the doc comment.
     }
   }
-  return (checkId, version) => resolved.get(`${checkId}@${version}`);
+  return (checkId, version) => resolved.get(reviewedArtifactKey(checkId, version));
 }
 
 export async function acceptProjectProcedure(
@@ -107,21 +111,21 @@ export async function acceptProjectProcedure(
     'continuity.procedure.accept',
     undefined,
     async (session) => {
-      const key = `${definition.procedureId}@${definition.version}`;
+      const key = reviewedArtifactKey(definition.procedureId, definition.version);
       const existing = session.state.acceptedProcedures.get(key);
-      if (existing && existing.digest === digest) {
-        const decision = session.state.decisions.get(existing.decisionId);
-        if (!decision) {
-          throw new UsageError(
-            `${key} cites Decision ${existing.decisionId}, which the ledger does not contain.`,
-          );
-        }
+      const prior = priorAcceptance({
+        key,
+        existing,
+        digest,
+        decisions: session.state.decisions,
+      });
+      if (prior && existing) {
         return {
           procedureId: definition.procedureId,
           version: definition.version,
           title: definition.title,
           digest,
-          decision,
+          decision: prior,
           acceptedAt: existing.acceptedAt,
           alreadyAccepted: true,
         };
@@ -129,23 +133,19 @@ export async function acceptProjectProcedure(
 
       const decisionId = ports.ids.next('decision');
       const at = session.context.at;
-      const decision: Decision = {
+      const decision = humanReviewDecision({
         decisionId,
-        kind: 'procedure-acceptance',
-        status: 'approved',
-        target: { type: 'procedure-definition', id: key },
-        basis: { id: 'human-review', version: '1.0.0' },
-        scope: ['procedure-definition'],
-        requestedBy: envelope.actor,
-        requestedAt: at,
+        at,
         actor: envelope.actor,
-        decidedAt: at,
+        reasonCode,
+        kind: 'procedure-acceptance',
+        target: { type: 'procedure-definition', id: key },
+        scope: ['procedure-definition'],
         summary:
           `Accept the consumer-owned Procedure ${key} — "${definition.title}" — as reviewed at ` +
           `${input.location}. Its digest is pinned: the definition loads only while the file ` +
           'still matches what was reviewed.',
-        reasonCode,
-      };
+      });
 
       await session.apply(
         acceptProcedureDefinition(session.state, session.context, {

@@ -4,7 +4,18 @@ import { utf8ByteLength } from '../bytes.js';
 import { acceptBrief } from '../engine.js';
 import { UsageError } from '../errors.js';
 import type { ApplicationPorts } from '../ports.js';
-import { assertDecisionReasonCode, withWriteSession, type CommandEnvelope } from './context.js';
+import {
+  assertProjectNamespace,
+  BRIEF_WORDS,
+  priorAcceptance,
+  reviewedArtifactKey,
+} from '../reviewed-artifact.js';
+import {
+  assertDecisionReasonCode,
+  humanReviewDecision,
+  withWriteSession,
+  type CommandEnvelope,
+} from './context.js';
 import { requireAcceptedProfile } from './read-session.js';
 
 /**
@@ -83,6 +94,11 @@ export async function acceptProjectBrief(
   const reasonCode = assertDecisionReasonCode(input.reasonCode);
   await requireAcceptedProfile(ports);
 
+  // The reserved namespace, asked here rather than on the surface that happens
+  // to be calling. Until `C12` a Procedure was refused in this layer and a Brief
+  // only in the CLI, so this command would record an acceptance its own loader
+  // refuses by name (ADR-0051 D-A).
+  assertProjectNamespace(BRIEF_WORDS, input.briefId);
   assertAcceptableBrief(input.text, input.location);
   const digest = ports.digest.sha256(input.text);
   const bytes = utf8ByteLength(input.text);
@@ -93,21 +109,21 @@ export async function acceptProjectBrief(
     'continuity.brief.accept',
     undefined,
     async (session) => {
-      const key = `${input.briefId}@${input.version}`;
+      const key = reviewedArtifactKey(input.briefId, input.version);
       const existing = session.state.acceptedBriefs.get(key);
-      if (existing && existing.digest === digest) {
-        const decision = session.state.decisions.get(existing.decisionId);
-        if (!decision) {
-          throw new UsageError(
-            `${key} cites Decision ${existing.decisionId}, which the ledger does not contain.`,
-          );
-        }
+      const prior = priorAcceptance({
+        key,
+        existing,
+        digest,
+        decisions: session.state.decisions,
+      });
+      if (prior && existing) {
         return {
           briefId: input.briefId,
           version: input.version,
           digest,
           bytes: existing.bytes,
-          decision,
+          decision: prior,
           acceptedAt: existing.acceptedAt,
           alreadyAccepted: true,
         };
@@ -115,24 +131,20 @@ export async function acceptProjectBrief(
 
       const decisionId = ports.ids.next('decision');
       const at = session.context.at;
-      const decision: Decision = {
+      const decision = humanReviewDecision({
         decisionId,
-        kind: 'brief-acceptance',
-        status: 'approved',
-        target: { type: 'brief', id: key },
-        basis: { id: 'human-review', version: '1.0.0' },
-        scope: ['brief'],
-        requestedBy: envelope.actor,
-        requestedAt: at,
+        at,
         actor: envelope.actor,
-        decidedAt: at,
+        reasonCode,
+        kind: 'brief-acceptance',
+        target: { type: 'brief', id: key },
+        scope: ['brief'],
         summary:
           `Accept the consumer-owned Brief ${key} as reviewed at ${input.location}. Its digest is ` +
           'pinned: a delegation step loads it only while the file still matches what was reviewed. ' +
           'It is the only free text a delegated worker is given, and it grants no authority — ' +
           'the declared Checks decide what a delegated Run proves.',
-        reasonCode,
-      };
+      });
 
       await session.apply(
         acceptBrief(session.state, session.context, {

@@ -12,7 +12,12 @@ import { UsageError } from '../errors.js';
 import type { CaseAcceptPorts, CaseOpenPorts } from '../capabilities.js';
 import type { PublicationTarget } from '../ports.js';
 import { publishGrantSentence, publishScopeEntry } from '../publication.js';
-import { assertDecisionReasonCode, withWriteSession, type CommandEnvelope } from './context.js';
+import {
+  assertDecisionReasonCode,
+  humanReviewDecision,
+  withWriteSession,
+  type CommandEnvelope,
+} from './context.js';
 import { requireAcceptedProfile } from './read-session.js';
 
 export interface OpenCaseInput {
@@ -283,25 +288,21 @@ export async function acceptCaseCommand(
 
     const at = session.context.at;
     const grantSentence = grant === null ? null : publishGrantSentence(grant.host, grant.container);
-    const decision: Decision = {
+    const decision = humanReviewDecision({
       decisionId,
+      at,
+      actor: envelope.actor,
+      reasonCode,
       kind: 'case-acceptance',
-      status: 'approved',
       target: { type: 'case', id: input.caseId },
-      basis: { id: 'human-review', version: '1.0.0' },
       scope: [
         `case:${input.caseId}`,
         ...(grant === null ? [] : [publishScopeEntry(grant.container)]),
       ],
-      requestedBy: envelope.actor,
-      requestedAt: at,
-      actor: envelope.actor,
-      decidedAt: at,
       summary:
         `Accept Case ${input.caseId}: ${caseState.record.title}.` +
         (grantSentence === null ? '' : ` ${grantSentence}`),
-      reasonCode,
-    };
+    });
 
     await session.apply(
       acceptCase(session.state, session.context, { caseId: input.caseId, decision }),

@@ -1,5 +1,10 @@
 import {
   assertAcceptableBrief,
+  assertProjectNamespace,
+  assertReviewedArtifactLoads,
+  BRIEF_WORDS,
+  PROJECT_NAMESPACE,
+  reviewedArtifactKey,
   UsageError,
   type BriefSourcePort,
   type ResolvedBrief,
@@ -21,8 +26,14 @@ import {
  * human reviewed. There is no formatting-insensitive reading of prose.
  */
 
-/** The namespace a consumer owns. `official.*` is the product's and is reserved. */
-export const PROJECT_BRIEF_NAMESPACE = 'project.';
+/**
+ * The namespace a consumer owns. `official.*` is the product's and is reserved.
+ *
+ * It is `@continuity/core`'s `PROJECT_NAMESPACE`, re-exported under the name
+ * this package has always used: until `C12` the same string was declared twice,
+ * once here and once in `project-definitions.ts` (ADR-0051 D-A).
+ */
+export const PROJECT_BRIEF_NAMESPACE = PROJECT_NAMESPACE;
 
 /** One accepted Brief, as the ledger recorded it. */
 export interface AcceptedBriefRecord {
@@ -65,14 +76,12 @@ export function briefIdentityFromFilename(filename: string): BriefIdentity | nul
   return { briefId: id, version };
 }
 
-/** The namespace rule, applied at acceptance and again at load. */
+/**
+ * The namespace rule, applied at acceptance and again at load — one rule, one
+ * sentence, one noun away from the Procedure's (ADR-0051 D-C).
+ */
 export function assertProjectBriefNamespace(briefId: string): void {
-  if (briefId.startsWith(PROJECT_BRIEF_NAMESPACE)) return;
-  throw new UsageError(
-    `A project Brief id must begin with "${PROJECT_BRIEF_NAMESPACE}", and ${briefId} does not. ` +
-      'The "official." namespace belongs to the product and is reserved — and the product ships ' +
-      'no Brief: a Brief is always the consumer’s own.',
-  );
+  assertProjectNamespace(BRIEF_WORDS, briefId);
 }
 
 export class ProjectBriefSource implements BriefSourcePort {
@@ -96,23 +105,15 @@ export class ProjectBriefSource implements BriefSourcePort {
 
     assertAcceptableBrief(text, location);
     const digest = this.#options.sha256(text);
+    const key = reviewedArtifactKey(id, version);
 
-    const accepted = (await this.#options.acceptedBriefs()).get(`${id}@${version}`);
-    if (!accepted) {
-      throw new UsageError(
-        `${id}@${version} has not been accepted, so it does not load. A Brief has no authority ` +
-          'by presence — a file arriving is like a Signal arriving. Review it, then record the ' +
-          `Decision:\n  continuity brief accept ${location} --reason reviewed-and-accepted`,
-      );
-    }
-    if (accepted.digest !== digest) {
-      throw new UsageError(
-        `${id}@${version} has changed since it was accepted on ${accepted.acceptedAt}, so it ` +
-          'does not load. What was reviewed is what runs, and a Brief is what a delegated worker ' +
-          'is told. Restore the accepted bytes, or publish the change as a new version and ' +
-          'accept that: a changed Brief is a new version, never a rewrite.',
-      );
-    }
+    assertReviewedArtifactLoads({
+      words: BRIEF_WORDS,
+      key,
+      location,
+      accepted: (await this.#options.acceptedBriefs()).get(key),
+      digest,
+    });
 
     return { briefId: id, version, text, digest, bytes: Buffer.byteLength(text, 'utf8') };
   }
