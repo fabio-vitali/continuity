@@ -152,13 +152,13 @@ are the five the compiled plan has (ADR-0045), and the frozen `agent` alias is
 `inference` here for the same reason the projection upcasts it: the read model
 speaks one spelling.
 
-| `kind`       | What it carries                                                                                                                                                  |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `command`    | the exit code, whether it timed out, whether its output is still retained                                                                                        |
-| `delegation` | the worker binding, the Brief's identity and digest, the exit code, the workspace's base revision and isolation, the observed diff's shape, the boundary verdict |
-| `inference`  | the declared answer shape (`answer_ref`), and whether the answer payload is still retained                                                                       |
-| `check`      | the recorded result's id — the one fact the top-level `check_id` names but does not identify                                                                     |
-| `publish`    | the effect's three facts, structurally: `intent`, `act`, `observed`, including `already_held`                                                                    |
+| `kind`       | What it carries                                                                                                                                                                                   |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `command`    | the exit code, whether it timed out, whether its output is still retained                                                                                                                         |
+| `delegation` | the worker binding, the Brief's identity and digest, the exit code, the workspace's base revision and isolation, the observed diff's shape and whether it is still retained, the boundary verdict |
+| `inference`  | the declared answer shape (`answer_ref`), and whether the answer payload is still retained                                                                                                        |
+| `check`      | the recorded result's id — the one fact the top-level `check_id` names but does not identify                                                                                                      |
+| `publish`    | the effect's three facts, structurally: `intent`, `act`, `observed`, including `already_held`                                                                                                     |
 
 Two things are deliberately **not** in it. **Durations per half** of a publish
 act are operational telemetry, not explanation, and the three planes stay
@@ -190,6 +190,17 @@ step's five-line system-authored header moves onto `details.delegation` as
 facts, and `bounded_output` becomes the observed patch alone. A publish step
 loses `bounded_output` entirely, because there was never an evidence payload
 under it.
+
+**And one fact had to be rescued on the way**, which is the defect this session
+is about, caught in its own work. A delegation step whose observed diff is no
+longer retained used to say so **inside the rendering** — the header ended with
+`<the observed diff is not retained>`. Move the rendering and the sentence goes
+with it, and the field simply becomes absent, which says nothing about why. So
+`patch_retained` is a **required** field on the delegation details, beside the
+`output_retained` and `answer_retained` a command and an inference step already
+had. Observation 4 in `C10`'s handoff — "`StartRunResult` let a whole fact fall
+out of a readout silently" — is the shape, and it is exactly what a rendering
+that carries facts does the moment somebody changes it.
 
 ## D-E. The typed query, by the mechanism this repository already has
 
