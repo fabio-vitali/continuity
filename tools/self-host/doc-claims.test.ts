@@ -2,7 +2,11 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { CURRENT_EVENT_SCHEMA_VERSION, SEMCONV_VERSION } from '@continuity/contracts/runtime';
+import {
+  continuityAttributeAllowlist,
+  CURRENT_EVENT_SCHEMA_VERSION,
+  SEMCONV_VERSION,
+} from '@continuity/contracts/runtime';
 import { describe, expect, it } from 'vitest';
 
 import { repositoryRoot, unwrapLedger } from './ledger.js';
@@ -533,5 +537,59 @@ describe('self-hosting: each claims decision fails when the document lies', () =
     expect(scanned.some((path) => path.startsWith('docs/evidence/'))).toBe(false);
     // The product's own records state what was true when a human wrote them.
     expect(scanned.some((path) => path.startsWith('.continuity/'))).toBe(false);
+  });
+});
+
+describe('self-hosting: a maintained document’s attribute table is the shipped allowlist', () => {
+  /**
+   * Moved here by `C13`, unchanged (ADR-0052 D-A.4). It lived in
+   * `packages/contracts/src/runtime/semconv.test.ts` and read
+   * `docs/architecture/target-architecture.md` from a package unit test, which
+   * made a contracts-package proof depend on this repository's own prose and
+   * unrunnable in any other clone. What it asserts is a documentation-currency
+   * claim, and this file is where those are decided.
+   *
+   * The review-draft table writes shared prefixes as shorthand, for example
+   * `` `continuity.procedure.id` / `.version` ``. Both forms are collected so
+   * the assertion compares the allowlist against the document rather than
+   * against itself.
+   */
+  function documentedAttributes(): { full: Set<string>; shorthand: Set<string> } {
+    const architecture = readFileSync(
+      join(repositoryRoot, 'docs', 'architecture', 'target-architecture.md'),
+      'utf8',
+    );
+    const full = new Set<string>();
+    const shorthand = new Set<string>();
+    for (const line of architecture.split('\n')) {
+      if (!line.startsWith('| `continuity.') && !line.startsWith('| `gen_ai.')) continue;
+      for (const [, token] of line.matchAll(/`([^`]+)`/g)) {
+        if (token === undefined) continue;
+        if (token.startsWith('continuity.') || token.startsWith('gen_ai.')) full.add(token);
+        else if (token.startsWith('.')) shorthand.add(token);
+      }
+    }
+    return { full, shorthand };
+  }
+
+  it('matches the attributes documented in the target architecture', () => {
+    const { full, shorthand } = documentedAttributes();
+    const allowlisted = new Set(Object.keys(continuityAttributeAllowlist));
+
+    expect(full.size).toBeGreaterThan(0);
+    expect(shorthand.size).toBeGreaterThan(0);
+
+    // Nothing documented is missing from the allowlist.
+    for (const attribute of full) {
+      expect(allowlisted.has(attribute), `documented but not allowlisted: ${attribute}`).toBe(true);
+    }
+
+    // Nothing is allowlisted that the document does not name, either in full or
+    // through one of its documented shorthand suffixes.
+    for (const attribute of allowlisted) {
+      const documented =
+        full.has(attribute) || [...shorthand].some((suffix) => attribute.endsWith(suffix));
+      expect(documented, `allowlisted but undocumented: ${attribute}`).toBe(true);
+    }
   });
 });

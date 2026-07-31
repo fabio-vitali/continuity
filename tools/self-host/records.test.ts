@@ -1,10 +1,16 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { readFile, readdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { canonicalJson, validateRecord } from '@continuity/contracts/runtime';
+import {
+  canonicalJson,
+  findForbiddenClaims,
+  FORBIDDEN_CLAIMS,
+  validateRecord,
+} from '@continuity/contracts/runtime';
 import { describe, expect, it } from 'vitest';
 
 import { unwrapLedger } from './ledger.js';
@@ -429,5 +435,145 @@ describe('self-hosting records: the fact assertion fails when its fact is false'
     ]);
     expect(altered.ok).toBe(false);
     expect(altered.detail).toMatch(/not value-identical/);
+  });
+});
+
+describe('self-hosting: the frozen `agent` executor alias', () => {
+  /**
+   * Moved here by `C13`, unchanged (ADR-0052 D-A.4). It lived in
+   * `packages/runtime/src/project-definitions.test.ts` and climbed four
+   * directories to this repository's root, which made a runtime-package proof
+   * depend on this repository's own committed records and on its own tree.
+   * What it asserts is a fact this repository decides about itself.
+   */
+  /**
+   * `inference` is the canonical name of the one bounded model-answered
+   * executor (ADR-0024 D-E). `agent` survives as a deprecated alias for one
+   * reason and one only: `.continuity/procedures/project.name-verifying-tests.1.0.0.procedure.json`
+   * is pinned by digest in this repository's committed ledger, so its bytes
+   * cannot change without breaking an acceptance a human recorded.
+   *
+   * This test is the fence around that exemption. Every other procedure
+   * definition authored in this repository — the shipped official copies, the
+   * harness fixtures, anything added later — must use `inference`, or the
+   * alias quietly becomes live vocabulary instead of a frozen one.
+   */
+  const PINNED = join(
+    repositoryRoot,
+    '.continuity',
+    'procedures',
+    'project.name-verifying-tests.1.0.0.procedure.json',
+  );
+
+  function procedureFiles(dir: string): string[] {
+    if (!existsSync(dir)) return [];
+    return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) return entry.name === 'node_modules' ? [] : procedureFiles(path);
+      return entry.name.endsWith('.procedure.json') ? [path] : [];
+    });
+  }
+
+  function executors(file: string): string[] {
+    const document = JSON.parse(readFileSync(file, 'utf8')) as { steps: { executor: string }[] };
+    return document.steps.map((step) => step.executor);
+  }
+
+  it('is used by exactly one definition in this repository: the digest-pinned one', () => {
+    const files = [
+      ...procedureFiles(join(repositoryRoot, 'packages')),
+      ...procedureFiles(join(repositoryRoot, 'apps')),
+      ...procedureFiles(join(repositoryRoot, 'examples')),
+      ...procedureFiles(join(repositoryRoot, '.continuity')),
+    ];
+    expect(files.length).toBeGreaterThan(0);
+    const usingTheAlias = files.filter((file) => executors(file).includes('agent'));
+    expect(usingTheAlias, 'the alias is frozen: only the pinned artifact may use it').toEqual([
+      PINNED,
+    ]);
+  });
+
+  it('still loads the pinned artifact, which is why it exists', async () => {
+    // Invariant 4 across the seam: the bytes a human accepted still load, and
+    // still hash to what the acceptance recorded.
+    const bytes = readFileSync(PINNED, 'utf8');
+    const document = JSON.parse(bytes) as unknown;
+    expect(validateRecord('procedure-definition.schema.json', document)).toEqual({ valid: true });
+    expect(executors(PINNED)).toContain('agent');
+  });
+});
+
+describe('self-hosting: the forbidden claims, over this repository’s recorded content', () => {
+  /**
+   * Moved here by `C13`, unchanged (ADR-0052 D-A.4). These three assertions
+   * lived in `packages/contracts/src/runtime/studio-wording.test.ts` and read
+   * `.continuity/cases/` — this repository's own committed Case proposals —
+   * from a contracts-package unit test. What they pin is a fact about this
+   * repository's records, so the self-host lane is where they belong; the
+   * predicate's own behaviour on the product's own words stayed in the package.
+   *
+   * What they pin (ADR-0038 D-M): until increment 30 `FORBIDDEN_CLAIMS`'s own
+   * comment claimed that none of its phrases could appear in a Decision, a Case
+   * title, a step action, a Check name or any bounded output — and concluded
+   * that asserting the list over a whole artifact is therefore always a
+   * legitimate check. **The property is false**, and it was found the way such
+   * things are found: an end-to-end assertion written over a whole page failed
+   * on this repository's own recorded content (ADR-0037, deviation 10). Pinned
+   * against data, so that nobody can reinstate the claim by re-reading a
+   * comment: the exact bytes `case open --from` copies into the ledger, which
+   * is append-only, so what is here is here for good.
+   *
+   * They are deliberately **not** a rule about how a Case may be written. A
+   * Case's intended outcome is the human's own words, and a product that
+   * refused a person's sentence because it contained a phrase would be deciding
+   * what they may say. The rules constrain a surface's own words; that is the
+   * whole of it.
+   */
+  const casesDir = join(repositoryRoot, '.continuity', 'cases');
+
+  function recordedIntendedOutcomes(): { file: string; text: string }[] {
+    return readdirSync(casesDir)
+      .filter((name) => name.endsWith('.case.json'))
+      .sort()
+      .map((name) => {
+        const parsed = JSON.parse(readFileSync(join(casesDir, name), 'utf8')) as {
+          intended_outcome?: string;
+        };
+        return { file: name, text: parsed.intended_outcome ?? '' };
+      });
+  }
+
+  it('reads this repository’s own committed Case proposals', () => {
+    const outcomes = recordedIntendedOutcomes();
+    expect(outcomes.length).toBeGreaterThan(0);
+    for (const outcome of outcomes) expect(outcome.text.length).toBeGreaterThan(0);
+  });
+
+  it('at least one recorded intended outcome contains a phrase from the list', () => {
+    const offenders = recordedIntendedOutcomes()
+      .map((entry) => ({ file: entry.file, claims: findForbiddenClaims(entry.text) }))
+      .filter((entry) => entry.claims.length > 0);
+
+    // The property the old comment asserted would make this list empty. It is
+    // not, and it cannot become empty: the ledger these proposals were copied
+    // into is append-only.
+    expect(offenders.length).toBeGreaterThan(0);
+  });
+
+  it('names the phrases a record actually carries, so the finding stays concrete', () => {
+    const carried = new Set(
+      recordedIntendedOutcomes().flatMap((entry) =>
+        findForbiddenClaims(entry.text).map((claim) => claim.phrase),
+      ),
+    );
+
+    expect(carried.has('out of date')).toBe(true);
+    expect(carried.has('the ask was answered')).toBe(true);
+    // Every phrase a record carries is still a phrase on the list: the finding
+    // is about what a clean assertion proves, never about the list's contents,
+    // which increment 30 did not change.
+    for (const phrase of carried) {
+      expect(FORBIDDEN_CLAIMS.map((claim) => claim.phrase)).toContain(phrase);
+    }
   });
 });

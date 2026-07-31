@@ -1,8 +1,6 @@
-import { readdirSync, readFileSync } from 'node:fs';
-
 import { describe, expect, it } from 'vitest';
 
-import { FORBIDDEN_CLAIMS, findForbiddenClaims } from './studio-wording.js';
+import { findForbiddenClaims } from './studio-wording.js';
 
 /**
  * What {@link FORBIDDEN_CLAIMS} does and does not license (ADR-0038 D-M).
@@ -15,70 +13,22 @@ import { FORBIDDEN_CLAIMS, findForbiddenClaims } from './studio-wording.js';
  * written over a whole page failed on this repository's own recorded content
  * (ADR-0037, deviation 10).
  *
- * These tests pin the falsity **against data**, so that nobody can reinstate
- * the claim by re-reading a comment. They read this repository's own committed
- * Case proposals — the exact bytes `case open --from` copies into the ledger,
- * which is append-only, so what is here is here for good.
+ * **The falsity is pinned against data, and the data is not here.** Until `C13`
+ * this file read `.continuity/cases/` — this repository's own committed Case
+ * proposals — from a contracts-package unit test, which made a package's
+ * correctness depend on this repository's Case history and made the proof
+ * unrunnable in any other clone. The three assertions that read those records
+ * moved to the self-host lane, in `tools/self-host/doc-claims.test.ts`, where
+ * reading this repository's own record is the lane's whole subject
+ * (ADR-0052 D-A.4). Nothing they assert changed.
  *
- * They are deliberately **not** a rule about how a Case may be written. A
+ * What stays here is the predicate's own behaviour on the product's own words.
+ * These are deliberately **not** a rule about how a Case may be written: a
  * Case's intended outcome is the human's own words, and a product that refused
  * a person's sentence because it contained a phrase would be deciding what they
  * may say. The rules constrain a surface's own words; that is the whole of it.
  */
-const casesDir = new URL('../../../../.continuity/cases/', import.meta.url);
-
-interface RecordedOutcome {
-  readonly file: string;
-  readonly text: string;
-}
-
-function recordedIntendedOutcomes(): RecordedOutcome[] {
-  return readdirSync(casesDir)
-    .filter((name) => name.endsWith('.case.json'))
-    .sort()
-    .map((name) => {
-      const parsed = JSON.parse(readFileSync(new URL(name, casesDir), 'utf8')) as {
-        intended_outcome?: string;
-      };
-      return { file: name, text: parsed.intended_outcome ?? '' };
-    });
-}
-
-describe('the forbidden claims, over recorded content', () => {
-  it('reads this repository’s own committed Case proposals', () => {
-    const outcomes = recordedIntendedOutcomes();
-    expect(outcomes.length).toBeGreaterThan(0);
-    for (const outcome of outcomes) expect(outcome.text.length).toBeGreaterThan(0);
-  });
-
-  it('at least one recorded intended outcome contains a phrase from the list', () => {
-    const offenders = recordedIntendedOutcomes()
-      .map((entry) => ({ file: entry.file, claims: findForbiddenClaims(entry.text) }))
-      .filter((entry) => entry.claims.length > 0);
-
-    // The property the old comment asserted would make this list empty. It is
-    // not, and it cannot become empty: the ledger these proposals were copied
-    // into is append-only.
-    expect(offenders.length).toBeGreaterThan(0);
-  });
-
-  it('names the phrases a record actually carries, so the finding stays concrete', () => {
-    const carried = new Set(
-      recordedIntendedOutcomes().flatMap((entry) =>
-        findForbiddenClaims(entry.text).map((claim) => claim.phrase),
-      ),
-    );
-
-    expect(carried.has('out of date')).toBe(true);
-    expect(carried.has('the ask was answered')).toBe(true);
-    // Every phrase a record carries is still a phrase on the list: the finding
-    // is about what a clean assertion proves, never about the list's contents,
-    // which increment 30 did not change.
-    for (const phrase of carried) {
-      expect(FORBIDDEN_CLAIMS.map((claim) => claim.phrase)).toContain(phrase);
-    }
-  });
-
+describe('the forbidden claims, over the product’s own words', () => {
   it('still finds nothing in text that is the product’s own words', () => {
     // The other half of the corrected property: where every word is the
     // product's, a clean result means what it always meant.

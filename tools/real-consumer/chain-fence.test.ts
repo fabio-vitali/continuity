@@ -56,21 +56,28 @@ describe('the opt-in runner stays opt-in', () => {
     }
   });
 
+  /**
+   * Since `C13` the chain is eight lanes rather than a flat list, so the arc
+   * proof's place in it is a fact about lane 4 — packed-consumer behaviour —
+   * and reachability is what says `verify` still runs it. The property is
+   * unchanged and is asserted one level lower, where it is now true
+   * (ADR-0052 D-D).
+   */
   it('has a hermetic proof in the chain instead, after the consumer scenarios', () => {
     expect(scripts['test:runner-arc']).toBe('node tools/real-consumer/prove-arc.mjs');
-    const verify = scripts['verify'] ?? '';
-    expect(verify).toContain('pnpm test:runner-arc');
-    expect(verify.indexOf('pnpm test:consumer')).toBeLessThan(
-      verify.indexOf('pnpm test:runner-arc'),
-    );
+    expect(reachable('verify').has('test:runner-arc')).toBe(true);
+    const lane = scripts['lane:4-consumer'] ?? '';
+    expect(lane).toContain('pnpm test:runner-arc');
+    expect(lane.indexOf('pnpm test:consumer')).toBeLessThan(lane.indexOf('pnpm test:runner-arc'));
   });
 
-  it('keeps the arc proof out of the test glob, so no Run executes it under a command bound', () => {
-    // `test:tap` collects `tools/**/*.test.ts`, and the self-hosting Run runs
-    // `test:tap` under the command executor's 120 s / 1 MiB bounds. The arc
-    // proof packs, installs and runs four consumer arcs; it belongs to its own
-    // script, which is why it is a `.mjs` and not a `*.test.ts`.
-    expect(scripts['test:tap']).toContain('tools');
+  it('keeps the arc proof out of the lane manifest, so no Run executes it under a command bound', () => {
+    // `test:tap` is lane 6, the self-hosting facts, and the self-hosting Run
+    // runs it under the command executor's 120 s / 1 MiB bounds. The arc proof
+    // packs, installs and runs four consumer arcs; it belongs to its own
+    // script, which is why it is a `.mjs` and not a `*.test.ts` — no lane can
+    // own it, because a lane owns test files.
+    expect(scripts['test:tap']).toContain('--project self-host');
     expect(scripts['test:runner-arc']).toContain('.mjs');
     expect(scripts['test:runner-arc']).not.toContain('vitest');
   });

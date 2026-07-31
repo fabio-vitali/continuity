@@ -167,18 +167,13 @@ export const LANES = [
       'through the product, so that a defect in the product’s decoder cannot make it ' +
       'agree.',
     script: 'lane:6-self-host',
-    include: [],
-    external: [
-      {
-        command: 'pnpm test:tap',
-        files: [
-          'tools/self-host/agent-records.test.ts',
-          'tools/self-host/doc-claims.test.ts',
-          'tools/self-host/increment-facts.test.ts',
-          'tools/self-host/records.test.ts',
-        ],
-      },
+    include: [
+      'tools/self-host/agent-records.test.ts',
+      'tools/self-host/doc-claims.test.ts',
+      'tools/self-host/increment-facts.test.ts',
+      'tools/self-host/records.test.ts',
     ],
+    external: [{ command: 'pnpm test:tap', files: [] }],
   },
   {
     number: 7,

@@ -14,8 +14,16 @@
     "build": "nx run-many -t build",
     "lint": "nx run-many -t lint",
     "typecheck": "nx run-many -t typecheck",
-    "test": "nx run-many -t test",
-    "test:tap": "vitest run --reporter=tap packages tools",
+    "test": "pnpm lane:1-product && pnpm lane:2-contracts && pnpm lane:3-faults && pnpm lane:4-consumer && pnpm lane:5-studio && pnpm lane:6-self-host && pnpm lane:7-compliance && pnpm lane:8-demo",
+    "lane:1-product": "vitest run --project product",
+    "lane:2-contracts": "pnpm contracts:check && vitest run --project contracts",
+    "lane:3-faults": "vitest run --project faults",
+    "lane:4-consumer": "vitest run --project consumer && pnpm test:consumer && pnpm test:runner-arc",
+    "lane:5-studio": "vitest run --project studio && vitest run --config apps/studio/vite.config.ts && pnpm test:e2e",
+    "lane:6-self-host": "pnpm test:tap",
+    "lane:7-compliance": "vitest run --project compliance && pnpm guards",
+    "lane:8-demo": "pnpm demo",
+    "test:tap": "vitest run --reporter=tap --project self-host",
     "test:live": "vitest run --config tools/live-test/vitest.config.ts",
     "setup:browsers": "playwright install chromium",
     "test:e2e": "nx e2e studio",
@@ -30,7 +38,7 @@
     "guards": "node tools/guards/check-boundaries.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "verify": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm contracts:check && pnpm test && pnpm test:tap && pnpm build && pnpm test:e2e && pnpm test:consumer && pnpm test:runner-arc && pnpm guards && pnpm demo"
+    "verify": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm build && pnpm test"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

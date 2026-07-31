@@ -1,6 +1,6 @@
 {
   "schema_version": "0.1.0",
-  "profile_id": "prof-26306ef50a40",
+  "profile_id": "prof-4598f4147bbe",
   "project_name": "continuity",
   "mode": "observe",
   "facts": [
@@ -37,17 +37,17 @@
       "method": "deterministic"
     },
     {
-      "fact_id": "fact-6f9f8b194898",
+      "fact_id": "fact-f657d41e5e6c",
       "kind": "test-command",
-      "value": "nx run-many -t test",
+      "value": "pnpm lane:1-product && pnpm lane:2-contracts && pnpm lane:3-faults && pnpm lane:4-consumer && pnpm lane:5-studio && pnpm lane:6-self-host && pnpm lane:7-compliance && pnpm lane:8-demo",
       "source": "package.json#scripts.test",
       "confidence": 1,
       "method": "deterministic"
     },
     {
-      "fact_id": "fact-01196db5ef79",
+      "fact_id": "fact-3d305ea826d7",
       "kind": "test-command",
-      "value": "vitest run --reporter=tap packages tools",
+      "value": "vitest run --reporter=tap --project self-host",
       "source": "package.json#scripts.test:tap",
       "confidence": 1,
       "method": "deterministic"
@@ -78,7 +78,7 @@
       ]
     }
   },
-  "accepted_at": "2026-07-22T19:55:45.684Z",
+  "accepted_at": "2026-07-31T16:39:06.410Z",
   "accepted_by": "human:fabiovitali",
-  "decision_id": "dec-1bbee7f99d85"
+  "decision_id": "dec-db3ccd0121fa"
 }

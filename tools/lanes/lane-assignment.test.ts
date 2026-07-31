@@ -107,14 +107,21 @@ describe('the eight verification lanes', () => {
     for (const lane of lanes) {
       expect(chain.has(lane.script), `verify does not reach ${lane.script}`).toBe(true);
     }
-    // Nothing else in the chain invokes a test runner directly: a second
-    // invocation is a second lane nobody named.
+    // Every script in the chain that starts a test runner belongs to exactly
+    // one lane. Two lanes reaching the same runner would be the duplication
+    // this session removed, wearing script names instead of Nx targets; none
+    // would be a proof `verify` runs outside every lane.
     const runners = /\bvitest\b|\bplaywright\b|\bnx\s+(?:run-many\s+-t\s+test|e2e)\b/;
-    const laneBodies = new Set(lanes.map((lane) => lane.script));
+    const owners = new Map<string, string[]>();
+    for (const lane of lanes) {
+      for (const name of reachable(lane.script)) {
+        if (!runners.test(scripts[name] ?? '')) continue;
+        owners.set(name, [...(owners.get(name) ?? []), lane.script]);
+      }
+    }
     for (const name of chain) {
-      if (laneBodies.has(name)) continue;
-      const body = scripts[name] ?? '';
-      expect(body, `${name} runs a proof outside a lane`).not.toMatch(runners);
+      if (!runners.test(scripts[name] ?? '')) continue;
+      expect(owners.get(name) ?? [], `${name} starts a test runner`).toHaveLength(1);
     }
   });
 });

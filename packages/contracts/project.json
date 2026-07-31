@@ -26,13 +26,6 @@
         "command": "tsc -p packages/contracts/tsconfig.json --noEmit",
         "cwd": "{workspaceRoot}"
       }
-    },
-    "test": {
-      "executor": "nx:run-commands",
-      "options": {
-        "command": "vitest run packages/contracts/src",
-        "cwd": "{workspaceRoot}"
-      }
     }
   }
 }

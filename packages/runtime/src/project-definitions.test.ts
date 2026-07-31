@@ -1,9 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-import { validateRecord } from '@continuity/contracts/runtime';
 import { UsageError } from '@continuity/core';
 import { describe, expect, it } from 'vitest';
 
@@ -245,65 +241,5 @@ describe('a project Procedure loads only when it was accepted and has not change
       '.continuity/procedures/project.name-verifying-tests.1.0.0.procedure.json',
     );
     expect(message).toContain('there is no such file');
-  });
-});
-
-describe('the frozen `agent` executor alias', () => {
-  /**
-   * `inference` is the canonical name of the one bounded model-answered
-   * executor (ADR-0024 D-E). `agent` survives as a deprecated alias for one
-   * reason and one only: `.continuity/procedures/project.name-verifying-tests.1.0.0.procedure.json`
-   * is pinned by digest in this repository's committed ledger, so its bytes
-   * cannot change without breaking an acceptance a human recorded.
-   *
-   * This test is the fence around that exemption. Every other procedure
-   * definition authored in this repository — the shipped official copies, the
-   * harness fixtures, anything added later — must use `inference`, or the
-   * alias quietly becomes live vocabulary instead of a frozen one.
-   */
-  // …/packages/runtime/src/this-file → the repository root.
-  const repositoryRoot = dirname(dirname(dirname(dirname(fileURLToPath(import.meta.url)))));
-  const PINNED = join(
-    repositoryRoot,
-    '.continuity',
-    'procedures',
-    'project.name-verifying-tests.1.0.0.procedure.json',
-  );
-
-  function procedureFiles(dir: string): string[] {
-    if (!existsSync(dir)) return [];
-    return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-      const path = join(dir, entry.name);
-      if (entry.isDirectory()) return entry.name === 'node_modules' ? [] : procedureFiles(path);
-      return entry.name.endsWith('.procedure.json') ? [path] : [];
-    });
-  }
-
-  function executors(file: string): string[] {
-    const document = JSON.parse(readFileSync(file, 'utf8')) as { steps: { executor: string }[] };
-    return document.steps.map((step) => step.executor);
-  }
-
-  it('is used by exactly one definition in this repository: the digest-pinned one', () => {
-    const files = [
-      ...procedureFiles(join(repositoryRoot, 'packages')),
-      ...procedureFiles(join(repositoryRoot, 'apps')),
-      ...procedureFiles(join(repositoryRoot, 'examples')),
-      ...procedureFiles(join(repositoryRoot, '.continuity')),
-    ];
-    expect(files.length).toBeGreaterThan(0);
-    const usingTheAlias = files.filter((file) => executors(file).includes('agent'));
-    expect(usingTheAlias, 'the alias is frozen: only the pinned artifact may use it').toEqual([
-      PINNED,
-    ]);
-  });
-
-  it('still loads the pinned artifact, which is why it exists', async () => {
-    // Invariant 4 across the seam: the bytes a human accepted still load, and
-    // still hash to what the acceptance recorded.
-    const bytes = readFileSync(PINNED, 'utf8');
-    const document = JSON.parse(bytes) as unknown;
-    expect(validateRecord('procedure-definition.schema.json', document)).toEqual({ valid: true });
-    expect(executors(PINNED)).toContain('agent');
   });
 });
