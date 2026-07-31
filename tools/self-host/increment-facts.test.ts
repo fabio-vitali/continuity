@@ -61,13 +61,68 @@ export function currentIncrement(contractText: string): number | null {
 }
 
 /**
- * The ADR that records a runtime increment's decision. The runtime ADRs run
- * eight ahead of their increment — runtime increment 1 is ADR-0009 — so
- * increment N is ADR-{N + 8}. This offset is the one convention these checks
- * encode; everything else they read out of the files themselves.
+ * The ADR that records the current phase, read from the phase section itself.
+ *
+ * **This replaced an arithmetic, and the arithmetic did not fail loudly.** Until
+ * `C14` these checks computed the ADR as `increment + 8` — runtime increment 1
+ * is ADR-0009 — which held for thirty increments and stopped holding when
+ * consolidation ADRs took numbers from the same sequence. With the phase heading
+ * naming increment 31, `31 + 8` resolves to ADR-0039, the consolidation
+ * programme's own record, which is at status `Proposed` and contains the
+ * sentence "Runtime increment 31 returns to the normal loop" — so **both facts
+ * passed while naming the wrong record**. A check that silently agrees is worse
+ * than one that fails (ADR-0053 D-B).
+ *
+ * So the mapping is recorded where the phase's own facts belong — in the phase
+ * section, on one line — and read from there. What stops that from being a
+ * session naming whichever ADR suits it is {@link latestAdrNumber}: the phase's
+ * record must be the newest in the sequence, which is a derivation and not a
+ * declaration.
  */
-export function runtimeAdrNumber(increment: number): number {
-  return increment + 8;
+export function phaseAdrNumber(contractText: string): number | null {
+  const match = /Phase decision record:\s*ADR-(\d{4})/.exec(contractText);
+  return match ? Number(match[1]) : null;
+}
+
+/** The highest ADR number `docs/decisions/` holds. An ADR takes the next one. */
+export function latestAdrNumber(fileNames: readonly string[]): number | null {
+  const numbers = fileNames
+    .map((name) => /^(\d{4})-.*\.md$/.exec(name)?.[1])
+    .filter((prefix): prefix is string => prefix !== undefined)
+    .map(Number);
+  return numbers.length === 0 ? null : Math.max(...numbers);
+}
+
+/** Fact: the active index carries a row for an ADR, so the record is indexed. */
+export function indexListsAdr(indexText: string, adr: number): boolean {
+  const prefix = String(adr).padStart(4, '0');
+  return new RegExp(`\\[${prefix}\\]\\(${prefix}-`).test(indexText);
+}
+
+/**
+ * Fact: the ADR the phase names is the newest one, and the index carries it.
+ * This is what the deleted arithmetic used to buy — that the record a phase
+ * points at cannot be chosen — and it buys it by derivation instead.
+ */
+export function phaseAdrIsTheNewestAndIndexed(
+  named: number | null,
+  latest: number | null,
+  indexed: boolean,
+): Verdict {
+  if (named === null) return { ok: false, detail: 'the phase section names no decision record' };
+  if (latest === null) return { ok: false, detail: 'docs/decisions/ holds no numbered ADR' };
+  if (named !== latest) {
+    return {
+      ok: false,
+      detail: `the phase names ADR-${String(named).padStart(4, '0')}, and the newest ADR is ${String(latest).padStart(4, '0')}`,
+    };
+  }
+  return {
+    ok: indexed,
+    detail: indexed
+      ? `the phase names ADR-${String(named).padStart(4, '0')}, which is the newest and is indexed`
+      : `the active index carries no row for ADR-${String(named).padStart(4, '0')}`,
+  };
 }
 
 /** Fact: the increment's ADR is present and at the status a live increment expects. */
@@ -195,7 +250,12 @@ async function readOrThrow(path: string, what: string): Promise<string> {
   }
 }
 
-async function readIncrementAdr(): Promise<{ increment: number; adrText: string | null }> {
+async function readIncrementAdr(): Promise<{
+  increment: number;
+  adr: number | null;
+  adrText: string | null;
+  names: readonly string[];
+}> {
   const contract = await readOrThrow(
     join(repositoryRoot, 'docs', 'engineering', 'agent-operating-contract.md'),
     'The operating contract',
@@ -204,13 +264,14 @@ async function readIncrementAdr(): Promise<{ increment: number; adrText: string 
   if (increment === null) {
     throw new Error('The operating contract does not name a current runtime increment.');
   }
-  const prefix = String(runtimeAdrNumber(increment)).padStart(4, '0');
+  const adr = phaseAdrNumber(contract);
   const decisionsDir = join(repositoryRoot, 'docs', 'decisions');
-  const file = (await readdir(decisionsDir)).find(
-    (name) => name.startsWith(`${prefix}-`) && name.endsWith('.md'),
-  );
+  const names = await readdir(decisionsDir);
+  if (adr === null) return { increment, adr, adrText: null, names };
+  const prefix = String(adr).padStart(4, '0');
+  const file = names.find((name) => name.startsWith(`${prefix}-`) && name.endsWith('.md'));
   const adrText = file ? await readFile(join(decisionsDir, file), 'utf8') : null;
-  return { increment, adrText };
+  return { increment, adr, adrText, names };
 }
 
 async function readOpenedCases(): Promise<CaseContent[]> {
@@ -284,6 +345,22 @@ describe('self-hosting: the increment decides its own facts', () => {
     expect(verdict.ok, verdict.detail).toBe(true);
   });
 
+  // Added by `C14`. This is what the deleted `increment + 8` used to buy: that
+  // the record a phase points at is not one somebody chose (ADR-0053 D-B).
+  it('the decision record the phase names is the newest ADR, and the index carries it', async () => {
+    const { adr, names } = await readIncrementAdr();
+    const index = await readOrThrow(
+      join(repositoryRoot, 'docs', 'decisions', 'README.md'),
+      'The active decision index',
+    );
+    const verdict = phaseAdrIsTheNewestAndIndexed(
+      adr,
+      latestAdrNumber(names),
+      adr !== null && indexListsAdr(index, adr),
+    );
+    expect(verdict.ok, verdict.detail).toBe(true);
+  });
+
   it('the boundary guards pass over the committed repository', () => {
     const result = spawnSync('node', ['tools/guards/check-boundaries.mjs'], {
       cwd: repositoryRoot,
@@ -336,6 +413,38 @@ describe('self-hosting: each fact assertion fails when its fact is false', () =>
     expect(adrAtExpectedStatus(null).ok).toBe(false);
     expect(adrAtExpectedStatus('- Status: **Accepted** (2026-07-24)').ok).toBe(false);
     expect(adrAtExpectedStatus('- Status: **Proposed** (2026-07-24)').ok).toBe(true);
+  });
+
+  it('the phase-record decision reads the ADR the phase names, and nothing else', () => {
+    expect(phaseAdrNumber('**Phase decision record: ADR-0053.**')).toBe(53);
+    // A line prettier wrapped is the same statement.
+    expect(phaseAdrNumber('Phase decision record:\nADR-0009')).toBe(9);
+    // An ADR mentioned in passing is not the phase's record.
+    expect(phaseAdrNumber('recorded in ADR-0039 and specified in the program')).toBeNull();
+    expect(phaseAdrNumber('## Current phase: Runtime increment 31')).toBeNull();
+  });
+
+  it('the newest-ADR decision fails on a phase pointing anywhere but at the newest record', () => {
+    const names = ['0001-a.md', '0052-b.md', '0053-c.md', 'README.md'];
+    expect(latestAdrNumber(names)).toBe(53);
+    expect(latestAdrNumber(['README.md'])).toBeNull();
+    // The failure this exists for: the arithmetic used to resolve ADR-0039, and
+    // ADR-0039 is `Proposed` and names increment 31, so both older facts passed.
+    expect(phaseAdrIsTheNewestAndIndexed(39, 53, true).ok).toBe(false);
+    expect(phaseAdrIsTheNewestAndIndexed(39, 53, true).detail).toContain('0039');
+    expect(phaseAdrIsTheNewestAndIndexed(null, 53, true).ok).toBe(false);
+    expect(phaseAdrIsTheNewestAndIndexed(53, null, true).ok).toBe(false);
+    // Newest, and still not indexed, is still a failure.
+    expect(phaseAdrIsTheNewestAndIndexed(53, 53, false).ok).toBe(false);
+    expect(phaseAdrIsTheNewestAndIndexed(53, 53, true).ok).toBe(true);
+  });
+
+  it('the index decision sees a linked row and not a mention', () => {
+    const index =
+      '| [0053](0053-the-closing-audit.md) | The closing audit | `C14` | **Proposed** |';
+    expect(indexListsAdr(index, 53)).toBe(true);
+    expect(indexListsAdr(index, 52)).toBe(false);
+    expect(indexListsAdr('ADR-0053 is the closing audit', 53)).toBe(false);
   });
 
   it('the ADR-agreement decision fails when the ADR names a different increment', () => {

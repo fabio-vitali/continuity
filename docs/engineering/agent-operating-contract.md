@@ -259,162 +259,159 @@ recommended next operation.
 
 ---
 
-## Current phase: Runtime increment 30 — closed, and the consolidation program is what is running
+## Current phase: Runtime increment 31 — the consolidation program is complete and awaiting acceptance
 
 **Replaced wholesale when a human opens the next phase.**
 
-Runtime increment 30 is complete on its branch and ADR-0038 records it. **It is not
-accepted**: the owner's reply to its closing report commissioned a consolidated
-architectural review instead, so ADR-0038 stays `Proposed` for the whole program and
-`C14` disposes of it (ADR-0039 D-C). This heading still names increment 30 because
-the consolidation program is **not** a runtime increment, and inventing one would
-consume increment 31 — which the freeze forbids.
+**Phase decision record: ADR-0053.** That line is machine-read: the self-hosting
+facts resolve the ADR that records this phase from it, and require that ADR to be
+present, at status `Proposed`, to name the increment this heading names, to be the
+**newest** ADR in `docs/decisions/`, and to have a row in the active index. It
+replaced an arithmetic that had stopped failing (ADR-0053 D-B). A session that
+opens the next phase moves this line with the heading, or the lane goes red.
 
-**The active work is the consolidation program `C00`–`C14`**, adopted 2026-07-30 by
-product decision, recorded in **ADR-0039**, and specified in
-[`docs/engineering/consolidation-program.md`](consolidation-program.md). Every
-consolidation session reads that document in full before editing. **This section
-does not restate it.** Maintaining each increment's design in triplicate — handoff,
-phase section, and ADR — is one of the defects the program exists to remove, and
-this section is the first place it stops.
+### Where the work stands
 
-### The honest sentence for the whole program
+**The consolidation program `C00`–`C14` is complete on its branches**, and
+[`consolidation-program.md`](consolidation-program.md) §2 carries every session's
+state and accepted commit. `C14` audited the whole against the code:
+[`docs/review/2026-07-31-consolidation-closing-audit.md`](../review/2026-07-31-consolidation-closing-audit.md)
+is the evidence and **ADR-0053** is the decision. Eighteen of the nineteen audit
+gates hold against executed commands and their exit codes; the nineteenth failed
+on four false statements in maintained records, all corrected in `C14`'s own
+commits and two of them turned into checkable claims.
 
-> **Where this repository's discipline was pointed, it held; the program is about
-> everywhere it was never pointed.** Guards, digest pins, executable version rules
-> and retired concepts kept the static core coherent for thirty increments. What no
-> increment ever named drifted the whole time: cross-command consistency rules,
-> crash windows that were described rather than closed, a validation apparatus that
-> grew by twelve thousand hand-written lines, and documents that make checkably
-> false claims about a product whose whole subject is trustworthy records. **Nothing
-> here is a rewrite.** Fifteen sessions, each one bounded, each one opening with a
-> proof that fails for the reason it names.
+**It is not accepted.** The program's §8 is explicit: it completes when the audit
+passes **and** the owner accepts the closing report. Every consolidation ADR,
+ADR-0039 through ADR-0053, is `Proposed`, and so is ADR-0038 — increment 30's
+closing report was never accepted either, which ADR-0053 D-C states and disposes
+of.
 
-**And the honest half, said in the same breath:** this program changes what
-Continuity _is_ in exactly one respect — a delegated Run will survive an
-interruption, which invariant 5 has always claimed and never had. Everything else it
-touches is a seam, a document, or an index. **`C00` in particular changes no runtime
-schema, event, record, command, executor, exit code, reason code, official Check, CLI
-verb, flag, application command, application query or behaviour, and no contract
-version moves.** A consolidation session that finds itself adding a product feature
-has left the program.
+**So this heading names runtime increment 31 and nothing is authorized under it
+yet.** The queue reopens on the owner's acceptance; the fresh increment-31 design
+handoff is generated **from the accepted commit**, afterwards, by the session the
+owner asks for. The pre-consolidation `~/continuity-handoffs/inc31-design.md`
+(SHA-256 `2cc7291a…a3c62bff`) is evidence: it is **not** executed, **not** edited
+in place, and **not** used as the post-consolidation brief.
+
+**The one-session consolidation cadence has expired**, as ADR-0039 D-B said it
+would. Runtime increment 31 returns to the two-session loop
+[`development-loop.md`](development-loop.md) defines — a design session that
+produces an implementation handoff, an implementation session that owns every
+repository mutation — unless the owner decides otherwise.
 
 ### Authorized in this phase
 
-- **exactly one consolidation session at a time**, on its own branch
-  `consolidation/CC-slug`, starting from the commit its predecessor accepted, in the
-  order the program document's dependency chain fixes;
-- **both phases inside that one session**: a reconstruction and design checkpoint
-  recorded **before** production edits, then an implementation and proof checkpoint
-  that opens with a failing deterministic proof;
-- **local commits on the session's branch**, one per green checkpoint;
-- **one new ADR per session**, taking the next number in the sequence;
-- **updates to the five maintained records**, in the same commit as the work they
-  describe: `docs/engineering/consolidation-program.md` (program status),
-  `docs/architecture/current-architecture.md`,
-  `docs/architecture/invariant-matrix.md`, `docs/decisions/README.md`, and
-  `docs/engineering/deferral-and-build-order-status.md`;
-- **entry 6's machinery half, in the bounded publication-specific form only**
-  (ADR-0039 D-D), and in `C08` alone;
-- **the durable candidate carrier** designed in ADR-0039 D-F, in `C07`, used
-  immediately rather than landed dormant;
-- **one handoff written per session**, `~/continuity-handoffs/consolidation-CC-slug.md`,
-  naming one surface, one model, one effort, one baseline commit, one branch, one
-  predecessor and one successor.
+- **nothing that changes the product.** No implementation session, no feature, no
+  contract move, no schema, no executor, no CLI verb, no reason code;
+- **reading, reviewing and reporting**: answering questions about the program,
+  reproducing any of the audit's measurements, and re-running any lane;
+- **the corrections a failed gate names**, if the owner asks for one, as its own
+  bounded consolidation increment on its own branch — never folded into feature
+  work;
+- **local commits only**, on a branch under `consolidation/` or the branch the
+  owner names.
 
 ### Not authorized in this phase
 
-- **no provider write of any kind** — no push, no pull request, no issue creation or
-  mutation, no merge, no tag, no release, no comment, review, label or delete. The
-  standing publishing grant in "Working method" is **not withdrawn**; this program
-  simply does not exercise it, and a session that needs to must carry the owner's
+- **no provider write of any kind** — no push, no pull request, no issue creation
+  or mutation, no merge, no tag, no release, no comment, review, label or delete.
+  The standing publishing grant in "Working method" is **not withdrawn**; this
+  phase does not exercise it, and a session that needs to must carry the owner's
   explicit authorization in its own handoff;
 - **this repository is not published.** Its branch keeps no upstream and no tag at
   its head, and a self-hosting fact checks it;
-- **no runtime increment work.** The queue is frozen until `C14` passes and the
-  owner accepts the closing report. `~/continuity-handoffs/inc31-design.md`
-  (SHA-256 `2cc7291a…a3c62bff`) is pre-consolidation evidence: it is **not**
-  executed, **not** edited in place, and **not** used as the post-consolidation
-  brief;
-- **no unattended schedule.** None is armed, `C00` verified it, and no session arms
-  one while the program runs;
-- **nothing further admitted from the deferral ledger, nothing removed from it, and
-  no trigger's wording rewritten.** §7 gains no entry. Entry 6's machinery half is
-  the single state change, and its "what stayed cut" list stays cut: no generic
-  Effect Broker, transactional outbox framework, dispatcher, retry queue, lease,
-  fence, capability-grant vocabulary, revocation subsystem, provider plugin layer,
-  or third provider write operation;
-- **no SQLite, daemon, supervisor, resident process, detached execution, queue,
-  heartbeat, scheduler surface, cancellation state, multi-Run execution, second
-  provider, MCP surface, plugin or extension bus, feedback loop, or Studio
-  redesign** — each keeps its own recorded trigger, and none has fired;
-- **no new public noun and no generic framework** without a demonstrated net
-  simplification against an existing mechanism;
-- **no weakening of invariant 5**, and no resume control exposed on any surface
-  before `C09` closes;
-- **no policy-based auto-run, and no weakening of invariant 4.** The human floor is
-  untouched by every session in this program;
+- **no unattended schedule.** None is armed; none is armed here;
+- **nothing further admitted from the deferral ledger, nothing removed from it,
+  and no trigger's wording rewritten**;
 - **no ADR rewritten.** ADRs are appended to with dated notes; status lives in
-  `docs/decisions/README.md`. **ADR-0038 stays `Proposed`**;
-- **no assertion deleted and no proof weakened to make a session pass.** Assertion
-  counts are non-decreasing; a scenario's semantics move only through
-  output-equivalent porting;
-- **no report presenting an invariant as exercised** because the code looks close to
-  it. Invariant 7 is not demonstrated, and invariant 5 is exercised **in part** until
-  `C09`.
+  [`../decisions/README.md`](../decisions/README.md);
+- **no assertion deleted and no proof weakened.** Assertion counts are
+  non-decreasing; a scenario's semantics move only through output-equivalent
+  porting, and a new scenario enters through the declarative engine (guard 19);
+- **no report presenting an invariant as exercised** because the code looks close
+  to it.
 
 ### Expected verification set for a complete checkpoint
+
+`pnpm verify` is `format:check → lint → typecheck → build → test`, and `test` is
+**the eight lanes, in order, composed with `&&`** so the chain stops at the lane
+that failed and names it. Each lane is one `package.json` script, each has an
+owner sentence in [`tools/lanes/lanes.mjs`](../../tools/lanes/lanes.mjs), and each
+runs exactly the test files that manifest gives it (ADR-0052).
 
 1. `pnpm install --frozen-lockfile`
 2. `pnpm format:check`
 3. `pnpm lint`
-4. `pnpm typecheck`
-5. `pnpm contracts:check` — **no version moves** unless the session's ADR says which
-   one and why
-6. `pnpm test`
-7. `pnpm test:tap` — **eleven** self-hosting facts
-8. `pnpm build`
-9. `pnpm test:e2e` — both suites; the file-mode config still has **no `webServer`**
-10. `pnpm test:consumer` — scenarios `a`–`w`, assertion count **non-decreasing**
-11. `pnpm test:runner-arc` — seven branches
-12. `pnpm guards` — **nineteen** guards, guard 1 at **zero** exceptions (eighteen
-    until 2026-07-30; `C01` added guard 19 and ADR-0040 D-D says why)
-13. `pnpm demo` — scenarios A–Y
-14. report the exact commands and their **exit codes**, plus `git status --short`,
-    the branch, and what was and was not pushed
+4. `pnpm typecheck` — it executes the type-level fixtures too: a
+   `@ts-expect-error` that stops erroring fails here
+5. `pnpm build`
+6. `pnpm lane:1-product` — product correctness
+7. `pnpm lane:2-contracts` — public contract compatibility and historical
+   decoding; **`pnpm contracts:check` is its first step and reports no version
+   move** unless the session's ADR says which one and why
+8. `pnpm lane:3-faults` — deterministic concurrency and crash behaviour; its
+   membership is the consolidation program's §6 matrices, one owner per matrix
+9. `pnpm lane:4-consumer` — packed-consumer behaviour; `pnpm test:consumer`
+   assertion count **non-decreasing**, and `pnpm test:runner-arc` seven branches
+10. `pnpm lane:5-studio` — Studio and browser; the file-mode Playwright config
+    still has **no `webServer`**
+11. `pnpm lane:6-self-host` — self-host record integrity; **eleven self-hosting
+    facts**, which is the number of completion conditions the latest committed
+    increment Case declares, and every one of its named assertions is one this
+    lane publishes. **Commit before running it**: one fact is "nothing outside
+    `.continuity` is uncommitted in the working tree"
+12. `pnpm lane:7-compliance` — process and branch compliance; `pnpm guards` —
+    **nineteen** guards, guard 1 at **zero** exceptions
+13. `pnpm lane:8-demo` — demo narration; scenarios A–Y, **twenty-five** endings
+14. report the exact commands and their **exit codes**, each lane's on its own,
+    plus `git status --short`, the branch, and what was and was not pushed
 
-Steps 2–13 are `pnpm verify`, and it stays hermetic in the sense that matters: zero
-external network requests, loopback only. **Verify by exit code, never by grepping
-output.** `test:live`, `test:real-consumer` and `poll:real-tracker` are not run by
-this program.
+Steps 2–13 are `pnpm verify`, and it stays hermetic in the sense that matters:
+zero external network requests, loopback only. **Verify by exit code, never by
+grepping output.** `test:live`, `test:real-consumer` and `poll:real-tracker` are
+not part of it.
 
-**Two lane-7 facts every session keeps true**, both asserted by
+**A closing report that gives one aggregate green has thrown away what the lanes
+are for.** Report each lane separately, and when a lane is slower or noisier than
+it was, say so — the program's own record already carries one metric that got
+worse and says why (ADR-0052 D-J).
+
+**Two standing self-host facts every session keeps true**, both asserted by
 `tools/self-host/increment-facts.test.ts`: this heading still matches
-`## Current phase: Runtime increment <N>` with `N` = 30 and ADR-0038 at status
-`Proposed`; and nothing outside `.continuity/` is uncommitted when the lane runs.
+`## Current phase: Runtime increment <N>` and the phase decision record above
+resolves to the newest, indexed, `Proposed` ADR naming that same `N`; and nothing
+outside `.continuity/` is uncommitted when the lane runs.
 
 ### Invariants this phase exercises, and what it does not
 
 State this plainly in every report.
 
-**`C00` exercises none of them.** It is documentation and governance: it changes no
-behaviour, so it demonstrates no invariant. Saying so is the honest report, not an
-omission.
+**This phase exercises none of them.** It changes no behaviour, so it
+demonstrates no invariant. Saying so is the honest report, not an omission.
 
-**Later sessions exercise what their own work packages name**, and no more: `C03`
-and `C04` invariant 2's read side, `C05` invariant 4's authority rule, `C06`
-invariant 6's structural refusals, `C07` and `C09` **invariant 5 in the half it has
-never held**, `C08` the publication boundary invariant 4 authorizes.
+What the program left true, and what it did not:
 
-**Untouched and still never demonstrated: invariant 7.** No producer of feedback
-Signals exists, deferral entry 19's trigger has not fired, and it is not
-owner-fireable.
+- **invariant 5 holds for the principal delegated-and-publishing flow** since
+  2026-07-31, closed by implementing rather than by weakening (`C07`, `C09`).
+  What still refuses, by name: a delegation step whose record names no candidate;
+- **invariant 8's change half** was exercised once, on this repository, when
+  `C13` re-accepted its own Project Profile as a rescan — the program's only
+  append to the committed ledger;
+- **invariant 7 is still never demonstrated.** No producer of feedback Signals
+  exists, deferral entry 19's trigger has not fired, and it is not
+  owner-fireable. **No report may present it as exercised.**
 
 ### Recommended next operation
 
-The consolidation program's dependency chain fixes it. After `C00` is complete and
-its report is approved, the next operation is
+The program is presented for acceptance. The next operation is the owner's:
 
 ```text
-Run ~/continuity-handoffs/consolidation-01-scenario-engine.md
+Accept — or refuse — the C14 closing report
 ```
+
+On acceptance, the operation after it is a **design** session that produces a
+fresh `~/continuity-handoffs/inc31-design.md` from the accepted consolidated
+commit, under the restored two-session loop. The first named items waiting for
+it are in ADR-0053 D-F, and the correctness one is first:
+`submitAgentAnswer` takes the writer lock without `withWriteSession`.
