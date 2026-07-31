@@ -3,7 +3,8 @@ import type { PendingEvent, ReasonCode } from '@continuity/contracts/runtime';
 import type { EngineContext } from '../engine.js';
 import { interruptRun } from '../engine.js';
 import { UsageError } from '../errors.js';
-import type { ApplicationPorts, SpanHandle } from '../ports.js';
+import type { RecordWritePorts } from '../capabilities.js';
+import type { LedgerPort, SpanHandle } from '../ports.js';
 import type { ProjectionState } from '../projection.js';
 import { project } from '../projection.js';
 
@@ -105,7 +106,7 @@ export function engineContext(
  * `pending` until it is swept rather than in an unknown state.
  */
 async function recordInterruptedRuns(
-  ports: ApplicationPorts,
+  ports: Pick<RecordWritePorts, 'ledger' | 'runLock'>,
   state: ProjectionState,
   context: EngineContext,
 ): Promise<{ state: ProjectionState; interrupted: readonly string[] }> {
@@ -147,7 +148,7 @@ async function recordInterruptedRuns(
  * that some earlier read had quietly repaired the file first.
  */
 async function completeInterruptedMaterialization(
-  ports: ApplicationPorts,
+  ports: Pick<RecordWritePorts, 'digest' | 'ledger' | 'profiles' | 'warn'>,
   state: ProjectionState,
 ): Promise<void> {
   const accepted = state.profile;
@@ -215,7 +216,7 @@ const COLLECTION_LIMIT = 8;
  * does not have.
  */
 async function collectCandidateArtifacts(
-  ports: ApplicationPorts,
+  ports: Pick<RecordWritePorts, 'workspace'>,
   state: ProjectionState,
   at: string,
 ): Promise<void> {
@@ -258,7 +259,7 @@ export interface MutatingSession {
  *   acceptance while a Run executes, and a withdrawn grant must not publish.
  */
 export async function withWriteSession<T>(
-  ports: ApplicationPorts,
+  ports: RecordWritePorts,
   envelope: CommandEnvelope,
   operation: string,
   spanOptions: { parentTraceparent?: string } | undefined,
@@ -324,6 +325,6 @@ export async function withWriteSession<T>(
  * none of them may be folded into a session — a session's whole value is that
  * it does not move, and these have to.
  */
-export async function readState(ports: ApplicationPorts): Promise<ProjectionState> {
+export async function readState(ports: { readonly ledger: LedgerPort }): Promise<ProjectionState> {
   return project(await ports.ledger.read());
 }

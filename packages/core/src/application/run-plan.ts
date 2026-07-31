@@ -7,6 +7,7 @@ import type {
   SourceRevision,
 } from '@continuity/contracts/runtime';
 
+import type { PublicationPorts } from '../capabilities.js';
 import { UsageError } from '../errors.js';
 import type {
   ApplicationPorts,
@@ -188,7 +189,7 @@ export interface ResolvedRunPlan {
  * network read included, now happens outside the lock entirely (ADR-0030 D-E).
  */
 async function preflightPublish(
-  ports: ApplicationPorts,
+  ports: PublicationPorts,
   state: ProjectionState,
   decision: Decision | undefined,
   /**

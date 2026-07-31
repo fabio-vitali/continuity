@@ -26,7 +26,7 @@ import type {
 } from '@continuity/contracts/runtime';
 
 import { DECISION_REASON_CODES, type DecisionReasonCode } from './context.js';
-import type { ApplicationPorts } from '../ports.js';
+import type { QueryPorts } from '../capabilities.js';
 import { withReadSession, type ReadSession } from './read-session.js';
 import { restorableDelegation } from './resume-plan.js';
 import {
@@ -1092,7 +1092,7 @@ export async function buildStudioSnapshot(
  * a test compares the two documents field for field.
  */
 export async function readStudioSnapshot(
-  ports: ApplicationPorts,
+  ports: QueryPorts,
   options: StudioSnapshotOptions,
 ): Promise<StudioSnapshot> {
   return withReadSession(ports, (session) => buildStudioSnapshot(session, options));
@@ -1126,10 +1126,7 @@ export type StudioCaseAct =
  * precedence puts a lockless judgment (`invariant-matrix.md` §3). The act
  * itself re-derives the same fact under the lock, and ADR-0043 D-C says why.
  */
-export async function readStudioCaseAct(
-  ports: ApplicationPorts,
-  caseId: string,
-): Promise<StudioCaseAct> {
+export async function readStudioCaseAct(ports: QueryPorts, caseId: string): Promise<StudioCaseAct> {
   return withReadSession(ports, async (session): Promise<StudioCaseAct> => {
     const listed = (await listCases(session)).find((entry) => entry.caseId === caseId);
     if (!listed) return { outcome: 'unknown-case' };

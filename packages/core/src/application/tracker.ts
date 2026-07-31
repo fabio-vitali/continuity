@@ -1,6 +1,7 @@
 import type { SignalRecordJson } from '@continuity/contracts/runtime';
 
-import type { ObservedIssue, ApplicationPorts } from '../ports.js';
+import type { PollPorts } from '../capabilities.js';
+import type { Clock, DigestPort, ObservedIssue } from '../ports.js';
 import type { ProjectionState } from '../projection.js';
 import { readState, type CommandEnvelope } from './context.js';
 import { requireAcceptedProfile } from './read-session.js';
@@ -9,12 +10,22 @@ import { submitSignal } from './signals.js';
 /**
  * `continuity poll <owner>/<repo>` — the product's front door (ADR-0028).
  *
- * **Propose-only is structural, not policed.** This module imports
- * {@link submitSignal} and read-only queries, and nothing else. It has no
- * access to `openCaseCommand`, `acceptCaseCommand`, or `startRunCommand`, and
- * cannot acquire it without an import somebody would have to write: a poll that
- * opens a Case is unrepresentable here rather than merely absent. A test
- * asserts the same property from outside, over the ledger footprint.
+ * **Propose-only is structural, not policed** — and since `C10` the type
+ * checker is what says so (ADR-0049). {@link pollTracker} is handed
+ * {@link PollPorts}: one tracker read, one Signal ingress, and the two reads a
+ * write session needs. `openCaseCommand` and `acceptCaseCommand` want
+ * `definitions` and a publication target, and `startRunCommand` wants the
+ * aggregate, so **none of the three can be called from here** — the argument
+ * does not typecheck, and a `capability-boundaries.test.ts` fixture fails
+ * compilation if it ever does.
+ *
+ * Until then this paragraph claimed the same thing about **imports**, which was
+ * true and was not the property a reader took from it: the module was handed
+ * `ApplicationPorts`, so `ports.publication.pushCandidate` was reachable in this
+ * body with no import at all. Guard 13 still holds the one clause a type cannot
+ * — accepting a Project Profile needs nothing this surface does not already
+ * hold (ADR-0049 D-H) — and a test asserts the whole property from outside,
+ * over the ledger footprint.
  *
  * **A poll is not atomic, and that is the decision.** Each observed issue is
  * submitted through the Signal Gateway in its own write session, so a poll
@@ -108,7 +119,7 @@ export interface PollTrackerInput {
 }
 
 export async function pollTracker(
-  ports: ApplicationPorts,
+  ports: PollPorts,
   envelope: CommandEnvelope,
   input: PollTrackerInput,
 ): Promise<PollTrackerResult> {
@@ -184,7 +195,7 @@ export async function pollTracker(
  * re-poll of the same ask reproduces it.
  */
 function buildEnvelope(
-  ports: ApplicationPorts,
+  ports: { readonly clock: Clock; readonly digest: DigestPort },
   envelope: CommandEnvelope,
   container: string,
   issue: ObservedIssue,

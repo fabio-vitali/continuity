@@ -8,7 +8,7 @@ import {
   ContinuityError,
   readStudioCaseAct,
   readStudioSnapshot,
-  type ApplicationPorts,
+  type StudioSurfacePorts,
   type CommandEnvelope,
   type StudioSnapshotOptions,
 } from '@continuity/core';
@@ -86,7 +86,15 @@ export interface StudioResponse {
  * what makes a second act a second Decision rather than a replay of the first.
  */
 export interface StudioServerSession {
-  readonly ports: ApplicationPorts;
+  /**
+   * **The whole of what this surface can do** (ADR-0049 D-C). Until `C10` this
+   * field was `ApplicationPorts`, so the handler below could push a candidate
+   * branch, start a Run or poll a tracker without importing anything — guard 16
+   * held the import allowlist and nothing held the capability. What is here now
+   * is one composed read and one act: the Case-accept command's ports, whose
+   * publication capability is `resolveTarget` alone.
+   */
+  readonly ports: StudioSurfacePorts;
   readonly envelope: CommandEnvelope;
   readonly shutdown: () => Promise<void>;
 }
@@ -549,7 +557,7 @@ export function createStudioHandler(options: StudioHandlerOptions): StudioHandle
  * its own look at the record, and neither outlives the request.
  */
 async function snapshotOf(
-  ports: ApplicationPorts,
+  ports: StudioSurfacePorts,
   options: StudioHandlerOptions,
 ): Promise<StudioSnapshot> {
   return readStudioSnapshot(ports, snapshotOptions(options));

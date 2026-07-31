@@ -179,6 +179,24 @@ export {
   type ReviewedSpecView,
 } from './profile-diff.js';
 export type {
+  CaseAcceptPorts,
+  CaseOpenPorts,
+  CheckStepPorts,
+  CliOnlyPorts,
+  CommandStepPorts,
+  DelegationStepPorts,
+  InferenceStepPorts,
+  PollPorts,
+  ProfileReadPort,
+  PublicationPorts,
+  PublishStepPorts,
+  QueryPorts,
+  RecordReadPorts,
+  RecordWritePorts,
+  SignalIngressPorts,
+  StudioSurfacePorts,
+} from './capabilities.js';
+export type {
   AnswerSubmissionStorePort,
   ApplicationPorts,
   BaseBranchRelation,

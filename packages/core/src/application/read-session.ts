@@ -1,14 +1,18 @@
 import type { ProjectMode, ProjectProfile } from '@continuity/contracts/runtime';
 import { canonicalJson, toRecord } from '@continuity/contracts/runtime';
 
+import type { QueryPorts, RecordReadPorts } from '../capabilities.js';
 import { UsageError } from '../errors.js';
 import { assertModeSupported } from '../policy.js';
-import type { ApplicationPorts } from '../ports.js';
+import type { DigestPort } from '../ports.js';
 import type { AcceptedProfile, ProjectionState } from '../projection.js';
 import { project } from '../projection.js';
 
 /** The canonical digest of a profile's bytes — the same recipe acceptance pins. */
-export function profileDigest(ports: ApplicationPorts, profile: ProjectProfile): string {
+export function profileDigest(
+  ports: { readonly digest: DigestPort },
+  profile: ProjectProfile,
+): string {
   return ports.digest.sha256(canonicalJson(toRecord(profile)));
 }
 
@@ -74,14 +78,17 @@ export interface LedgerIdentity {
  * authority freshly, as close to the act as it can (ADR-0030 D-E), and the
  * five reads that deliberately stay where they are are listed in ADR-0042 D-E.
  *
- * **The ports it carries are the broad `ApplicationPorts`**, which is honest
- * rather than ideal — a query needs definitions, evidence and diagnostics as
- * well as the projection, and no narrowing exists anywhere yet. Narrowing a
- * read session to read capabilities is finding R5 and belongs to `C10`; what
- * this type establishes is the one place it will happen.
+ * **The ports it carries are {@link QueryPorts}**, which is where `C03` said
+ * this narrowing would happen and `C10` performed it (ADR-0049 D-D). Until then
+ * the session carried the whole aggregate, so every query that received one
+ * received the publication port, the command runner, the tracker and the writer
+ * lock with it — a service locator inside the object built to end one. What is
+ * left is the four ports a readout needs beside the projection: the definitions
+ * a Run's executors are named by, the diagnostics summary, the evidence a Proof
+ * cites, and the clock a rendered document is stamped with.
  */
 export interface ReadSession {
-  readonly ports: ApplicationPorts;
+  readonly ports: QueryPorts;
   /** One projection, from one replay. Every query in the command answers from it. */
   readonly state: ProjectionState;
   /** The accepted Project Profile that governs — the record's bytes, never the file's. */
@@ -124,7 +131,7 @@ export interface ResolvedProfile {
  * a human edit. One order is benign and the other manufactures an accusation.
  */
 export function resolveAcceptedProfile(
-  ports: ApplicationPorts,
+  ports: RecordReadPorts,
   state: ProjectionState,
   onDisk: ProjectProfile | null,
 ): ResolvedProfile {
@@ -182,7 +189,7 @@ export function resolveAcceptedProfile(
  * bytes, and for it the completion rule has never applied.
  */
 export function isInterruptedMaterialization(
-  ports: ApplicationPorts,
+  ports: RecordReadPorts,
   state: ProjectionState,
   onDisk: ProjectProfile,
 ): boolean {
@@ -218,7 +225,7 @@ function identityOf(accepted: AcceptedProfile): AcceptedProfileIdentity {
  * read succeeds while a Run executes.
  */
 export async function withReadSession<T>(
-  ports: ApplicationPorts,
+  ports: QueryPorts,
   body: (session: ReadSession) => Promise<T>,
 ): Promise<T> {
   // The disk before the ledger; the order is argued at `resolveAcceptedProfile`.
@@ -279,7 +286,16 @@ export async function withReadSession<T>(
  * A write command holds it only as a preflight. Authority that must be true at
  * the moment of acting is re-read there, not carried from here (ADR-0030 D-E),
  * and making that rule precise for `run.started` is `C05`'s work.
+ *
+ * **It takes {@link RecordReadPorts}, not {@link QueryPorts}** (ADR-0049 D-C).
+ * Every write command begins here — the poll included — and a poll holds no
+ * definitions, no diagnostics and no evidence store. So it performs the same two
+ * reads and the same resolution {@link withReadSession} opens with, in the same
+ * order, rather than opening a session it would ask one question of.
  */
-export async function requireAcceptedProfile(ports: ApplicationPorts): Promise<ProjectProfile> {
-  return withReadSession(ports, async (session) => session.profile);
+export async function requireAcceptedProfile(ports: RecordReadPorts): Promise<ProjectProfile> {
+  // The disk before the ledger; the order is argued at `resolveAcceptedProfile`.
+  const onDisk = await ports.profiles.read();
+  const replayed = await ports.ledger.replay();
+  return resolveAcceptedProfile(ports, project(replayed.events), onDisk).profile;
 }

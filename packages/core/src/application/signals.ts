@@ -8,7 +8,7 @@ import {
 
 import { captureSignal } from '../engine.js';
 import { UsageError } from '../errors.js';
-import type { ApplicationPorts } from '../ports.js';
+import type { SignalIngressPorts } from '../capabilities.js';
 import { withWriteSession, type CommandEnvelope } from './context.js';
 import { requireAcceptedProfile } from './read-session.js';
 
@@ -52,7 +52,7 @@ export type SubmitSignalResult =
  * no spool, and no source that could confer authority.
  */
 export async function submitSignal(
-  ports: ApplicationPorts,
+  ports: SignalIngressPorts,
   envelope: CommandEnvelope,
   input: { readonly envelope: unknown },
 ): Promise<SubmitSignalResult> {

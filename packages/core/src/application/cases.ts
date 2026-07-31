@@ -9,7 +9,8 @@ import {
 
 import { acceptCase, openCase } from '../engine.js';
 import { UsageError } from '../errors.js';
-import type { ApplicationPorts, PublicationTarget } from '../ports.js';
+import type { CaseAcceptPorts, CaseOpenPorts } from '../capabilities.js';
+import type { PublicationTarget } from '../ports.js';
 import { publishGrantSentence, publishScopeEntry } from '../publication.js';
 import { assertDecisionReasonCode, withWriteSession, type CommandEnvelope } from './context.js';
 import { requireAcceptedProfile } from './read-session.js';
@@ -57,7 +58,7 @@ interface AuthoredCondition {
  * surprise at Run time.
  */
 async function resolveAndOpenCase(
-  ports: ApplicationPorts,
+  ports: CaseOpenPorts,
   envelope: CommandEnvelope,
   input: {
     readonly fromSignalId: string;
@@ -123,7 +124,7 @@ async function resolveAndOpenCase(
  * invariant 3 structural rather than merely policed.
  */
 export async function openCaseCommand(
-  ports: ApplicationPorts,
+  ports: CaseOpenPorts,
   envelope: CommandEnvelope,
   input: OpenCaseInput,
 ): Promise<OpenCaseResult> {
@@ -154,7 +155,7 @@ export async function openCaseCommand(
  * ledger record is authoritative from that moment.
  */
 export async function openCaseFromProposal(
-  ports: ApplicationPorts,
+  ports: CaseOpenPorts,
   envelope: CommandEnvelope,
   input: OpenCaseFromProposalInput,
 ): Promise<OpenCaseResult> {
@@ -220,7 +221,7 @@ export interface AcceptCaseResult {
  * resolved refuses having recorded nothing at all.
  */
 export async function acceptCaseCommand(
-  ports: ApplicationPorts,
+  ports: CaseAcceptPorts,
   envelope: CommandEnvelope,
   input: {
     readonly caseId: string;

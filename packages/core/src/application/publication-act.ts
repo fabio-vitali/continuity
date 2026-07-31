@@ -1,6 +1,7 @@
 import type { PublicationResult } from '@continuity/contracts/runtime';
 
-import type { ApplicationPorts, ObservedPullRequest, PublicationTarget } from '../ports.js';
+import type { PublicationPorts } from '../capabilities.js';
+import type { ObservedPullRequest, PublicationTarget } from '../ports.js';
 
 /**
  * **The publish arm, and it observes before it acts** (ADR-0047 D-D).
@@ -79,7 +80,7 @@ class ProviderUnreadable extends Error {
 }
 
 async function observeBranch(
-  ports: ApplicationPorts,
+  ports: PublicationPorts,
   identity: PublicationIdentity,
 ): Promise<{ held: BranchAlreadyHeld; sha: string | null }> {
   let sha: string | null;
@@ -98,7 +99,7 @@ async function observeBranch(
 }
 
 async function observePullRequest(
-  ports: ApplicationPorts,
+  ports: PublicationPorts,
   identity: PublicationIdentity,
 ): Promise<{ held: PullRequestAlreadyHeld; pullRequest: ObservedPullRequest | null }> {
   let existing: ObservedPullRequest | null;
@@ -123,7 +124,7 @@ async function observePullRequest(
  * identity and not the candidate's tree (ADR-0047 D-I).
  */
 export async function actOnPublication(
-  ports: ApplicationPorts,
+  ports: PublicationPorts,
   identity: PublicationIdentity,
   workspacePath: string,
   text: PullRequestText,
