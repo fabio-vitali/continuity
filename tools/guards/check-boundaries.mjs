@@ -264,7 +264,9 @@ const SERVED_ALLOWED_IMPORTS = {
     'ContinuityError',
     'UsageError',
     'PersistenceError',
-    'ApplicationPorts',
+    // The ports one request's session is handed. It was `ApplicationPorts` until
+    // `C10`; the type is now the whole of what this surface can do (ADR-0049).
+    'StudioSurfacePorts',
     'CommandEnvelope',
     'StudioSnapshotOptions',
   ],
