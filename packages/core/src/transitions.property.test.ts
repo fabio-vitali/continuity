@@ -1,5 +1,6 @@
 import type { DomainEvent, PendingEvent } from '@continuity/contracts/runtime';
 import {
+  canonicalSchemas,
   CURRENT_EVENT_SCHEMA_VERSION,
   decodeEvent,
   encodeEvent,
@@ -71,6 +72,30 @@ const SECOND_CASE_DECISION: typeof CASE_DECISION = {
   summary: 'Accept the Case again, with the outcome restated.',
 };
 
+/**
+ * The version a Procedure is **written** at today, derived from the shipped
+ * schema rather than typed here. The shared double declares `0.1.0`, which is a
+ * shape three versions behind what the product writes; that is right for the
+ * tests that pin historical acceptances and wrong for a model of the current
+ * transition space (ADR-0052 D-A.3). Deriving it is what keeps this from
+ * becoming the same defect one version later.
+ */
+const CURRENT_PROCEDURE_SCHEMA_VERSION = ((): string => {
+  const schema = canonicalSchemas['procedure-definition.schema.json'] as {
+    properties?: { schema_version?: { const?: string; enum?: readonly string[] } };
+  };
+  const declared = schema.properties?.schema_version;
+  const version = declared?.const ?? declared?.enum?.at(-1);
+  if (version === undefined) throw new Error('procedure-definition declares no schema_version');
+  return version;
+})();
+
+/** The Procedure the model drives: the shared double, at the current version. */
+const MODELLED_PROCEDURE: typeof OFFICIAL_PROCEDURE = {
+  ...OFFICIAL_PROCEDURE,
+  schemaVersion: CURRENT_PROCEDURE_SCHEMA_VERSION as typeof OFFICIAL_PROCEDURE.schemaVersion,
+};
+
 const ATTEMPTS: Readonly<Record<string, Attempt>> = {
   'accept-profile': (state) =>
     acceptProfile(state, CONTEXT, {
@@ -109,7 +134,7 @@ const ATTEMPTS: Readonly<Record<string, Attempt>> = {
   're-accept-case': (state) =>
     acceptCase(state, CONTEXT, { caseId: CASE.caseId, decision: SECOND_CASE_DECISION }),
   'start-run': (state) =>
-    startRun(state, CONTEXT, { run: RUN, procedure: OFFICIAL_PROCEDURE, mode: 'observe' }),
+    startRun(state, CONTEXT, { run: RUN, procedure: MODELLED_PROCEDURE, mode: 'observe' }),
   'command-step': (state) =>
     recordStep(state, CONTEXT, {
       step: {
@@ -178,13 +203,21 @@ function drive(sequence: readonly string[]): { events: DomainEvent[]; rejected: 
       rejected += 1;
       continue;
     }
-    const accepted = produced.map((event, index) => ({
-      ...event,
-      schemaVersion: '0.1.0' as const,
-      seq: state.events.length + index + 1,
-      eventId: `evt-${(state.events.length + index + 1).toString(16).padStart(12, '0')}`,
-      at: CONTEXT.at,
-    }));
+    // Through the product's own codec, exactly as both ledgers append: encode —
+    // which validates against the envelope schema and fails closed — and read
+    // back. A model that assembled its own envelopes could reach states no
+    // ledger could hold, and until `C13` this one did (ADR-0052 D-E).
+    const accepted = produced.map((event, index) =>
+      decodeEvent(
+        encodeEvent({
+          ...event,
+          schemaVersion: CURRENT_EVENT_SCHEMA_VERSION,
+          seq: state.events.length + index + 1,
+          eventId: `evt-${(state.events.length + index + 1).toString(16).padStart(12, '0')}`,
+          at: CONTEXT.at,
+        }),
+      ),
+    );
     state = project([...state.events, ...accepted]);
   }
 
@@ -301,12 +334,38 @@ describe('property: no illegal transition is accepted from any reachable state',
         }
 
         // Both acceptances can be superseded — a Profile's since increment 8, a
-        // Case's since increment 21 — but neither can be re-recorded under the
-        // same Decision id, which is what the driver attempts. One apiece is
-        // therefore the ceiling here, and it is the idempotency guard being
-        // asserted rather than a ban on superseding.
-        expect(seen.filter((type) => type === 'profile.accepted').length).toBeLessThanOrEqual(1);
-        expect(seen.filter((type) => type === 'case.accepted').length).toBeLessThanOrEqual(1);
+        // Case's since increment 21 — and until `C13` this model could express
+        // neither, because every attempt carried one Decision id. What it
+        // asserted then was a ceiling of one apiece, which was a property of its
+        // own inputs. The properties that ceiling stood in for are asserted
+        // below, over a model that can now reach a supersession
+        // (ADR-0052 D-E).
+        for (const type of ['profile.accepted', 'case.accepted'] as const) {
+          const decisions = events
+            .filter((event) => event.type === type)
+            .map((event) => (event.data as { decisionId: string }).decisionId);
+          // Idempotence: an acceptance under a Decision the ledger already
+          // holds appends nothing, so no two acceptances cite one Decision.
+          expect(new Set(decisions).size, `two ${type} events cite one Decision`).toBe(
+            decisions.length,
+          );
+        }
+        // Supersession, never rewriting: every Profile acceptance after the
+        // first names the profile it supersedes, and names the one that was
+        // accepted before it.
+        const profiles = events.filter((event) => event.type === 'profile.accepted');
+        for (const [index, event] of profiles.entries()) {
+          const data = event.data as { profileId: string; supersedesProfileId?: string };
+          if (index === 0) {
+            expect(
+              data.supersedesProfileId,
+              'a first acceptance supersedes nothing',
+            ).toBeUndefined();
+            continue;
+          }
+          const previous = profiles[index - 1]?.data as { profileId: string };
+          expect(data.supersedesProfileId).toBe(previous.profileId);
+        }
       }),
       { numRuns: 300 },
     );
