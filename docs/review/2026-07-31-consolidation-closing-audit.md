@@ -232,30 +232,42 @@ Two findings, both bounded:
 
 ## 5. Gate 18 — the lanes, individually and as a chain
 
-Run at the baseline commit on a clean tree, each lane on its own, then the whole
-chain. **Reporting one aggregate green would throw away exactly what `C13`
+Run on a clean tree, each lane on its own and then the whole chain — **twice**:
+once at the baseline before anything was touched, and once at this session's
+head. **Reporting one aggregate green would throw away exactly what `C13`
 bought.**
 
-| Command                  | Exit  | Seconds |
-| ------------------------ | ----- | ------- |
-| `pnpm lane:1-product`    | **0** | 14      |
-| `pnpm lane:2-contracts`  | **0** | 1       |
-| `pnpm lane:3-faults`     | **0** | 9       |
-| `pnpm lane:4-consumer`   | **0** | 162     |
-| `pnpm lane:5-studio`     | **0** | 23      |
-| `pnpm lane:6-self-host`  | **0** | 2       |
-| `pnpm lane:7-compliance` | **0** | 1       |
-| `pnpm lane:8-demo`       | **0** | 86      |
-| `pnpm format:check`      | **0** | 6       |
-| `pnpm lint`              | **0** | 1       |
-| `pnpm typecheck`         | **0** | 1       |
-| `pnpm build`             | **0** | 0       |
-| **`pnpm verify`**        | **0** | **308** |
+| Command                  | Baseline `d4f1fe9` | Head              |
+| ------------------------ | ------------------ | ----------------- |
+| `pnpm lane:1-product`    | **0** — 14 s       | **0** — 15 s      |
+| `pnpm lane:2-contracts`  | **0** — 1 s        | **0** — 2 s       |
+| `pnpm lane:3-faults`     | **0** — 9 s        | **0** — 9 s       |
+| `pnpm lane:4-consumer`   | **0** — 162 s      | **0** — 163 s     |
+| `pnpm lane:5-studio`     | **0** — 23 s       | **0** — 23 s      |
+| `pnpm lane:6-self-host`  | **0** — 2 s        | **0** — 2 s       |
+| `pnpm lane:7-compliance` | **0** — 1 s        | **0** — 1 s       |
+| `pnpm lane:8-demo`       | **0** — 86 s       | **0** — 87 s      |
+| `pnpm format:check`      | **0** — 6 s        | **0** — 6 s       |
+| `pnpm lint`              | **0** — 1 s        | **0** — 1 s       |
+| `pnpm typecheck`         | **0** — 1 s        | **0** — 1 s       |
+| `pnpm build`             | **0** — 0 s        | **0** — 0 s       |
+| **`pnpm verify`**        | **0** — **308 s**  | **0** — **309 s** |
 
-**Two honesty notes on the seconds.** `lint`, `typecheck` and `build` report
-their Nx cache, not their work — they had already run inside the lanes above. And
-the eight lanes total 298 s against the chain's 308 s, which is the same
-sequencing cost ADR-0052 D-J reported and did not hide.
+Per-lane test totals at the head: lane 1 — 28 files, 587 tests; lane 2 — 10
+files, 108; lane 3 — 8 files, 93; lane 4 — 2 files, 61, plus the two ladders;
+lane 5 — 1 root-config file, 43, plus the browser suite; lane 6 — 4 files; lane 7
+— 7 files, 49.
+
+**Three honesty notes.** `lint`, `typecheck` and `build` report their Nx cache,
+not their work — they had already run inside the lanes above, which is why their
+seconds are meaningless and are shown anyway. The eight lanes total 300 s against
+the chain's 309 s, which is the same sequencing cost ADR-0052 D-J reported and
+did not hide. And **one lane went red in between**: the head run's first pass
+failed `lane:6-self-host`, because the audit note this session added to the
+active index quoted the false claim it was recording and the new claim read the
+quotation as a claim. That is the reason the currency register is exempt from the
+same check, arriving from the other direction; the note was reworded and the lane
+is green above.
 
 Named counts, all at the floor or above it: **`pnpm test:consumer` — 708
 assertions** (the floor, non-decreasing, `C13`'s own number); **`pnpm
@@ -269,8 +281,12 @@ did: `pnpm demo` was run twice at the baseline and the two captures normalize to
 answered — the `pnpm` banner's working directory, and an abbreviated object id,
 which in this repository is **sixteen** hex digits and an ellipsis in the
 narration, not the twelve the handoff predicted and not the forty a naive rule
-catches. The head-versus-baseline result is recorded in ADR-0053 D-G, because it
-is only decidable once this session's own commits exist.
+catches.
+
+**The result: the head's normalized capture is byte-identical to the baseline's**
+— 1,570 lines, `diff` empty, **zero passages moved**, and all twenty-five
+scenarios A through Y present by name. That is what a session which changed no
+production source should produce, and it is checked rather than assumed.
 
 ### 5.1 The repairs are red first, and here is them being red
 

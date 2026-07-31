@@ -275,10 +275,20 @@ files are **331 lines shorter** than they were, while consumer assertions went
 683 → 708.
 
 **The demo narration is byte-identical to the baseline after normalization** —
-zero passages moved. The normalizer was validated first, as every session from
-`C06` has done: two captures at the baseline normalize to identical bytes. Both
-of `C13`'s traps were real, and one of its numbers was not: this repository
+1,570 lines, `diff` empty, **zero passages moved**, twenty-five scenarios A
+through Y present by name. The normalizer was validated first, as every session
+from `C06` has done: two captures at the baseline normalize to identical bytes.
+Both of `C13`'s traps were real, and one of its numbers was not: this repository
 abbreviates an object id to **sixteen** hex digits and an ellipsis, not twelve.
+
+**And the lanes went green twice**, once at the baseline before anything was
+touched and once at the head: eight lanes reported separately, both times all
+zero, `pnpm verify` 308 s then 309 s. **One lane went red in between**, and it is
+recorded rather than smoothed: the audit note added to the active index quoted
+the false claim it was recording, and the new claim read the quotation as a
+claim. A lexical check cannot tell a claim from a quotation of one — which is
+precisely why the currency register is exempt from this check, met from the other
+direction.
 
 **No contract version moves.** `pnpm contracts:check` reports no drift. Guards
 stay **nineteen**, wording rules **eighteen**, deferral entries **twenty**, public
