@@ -83,10 +83,11 @@ D-B is why that is the right answer rather than a gap.
 The program's item 3 offered two forms. This session adopts **(b), a derived
 reservation**, and records the argument the program required.
 
-**The no-outbox argument, verbatim**
+**The no-outbox argument, verbatim as it stood when this session opened**
 (`event-run-step-completed.schema.json`, the `publication_result` description —
-the handoff cites it at `:271`, and it now sits at `:317`, because `C07`'s own
-`candidate` block displaced it):
+the handoff cites it at `:271`, and it had already moved to `:317`, because
+`C07`'s own `candidate` block displaced it. **Cite schema prose by name and
+quote, never by line.**):
 
 > Why three facts and not three events. An outbox exists to make the intent
 > durable before the act. Here it already is, before the Run started and without
@@ -109,6 +110,16 @@ here, or not. A name plus a commit answers **three**:
 | no such ref              | `candidate.commit` | **absent** — nothing happened; act                                         |
 | sha = `candidate.commit` | the same           | **matching** — this is my branch; do not push it again                     |
 | sha ≠ `candidate.commit` | the same           | **conflicting** — my reserved name, bytes I did not put there; fail closed |
+
+**And the argument's own last clause is now false, so this session corrected it.**
+It ended "there is no outbox, no dispatch state and no reconciliation". The first
+two are still true and this session added neither; the third stopped being true
+the moment the arm started observing before it acted. Leaving a schema saying
+"there is no reconciliation" in a product whose subject is trustworthy records is
+exactly the defect D1 named, so the description now carries the argument, the
+premise `C07` strengthened, and what changed — and this ADR's quotation above is
+labelled as the text this session engaged with rather than the text that is there
+now.
 
 The third row is the conflict case the §6 matrix requires, and **before `C07` it
 could not have been decided at all** — a recovery that knows only a branch name
