@@ -340,6 +340,29 @@ later session what to watch.
   exercises no invariant: it changes no behaviour, so it demonstrates none.
   Saying so is the honest report.
 
+## D-J. The complexity delta, measured against the baseline inventory's §4
+
+| Metric                                                      | Baseline `5920a27` | At `C10`'s head | Note                                                                      |
+| ----------------------------------------------------------- | ------------------ | --------------- | ------------------------------------------------------------------------- |
+| `ApplicationPorts` members                                  | 23                 | **23**          | none added, none removed                                                  |
+| Application entry points receiving `ApplicationPorts` whole | 31                 | **9**           | measured the inventory's way; the nine are named below                    |
+| `Pick`/`Omit` narrowing of those ports                      | 0                  | **17**          | fourteen entry points, `ReadSession.ports`, and two per-method narrowings |
+| Boundary guards                                             | 18 → 19 (`C01`)    | **19**          | none removed; two clauses added, two allowlist entries struck             |
+| Consumer-ladder assertions                                  | 683                | **702**         | unchanged by this session — no assertion added, none deleted              |
+| Scenario-ladder lines                                       | 12,365             | **11,963**      | unchanged by this session                                                 |
+| Demo endings                                                | 25                 | **25**          | narration byte-identical after normalization                              |
+| ADRs                                                        | 38                 | **49**          | this one                                                                  |
+
+**The nine that keep the aggregate, and why each is honest.** `startRunCommand`
+and `resolveRunPlan` are a Run's own composition points and a Run genuinely needs
+nearly everything. `proposeProfile`, `previewProfile` and `acceptProfileProposal`
+are onboarding; `acceptProjectBrief`, `acceptProjectProcedure` and
+`resolveProcedureChecks` are artifact acceptance; `submitAgentAnswer` is the
+submission surface. Those seven are CLI-only commands with no second surface to
+keep them from, so narrowing them would buy a shorter type and no boundary —
+**except** for `acceptProfileProposal`, where the width is now load-bearing by
+accident and D-H says so.
+
 ## Consequences
 
 **What becomes true.** Fourteen application entry points and one session object

@@ -104,3 +104,16 @@ real modules and the guard script deliberately imports nothing. Guards stay
 **nineteen**, wording rules **eighteen**, deferral entries **twenty**. That the
 count did not move is recorded here for the same reason the increase was: this
 index exists so a reader never has to count.
+
+**`C10` removed none, and it is the one session that was allowed to** (ADR-0049
+D-H). Its work package let it retire guard 13 or guard 16 once a structural proof
+stood where they stood, and the proof does stand for six of their eight clauses.
+It kept all nineteen anyway, for two different reasons that are worth keeping
+apart. For the six, a redundant refusal costs nothing and a struck one cannot
+come back. For the other two — a poll accepting a Project Profile, the served
+surface opening a Case — **a structural type cannot hold them at all**: both
+commands need only ports the surface legitimately holds, and two commands with
+the same needs are indistinguishable to a structural type. Both guards gained one
+clause instead, the cast no type can forbid, and guard 16's import allowlist lost
+two entries the module does not use. Guards stay **nineteen**, wording rules
+**eighteen**, deferral entries **twenty**.
