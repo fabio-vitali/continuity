@@ -58,6 +58,7 @@ import type {
   ProfileStorePort,
   ProjectScannerPort,
   ProjectScanOptions,
+  ObservedPullRequest,
   OpenPullRequestRequest,
   PublicationPort,
   PublicationTarget,
@@ -956,6 +957,8 @@ export class StubPublication implements PublicationPort {
   readonly pullRequests: OpenPullRequestRequest[] = [];
   /** Refs the "remote" holds. The preflight reads it, and so does the read-back. */
   readonly remoteRefs = new Map<string, string>();
+  /** Pull requests the "remote" holds, by head ref — what the fifth read answers. */
+  readonly openPullRequests = new Map<string, ObservedPullRequest>();
 
   constructor(
     private readonly options: {
@@ -1018,6 +1021,13 @@ export class StubPublication implements PublicationPort {
     );
   }
 
+  async pullRequestForHead(
+    _target: PublicationTarget,
+    ref: string,
+  ): Promise<ObservedPullRequest | null> {
+    return this.openPullRequests.get(ref) ?? null;
+  }
+
   async pushCandidate(request: PushCandidateRequest): Promise<PushOutcome> {
     this.pushes.push(request);
     if (this.options.pushFails) {
@@ -1050,16 +1060,15 @@ export class StubPublication implements PublicationPort {
         detail: 'the provider refused the pull request',
       };
     }
-    return {
-      status,
-      host: request.target.host,
-      durationMs: 1,
-      pullRequest: {
-        number: 7,
-        url: `https://${request.target.host}/${request.target.container}/pull/7`,
-        state: 'open',
-      },
+    const pullRequest = {
+      number: 7,
+      url: `https://${request.target.host}/${request.target.container}/pull/7`,
+      state: 'open',
     };
+    // The "provider" now holds it, so a second act at the same identity observes
+    // it rather than opening another.
+    this.openPullRequests.set(`refs/heads/${request.head}`, { ...pullRequest, base: request.base });
+    return { status, host: request.target.host, durationMs: 1, pullRequest };
   }
 }
 

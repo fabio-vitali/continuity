@@ -108,19 +108,26 @@ function servePulls(request, response, state) {
     } catch {
       parsed = { unparseable: body.slice(0, 200) };
     }
-    appendFileSync(
-      pullsFile,
-      `${JSON.stringify({
-        authorization: request.headers['authorization'] ?? null,
-        contentType: request.headers['content-type'] ?? null,
-        body: parsed,
-      })}\n`,
-    );
+    // Every request is recorded, refused ones included, so a scenario can assert
+    // what Continuity asked for whatever the answer was. `opened` is what tells
+    // them apart — and it is what the `GET` half below reads, so the fixture
+    // never reports a pull request it refused to create.
+    const record = (opened) =>
+      appendFileSync(
+        pullsFile,
+        `${JSON.stringify({
+          authorization: request.headers['authorization'] ?? null,
+          contentType: request.headers['content-type'] ?? null,
+          body: parsed,
+          opened,
+        })}\n`,
+      );
 
     // A scenario may make this half fail while the push half succeeds, which is
     // the whole of the half-failure proof.
     const forced = state.forcedPullsAnswer;
     if (forced) {
+      record(false);
       response.writeHead(forced.status ?? 422, { 'content-type': 'application/json' });
       response.end(
         typeof forced.body === 'string' ? forced.body : JSON.stringify(forced.body ?? {}),
@@ -141,6 +148,7 @@ function servePulls(request, response, state) {
       },
     );
     if (base.status !== 0) {
+      record(false);
       response.writeHead(422, { 'content-type': 'application/json' });
       response.end(
         JSON.stringify({
@@ -150,6 +158,7 @@ function servePulls(request, response, state) {
       );
       return;
     }
+    record(true);
     const number = (state.nextPullNumber ?? 1) + (state.pullsOpened ?? 0);
     response.writeHead(201, { 'content-type': 'application/json' });
     response.end(
@@ -215,6 +224,33 @@ const server = createServer((request, response) => {
     url.pathname === `/repos/${state.container}/pulls`
   ) {
     servePulls(request, response, state);
+    return;
+  }
+
+  // `GET /repos/{owner}/{repo}/pulls?head=…` — the fifth provider read
+  // (ADR-0047 D-E). The fixture answers it from the pull requests it has
+  // actually been asked to open, so a scenario that reconciles sees what a
+  // provider would show it and never a value the harness invented.
+  if (pullsFile && request.method === 'GET' && url.pathname === `/repos/${state.container}/pulls`) {
+    const head = url.searchParams.get('head') ?? '';
+    const branch = head.includes(':') ? head.slice(head.indexOf(':') + 1) : head;
+    const opened = readFileSync(pullsFile, 'utf8')
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => JSON.parse(line))
+      .filter((entry) => entry.opened === true && entry.body?.head === branch);
+    response.writeHead(200, { 'content-type': 'application/json' });
+    response.end(
+      JSON.stringify(
+        opened.map((entry, index) => ({
+          number: (state.nextPullNumber ?? 1) + index,
+          html_url: `https://github.invalid/${state.container}/pull/${(state.nextPullNumber ?? 1) + index}`,
+          state: 'open',
+          head: { ref: entry.body?.head ?? '' },
+          base: { ref: entry.body?.base ?? '' },
+        })),
+      ),
+    );
     return;
   }
 

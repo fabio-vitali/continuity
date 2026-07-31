@@ -889,6 +889,10 @@ describe('no long work under the writer lock, and a run lock that carries the Ru
             return publication.baseBranchSha(target);
           },
           baseBranchRelation: (sha, revision) => publication.baseBranchRelation(sha, revision),
+          pullRequestForHead: async (target, ref) => {
+            note('publication-pull-request-read');
+            return publication.pullRequestForHead(target, ref);
+          },
         },
       } satisfies ApplicationPorts,
     };
@@ -1380,6 +1384,10 @@ describe('two things at once, and the record stays right', () => {
         openPullRequest: (request) => (
           note('publication'),
           base.publication.openPullRequest(request)
+        ),
+        pullRequestForHead: (target, ref) => (
+          note('publication'),
+          base.publication.pullRequestForHead(target, ref)
         ),
       },
     };

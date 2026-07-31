@@ -624,6 +624,24 @@ export interface PublicationPort {
    */
   baseBranchRelation(baseBranchSha: string, baseRevision: string): Promise<BaseBranchRelation>;
   /**
+   * Read: the pull request the provider already holds for this candidate's head,
+   * or `null` when it holds none (ADR-0047 D-E).
+   *
+   * **The fifth read, and it changes nothing.** The write surface is still
+   * exactly two operations, and this method has no way to become a third: it
+   * asks a question and discards everything but four fields. It exists because
+   * reconciling a pull request requires reading pull requests, and a recovery
+   * that could not ask would have to *attempt* the write and parse the refusal —
+   * which performs a provider write on the one path whose whole requirement is
+   * that it performs none, and which cannot tell "already open, and it is mine"
+   * from "already open, against a different base".
+   *
+   * The head it may ask about is not free: it is the candidate ref, in the
+   * reserved namespace, and an adapter refuses anything else by name — the same
+   * discipline {@link baseBranchSha} follows for the base branch.
+   */
+  pullRequestForHead(target: PublicationTarget, ref: string): Promise<ObservedPullRequest | null>;
+  /**
    * **The first of two operations that change anything at the provider.**
    *
    * One explicit refspec, one ref, into one reserved namespace. Never forced,
@@ -651,6 +669,21 @@ export interface BaseBranchRelation {
   readonly containsBaseRevision: boolean | null;
   /** How many commits already in this repository travel with the candidate. */
   readonly commitsNotOnBaseBranch: number | null;
+}
+
+/**
+ * A pull request the provider already holds, structurally discarded to the four
+ * fields a reconciliation can act on (ADR-0047 D-E). Its `base` is the fourth,
+ * and it is the one the other three do not give: a pull request for this head
+ * against a **different** base is a conflict, and retargeting it would silently
+ * move somebody's review.
+ */
+export interface ObservedPullRequest {
+  readonly number: number;
+  readonly url: string;
+  readonly state: string;
+  /** The branch it is open against, as the provider names it. */
+  readonly base: string;
 }
 
 export interface PushCandidateRequest {

@@ -4,7 +4,7 @@
 /* eslint-disable @typescript-eslint/no-empty-object-type */
 
 /**
- * One accepted domain event. The ledger persists one transition per line — the complete list of envelopes one append accepted — and `seq` is assigned by the ledger and is monotonic across transitions (ADR-0024 D-B). The vocabulary is scoped by version: an event validates against the shape its own epoch wrote, so historical events stay valid forever without the current vocabulary having to admit retired names. The rule that decides whether a shape is frozen or widened (ADR-0025): a change that retires or alters an existing field freezes the old shape as its own `-through-<version>` schema; a purely additive change widens the current shape's version range instead, because nothing becomes unreadable and nothing retired becomes writable. 0.5.0 is additive throughout — `brief.accepted`, the `delegation` executor, and the fields a delegated run records. 0.6.0 is additive too, and is one field: the optional `external_ref` a polled Signal carries (ADR-0028 D-D). By the rule above it moves the version because `envelope_signal_captured` is version-ranged and reaches it; because nothing is retired or altered, no shape freezes and every writable range simply widens. 0.7.0 is additive again and is the minimal external effect (ADR-0029 D-F): a `publish` executor value, the optional `publication_result` carrying an effect's three facts, and one further `effects[].type` value, all reachable from `envelope_run_step_completed`, whose `schema_version` is version-ranged. The same rule fires, the same way: nothing is retired or altered, so no shape freezes and every writable range widens once more. 0.8.0 is additive again and is durable Run resumption (ADR-0034 D-O): the optional `resumes_run_id` a Run record may carry, reachable from `envelope_run_started`, and the optional `replayed_from` a replayed step carries, reachable from `envelope_run_step_completed` — both of those branches are version-ranged, so the rule says the version moves, and it moved. Purely additive once more: no shape freezes, every 0.4.0–0.7.0 event stays valid and stays exactly what it was, no ledger is converted, and the one existing seam stays one. 0.9.0 is additive again and is one optional object (ADR-0036 D-D): `publication_result.observed.base_branch`, what the provider reported at the base branch at the moment of publishing and what this repository could say about the relationship between that revision and the one the candidate was built on. It is reachable from `envelope_run_step_completed`, whose `schema_version` is version-ranged, so the rule fires exactly as it did at 0.7.0 and for the same branch. Purely additive once more: no shape freezes, every 0.4.0–0.8.0 event stays valid and stays exactly what it was, no ledger is converted, and the one existing seam stays one. 0.10.0 is additive again and is one optional object (ADR-0039 D-F and D-G, implemented by ADR-0046): `delegation_result.candidate`, the identity of the candidate a delegation produced and of the durable artifact it survives in. It is reachable from `envelope_run_step_completed`, whose `schema_version` is version-ranged, so the rule fires exactly as it did at 0.7.0, 0.8.0 and 0.9.0 and for the same branch. Purely additive once more: no shape freezes, every 0.4.0–0.9.0 event stays valid and stays exactly what it was, no ledger is converted, and the one existing seam stays one.
+ * One accepted domain event. The ledger persists one transition per line — the complete list of envelopes one append accepted — and `seq` is assigned by the ledger and is monotonic across transitions (ADR-0024 D-B). The vocabulary is scoped by version: an event validates against the shape its own epoch wrote, so historical events stay valid forever without the current vocabulary having to admit retired names. The rule that decides whether a shape is frozen or widened (ADR-0025): a change that retires or alters an existing field freezes the old shape as its own `-through-<version>` schema; a purely additive change widens the current shape's version range instead, because nothing becomes unreadable and nothing retired becomes writable. 0.5.0 is additive throughout — `brief.accepted`, the `delegation` executor, and the fields a delegated run records. 0.6.0 is additive too, and is one field: the optional `external_ref` a polled Signal carries (ADR-0028 D-D). By the rule above it moves the version because `envelope_signal_captured` is version-ranged and reaches it; because nothing is retired or altered, no shape freezes and every writable range simply widens. 0.7.0 is additive again and is the minimal external effect (ADR-0029 D-F): a `publish` executor value, the optional `publication_result` carrying an effect's three facts, and one further `effects[].type` value, all reachable from `envelope_run_step_completed`, whose `schema_version` is version-ranged. The same rule fires, the same way: nothing is retired or altered, so no shape freezes and every writable range widens once more. 0.8.0 is additive again and is durable Run resumption (ADR-0034 D-O): the optional `resumes_run_id` a Run record may carry, reachable from `envelope_run_started`, and the optional `replayed_from` a replayed step carries, reachable from `envelope_run_step_completed` — both of those branches are version-ranged, so the rule says the version moves, and it moved. Purely additive once more: no shape freezes, every 0.4.0–0.7.0 event stays valid and stays exactly what it was, no ledger is converted, and the one existing seam stays one. 0.9.0 is additive again and is one optional object (ADR-0036 D-D): `publication_result.observed.base_branch`, what the provider reported at the base branch at the moment of publishing and what this repository could say about the relationship between that revision and the one the candidate was built on. It is reachable from `envelope_run_step_completed`, whose `schema_version` is version-ranged, so the rule fires exactly as it did at 0.7.0 and for the same branch. Purely additive once more: no shape freezes, every 0.4.0–0.8.0 event stays valid and stays exactly what it was, no ledger is converted, and the one existing seam stays one. 0.10.0 is additive again and is one optional object (ADR-0039 D-F and D-G, implemented by ADR-0046): `delegation_result.candidate`, the identity of the candidate a delegation produced and of the durable artifact it survives in. It is reachable from `envelope_run_step_completed`, whose `schema_version` is version-ranged, so the rule fires exactly as it did at 0.7.0, 0.8.0 and 0.9.0 and for the same branch. Purely additive once more: no shape freezes, every 0.4.0–0.9.0 event stays valid and stays exactly what it was, no ledger is converted, and the one existing seam stays one. 0.11.0 is additive again and is publication reconciliation (ADR-0047 D-D and D-J): the optional `publication_result.observed.already_held`, what the provider already held for this candidate identity before the act began, and one relaxation — `act.push` now requires only `attempted`, because an act that finds its branch already there pushes nothing and therefore has no host, refspec, claim or duration to report. Both are reachable from `envelope_run_step_completed`, whose `schema_version` is version-ranged, so the rule fires exactly as it did at 0.7.0, 0.8.0, 0.9.0 and 0.10.0 and for the same branch. Purely additive once more — a relaxed `required` list admits new records without invalidating one old one: no shape freezes, every 0.4.0–0.10.0 event stays valid and stays exactly what it was, no ledger is converted, and the one existing seam stays one.
  */
 export type EventEnvelope = {
   schema_version:
@@ -17,7 +17,8 @@ export type EventEnvelope = {
     | '0.7.0'
     | '0.8.0'
     | '0.9.0'
-    | '0.10.0';
+    | '0.10.0'
+    | '0.11.0';
   seq: number;
   event_id: string;
   at: string;
@@ -196,7 +197,7 @@ export interface ProfileAcceptedDataThrough03 {
   supersedes_profile_id?: string;
 }
 export interface EnvelopeProfileAccepted {
-  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0' | '0.9.0' | '0.10.0';
+  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0' | '0.9.0' | '0.10.0' | '0.11.0';
   type: 'profile.accepted';
   data: ProfileAcceptedData;
 }
@@ -380,7 +381,7 @@ export interface ExternalRef {
   observed_content_digest: string;
 }
 export interface EnvelopeSignalCaptured {
-  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0' | '0.9.0' | '0.10.0';
+  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0' | '0.9.0' | '0.10.0' | '0.11.0';
   type: 'signal.captured';
   data: SignalCapturedData;
 }
@@ -484,7 +485,7 @@ export interface CaseThrough03 {
   acceptance_decision_id?: string;
 }
 export interface EnvelopeCaseOpened {
-  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0' | '0.9.0' | '0.10.0';
+  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0' | '0.9.0' | '0.10.0' | '0.11.0';
   type: 'case.opened';
   data: CaseOpenedData;
 }
@@ -624,7 +625,7 @@ export interface RunThrough03 {
   causation_id: string;
 }
 export interface EnvelopeRunStarted {
-  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0' | '0.9.0' | '0.10.0';
+  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0' | '0.9.0' | '0.10.0' | '0.11.0';
   type: 'run.started';
   data: RunStartedData;
 }
@@ -825,7 +826,7 @@ export interface AgentAnswer {
     | [string, string, string, string, string];
 }
 export interface EnvelopeRunStepCompleted {
-  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0' | '0.9.0' | '0.10.0';
+  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0' | '0.9.0' | '0.10.0' | '0.11.0';
   type: 'run.step.completed';
   data: RunStepCompletedData;
 }
@@ -1023,17 +1024,20 @@ export interface RunStepCompletedData {
      */
     act: {
       push: {
+        /**
+         * False when the provider ALREADY HELD this candidate at this ref — the arm observes before it acts, so a branch that is already there is not pushed a second time (ADR-0047 D-D). The remaining fields describe an attempt, so an unattempted push carries none of them, exactly as `pull_request` has always done. Every publication recorded before 0.11.0 attempted its push and carries them all.
+         */
         attempted: boolean;
-        host: string;
+        host?: string;
         /**
          * One explicit refspec, one ref. Never forced, never `--all`, never `--tags`.
          */
-        refspec: string;
+        refspec?: string;
         /**
          * What git's exit code claimed. It is a claim; `observed.remote_ref_sha` is the observation.
          */
-        reported_success: boolean;
-        duration_ms: number;
+        reported_success?: boolean;
+        duration_ms?: number;
         /**
          * The provider's or git's own message, sanitized and bounded.
          */
@@ -1041,7 +1045,7 @@ export interface RunStepCompletedData {
       };
       pull_request: {
         /**
-         * False when the push did not succeed: one attempt at each half, in order, and nothing is retried.
+         * False when the push did not succeed, or when the provider ALREADY HELD a matching pull request for this head: one attempt at each half, in order, and nothing is retried (ADR-0047 D-D).
          */
         attempted: boolean;
         method?: 'POST';
@@ -1055,6 +1059,25 @@ export interface RunStepCompletedData {
      * What the provider ANSWERED, read back rather than inferred. `git push` exiting 0 is a claim; `ls-remote` is the observation — invariant 3, execution success is not verification, applied to this product's first external write.
      */
     observed: {
+      /**
+       * What the provider already held for this candidate identity BEFORE this act began, read once per half (ADR-0047 D-D). Added at 0.11.0 and OPTIONAL: absent means this publication ran before the arm observed before acting.
+       *
+       * This is the whole of the reconciliation, made readable. The publish arm looks first and acts only on what is missing, so a crash between the push and the record leaves a state a later attempt can finish rather than repeat: `absent` is acted on, `matching` is left alone, and `conflicting` is refused without any provider write at all. Together with `act.push.attempted` and `act.pull_request.attempted` it says exactly which of the two operations this act performed and why, in a closed set of values rather than in a sentence a later surface has to parse.
+       *
+       * It is DERIVED, never stored: nothing reserves anything locally, and every value here was answered by the provider at the moment of acting. That is why a failed final append loses nothing — the next attempt asks again.
+       */
+      already_held?: {
+        /**
+         * `absent` — the provider reports no such ref, so this act pushes. `matching` — the ref is there AND carries this candidate's own commit, so a previous attempt of this identity already pushed it and this act does not push again. `conflicting` — the ref is there carrying a DIFFERENT commit: this product's reserved name holding bytes it did not put there. Nothing is forced, nothing is replaced, and the step fails closed.
+         *
+         * Telling `matching` from `conflicting` needs the candidate's commit on the record before the push, which is exactly what `delegation_result.candidate` made true at 0.10.0. A recovery that knew only the branch name could not have decided this row.
+         */
+        branch: 'absent' | 'matching' | 'conflicting';
+        /**
+         * `absent` — no pull request for this head, so this act opens one. `matching` — one is already open for this head against this base, so this act opens nothing and records what it saw. `conflicting` — one exists for this head against a DIFFERENT base; retargeting it would silently move somebody's review, so the step fails closed instead. `unobserved` — the branch is not on the provider, so there was nothing to ask about.
+         */
+        pull_request: 'absent' | 'matching' | 'conflicting' | 'unobserved';
+      };
       /**
        * The sha the remote reports at the candidate ref, read after the push. `null` means the remote did not report one, whatever git's exit code claimed.
        */
@@ -1188,7 +1211,7 @@ export interface RunCompletedDataThrough03 {
   checks_passed: boolean;
 }
 export interface EnvelopeRunCompleted {
-  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0' | '0.9.0' | '0.10.0';
+  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0' | '0.9.0' | '0.10.0' | '0.11.0';
   type: 'run.completed';
   data: RunCompletedData;
 }

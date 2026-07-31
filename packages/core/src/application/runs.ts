@@ -53,6 +53,7 @@ import {
   type MutatingSession,
 } from './context.js';
 import { unhandledExecutor } from './procedure-plan.js';
+import { actOnPublication } from './publication-act.js';
 import {
   assertRunAuthorityUnmoved,
   deriveRunAuthority,
@@ -1007,142 +1008,59 @@ export async function startRunCommand(
               continue;
             }
 
-            const intent = {
-              decisionId: publish.decisionId,
-              grant: publish.grant.entry,
-              provider: 'github' as const,
-              container: publish.target.container,
-              host: publish.target.host,
-              ref: publish.ref,
-              baseBranch: publish.baseBranch,
-              diffDigest: candidate.diffDigest,
-              commit: candidate.commit,
-            };
-
-            const push = await ports.publication.pushCandidate({
-              workspacePath: workspace?.path ?? '',
-              target: publish.target,
-              ref: publish.ref,
-              commit: candidate.commit,
-            });
-            // `git push` exiting 0 is a claim. This is the observation, and it
-            // is why the third fact exists at all (invariant 3).
-            let remoteRefSha: string | null = null;
-            try {
-              remoteRefSha = await ports.publication.remoteRefSha(publish.target, publish.ref);
-            } catch {
-              remoteRefSha = null;
-            }
-
-            // The fourth provider read, and the one bounded local git question
-            // beside it (ADR-0036 D-D). **The write surface does not move:**
-            // exactly two operations still change anything at a provider, and
-            // this pair changes nothing anywhere.
-            //
-            // It is read here, at the moment of publishing, because that is the
-            // only moment the answer is about. `B` is the revision the clone was
-            // made from — the candidate commit's own parent — and not the Run's
-            // `source_revision`, which is a reading taken at a different moment.
-            //
-            // A read that could not be made records **nothing** rather than a
-            // `null` sha: "the provider reported no such branch" and "Continuity
-            // could not ask" are two different facts, and a record that blurred
-            // them would make the surface say the wrong one.
-            const baseRevision = candidate.delegation.workspace.baseRevision;
-            let baseBranch: PublicationResult['observed']['baseBranch'];
-            try {
-              const sha = await ports.publication.baseBranchSha(publish.target);
-              const relation =
-                sha === null
-                  ? { containsBaseRevision: null, commitsNotOnBaseBranch: null }
-                  : await ports.publication.baseBranchRelation(sha, baseRevision);
-              baseBranch = {
-                sha,
-                containsBaseRevision: relation.containsBaseRevision,
-                commitsNotOnBaseBranch: relation.commitsNotOnBaseBranch,
-              };
-            } catch {
-              baseBranch = undefined;
-            }
-
-            let pullRequestAct: PublicationResult['act']['pullRequest'] = { attempted: false };
-            let observedPullRequest: PublicationResult['observed']['pullRequest'] = null;
-            if (remoteRefSha !== null) {
-              const opened = await ports.publication.openPullRequest({
+            // **The arm observes before it acts** (ADR-0047 D-D). Both provider
+            // writes are conditional on what the provider already holds for this
+            // identity, which is what makes one grant one branch across a crash:
+            // a Run that pushed and died leaves a branch this identity can
+            // recognise as its own, and finishing an interrupted act is not
+            // repeating it. The write surface does not move — exactly two
+            // operations still change anything at a provider.
+            const made = candidate;
+            const baseRevision = made.delegation.workspace.baseRevision;
+            const acted = await actOnPublication(
+              ports,
+              {
                 target: publish.target,
-                head: publish.branch,
-                base: publish.baseBranch,
+                ref: publish.ref,
+                branch: publish.branch,
+                baseBranch: publish.baseBranch,
+                commit: made.commit,
+                baseRevision,
+                diffDigest: made.diffDigest,
+                decisionId: publish.decisionId,
+                grantEntry: publish.grant.entry,
+              },
+              workspace?.path ?? '',
+              {
                 title: pullRequestTitle(caseRecord.title),
-                body: pullRequestBody({
-                  run,
-                  caseTitle: caseRecord.title,
-                  intendedOutcome: caseRecord.intendedOutcome,
-                  delegation: candidate.delegation,
-                  checkResults: atActing.runs.get(runId)?.checkResults ?? [],
-                  checkLimits: checkLimits(checkDefinitions),
-                  baseBranch: publish.baseBranch,
-                  base: {
-                    host: publish.target.host,
-                    container: publish.target.container,
+                body: (observed) =>
+                  pullRequestBody({
+                    run,
+                    caseTitle: caseRecord.title,
+                    intendedOutcome: caseRecord.intendedOutcome,
+                    delegation: made.delegation,
+                    checkResults: atActing.runs.get(runId)?.checkResults ?? [],
+                    checkLimits: checkLimits(checkDefinitions),
                     baseBranch: publish.baseBranch,
-                    baseRevision,
-                    observed: baseBranch ?? null,
-                  },
-                  decisionId: publish.decisionId,
-                  grantEntry: publish.grant.entry,
-                }),
-              });
-              pullRequestAct = {
-                attempted: true,
-                method: 'POST',
-                host: opened.host,
-                status: opened.status,
-                durationMs: opened.durationMs,
-                ...(opened.detail === undefined ? {} : { detail: opened.detail }),
-              };
-              observedPullRequest = opened.pullRequest;
-            }
-
-            const result: PublicationResult = {
-              intent,
-              act: {
-                push: {
-                  attempted: true,
-                  host: push.host,
-                  refspec: push.refspec,
-                  reportedSuccess: push.reportedSuccess,
-                  durationMs: push.durationMs,
-                  ...(push.detail === undefined ? {} : { detail: push.detail }),
-                },
-                pullRequest: pullRequestAct,
+                    base: {
+                      host: publish.target.host,
+                      container: publish.target.container,
+                      baseBranch: publish.baseBranch,
+                      baseRevision,
+                      observed: observed ?? null,
+                    },
+                    decisionId: publish.decisionId,
+                    grantEntry: publish.grant.entry,
+                  }),
               },
-              observed: {
-                remoteRefSha,
-                pullRequest: observedPullRequest,
-                ...(baseBranch === undefined ? {} : { baseBranch }),
-              },
-            };
+            );
 
             // A failed publish never fails the Run and never blocks completion:
             // if every declared Check passed with Proof, the Case is complete,
             // and an effect that could not be applied must not un-complete
             // verified work (ADR-0029 D-I). The step records what happened.
-            const succeeded = remoteRefSha !== null && observedPullRequest !== null;
-            await record(
-              succeeded ? 'passed' : 'failed',
-              remoteRefSha === null
-                ? `Publish ${publish.ref} to ${publish.target.host}/${publish.target.container}: ` +
-                    'the remote reports no such ref, so nothing was published.'
-                : observedPullRequest === null
-                  ? `Publish ${publish.ref} to ${publish.target.host}/` +
-                    `${publish.target.container}: the branch is on the provider, and the pull ` +
-                    'request was not opened.'
-                  : `Publish ${publish.ref} to ${publish.target.host}/` +
-                    `${publish.target.container} and open a pull request against ` +
-                    `${publish.baseBranch}.`,
-              result,
-            );
-            publication = result;
+            await record(acted.settled ? 'passed' : 'failed', acted.action, acted.result);
+            publication = acted.result;
             continue;
           }
 

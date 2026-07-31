@@ -10,6 +10,7 @@ import { UsageError } from './errors.js';
 import type {
   ApplicationPorts,
   BaseBranchRelation,
+  ObservedPullRequest,
   OpenPullRequestRequest,
   PublicationPort,
   PublicationTarget,
@@ -118,6 +119,9 @@ class CrashingPublication implements PublicationPort {
   baseBranchRelation(sha: string, baseRevision: string): Promise<BaseBranchRelation> {
     return this.inner.baseBranchRelation(sha, baseRevision);
   }
+  pullRequestForHead(target: PublicationTarget, ref: string): Promise<ObservedPullRequest | null> {
+    return this.inner.pullRequestForHead(target, ref);
+  }
 
   async pushCandidate(request: PushCandidateRequest): Promise<PushOutcome> {
     if (this.at === 'before-push') throw new ProcessDied('before the push');
@@ -154,6 +158,17 @@ class StagedPublication extends StubPublication {
     if (this.#reads === 1) return null;
     if (this.staged.sha !== null && !this.remoteRefs.has(ref)) return this.staged.sha;
     return super.remoteRefSha(target, ref);
+  }
+
+  override async pullRequestForHead(
+    target: PublicationTarget,
+    ref: string,
+  ): Promise<ObservedPullRequest | null> {
+    const base = this.staged.pullRequestBase;
+    if (base !== undefined && !this.openPullRequests.has(ref)) {
+      return { number: 3, url: 'https://github.com/octo/tiny-orders/pull/3', state: 'open', base };
+    }
+    return super.pullRequestForHead(target, ref);
   }
 }
 

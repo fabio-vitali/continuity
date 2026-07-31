@@ -262,11 +262,12 @@ describe('additive versioning over immutable instances', () => {
     expect(validateRecord('event-envelope.schema.json', envelopeFor('0.8.0')).valid).toBe(true);
     expect(validateRecord('event-envelope.schema.json', envelopeFor('0.9.0')).valid).toBe(true);
     expect(validateRecord('event-envelope.schema.json', envelopeFor('0.10.0')).valid).toBe(true);
-    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.10.0');
+    expect(validateRecord('event-envelope.schema.json', envelopeFor('0.11.0')).valid).toBe(true);
+    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.11.0');
   });
 
   it('refuses a version it has never written', () => {
-    expect(validateRecord('event-envelope.schema.json', envelopeFor('0.11.0')).valid).toBe(false);
+    expect(validateRecord('event-envelope.schema.json', envelopeFor('0.12.0')).valid).toBe(false);
   });
 
   /**
@@ -374,7 +375,7 @@ describe('additive versioning over immutable instances', () => {
     // commit: it added **five** codes for the durable candidate's refusals and
     // it moved the envelope — for `delegation_result.candidate`, and not for
     // them.
-    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.10.0');
+    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.11.0');
   });
 
   /**
@@ -697,7 +698,7 @@ describe('additive versioning over immutable instances', () => {
    * is `C11`'s — and neither does anything else here.
    */
   it('states the five contract versions together', () => {
-    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.10.0');
+    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.11.0');
     expect(
       (
         canonicalSchemas['procedure-definition.schema.json'] as {
@@ -814,7 +815,7 @@ describe('additive versioning over immutable instances', () => {
     // increment. `C07` added five more codes in the same commit as its own
     // move, and this computation is why the two facts do not have to be
     // untangled by hand.
-    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.10.0');
+    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.11.0');
 
     const failed = (reasonCode: string) => ({
       ...envelopeFor(CURRENT_EVENT_SCHEMA_VERSION),
@@ -1069,7 +1070,10 @@ describe('additive versioning over immutable instances', () => {
     // The addition itself: one optional object beside the two `observed` has
     // always had, and the two are still required while it is not.
     const observed = step.properties.publication_result.properties.observed;
+    // `already_held` joined them at 0.11.0 (ADR-0047 D-J), by the same rule and
+    // through the same branch. Three optional objects beside one required pair.
     expect(Object.keys(observed.properties).sort()).toEqual([
+      'already_held',
       'base_branch',
       'pull_request',
       'remote_ref_sha',
@@ -1093,7 +1097,7 @@ describe('additive versioning over immutable instances', () => {
         'schema_version'
       ],
     ).toMatchObject({ enum: expect.arrayContaining([CURRENT_EVENT_SCHEMA_VERSION]) });
-    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.10.0');
+    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.11.0');
 
     const published = (extra: Record<string, unknown>) => ({
       ...stepFor(CURRENT_EVENT_SCHEMA_VERSION, {}),
@@ -1187,6 +1191,122 @@ describe('additive versioning over immutable instances', () => {
     // written before this increment — is still valid at every version that
     // wrote it, and it is not read as a zero anywhere.
     for (const schemaVersion of ['0.7.0', '0.8.0', '0.9.0']) {
+      expect(
+        validateRecord('event-envelope.schema.json', {
+          ...stepFor(schemaVersion, {}),
+          data: {
+            ...stepFor(schemaVersion, {}).data,
+            publication_result: PUBLICATION_FACTS,
+          },
+        }).valid,
+        schemaVersion,
+      ).toBe(true);
+    }
+  });
+
+  /**
+   * `C08`'s own move, decided by the same rule (ADR-0047 D-J).
+   *
+   * Two changes, one branch. `publication_result.observed.already_held` is a new
+   * optional object, and `act.push` drops every field but `attempted` from its
+   * `required` list — because an act that finds its branch already on the
+   * provider pushes nothing, and therefore has no host, refspec, claim or
+   * duration to report. Both sit under `publication_result`, reachable from
+   * `envelope_run_step_completed`, whose `schema_version` **is** version-ranged,
+   * so the rule fires exactly as it did at 0.7.0, 0.9.0 and 0.10.0.
+   *
+   * **A relaxed `required` list is additive, and this test is what says so.**
+   * Every publication ever written attempted its push and carries all five
+   * fields, so every one of them is still valid; what changed is that a record
+   * may now carry fewer, which no historical instance does. Nothing froze.
+   */
+  it('decides the envelope version by the rule, for what the provider already held', () => {
+    const step = canonicalSchemas['event-run-step-completed.schema.json'] as {
+      properties: {
+        publication_result: {
+          properties: {
+            act: { properties: { push: { required: string[] } } };
+            observed: { properties: { already_held: { properties: Record<string, unknown> } } };
+          };
+        };
+      };
+    };
+
+    // The relaxation, read from the schema rather than asserted about it.
+    expect(step.properties.publication_result.properties.act.properties.push.required).toEqual([
+      'attempted',
+    ]);
+
+    // Three values for the branch, four for the pull request, and both closed.
+    const alreadyHeld =
+      step.properties.publication_result.properties.observed.properties.already_held;
+    expect(alreadyHeld.properties['branch']).toMatchObject({
+      enum: ['absent', 'matching', 'conflicting'],
+    });
+    expect(alreadyHeld.properties['pull_request']).toMatchObject({
+      enum: ['absent', 'matching', 'conflicting', 'unobserved'],
+    });
+
+    const reconciled = (
+      schemaVersion: string,
+      act: Record<string, unknown>,
+      observed: Record<string, unknown>,
+    ) => ({
+      ...stepFor(schemaVersion, {}),
+      data: {
+        ...stepFor(schemaVersion, {}).data,
+        publication_result: {
+          ...PUBLICATION_FACTS,
+          act: { ...PUBLICATION_FACTS.act, ...act },
+          observed: { ...PUBLICATION_FACTS.observed, ...observed },
+        },
+      },
+    });
+
+    // The reconciliation the crash window needed: the branch was already there,
+    // so nothing was pushed and only the pull request was opened.
+    expect(
+      validateRecord(
+        'event-envelope.schema.json',
+        reconciled(
+          CURRENT_EVENT_SCHEMA_VERSION,
+          { push: { attempted: false } },
+          { already_held: { branch: 'matching', pull_request: 'absent' } },
+        ),
+      ),
+    ).toEqual({ valid: true });
+
+    // And the one that writes nothing at all.
+    expect(
+      validateRecord(
+        'event-envelope.schema.json',
+        reconciled(
+          CURRENT_EVENT_SCHEMA_VERSION,
+          { push: { attempted: false }, pull_request: { attempted: false } },
+          { already_held: { branch: 'matching', pull_request: 'matching' } },
+        ),
+      ),
+    ).toEqual({ valid: true });
+
+    // Closed on both halves: a value nobody decided is not a value.
+    for (const already of [
+      { branch: 'unobserved', pull_request: 'absent' },
+      { branch: 'matching' },
+      { branch: 'matching', pull_request: 'absent', pushed: true },
+    ]) {
+      expect(
+        validateRecord(
+          'event-envelope.schema.json',
+          reconciled(CURRENT_EVENT_SCHEMA_VERSION, {}, { already_held: already }),
+        ).valid,
+        JSON.stringify(already),
+      ).toBe(false);
+    }
+
+    // Widening, not freezing: every publication written before this session
+    // attempted its push, carries all five fields and no `already_held`, and is
+    // still exactly what it was at the version that wrote it.
+    for (const schemaVersion of ['0.7.0', '0.8.0', '0.9.0', '0.10.0']) {
       expect(
         validateRecord('event-envelope.schema.json', {
           ...stepFor(schemaVersion, {}),

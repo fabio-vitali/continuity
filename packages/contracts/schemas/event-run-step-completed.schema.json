@@ -383,10 +383,11 @@
           "properties": {
             "push": {
               "type": "object",
-              "required": ["attempted", "host", "refspec", "reported_success", "duration_ms"],
+              "required": ["attempted"],
               "properties": {
                 "attempted": {
-                  "type": "boolean"
+                  "type": "boolean",
+                  "description": "False when the provider ALREADY HELD this candidate at this ref — the arm observes before it acts, so a branch that is already there is not pushed a second time (ADR-0047 D-D). The remaining fields describe an attempt, so an unattempted push carries none of them, exactly as `pull_request` has always done. Every publication recorded before 0.11.0 attempted its push and carries them all."
                 },
                 "host": {
                   "type": "string",
@@ -418,7 +419,7 @@
               "properties": {
                 "attempted": {
                   "type": "boolean",
-                  "description": "False when the push did not succeed: one attempt at each half, in order, and nothing is retried."
+                  "description": "False when the push did not succeed, or when the provider ALREADY HELD a matching pull request for this head: one attempt at each half, in order, and nothing is retried (ADR-0047 D-D)."
                 },
                 "method": {
                   "const": "POST"
@@ -448,6 +449,22 @@
           "type": "object",
           "required": ["remote_ref_sha", "pull_request"],
           "properties": {
+            "already_held": {
+              "description": "What the provider already held for this candidate identity BEFORE this act began, read once per half (ADR-0047 D-D). Added at 0.11.0 and OPTIONAL: absent means this publication ran before the arm observed before acting.\n\nThis is the whole of the reconciliation, made readable. The publish arm looks first and acts only on what is missing, so a crash between the push and the record leaves a state a later attempt can finish rather than repeat: `absent` is acted on, `matching` is left alone, and `conflicting` is refused without any provider write at all. Together with `act.push.attempted` and `act.pull_request.attempted` it says exactly which of the two operations this act performed and why, in a closed set of values rather than in a sentence a later surface has to parse.\n\nIt is DERIVED, never stored: nothing reserves anything locally, and every value here was answered by the provider at the moment of acting. That is why a failed final append loses nothing \u2014 the next attempt asks again.",
+              "type": "object",
+              "required": ["branch", "pull_request"],
+              "properties": {
+                "branch": {
+                  "description": "`absent` \u2014 the provider reports no such ref, so this act pushes. `matching` \u2014 the ref is there AND carries this candidate's own commit, so a previous attempt of this identity already pushed it and this act does not push again. `conflicting` \u2014 the ref is there carrying a DIFFERENT commit: this product's reserved name holding bytes it did not put there. Nothing is forced, nothing is replaced, and the step fails closed.\n\nTelling `matching` from `conflicting` needs the candidate's commit on the record before the push, which is exactly what `delegation_result.candidate` made true at 0.10.0. A recovery that knew only the branch name could not have decided this row.",
+                  "enum": ["absent", "matching", "conflicting"]
+                },
+                "pull_request": {
+                  "description": "`absent` \u2014 no pull request for this head, so this act opens one. `matching` \u2014 one is already open for this head against this base, so this act opens nothing and records what it saw. `conflicting` \u2014 one exists for this head against a DIFFERENT base; retargeting it would silently move somebody's review, so the step fails closed instead. `unobserved` \u2014 the branch is not on the provider, so there was nothing to ask about.",
+                  "enum": ["absent", "matching", "conflicting", "unobserved"]
+                }
+              },
+              "additionalProperties": false
+            },
             "remote_ref_sha": {
               "description": "The sha the remote reports at the candidate ref, read after the push. `null` means the remote did not report one, whatever git's exit code claimed.",
               "type": ["string", "null"],

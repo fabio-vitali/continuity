@@ -15,7 +15,12 @@ import type {
   ResolvedDefinition,
 } from '../ports.js';
 import type { ProjectionState, RunState } from '../projection.js';
-import { publishedCandidateUnder, readPublishGrant, type PublishGrant } from '../publication.js';
+import {
+  publishedCandidateUnder,
+  readPublishGrant,
+  unreconciledCandidatesUnder,
+  type PublishGrant,
+} from '../publication.js';
 import { candidateBranch, candidateRef } from '../publication-text.js';
 
 import { originRunId } from './candidates.js';
@@ -85,6 +90,17 @@ export type StartRunInput = StartFreshRunInput | ResumeRunInput;
  * "the command could not be carried out; no state changed", which is exactly
  * true.
  */
+/**
+ * How many interrupted publications the reservation asks the provider about
+ * before it stops and says so (ADR-0047 D-F).
+ *
+ * The set it bounds grows only by a human starting another Run after a crash,
+ * and on every path this product has ever taken it is **zero**. The bound exists
+ * so that "the preflight makes one provider read per crashed Run" is a statement
+ * with a number in it rather than an unbounded loop nobody noticed.
+ */
+const MAX_RESERVATION_PROBES = 8;
+
 export interface PublishPreflight {
   readonly grant: PublishGrant;
   readonly target: PublicationTarget;
@@ -182,6 +198,8 @@ async function preflightPublish(
    * would be a second branch under one grant.
    */
   originRun: string,
+  /** The Case whose earlier Runs may hold an unreconciled reservation. */
+  caseId: string,
 ): Promise<PublishPreflight> {
   if (!decision) {
     throw new UsageError(
@@ -242,6 +260,46 @@ async function preflightPublish(
     );
   }
   ports.publication.assertPublishCredential();
+
+  // **The reservation** (ADR-0047 D-B and D-F). `publishedCandidateUnder` above
+  // is right about every Run that recorded a publish step; this is the Run that
+  // pushed and died before it could. The set is derived from the record and is
+  // empty on every path that did not crash, so the normal cost of this block is
+  // one projection walk and no provider read at all.
+  //
+  // It is asked here — after the pure refusals and after the target and the
+  // credential, before the read below — because a reservation held by a named
+  // prior Run is a more specific answer than a collision on a ref that is a pure
+  // function of an id this Run has never used. Refusal precedence by layer
+  // (ADR-0039 D-H) is preserved: nothing pure runs after anything that does I/O.
+  const unreconciled = unreconciledCandidatesUnder(state, caseId);
+  if (unreconciled.length > MAX_RESERVATION_PROBES) {
+    throw new UsageError(
+      `This Case has ${unreconciled.length} Runs that made a candidate and never recorded what ` +
+        `they did with it, and Continuity asks the provider about at most ${MAX_RESERVATION_PROBES} ` +
+        'before it stops. That many interrupted publications is a state a person should look at ' +
+        'rather than one a preflight should work through. Nothing ran, and nothing was recorded.',
+    );
+  }
+  for (const open of unreconciled) {
+    const held = await ports.publication.remoteRefSha(target, open.ref);
+    if (held === null) continue;
+    throw new UsageError(
+      `Run ${open.runId} of this Case published ${open.ref} to ${target.host}/` +
+        `${target.container} and was interrupted before it could record having done so. The ` +
+        `provider still holds that branch, so the permission this Case's Decision ` +
+        `(${decision.decisionId}) carries is already spent: a grant authorises **one** published ` +
+        'candidate, and starting again here would put a second branch on somebody else’s server ' +
+        'under one human act.\n' +
+        (held === open.commit
+          ? 'The branch carries exactly the candidate that Run verified.'
+          : `The branch carries ${held.slice(0, 12)}, and that Run's candidate was ` +
+            `${open.commit.slice(0, 12)}.`) +
+        '\nPublishing again is a new decision:\n' +
+        '  continuity case accept <case-id> --reason <code> --may-publish\n' +
+        'Nothing ran, and nothing was recorded.',
+    );
+  }
 
   const ref = candidateRef(originRun);
   const existing = await ports.publication.remoteRefSha(target, ref);
@@ -533,7 +591,13 @@ export async function resolveRunPlan(
     const origin = originRunId(opening, runId, resume?.resumesRunId ?? null);
 
     const publish = publishes
-      ? await preflightPublish(ports, opening, opening.decisions.get(authority.decisionId), origin)
+      ? await preflightPublish(
+          ports,
+          opening,
+          opening.decisions.get(authority.decisionId),
+          origin,
+          caseId,
+        )
       : null;
 
     return {

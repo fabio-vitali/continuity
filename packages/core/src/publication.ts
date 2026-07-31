@@ -161,3 +161,54 @@ export function publishedCandidateUnder(
   }
   return null;
 }
+
+/** A candidate the record names and whose Run never recorded what it did with it. */
+export interface UnreconciledCandidate {
+  /** The Run whose delegation step made it. */
+  readonly runId: string;
+  /** The ref it reserved, recorded before any provider write (ADR-0046 D-C). */
+  readonly ref: string;
+  /** The commit it would have pushed — what tells `matching` from `conflicting`. */
+  readonly commit: string;
+}
+
+/**
+ * **The reservation, derived** (ADR-0047 D-B and D-F): every Run of this Case
+ * that made a candidate and never recorded what it did with it.
+ *
+ * {@link publishedCandidateUnder} answers *"which Run spent this grant"* from
+ * recorded publish steps, and it is right about every Run that reached one. What
+ * it cannot see is the Run that pushed and died before it could record — the
+ * crash window review finding R2 named, in which the grant reads standing and a
+ * fresh Run mints a second ref for one human act.
+ *
+ * This is the half that closes it, and it is **pure**. A publish step is
+ * recorded whatever the arm decided — that it published, that it published
+ * nothing, that the conditions were not satisfied — so a Run with a candidate and
+ * no publish step at all is a Run that died between the two appends. **On every
+ * path this product has ever taken the answer is the empty list**; it is
+ * non-empty exactly after a crash, and the caller then asks the provider, which
+ * is the authority on whether anything actually happened.
+ *
+ * Nothing here is stored, and that is the point: a persisted claim would be a
+ * local guess about remote state standing next to the authority on it, and it
+ * could be wrong in both directions. An observation cannot.
+ */
+export function unreconciledCandidatesUnder(
+  state: ProjectionState,
+  caseId: string,
+): readonly UnreconciledCandidate[] {
+  const open: UnreconciledCandidate[] = [];
+  for (const run of state.runs.values()) {
+    if (run.record.caseId !== caseId) continue;
+    let candidate: UnreconciledCandidate | null = null;
+    let published = false;
+    for (const step of run.steps) {
+      const made = step.delegationResult?.candidate;
+      if (made) candidate = { runId: run.record.runId, ref: made.ref, commit: made.commit };
+      if (step.executor === 'publish') published = true;
+    }
+    if (candidate && !published) open.push(candidate);
+  }
+  return open;
+}

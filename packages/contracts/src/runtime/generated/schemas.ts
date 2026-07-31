@@ -684,7 +684,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
     $id: 'https://continuity.local/schemas/event-envelope.schema.json',
     title: 'EventEnvelope',
     description:
-      "One accepted domain event. The ledger persists one transition per line — the complete list of envelopes one append accepted — and `seq` is assigned by the ledger and is monotonic across transitions (ADR-0024 D-B). The vocabulary is scoped by version: an event validates against the shape its own epoch wrote, so historical events stay valid forever without the current vocabulary having to admit retired names. The rule that decides whether a shape is frozen or widened (ADR-0025): a change that retires or alters an existing field freezes the old shape as its own `-through-<version>` schema; a purely additive change widens the current shape's version range instead, because nothing becomes unreadable and nothing retired becomes writable. 0.5.0 is additive throughout — `brief.accepted`, the `delegation` executor, and the fields a delegated run records. 0.6.0 is additive too, and is one field: the optional `external_ref` a polled Signal carries (ADR-0028 D-D). By the rule above it moves the version because `envelope_signal_captured` is version-ranged and reaches it; because nothing is retired or altered, no shape freezes and every writable range simply widens. 0.7.0 is additive again and is the minimal external effect (ADR-0029 D-F): a `publish` executor value, the optional `publication_result` carrying an effect's three facts, and one further `effects[].type` value, all reachable from `envelope_run_step_completed`, whose `schema_version` is version-ranged. The same rule fires, the same way: nothing is retired or altered, so no shape freezes and every writable range widens once more. 0.8.0 is additive again and is durable Run resumption (ADR-0034 D-O): the optional `resumes_run_id` a Run record may carry, reachable from `envelope_run_started`, and the optional `replayed_from` a replayed step carries, reachable from `envelope_run_step_completed` — both of those branches are version-ranged, so the rule says the version moves, and it moved. Purely additive once more: no shape freezes, every 0.4.0–0.7.0 event stays valid and stays exactly what it was, no ledger is converted, and the one existing seam stays one. 0.9.0 is additive again and is one optional object (ADR-0036 D-D): `publication_result.observed.base_branch`, what the provider reported at the base branch at the moment of publishing and what this repository could say about the relationship between that revision and the one the candidate was built on. It is reachable from `envelope_run_step_completed`, whose `schema_version` is version-ranged, so the rule fires exactly as it did at 0.7.0 and for the same branch. Purely additive once more: no shape freezes, every 0.4.0–0.8.0 event stays valid and stays exactly what it was, no ledger is converted, and the one existing seam stays one. 0.10.0 is additive again and is one optional object (ADR-0039 D-F and D-G, implemented by ADR-0046): `delegation_result.candidate`, the identity of the candidate a delegation produced and of the durable artifact it survives in. It is reachable from `envelope_run_step_completed`, whose `schema_version` is version-ranged, so the rule fires exactly as it did at 0.7.0, 0.8.0 and 0.9.0 and for the same branch. Purely additive once more: no shape freezes, every 0.4.0–0.9.0 event stays valid and stays exactly what it was, no ledger is converted, and the one existing seam stays one.",
+      "One accepted domain event. The ledger persists one transition per line — the complete list of envelopes one append accepted — and `seq` is assigned by the ledger and is monotonic across transitions (ADR-0024 D-B). The vocabulary is scoped by version: an event validates against the shape its own epoch wrote, so historical events stay valid forever without the current vocabulary having to admit retired names. The rule that decides whether a shape is frozen or widened (ADR-0025): a change that retires or alters an existing field freezes the old shape as its own `-through-<version>` schema; a purely additive change widens the current shape's version range instead, because nothing becomes unreadable and nothing retired becomes writable. 0.5.0 is additive throughout — `brief.accepted`, the `delegation` executor, and the fields a delegated run records. 0.6.0 is additive too, and is one field: the optional `external_ref` a polled Signal carries (ADR-0028 D-D). By the rule above it moves the version because `envelope_signal_captured` is version-ranged and reaches it; because nothing is retired or altered, no shape freezes and every writable range simply widens. 0.7.0 is additive again and is the minimal external effect (ADR-0029 D-F): a `publish` executor value, the optional `publication_result` carrying an effect's three facts, and one further `effects[].type` value, all reachable from `envelope_run_step_completed`, whose `schema_version` is version-ranged. The same rule fires, the same way: nothing is retired or altered, so no shape freezes and every writable range widens once more. 0.8.0 is additive again and is durable Run resumption (ADR-0034 D-O): the optional `resumes_run_id` a Run record may carry, reachable from `envelope_run_started`, and the optional `replayed_from` a replayed step carries, reachable from `envelope_run_step_completed` — both of those branches are version-ranged, so the rule says the version moves, and it moved. Purely additive once more: no shape freezes, every 0.4.0–0.7.0 event stays valid and stays exactly what it was, no ledger is converted, and the one existing seam stays one. 0.9.0 is additive again and is one optional object (ADR-0036 D-D): `publication_result.observed.base_branch`, what the provider reported at the base branch at the moment of publishing and what this repository could say about the relationship between that revision and the one the candidate was built on. It is reachable from `envelope_run_step_completed`, whose `schema_version` is version-ranged, so the rule fires exactly as it did at 0.7.0 and for the same branch. Purely additive once more: no shape freezes, every 0.4.0–0.8.0 event stays valid and stays exactly what it was, no ledger is converted, and the one existing seam stays one. 0.10.0 is additive again and is one optional object (ADR-0039 D-F and D-G, implemented by ADR-0046): `delegation_result.candidate`, the identity of the candidate a delegation produced and of the durable artifact it survives in. It is reachable from `envelope_run_step_completed`, whose `schema_version` is version-ranged, so the rule fires exactly as it did at 0.7.0, 0.8.0 and 0.9.0 and for the same branch. Purely additive once more: no shape freezes, every 0.4.0–0.9.0 event stays valid and stays exactly what it was, no ledger is converted, and the one existing seam stays one. 0.11.0 is additive again and is publication reconciliation (ADR-0047 D-D and D-J): the optional `publication_result.observed.already_held`, what the provider already held for this candidate identity before the act began, and one relaxation — `act.push` now requires only `attempted`, because an act that finds its branch already there pushes nothing and therefore has no host, refspec, claim or duration to report. Both are reachable from `envelope_run_step_completed`, whose `schema_version` is version-ranged, so the rule fires exactly as it did at 0.7.0, 0.8.0, 0.9.0 and 0.10.0 and for the same branch. Purely additive once more — a relaxed `required` list admits new records without invalidating one old one: no shape freezes, every 0.4.0–0.10.0 event stays valid and stays exactly what it was, no ledger is converted, and the one existing seam stays one.",
     type: 'object',
     required: [
       'schema_version',
@@ -711,6 +711,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
           '0.8.0',
           '0.9.0',
           '0.10.0',
+          '0.11.0',
         ],
       },
       seq: { type: 'integer', minimum: 1 },
@@ -790,7 +791,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
         type: 'object',
         properties: {
           schema_version: {
-            enum: ['0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0', '0.9.0', '0.10.0'],
+            enum: ['0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0', '0.9.0', '0.10.0', '0.11.0'],
           },
           type: { const: 'profile.accepted' },
           data: { $ref: './event-profile-accepted.schema.json' },
@@ -826,7 +827,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
         type: 'object',
         properties: {
           schema_version: {
-            enum: ['0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0', '0.9.0', '0.10.0'],
+            enum: ['0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0', '0.9.0', '0.10.0', '0.11.0'],
           },
           type: { const: 'signal.captured' },
           data: { $ref: './event-signal-captured.schema.json' },
@@ -854,7 +855,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
         type: 'object',
         properties: {
           schema_version: {
-            enum: ['0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0', '0.9.0', '0.10.0'],
+            enum: ['0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0', '0.9.0', '0.10.0', '0.11.0'],
           },
           type: { const: 'case.opened' },
           data: { $ref: './event-case-opened.schema.json' },
@@ -882,7 +883,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
         type: 'object',
         properties: {
           schema_version: {
-            enum: ['0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0', '0.9.0', '0.10.0'],
+            enum: ['0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0', '0.9.0', '0.10.0', '0.11.0'],
           },
           type: { const: 'run.started' },
           data: { $ref: './event-run-started.schema.json' },
@@ -902,7 +903,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
         type: 'object',
         properties: {
           schema_version: {
-            enum: ['0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0', '0.9.0', '0.10.0'],
+            enum: ['0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0', '0.9.0', '0.10.0', '0.11.0'],
           },
           type: { const: 'run.step.completed' },
           data: { $ref: './event-run-step-completed.schema.json' },
@@ -930,7 +931,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
         type: 'object',
         properties: {
           schema_version: {
-            enum: ['0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0', '0.9.0', '0.10.0'],
+            enum: ['0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0', '0.9.0', '0.10.0', '0.11.0'],
           },
           type: { const: 'run.completed' },
           data: { $ref: './event-run-completed.schema.json' },
@@ -1543,9 +1544,13 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
             properties: {
               push: {
                 type: 'object',
-                required: ['attempted', 'host', 'refspec', 'reported_success', 'duration_ms'],
+                required: ['attempted'],
                 properties: {
-                  attempted: { type: 'boolean' },
+                  attempted: {
+                    type: 'boolean',
+                    description:
+                      'False when the provider ALREADY HELD this candidate at this ref — the arm observes before it acts, so a branch that is already there is not pushed a second time (ADR-0047 D-D). The remaining fields describe an attempt, so an unattempted push carries none of them, exactly as `pull_request` has always done. Every publication recorded before 0.11.0 attempted its push and carries them all.',
+                  },
                   host: { type: 'string', minLength: 1 },
                   refspec: {
                     type: 'string',
@@ -1573,7 +1578,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
                   attempted: {
                     type: 'boolean',
                     description:
-                      'False when the push did not succeed: one attempt at each half, in order, and nothing is retried.',
+                      'False when the push did not succeed, or when the provider ALREADY HELD a matching pull request for this head: one attempt at each half, in order, and nothing is retried (ADR-0047 D-D).',
                   },
                   method: { const: 'POST' },
                   host: { type: 'string', minLength: 1 },
@@ -1592,6 +1597,25 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
             type: 'object',
             required: ['remote_ref_sha', 'pull_request'],
             properties: {
+              already_held: {
+                description:
+                  'What the provider already held for this candidate identity BEFORE this act began, read once per half (ADR-0047 D-D). Added at 0.11.0 and OPTIONAL: absent means this publication ran before the arm observed before acting.\n\nThis is the whole of the reconciliation, made readable. The publish arm looks first and acts only on what is missing, so a crash between the push and the record leaves a state a later attempt can finish rather than repeat: `absent` is acted on, `matching` is left alone, and `conflicting` is refused without any provider write at all. Together with `act.push.attempted` and `act.pull_request.attempted` it says exactly which of the two operations this act performed and why, in a closed set of values rather than in a sentence a later surface has to parse.\n\nIt is DERIVED, never stored: nothing reserves anything locally, and every value here was answered by the provider at the moment of acting. That is why a failed final append loses nothing — the next attempt asks again.',
+                type: 'object',
+                required: ['branch', 'pull_request'],
+                properties: {
+                  branch: {
+                    description:
+                      "`absent` — the provider reports no such ref, so this act pushes. `matching` — the ref is there AND carries this candidate's own commit, so a previous attempt of this identity already pushed it and this act does not push again. `conflicting` — the ref is there carrying a DIFFERENT commit: this product's reserved name holding bytes it did not put there. Nothing is forced, nothing is replaced, and the step fails closed.\n\nTelling `matching` from `conflicting` needs the candidate's commit on the record before the push, which is exactly what `delegation_result.candidate` made true at 0.10.0. A recovery that knew only the branch name could not have decided this row.",
+                    enum: ['absent', 'matching', 'conflicting'],
+                  },
+                  pull_request: {
+                    description:
+                      "`absent` — no pull request for this head, so this act opens one. `matching` — one is already open for this head against this base, so this act opens nothing and records what it saw. `conflicting` — one exists for this head against a DIFFERENT base; retargeting it would silently move somebody's review, so the step fails closed instead. `unobserved` — the branch is not on the provider, so there was nothing to ask about.",
+                    enum: ['absent', 'matching', 'conflicting', 'unobserved'],
+                  },
+                },
+                additionalProperties: false,
+              },
               remote_ref_sha: {
                 description:
                   "The sha the remote reports at the candidate ref, read after the push. `null` means the remote did not report one, whatever git's exit code claimed.",

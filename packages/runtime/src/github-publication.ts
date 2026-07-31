@@ -2,6 +2,7 @@ import {
   CANDIDATE_REF_PREFIX,
   UsageError,
   type BaseBranchRelation,
+  type ObservedPullRequest,
   type OpenPullRequestRequest,
   type PublicationPort,
   type PublicationTarget,
@@ -248,6 +249,75 @@ export class GitHubPublicationSource implements PublicationPort {
     return Number.isInteger(carried) && carried >= 0
       ? { containsBaseRevision: false, commitsNotOnBaseBranch: carried }
       : unknown;
+  }
+
+  /**
+   * The **fifth** provider read, and it changes nothing (ADR-0047 D-E): the pull
+   * request this provider already holds for the candidate's head, or `null`.
+   *
+   * The head is not free — `assertCandidateRef` refuses anything outside the
+   * reserved namespace, exactly as the base branch is refused as a parameter —
+   * and the response is structurally discarded to four fields. Everything else
+   * the provider says about a pull request dies here.
+   *
+   * A `GET` on the same collection the one `POST` writes to. The write surface
+   * is still exactly two operations and this method has no way to become a
+   * third.
+   */
+  async pullRequestForHead(
+    target: PublicationTarget,
+    ref: string,
+  ): Promise<ObservedPullRequest | null> {
+    assertCandidateRef(ref);
+    const owner = target.container.split('/')[0] ?? '';
+    const head = `${owner}:${ref.replace(/^refs\/heads\//, '')}`;
+    const base = resolveApiBase(this.#apiBase);
+    const url = new URL(
+      `${base.pathname.replace(/\/$/, '')}/repos/${target.container}/pulls`,
+      base,
+    );
+    url.searchParams.set('head', head);
+    url.searchParams.set('state', 'all');
+    url.searchParams.set('per_page', '1');
+    let response: Response;
+    try {
+      response = await this.#fetch(url, {
+        headers: {
+          authorization: `Bearer ${this.#token}`,
+          accept: 'application/vnd.github+json',
+          'x-github-api-version': '2022-11-28',
+          'user-agent': 'continuity',
+        },
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+    } catch (error) {
+      throw new UsageError(
+        `The pull requests at ${base.host} could not be read for ${target.container}: ` +
+          `${bounded((error as Error).message)}\nNothing was published.`,
+      );
+    }
+    if (!response.ok) {
+      throw new UsageError(
+        `The pull requests at ${base.host} could not be read for ${target.container}: the ` +
+          `provider answered ${response.status}.\nNothing was published.`,
+      );
+    }
+    const payload = await readBoundedJson(response, { kind: 'answer-null' });
+    if (!Array.isArray(payload)) return null;
+    for (const item of payload) {
+      if (item === null || typeof item !== 'object') continue;
+      const record = item as Record<string, unknown>;
+      const number = record['number'];
+      const baseRef = (record['base'] as { ref?: unknown } | undefined)?.ref;
+      if (typeof number !== 'number' || !Number.isInteger(number) || number < 1) continue;
+      return {
+        number,
+        url: typeof record['html_url'] === 'string' ? record['html_url'] : '',
+        state: typeof record['state'] === 'string' ? record['state'] : 'unknown',
+        base: typeof baseRef === 'string' ? baseRef : '',
+      };
+    }
+    return null;
   }
 
   /**

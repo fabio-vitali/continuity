@@ -1391,7 +1391,7 @@ describe('the three planes stay separate', () => {
     // `canonical-schemas.test.ts` amends its own: what it pins is that a Run
     // writes the current version, and a move that did not mean to happen fails
     // here rather than passing quietly.
-    expect(ledgers[0]).toContain('"schema_version":"0.10.0"');
+    expect(ledgers[0]).toContain('"schema_version":"0.11.0"');
     expect(new Set(ledgers.map(withoutExecutionTiming)).size).toBe(1);
   }, 120000);
 

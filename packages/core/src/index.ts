@@ -215,6 +215,7 @@ export type {
   ProfileStorePort,
   ProjectScannerPort,
   ProjectScanOptions,
+  ObservedPullRequest,
   OpenPullRequestRequest,
   PublicationPort,
   PublicationTarget,
