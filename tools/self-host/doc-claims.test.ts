@@ -9,6 +9,9 @@ import {
 } from '@continuity/contracts/runtime';
 import { describe, expect, it } from 'vitest';
 
+// @ts-expect-error — the guards are plain JavaScript, and `tools/` is not
+// typechecked. Their count is the list's length, read from the list.
+import { GUARDS } from '../guards/guards.mjs';
 import { repositoryRoot, unwrapLedger } from './ledger.js';
 
 /**
@@ -140,6 +143,72 @@ export function statedRecordCounts(readme: string): StatedRecordCounts | null {
     signals: statedNumber(match[1] ?? ''),
     cases: statedNumber(match[2] ?? ''),
     runs: statedNumber(match[3] ?? ''),
+  };
+}
+
+/**
+ * Every claim a document makes about how many self-hosting facts the reviewed
+ * TAP slice publishes, in either shape any maintained document uses.
+ *
+ * The number is **eleven**, and until `C13` nothing checked it anywhere but in
+ * README. The phase section and the development loop state it too, and the
+ * three could drift apart — which is D1's own subject, one document short
+ * (ADR-0052 D-H). What "a self-hosting fact" names is settled by the same
+ * source the README claim already used: a completion condition of the latest
+ * committed increment Case, each of which names, in its Check's `test_name`,
+ * one assertion the lane must publish.
+ */
+export function statedSelfHostingFactCounts(document: string): number[] {
+  const text = plainText(document);
+  const found: number[] = [];
+  for (const pattern of [
+    /The reviewed TAP slice publishes ([A-Za-z0-9-]+) facts/g,
+    /([A-Za-z0-9-]+) self-hosting facts/g,
+  ]) {
+    for (const match of text.matchAll(pattern)) {
+      const stated = statedNumber(match[1] ?? '');
+      if (stated !== null) found.push(stated);
+    }
+  }
+  return found;
+}
+
+/** Every assertion description the self-host lane's own files declare. */
+export function laneAssertionDescriptions(): string[] {
+  const directory = join(repositoryRoot, 'tools', 'self-host');
+  return readdirSync(directory)
+    .filter((name) => name.endsWith('.test.ts'))
+    .sort()
+    .flatMap((name) => {
+      const source = readFileSync(join(directory, name), 'utf8');
+      return [
+        ...[...source.matchAll(/\bit\(\s*'((?:[^'\\]|\\.)*)'/g)],
+        ...[...source.matchAll(/\bit\(\s*"((?:[^"\\]|\\.)*)"/g)],
+      ].map((match) => match[1] ?? '');
+    });
+}
+
+/** The `test_name` each completion condition of the latest increment Case names. */
+async function selfHostedFactNames(): Promise<{ names: string[]; file: string }> {
+  const dir = join(repositoryRoot, '.continuity', 'cases');
+  const numbered = readdirSync(dir)
+    .map((name) => ({ name, increment: Number(/^increment-(\d+)\.case\.json$/.exec(name)?.[1]) }))
+    .filter((entry) => Number.isInteger(entry.increment))
+    .sort((left, right) => left.increment - right.increment);
+  const latest = numbered.at(-1);
+  if (!latest) throw new Error('No increment Case is committed under .continuity/cases/.');
+  const document = JSON.parse(await readFile(join(dir, latest.name), 'utf8')) as {
+    completion_conditions?: readonly {
+      checks?: readonly { params?: { test_name?: string } }[];
+    }[];
+  };
+  return {
+    file: latest.name,
+    names: (document.completion_conditions ?? []).flatMap((condition) =>
+      (condition.checks ?? []).flatMap((check) =>
+        check.params?.test_name === undefined ? [] : [check.params.test_name],
+      ),
+    ),
   };
 }
 
@@ -324,11 +393,10 @@ const CONTRACT_SOURCES: Readonly<Record<string, () => string>> = {
 
 function realRuleCount(noun: string): number {
   if (noun === 'guards') {
-    const source = readFileSync(
-      join(repositoryRoot, 'tools', 'guards', 'check-boundaries.mjs'),
-      'utf8',
-    );
-    return source.split('\n').filter((line) => line.startsWith('guard(')).length;
+    // The guards became values in `C13` so that each could be shown to fail
+    // (ADR-0052 D-F), so the count is the list's length rather than a line
+    // shape. `check-boundaries.mjs` is the runner and declares no guard.
+    return (GUARDS as readonly unknown[]).length;
   }
   if (noun === 'wording rules') {
     const source = readFileSync(
@@ -363,6 +431,29 @@ describe('self-hosting: no maintained document makes a checkably false claim', (
     const stated = statedFactCount(readme);
     const { count, file } = await selfHostedFactCount();
     expect(stated, `README claims ${stated} facts; ${file} declares ${count}`).toBe(count);
+  });
+
+  it('every maintained document states the real number of self-hosting facts', async () => {
+    const { count, file } = await selfHostedFactCount();
+    const wrong: string[] = [];
+    for (const path of maintainedDocuments()) {
+      for (const stated of statedSelfHostingFactCounts(
+        readFileSync(join(repositoryRoot, path), 'utf8'),
+      )) {
+        if (stated !== count) wrong.push(`${path} states ${stated}`);
+      }
+    }
+    expect(wrong, `${file} declares ${count} facts`).toEqual([]);
+  });
+
+  it('every fact the increment Case names is an assertion this lane publishes', async () => {
+    const { names, file } = await selfHostedFactNames();
+    const published = laneAssertionDescriptions();
+    expect(names.length, `${file} names no fact`).toBeGreaterThan(0);
+    expect(
+      names.filter((name) => !published.includes(name)),
+      `${file} names an assertion tools/self-host/ does not publish`,
+    ).toEqual([]);
   });
 
   it('every semantic-convention version a maintained document states is the shipped one', () => {
@@ -523,6 +614,27 @@ describe('self-hosting: each claims decision fails when the document lies', () =
       { type: 'run.started', data: {} },
     ];
     expect(recordCounts(events)).toEqual({ signals: 2, cases: 2, runs: 1 });
+  });
+
+  it('reads the self-hosting fact count in both shapes, and answers nothing otherwise', () => {
+    expect(
+      statedSelfHostingFactCounts('The reviewed TAP slice publishes **eleven facts**, and each'),
+    ).toEqual([11]);
+    expect(statedSelfHostingFactCounts('one of its eleven self-hosting facts asserts')).toEqual([
+      11,
+    ]);
+    expect(statedSelfHostingFactCounts('`pnpm test:tap` — **twelve** self-hosting facts')).toEqual([
+      12,
+    ]);
+    // Two standing lane-7 facts is a different sentence about a different thing.
+    expect(statedSelfHostingFactCounts('Two standing lane-7 facts every session')).toEqual([]);
+  });
+
+  it('finds the assertions this lane publishes, and one it does not', () => {
+    const published = laneAssertionDescriptions();
+    expect(published.length).toBeGreaterThan(10);
+    expect(published).toContain('nothing outside .continuity is uncommitted in the working tree');
+    expect(published).not.toContain('a fact nobody wrote');
   });
 
   it('the currency inventory is exempt, and nothing else maintained is', () => {

@@ -190,6 +190,7 @@ export const LANES = [
       'packages/core/src/explanation-boundaries.test.ts',
       'apps/continuity/src/capability-boundaries.test.ts',
       'tools/guards/credential-lists.test.ts',
+      'tools/guards/guard-fixtures.test.ts',
       'tools/lanes/lane-assignment.test.ts',
       'tools/real-consumer/chain-fence.test.ts',
     ],

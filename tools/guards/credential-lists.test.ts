@@ -17,7 +17,7 @@ import { describe, expect, it } from 'vitest';
  * **What was wrong.** Four lists named the credentials Continuity reads, in
  * three files, and nothing related them: `packages/project`'s reviewed-
  * environment refusal, `packages/runtime`'s git-child strip list, and the
- * boundary-guard script's `ENV_KEY_READS` and `CREDENTIAL_VARIABLES`. They
+ * boundary guards' `ENV_KEY_READS` and `CREDENTIAL_VARIABLES`. They
  * agreed **by coincidence**, so a content comparison passed while the defect was
  * present — which is why the assertions below are about **derivation** and not
  * about agreement.
@@ -95,7 +95,11 @@ describe('one credential authority, and every other list derived from it', () =>
   });
 
   it('the guard script’s two lists name exactly the authority', () => {
-    const guard = source('tools/guards/check-boundaries.mjs');
+    // The lists moved to `tools/guards/guards.mjs` in `C13`, when each guard
+    // became a value so that it could be handed a world of its own and shown to
+    // fail (ADR-0052 D-F). `check-boundaries.mjs` is now the runner and holds
+    // no list at all.
+    const guard = source('tools/guards/guards.mjs');
     const declared = guardAssembledNames(guard, 'CREDENTIAL_VARIABLES').map((parts) =>
       parts.join('_'),
     );
