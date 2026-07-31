@@ -151,7 +151,14 @@ before the lock is taken, so a lockless refusal always precedes a locked one.
    Decision, materialized to `profile.json`, and re-verified by digest;
 2. **reviewed artifacts** — Procedure, Brief, and Check definitions, accepted by
    Decision and pinned by digest, re-hashed on every load, refusing by name on
-   drift;
+   drift. Since 2026-07-31 a Procedure and a Brief share the **mechanics** of
+   that sentence rather than implementing it twice — the `id@version` identity,
+   the reserved `project.` namespace, the acceptance rule ("a changed artifact
+   is a new version, never a rewrite"), the command's idempotence, and the
+   loader's two refusals — while keeping their own schemas, validators, digest
+   bases, events, Decision kinds and refusal prose. A Procedure's digest is over
+   a canonical JSON serialization; a Brief's is over the file's own bytes,
+   because there is no formatting-insensitive reading of prose (ADR-0051);
 3. the **per-run Decision** on the Case, which is invariant 4's human floor and
    which carries any publication grant in words before the Run.
 
@@ -210,7 +217,12 @@ outcome and a `UsageError` escapes only before the Run record exists.
 **Four product-owned Checks**: `official.declared-test-passes`,
 `official.declared-command-succeeds`, `official.citations-are-grounded`,
 `official.change-matches-declared-scope`. A Case may name only a Check this build
-resolves.
+resolves. Since 2026-07-31 they live in **one registry**, `OFFICIAL_CHECKS`,
+where each row carries the versioned definition **and** the evaluator that judges
+it: a definition without its evaluator fails to compile, and the routing key is
+the shipped document's own `check_id` rather than a constant beside it
+(ADR-0051). It is a closed list in a release, not a plugin bus — nothing
+registers at runtime and nothing is discovered from disk.
 
 **Completion follows declared Checks and Proof, never command success.** One
 `assessCompletion` is reused across engine, schemas, explanations, and Studio;
@@ -319,6 +331,7 @@ Named here so that no reader has to infer it from silence.
 | Read-only queries do not write                           | **True since 2026-07-30.** A read resolves the Profile purely and may observe that `profile.json` is behind the record; the completion happens in `withWriteSession`'s prologue, under the lock.                                                                                                                                                                                                                                                                                                                                                                                 | Was review finding R4's read half; closed by `C03` (ADR-0042).                                                                  |
 | Capability boundaries are structural                     | **True since 2026-07-31, and the exceptions are named.** Fourteen entry points and the read session declare the capabilities they hold; a poll that accepts a Case, a Studio that publishes and a non-publication executor that asks for a provider credential each fail `pnpm typecheck`. What a structural type **cannot** hold is a command that needs only the ports the surface legitimately holds — accepting a Project Profile from the poll, opening a Case from the served surface — and guards 13 and 16 keep exactly those clauses, plus the cast no type can forbid. | Was review finding R5; closed by `C10` (ADR-0049), whose D-H names what stays lexical and why.                                  |
 | Surfaces render from the same typed facts                | **True since 2026-07-31.** `explainRun` returns a type generated from its own schema, every step carries `details` discriminated on `kind`, and the CLI and Studio each render from those fields. **No surface parses product prose to recover a fact**: the publish step's three labelled lines and the one parser that read them back by prefix are both gone, and so are the two consumer-ladder assertions that read them by substring. A record written before the facts were typed is shown **whole**, and says which version wrote it.                                    | Was review finding R6's explanation half; closed by `C11` (ADR-0050). Its execution half was `C06` (ADR-0045).                  |
+| A shipped Check is one a Run can evaluate                | **True since 2026-07-31.** One registry row carries a Check's definition and its evaluator, so a definition this build resolves is one some evaluator implements — previously two unrelated lists, where a definition without its evaluator started a Run and threw from the `check` arm afterwards, leaving no recorded outcome. The registry closes it structurally; `No evaluator implements …` stays as an honest arm and is **proven and unreached**.                                                                                                                       | Not a review finding; `C12` (ADR-0051 D-D). The defect class is ADR-0045 D-F's.                                                 |
 | A Studio snapshot is one coherent read                   | **True since 2026-07-30.** One document, one reading, in both modes; the served act reads one Case rather than the whole record and re-derives it under the lock; `event_count` is the accepted-event count and every surface now says so.                                                                                                                                                                                                                                                                                                                                       | Was review finding R4's snapshot half; closed by `C04` (ADR-0043).                                                              |
 | The ledger's integrity property travels with the product | **It does not.** Append-only-across-history is proven only by repository tooling.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Review finding V4; `C13`.                                                                                                       |
 

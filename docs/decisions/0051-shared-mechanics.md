@@ -369,6 +369,19 @@ Four, each red before anything is implemented, each for the reason it names.
    command**, and assert both refuse without recording. Red at the baseline: the
    Brief command records a `brief.accepted` its own loader will never honour.
 
+**What each one actually said when it was run**, before anything was
+implemented, so the record carries the observation and not the prediction:
+
+| Proof | Verdict at the baseline                                                                                           |
+| ----- | ----------------------------------------------------------------------------------------------------------------- |
+| 1     | `--help does not name official.change-matches-declared-scope, which this build ships`                             |
+| 2, 3  | `Cannot find module './official-checks.js'`                                                                       |
+| 4     | the command returned a Decision for `official.fix-the-suite@1.0.0`, with `brief.accepted` in the ledger behind it |
+
+All four are green at the head, and proof 2 is green in **both** directions:
+`pnpm typecheck` reports no unused `@ts-expect-error`, which is what says the two
+negative rows really do fail to compile.
+
 ## D-F. What this session does not do
 
 - **No public contract version moves.** Sharing a mechanism is not a contract
@@ -406,3 +419,85 @@ Recorded so that `C13` and `C14` inherit them stated rather than found again.
   `C14`'s audit, and the fix belongs in the check rather than in the number.
 - **`duplicate-fingerprint` is still a reason code with no emitter**, open since
   `C02`.
+
+## D-H. What was measured afterwards
+
+### The exact deleted and retained mechanism count
+
+The exit gate asks for it, so it is a count and not an adjective. A **mechanism**
+here is one place that independently implements a rule or holds a list.
+
+| Mechanism                                                         | Before | After | Note                                                      |
+| ----------------------------------------------------------------- | ------ | ----- | --------------------------------------------------------- |
+| Implementations of the reviewed-artifact acceptance rule (engine) | 2      | 1     | `acceptReviewedArtifact`                                  |
+| Implementations of the command's idempotence and Decision lookup  | 2      | 1     | `priorAcceptance`                                         |
+| Implementations of the loader's two refusals                      | 2      | 1     | `assertReviewedArtifactLoads`                             |
+| Declarations of the `project.` namespace string                   | 2      | 1     | both package constants are re-exports now                 |
+| Implementations of the reserved-namespace refusal                 | 2      | 1     | `assertProjectNamespace`                                  |
+| Hand-written `Decision` literals                                  | 4      | 0     | `humanReviewDecision`; all four sites, not the two named  |
+| Walks over a Procedure's check steps                              | 3      | 1     | `procedureCheckRefs`                                      |
+| Registries enumerating product-owned Checks                       | 3      | 1     | plus one editorial list, related to it by proof           |
+| Places a shipped Check's identity is written                      | 2      | 1     | its JSON; the `*_ID` constant stops being the routing key |
+| Re-derivations of the compiler's evidence-source decision         | 1      | 0     | `proofFor` takes the compiled `StepProduct`               |
+| Layers enforcing the Brief namespace before anything is recorded  | 1      | 2     | the CLI kept its own; the command gained the Procedure's  |
+| Projection arms mapping an accepted event to its record           | 2      | 2     | **retained**, justified in D-C                            |
+
+**Thirteen duplicate implementations deleted. Eight shared mechanisms
+introduced** — `reviewedArtifactKey`, `assertProjectNamespace`,
+`assertReviewedArtifactLoads`, `priorAcceptance`, `acceptReviewedArtifact`,
+`humanReviewDecision`, `procedureCheckRefs`, `OFFICIAL_CHECKS`. **Five
+duplications retained and argued** in D-C: the two projection arms, `policy.ts`'s
+publish predicate, `agent.ts`'s `agentSteps`, `resume-plan.ts`'s recorded-step
+comparisons, and `--help`'s prose.
+
+### The rest of the delta
+
+| Metric                                              | Before | After | Note                                                                    |
+| --------------------------------------------------- | ------ | ----- | ----------------------------------------------------------------------- |
+| Product-owned Checks named in `--help`              | 3      | 4     | it had been wrong since runtime increment 27                            |
+| Production readers of `catalogue()`                 | 0      | 0     | it gains a **proof** reader, which this report does not call production |
+| Public contract versions moved                      | —      | 0     | `pnpm contracts:check`: 48 schemas, generated types in sync             |
+| Consumer assertions                                 | 703    | 703   | non-decreasing; nothing was deleted to hold it there                    |
+| Guards                                              | 19     | 19    | none added, none removed                                                |
+| Demo narration passages moved                       | —      | 0     | byte-identical to the baseline after normalization                      |
+| Code lines in the eighteen touched production files | 5,129  | 5,291 | **+162**                                                                |
+
+**The line count went up, and that is the honest number.** The two shared modules
+cost 100 code lines, `humanReviewDecision` 25 and `procedureCheckRefs` 13, while
+the call sites gave back 36. What this session bought is not fewer lines but
+fewer places a rule is written, and the table above is where that is measured. A
+report claiming a reduction here would be measuring the wrong thing and getting
+it wrong as well.
+
+**Two consumer assertions were expected to move and did not.** The exit gate's
+"historical Procedure, Brief, Profile, Check and Decision records decode" is
+carried by the self-host lane replaying this repository's own ledger and by the
+consumer ladder's twenty-three scenarios; both are green, and no event, record or
+schema changed, so there was nothing for a decoder to do differently.
+
+## D-I. The honest limit
+
+Afterwards, a Procedure and a Brief share every mechanic they had in common and
+none of the concepts they do not, and one list holds each product-owned Check's
+definition beside the code that judges it. What that does **not** make true:
+
+- **The Brief namespace divergence was latent, and closing it changed no
+  reachable behaviour.** The CLI asked first and still does. The value is that a
+  second surface cannot get a different answer, and the honest register for that
+  is the one `C08`'s `matching` arms and `C11`'s decoder are in.
+- **`No evaluator implements …` is proven and unreached.** The registry is what
+  closes the mid-Run gap; the refusal is the arm that stays because the port's
+  type admits any definition.
+- **The Check registry has three consumers, not the five the work package
+  names.** Explanation and Studio read the record. Recorded in D-A rather than
+  corrected in the work package's favour.
+- **V1 is still only started.** Forty-one bespoke scenario drivers remain and
+  guard 19's list did not grow. V2, V3 and V4 stay open until `C13`; P1, P2 and
+  P3 stay proposed until `C14`.
+- **Invariant 7 is still never demonstrated.** No producer of feedback Signals
+  exists, and nothing in this session came near one.
+- **The two clauses `C10` left lexical stay lexical**, and guards 13 and 16 keep
+  them.
+- **This session exercises no product invariant.** It changes no behaviour a Run
+  can observe: the one refusal that moved is a refusal no reachable surface could
+  reach. Saying so is the report, not an omission.

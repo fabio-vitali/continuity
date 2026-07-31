@@ -125,3 +125,12 @@ composed by a query and taken apart again by their own labels, and they are
 rendered from typed fields now. A rule whose subject stops being a string is a
 rule with a stronger proof, not a new rule. Guards stay **nineteen**, wording
 rules **eighteen**, deferral entries **twenty**.
+
+**`C12` added none either, and it did not touch a wording rule at all**
+(ADR-0051). It shares mechanics a Procedure and a Brief had implemented twice
+and pairs each product-owned Check's definition with its evaluator in one
+registry; no rule's subject and no rule's wording moved. One editorial list did:
+`continuity --help` had been naming three of the four shipped Checks since
+runtime increment 27, and it names four now, related to the registry by a proof
+so it cannot drift again. Guards stay **nineteen**, wording rules **eighteen**,
+deferral entries **twenty**.
