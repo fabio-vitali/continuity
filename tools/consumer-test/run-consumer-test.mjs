@@ -5683,6 +5683,17 @@ async function runAskedToReviewScenario(tarball) {
     /** The note the run explanation carries on its publish step. */
     const noteIn = (explanation) =>
       (explanation.steps ?? []).find((step) => step.executor === 'publish')?.publication_note ?? '';
+    /**
+     * The publish step's typed facts (run explanation 0.6.0, ADR-0050).
+     *
+     * Until 2026-07-31 the two checks below read those facts out of the step's
+     * rendered prose by substring — `.includes('observed:')` and
+     * `.includes('main held <sha>')` — so a label nobody had declared was the
+     * contract between this ladder and the runtime. They ask the same two
+     * questions of the fields the record actually carries.
+     */
+    const publishDetailsIn = (explanation) =>
+      (explanation.steps ?? []).find((step) => step.details?.kind === 'publish')?.details ?? null;
 
     // ── 1. The base branch already contains the revision the candidate is built
     //      on: the project commits its declared worker and its acceptances, and a
@@ -5728,20 +5739,24 @@ async function runAskedToReviewScenario(tarball) {
       'the run explanation carries the same sentence, as a note beside the three rows',
       noteIn(level.explanation).includes('already contains it') &&
         noteIn(level.explanation).includes('it may show more than this') &&
-        (level.explanation.steps ?? []).some(
-          (step) =>
-            step.executor === 'publish' && (step.bounded_output ?? '').includes('observed:'),
-        ),
+        publishDetailsIn(level.explanation)?.observed !== undefined,
       noteIn(level.explanation).slice(0, 120),
     );
     check(
-      'the observed row names the base branch’s own sha, because that is what the provider said',
-      (level.explanation.steps ?? []).some(
-        (step) =>
-          step.executor === 'publish' &&
-          (step.bounded_output ?? '').includes(`main held ${pushedSha}`),
-      ),
-      (level.explanation.steps ?? []).find((step) => step.executor === 'publish')?.bounded_output,
+      'the observed facts name the base branch’s own sha, because that is what the provider said',
+      publishDetailsIn(level.explanation)?.observed?.base_branch?.sha === pushedSha,
+      JSON.stringify(publishDetailsIn(level.explanation)?.observed),
+    );
+    // The same fact one level down, and the reason this session exists: a
+    // publish step's facts are fields now, so a reader of the record never has
+    // to know which words the runtime chose to put in front of them.
+    check(
+      'a publish step carries typed facts and no rendered prose to read them back out of',
+      publishDetailsIn(level.explanation)?.intent?.base_branch === 'main' &&
+        publishDetailsIn(level.explanation)?.act?.push?.attempted === true &&
+        (level.explanation.steps ?? []).find((step) => step.details?.kind === 'publish')
+          ?.bounded_output === undefined,
+      JSON.stringify(publishDetailsIn(level.explanation)?.intent),
     );
 
     // ── 2. The base branch is behind, by exactly the commits the product's own

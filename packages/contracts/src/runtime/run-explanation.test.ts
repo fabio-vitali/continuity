@@ -279,7 +279,8 @@ describe('C11 proof 3: every shipped run-explanation version still decodes', () 
   it('refuses a document whose version is known and whose shape is not', () => {
     // Version-appropriate validation, not a shrug: a `0.6.0` document missing a
     // field `0.6.0` requires is refused by the schema, by name.
-    const { verification: _dropped, ...missing } = AT_0_6_0;
+    const missing: Record<string, unknown> = { ...AT_0_6_0 };
+    delete missing['verification'];
     expect(() => decodeRunExplanation(missing)).toThrow(/verification/);
   });
 });

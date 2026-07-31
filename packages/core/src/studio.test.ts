@@ -127,13 +127,10 @@ async function gather(ports: ApplicationPorts): Promise<StudioSnapshotInputs> {
         await Promise.all(
           runs.map(async (run): Promise<[string, ResumeReadiness]> => {
             const [id, version] = run.procedure.split('@');
-            let procedure: ProcedureDefinition | null = null;
-            try {
-              procedure = (await ports.definitions.loadProcedure(id ?? '', version ?? ''))
-                .definition;
-            } catch {
-              procedure = null;
-            }
+            const procedure = await ports.definitions
+              .loadProcedure(id ?? '', version ?? '')
+              .then((resolved): ProcedureDefinition | null => resolved.definition)
+              .catch(() => null);
             const recorded = state.runs.get(run.runId);
             if (!recorded) return [run.runId, { can: false, why: 'no record' }];
             return [

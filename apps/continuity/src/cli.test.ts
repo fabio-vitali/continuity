@@ -1744,12 +1744,18 @@ describe('the inference surface: brief, submit, and the Run that consumes it', (
       effort: 'low',
     });
 
-    // The explanation contract did not change; provenance display lives on
-    // `inspect case`, which reads the ledger and carries its labels with it.
+    // Provenance display lives on `inspect case`, which reads the ledger and
+    // carries its labels with it, and the explanation still says nothing about
+    // it. The version literal moved to 0.6.0 in `C11` for a reason that has
+    // nothing to do with an answer's provenance: every step carries its own
+    // typed facts (ADR-0050). What this pins is unchanged.
     await cli(['inspect', 'run', result.run.run_id]);
     const explanation = JSON.parse(stdout());
-    expect(explanation.schema_version).toBe('0.5.0');
+    expect(explanation.schema_version).toBe('0.6.0');
     expect(JSON.stringify(explanation.steps)).not.toContain('provenance');
+    // And the wire form is `snake_case`, as every exchanged record is: one
+    // conversion, at the CLI's own edge (ADR-0050 D-E).
+    expect(Object.keys(explanation).every((key) => !/[A-Z]/.test(key))).toBe(true);
 
     await cli(['inspect', 'case', caseId]);
     const inspected = JSON.parse(stdout());

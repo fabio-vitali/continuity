@@ -135,10 +135,16 @@ export function decodeRunExplanation(document: unknown): DecodedRunExplanation {
   if (!validation.valid) {
     throw new SchemaValidationError('run-explanation-through-0-2.schema.json', validation.errors);
   }
-  const retired = toDomain<RunExplanationThrough02>(document);
+  const retired: Partial<RunExplanationThrough02> = toDomain<RunExplanationThrough02>(document);
+  const status = retired.status ?? '';
   // `priorRunId` is dropped rather than mapped onto `resumesRunId`: nothing ever
   // emitted it and it carried no description at all, so mapping it would be an
-  // invention about a Run nobody recorded (ADR-0034 D-O).
-  const { status, priorRunId: _neverEmitted, ...rest } = retired;
-  return { ...rest, ...splitFusedStatus(status) };
+  // invention about a Run nobody recorded (ADR-0034 D-O). `status` goes with it,
+  // replaced by the two facts it fused.
+  delete retired.priorRunId;
+  delete retired.status;
+  return {
+    ...(retired as Omit<RunExplanationThrough02, 'status' | 'priorRunId'>),
+    ...splitFusedStatus(status),
+  };
 }

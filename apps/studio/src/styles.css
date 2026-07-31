@@ -529,6 +529,19 @@ pre.output {
   background: var(--surface-3);
 }
 
+/* What the runner observed of a delegated worker: one line per observation, and
+   each one is a sentence rather than a chip (ADR-0050 D-D). */
+.observations {
+  margin-top: 10px;
+  display: grid;
+  gap: 6px;
+}
+.observations li {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
 .three-rows {
   margin-top: 10px;
 }

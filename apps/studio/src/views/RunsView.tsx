@@ -305,14 +305,23 @@ function StepPanel({ step }: { step: StudioStep }) {
         </Note>
       ) : null}
 
-      {step.isolation_note ? (
-        <>
-          <Note tight>{step.isolation_note}</Note>
+      {step.delegation ? (
+        <Panel nested as="div">
+          <span className="chips">
+            <Chip tone="violet">what the runner observed</Chip>
+            <Register of="recorded" />
+          </span>
+          <ul className="observations">
+            {step.delegation.observations.map((observation) => (
+              <li key={observation}>{observation}</li>
+            ))}
+          </ul>
+          <Note>{step.delegation.isolation_note}</Note>
           <Note tight>
             The diff below is Continuity’s own observation of the clone, never the worker’s account
             of its own work.
           </Note>
-        </>
+        </Panel>
       ) : null}
 
       {step.replayed_from ? (
@@ -370,6 +379,9 @@ function StepPanel({ step }: { step: StudioStep }) {
               { label: 'observed', value: step.publish.observed || '—' },
             ]}
           />
+          {step.publish.predates_typed_facts ? (
+            <Note tight>{step.publish.predates_typed_facts}</Note>
+          ) : null}
           <Note>{step.publish.confirmation_note}</Note>
           {step.publish.base_note ? <Note tight>{step.publish.base_note}</Note> : null}
           <Note tight>{step.publish.merge_note}</Note>
