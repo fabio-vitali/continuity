@@ -64,6 +64,7 @@ export {
   GitHubPublicationSource,
   type GitHubPublicationSourceOptions,
 } from './github-publication.js';
+export { OFFICIAL_CHECKS, type OfficialCheck } from './official-checks.js';
 export {
   assertProjectBriefNamespace,
   briefIdentityFromFilename,

@@ -1,3 +1,5 @@
+import type { CheckDefinitionJson } from '@continuity/contracts/runtime';
+import { assertRecord } from '@continuity/contracts/runtime';
 import {
   UsageError,
   type CheckEvaluation,
@@ -5,19 +7,7 @@ import {
   type CheckEvaluatorPort,
 } from '@continuity/core';
 
-import {
-  ChangeMatchesDeclaredScopeCheck,
-  CHANGE_MATCHES_DECLARED_SCOPE_ID,
-} from './change-scope-check.js';
-import {
-  CitationsAreGroundedCheck,
-  CITATIONS_ARE_GROUNDED_ID,
-} from './citations-are-grounded-check.js';
-import {
-  DeclaredCommandSucceedsCheck,
-  DECLARED_COMMAND_SUCCEEDS_ID,
-} from './declared-command-check.js';
-import { DeclaredTestPassesCheck, DECLARED_TEST_PASSES_ID } from './declared-test-check.js';
+import { OFFICIAL_CHECKS } from './official-checks.js';
 
 /**
  * The product-owned Check evaluators, routed by the identity the Case declared.
@@ -25,17 +15,28 @@ import { DeclaredTestPassesCheck, DECLARED_TEST_PASSES_ID } from './declared-tes
  * This is a closed lookup over versioned definitions, not a plugin bus: adding
  * a Check means shipping a definition and an evaluator together, and a Case may
  * only name a Check this build resolves.
+ *
+ * Since `C12` the table is built from {@link OFFICIAL_CHECKS} and keyed by **the
+ * shipped document's own `check_id`**, so a Check's identity is written once —
+ * in its JSON — rather than once there and once as a constant here (ADR-0051
+ * D-D). The `*_ID` constants stay where they belong: inside each evaluator, for
+ * its own self-check and its own messages.
  */
 export class OfficialCheckEvaluators implements CheckEvaluatorPort {
-  readonly #byId: ReadonlyMap<string, CheckEvaluatorPort> = new Map<string, CheckEvaluatorPort>([
-    [DECLARED_TEST_PASSES_ID, new DeclaredTestPassesCheck()],
-    [DECLARED_COMMAND_SUCCEEDS_ID, new DeclaredCommandSucceedsCheck()],
-    [CITATIONS_ARE_GROUNDED_ID, new CitationsAreGroundedCheck()],
-    [CHANGE_MATCHES_DECLARED_SCOPE_ID, new ChangeMatchesDeclaredScopeCheck()],
-  ]);
+  readonly #byId: ReadonlyMap<string, CheckEvaluatorPort> = new Map(
+    OFFICIAL_CHECKS.map((check) => [
+      assertRecord<CheckDefinitionJson>('check-definition.schema.json', check.document).check_id,
+      check.evaluator,
+    ]),
+  );
 
   async evaluate(request: CheckEvaluationRequest): Promise<CheckEvaluation> {
     const evaluator = this.#byId.get(request.definition.checkId);
+    // **Proven and unreached** since `C12`: every definition this build resolves
+    // came from a row that carries its evaluator, so `loadCheck` succeeding
+    // implies this lookup succeeds. It stays because the port's type admits any
+    // definition, and an honest refusal is better than an assertion — the same
+    // register as `C08`'s `matching` arms and `C11`'s historical decoder.
     if (!evaluator) {
       throw new UsageError(
         `No evaluator implements ${request.definition.checkId}. This version evaluates: ` +

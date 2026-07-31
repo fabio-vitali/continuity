@@ -15,13 +15,11 @@ import {
 import { UsageError, type DefinitionSourcePort, type ResolvedDefinition } from '@continuity/core';
 
 import modelCatalog from '../models/model-catalog.1.2.0.json' with { type: 'json' };
-import changeMatchesDeclaredScopeCheck from '../procedures/official/change-matches-declared-scope.1.0.0.check.json' with { type: 'json' };
-import citationsAreGroundedCheck from '../procedures/official/citations-are-grounded.1.0.0.check.json' with { type: 'json' };
-import declaredCommandSucceedsCheck from '../procedures/official/declared-command-succeeds.1.0.0.check.json' with { type: 'json' };
-import declaredTestPassesCheck from '../procedures/official/declared-test-passes.1.0.0.check.json' with { type: 'json' };
 import nameVerifyingTestsProcedure from '../procedures/official/name-verifying-tests.1.0.0.procedure.json' with { type: 'json' };
 import nameVerifyingTestsExternalProcedure from '../procedures/official/name-verifying-tests.1.1.0.procedure.json' with { type: 'json' };
 import verifyDeclaredTestProcedure from '../procedures/official/verify-declared-test.1.0.0.procedure.json' with { type: 'json' };
+
+import { OFFICIAL_CHECKS } from './official-checks.js';
 
 /**
  * The product-owned definitions. They ship as versioned JSON under
@@ -95,13 +93,11 @@ export class OfficialDefinitionSource implements DefinitionSourcePort {
     ].map((document) =>
       assertRecord<ProcedureDefinitionJson>('procedure-definition.schema.json', document),
     );
-    const checkRecords = [
-      declaredTestPassesCheck,
-      declaredCommandSucceedsCheck,
-      citationsAreGroundedCheck,
-      changeMatchesDeclaredScopeCheck,
-    ].map((document) =>
-      assertRecord<CheckDefinitionJson>('check-definition.schema.json', document),
+    // One list, shared with the evaluator table (ADR-0051 D-D). A definition
+    // this source resolves is one some evaluator implements, because a row
+    // carries both or does not compile.
+    const checkRecords = OFFICIAL_CHECKS.map((check) =>
+      assertRecord<CheckDefinitionJson>('check-definition.schema.json', check.document),
     );
     const catalogRecord = assertRecord<ModelCatalogJson>('model-catalog.schema.json', modelCatalog);
 

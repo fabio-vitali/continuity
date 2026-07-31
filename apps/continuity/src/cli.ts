@@ -259,6 +259,18 @@ Checks
                                         (params: command — the bound command name it judges)
   official.citations-are-grounded@1.0.0 every string the agent step returned appears
                                         verbatim in the report it was given (no params)
+  official.change-matches-declared-scope@1.0.0
+                                        the change list Continuity observed in its own clone
+                                        touched every declared path and nothing outside the
+                                        declared scope. It reads WHERE a change landed, never
+                                        WHAT it says: a change touching exactly the declared
+                                        paths with entirely wrong content passes, and substance
+                                        is judged by the other conditions a Case declares. It
+                                        cannot see a change to a path the repository ignores,
+                                        and a change list it could not read whole is a failure
+                                        rather than a pass
+                                        (params: must_change, may_change — path prefixes, no
+                                        globs)
 
 Agent steps
   Who answers an agent step is declared by the Model Catalog entry the versioned
