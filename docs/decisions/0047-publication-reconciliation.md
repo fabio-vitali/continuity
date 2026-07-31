@@ -337,19 +337,74 @@ provider already held, in a closed set of values per half.
 The version consequence is **computed, not argued**: the rule is that the
 envelope moves if and only if an addition changes a shape whose `schema_version`
 is version-ranged, and `canonical-schemas.test.ts` decides it with a fixture that
-requires every historical version to still decode. Whatever it answers is what
-this ADR will record, and the answer is written here only after the test has
-given it.
+requires every historical version to still decode.
+
+**It answered yes, and the envelope moved 0.10.0 → 0.11.0.** `publication_result`
+is reachable from `envelope_run_step_completed`, whose `schema_version` is
+version-ranged — the same branch that fired at 0.7.0, 0.9.0 and 0.10.0. Two
+changes travelled through it:
+
+- **`observed.already_held`**, a new optional object: `branch` in
+  `absent | matching | conflicting`, `pull_request` in
+  `absent | matching | conflicting | unobserved`. Both closed enums, so every row
+  of the matrix is decidable from the record rather than from a sentence.
+- **`act.push` requires only `attempted`**, mirroring the shape `act.pull_request`
+  has always had. An act whose branch is already there pushes nothing, and so has
+  no host, refspec, claim or duration to report. **A relaxed `required` list is
+  additive**: every publication ever written attempted its push and carries all
+  five fields, so no historical instance stops validating, and a test asserts
+  that at 0.7.0, 0.8.0, 0.9.0 and 0.10.0 rather than asserting it in prose.
+
+Five literals moved with it, each amended in place under ADR-0034 D-R rather than
+deleted: four version pins in `canonical-schemas.test.ts`, one in `cli.test.ts`,
+and `current-architecture.md` §9's table — which the **claims check caught**
+before a human did. That is D1's mechanism doing exactly what `C02` built it for.
 
 ## The §6 matrix, row by row
 
-**Ten rows. Counted in this session, from the document.**
+**Ten rows. Counted in this session, from the document** — five crash points,
+then five cases that are not crashes. The handoff said ten and the count agrees.
 
-_(Completed at the implementation checkpoint.)_
+| Row                                                     | Where it is proven                                         | Verdict                                                                                                            |
+| ------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Before the reservation point                            | `publication-recovery.test.ts` W1/W2                       | Provider empty, `publishedCandidateUnder` null, and a fresh Run publishes normally — one branch, one pull request  |
+| After the claim, before the push                        | the same row                                               | There is no claim to sit after, so W1 and W2 are one window (D-A). Stated rather than padded                       |
+| After the push, before the local append                 | W3                                                         | Provider holds one branch and no pull request; a fresh Run under the same grant leaves the branch count at **1**   |
+| After the pull request, before the local append         | W4                                                         | One branch, one pull request, and a fresh Run adds neither                                                         |
+| After every local transition in the reconciliation path | W5                                                         | The path has **exactly one** local transition (D-D), and this is it: the append fails, the provider is asked again |
+| Grant, across a crash                                   | W3, W4, and the idempotence row                            | The preflight refuses by name, naming the Run, the ref and the commit. Branch count stays 1                        |
+| Conflicting branch                                      | "a conflicting branch fails closed"                        | Zero pushes, zero pull requests, step failed. Nothing forced, nothing replaced                                     |
+| Conflicting pull request                                | "a conflicting pull request fails closed"                  | Zero writes. Nothing retargeted                                                                                    |
+| Idempotence                                             | "three fresh attempts after a crash add no provider write" | Push count and pull-request count identical to their post-crash values                                             |
+| Append failure                                          | W5                                                         | The next attempt re-observes from the provider and refuses at exit 2                                               |
+
+No row was removed, and one was added that the matrix does not require: the
+packed-CLI assertion that the arm observed before it acted **against a real git
+server and a real HTTP endpoint** (scenario `o`), where the fifth read is made
+once and the pulls collection is written once.
 
 ## Fail-first proofs, in order
 
-_(Completed at the implementation checkpoint.)_
+All nine were red before one line of production code moved, and each for the
+reason it names. Recorded at commit `5839949`, whose tree fails
+`packages/core/src/publication-recovery.test.ts` and passes everything else.
+
+1. **W1/W2** — green from the start, and correctly so: nothing reached the
+   provider, so there was nothing for this session to fix. An honest green inside
+   a fail-first set is worth more than a manufactured red.
+2. **W3** — `expected 2 branches to have a length of 1`. **This is R2**, and it is
+   reproduced without killing a process: a publication port that throws after the
+   push leaves the byte-identical durable state a `kill -9` does, because the
+   executor loop has a `finally` and no `catch`.
+3. **W4** — the same, with a pull request beside it.
+4. **W5** — `expected a refusal`: after a failed final append the grant read
+   standing and the fresh Run sailed through.
+5. **matching branch, no pull request** — one push, where the answer is zero.
+6. **matching branch and matching pull request** — one push and one pull request,
+   where the answer is zero of each.
+7. **conflicting branch** — it pushed over a name it had never looked at.
+8. **conflicting pull request** — the same.
+9. **idempotence** — two pushes after a crash that should have produced none.
 
 ## Explicit non-goals
 
@@ -364,4 +419,42 @@ against the fixture provider or a hermetic double.
 
 ## Consequences
 
-_(Completed at the implementation checkpoint.)_
+**What is true now.** Every publication crash boundary has one durable local
+state — `delegation_result.candidate`, which `C07` had already put there — and
+one deterministic recovery action. One human grant cannot yield two provider
+branches, across a crash and a fresh Run, and the provider's own branch count is
+what says so. A known matching outcome is observed rather than repeated: the arm
+performs **zero** provider writes against a provider that already holds what the
+identity asked for. A conflict fails closed with a closed-enum observation on the
+record and no overwrite, force-push, retarget, merge, comment, close or delete.
+The product claims **reconciliation and idempotent identity**, never exactly-once
+delivery — it cannot control a provider's atomicity and does not pretend to.
+
+**What is false, and stated rather than left to be discovered.**
+
+- **The `matching` arms are proven and not reached in production.** D-H is the
+  whole argument. `resume-plan.ts`'s allowlist did not move, so the only way to
+  re-enter the arm with the origin's identity is `C09`'s continuation. `C08`
+  builds and proves; `C09`'s item 8 wires.
+- **Invariant 5 is still exercised only in part**, and R3 stays half-answered.
+- **`restoreCandidate` is still wired to nothing.** This session did not need it,
+  which D-I argues was the signal that it stayed inside its own scope.
+- R5 untouched, R6 half-answered until `C11`, V1 still only started — **41
+  bespoke scenario drivers remain**. P1, P2 and P3 stay proposed until `C14`.
+
+**Complexity delta.** One provider read added (four → five); the write surface
+unmoved at two, and `FORBIDDEN_EFFECTS` unchanged at ten needles. One new
+application module, `publication-act.ts`, which the publish arm was inlined into
+before — `runs.ts` is **82 lines shorter** (45 inserted, 127 deleted). One pure function added to
+`publication.ts`. One contract version moved. **No new event, no new record, no
+new reason code, no new public noun, no new CLI verb, no new executor kind, no
+new guard** — guards stay nineteen. Consumer assertions 693 → **696**. Demo
+narration byte-identical across twenty-five endings, under a normalizer validated
+by two baseline runs before it judged anything.
+
+**One thing this session found and did not fix**, recorded for whoever wants it:
+a publish that pushes and then cannot open the pull request records its step,
+completes the Case, and is therefore never reconcilable — the branch stays on the
+provider with no pull request, forever. It is not a crash and no matrix row names
+it; fixing it would mean leaving a Case open on a _recorded_ half-failure, which
+is a product decision about ADR-0029 D-I and not this session's to take.
