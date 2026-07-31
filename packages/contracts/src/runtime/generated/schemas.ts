@@ -1429,7 +1429,7 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
               origin_run_id: {
                 $ref: './common.schema.json#/$defs/entity_id',
                 description:
-                  "The FIRST Run of this attempt's continuation chain, found by following `resumes_run_id` back (ADR-0039 D-G). Today every Run is its own origin, because a Procedure with a delegation step refuses continuation by name — so this equals the step's own `run_id` until `C09`. The anchoring exists so that a resumed publishing Run cannot compute a SECOND candidate ref and push a second branch under one human grant.",
+                  "The FIRST Run of this attempt's continuation chain, found by following `resumes_run_id` back (ADR-0039 D-G). A Run that began from nothing is its own origin; a Run that continues another inherits that other's origin, and with it the candidate ref, which is a pure function of it. That anchoring is what makes one human grant one branch across an interruption: a continuation cannot compute a SECOND ref and push a second branch (ADR-0048 D-G). Until 2026-07-31 this description said every Run was its own origin because a delegated Procedure refused continuation by name — true when it was written, and false from the moment the allowlist moved.",
               },
               commit: {
                 type: 'string',

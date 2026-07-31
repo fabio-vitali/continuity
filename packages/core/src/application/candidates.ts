@@ -21,16 +21,16 @@ import type { ProjectionState } from '../projection.js';
  * The **origin Run** of the continuation chain this attempt belongs to: the
  * first Run in it, found by following `resumes_run_id` back (ADR-0039 D-G).
  *
- * **Today this always returns `runId` itself.** A Procedure that declares a
- * delegation step refuses continuation by name (`resume-plan.ts`), so a Run that
- * produces a candidate can never carry `resumes_run_id`, and the walk never
- * takes a hop. It is implemented anyway, and now rather than in `C09`, for the
- * reason D-G gives: the candidate ref is a pure function of a Run id, and a
- * continuation is a **new Run with a new id** — so a resumed publishing Run would
- * compute a second ref, push a second branch, and the `ls-remote` preflight
- * would have no reason to refuse it. One human grant, two branches. Anchoring to
- * the origin makes `C08`'s reservation and `C09`'s inheritance the same fact,
- * discovered once.
+ * **It takes a hop from 2026-07-31** (ADR-0048). Until then a Procedure that
+ * declared a delegation step refused continuation by name, so a Run that produced
+ * a candidate could never carry `resumes_run_id` and the walk was always a no-op.
+ * It was implemented anyway, in `C07`, for the reason D-G gives: the candidate
+ * ref is a pure function of a Run id, and a continuation is a **new Run with a
+ * new id** — so a resumed publishing Run computing a ref from *its own* id would
+ * push a second branch, and the `ls-remote` preflight would have no reason to
+ * refuse it. One human grant, two branches. Anchoring to the origin makes `C08`'s
+ * reservation and `C09`'s inheritance the same fact, discovered once and now used
+ * twice.
  *
  * The walk is bounded by the Runs it has already seen. A record cannot contain a
  * cycle — `resumes_run_id` names a Run that already existed — but a function

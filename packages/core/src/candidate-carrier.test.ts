@@ -149,14 +149,17 @@ describe('the ledger names the artifact, and the identity is anchored to the ori
     expect(ledger).not.toContain('candidates/');
   });
 
-  it('is the Run’s own id today, because a delegated Run is always its own origin', async () => {
+  it('is the Run’s own id when it began from nothing, and its predecessor’s when it did not', async () => {
     const ports = await publishingProject();
     const caseId = await acceptedCase(ports);
     const result = await startPublishingRun(ports, caseId);
     const state = await readState(ports);
 
-    // The walk exists for `C09`; today it never takes a hop, and this says so
-    // rather than leaving a reader to infer it (ADR-0039 D-G).
+    // A Run that began from nothing is its own origin. A Run that continues
+    // another inherits that other's origin, and the row below is where the walk
+    // takes its hop — reachable in production since `C09` moved the allowlist
+    // (ADR-0039 D-G, ADR-0048 D-G). What the continuation does with it is
+    // `delegated-continuation.test.ts`.
     expect(originRunId(state, result.run.runId, null)).toBe(result.run.runId);
     expect(delegationStep(result.steps).delegationResult?.candidate?.originRunId).toBe(
       result.run.runId,
@@ -166,9 +169,10 @@ describe('the ledger names the artifact, and the identity is anchored to the ori
   });
 
   it('follows a continuation chain back to its first Run', () => {
-    // A projection whose Runs form a chain. No Procedure can produce this today
-    // — a delegated Run refuses continuation by name — so it is stated at the
-    // level the rule lives at, which is the record.
+    // A projection whose Runs form a chain of three. The product produces chains
+    // of two on the paths `C09` opened; this is stated at the level the rule
+    // lives at — the record — so that a chain of any depth is covered by the
+    // function rather than by whichever depth a scenario happened to reach.
     const state = {
       runs: new Map([
         [
