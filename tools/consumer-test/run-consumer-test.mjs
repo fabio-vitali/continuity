@@ -3538,9 +3538,15 @@ async function runCandidateScenario(tarball) {
       JSON.stringify((unverifiedResult.steps ?? []).find((step) => step.executor === 'publish')),
     );
 
-    // ── 8. The half-failure: the branch lands, the pull request does not, and
-    //      the Case still completes. Driven rather than forced — the base is a
-    //      branch this provider does not hold, which is what a real one refuses.
+    // ── 8. The half-failure, and the continuation that finishes it (C09,
+    //      ADR-0047's dated note of 2026-07-31, implemented by ADR-0048 D-F).
+    //
+    //      Driven rather than forced — the base is a branch this provider does
+    //      not hold, which is what a real one refuses. Until 2026-07-31 this
+    //      Run exited 0 and completed its Case, leaving a branch on somebody
+    //      else's server with no pull request, forever. It now fails closed and
+    //      the Case stays open, and the act that finishes it is a continuation
+    //      that re-enters the same arm under the same identity.
     mustRun('git', ['checkout', '--quiet', '-b', 'a-base-the-provider-lacks'], { cwd: copy });
     const halfCase = openCase('.continuity/cases/level1.case.json');
     cli(['case', 'accept', halfCase, '--reason', 'outcome-agreed', '--may-publish'], {
@@ -3561,10 +3567,15 @@ async function runCandidateScenario(tarball) {
     );
     const halfResult = half.stdout ? JSON.parse(half.stdout) : {};
     const halfFacts = halfResult.publication ?? {};
+    const halfRunId = halfResult.run?.run_id ?? 'run-none';
     check(
-      'a Run that verified but could not publish still exits 0 — the recorded cost',
-      half.status === 0 && halfResult.verification === 'passed',
-      `exit ${half.status}, verification ${halfResult.verification}`,
+      'a Run that pushed and could not open a pull request fails closed, by name',
+      half.status === 1 &&
+        halfResult.execution === 'failed' &&
+        events().some((event) => event.type === 'run.failed' && event.data.run_id === halfRunId) &&
+        (events().find((event) => event.type === 'run.failed' && event.data.run_id === halfRunId)
+          ?.data.reason_code ?? '') === 'publication-unsettled',
+      `exit ${half.status}, execution ${halfResult.execution}`,
     );
     check(
       'the record says both facts: the branch is on the provider, the pull request is not',
@@ -3574,15 +3585,96 @@ async function runCandidateScenario(tarball) {
       JSON.stringify(halfFacts.observed ?? {}),
     );
     check(
-      'the Case completed anyway: a failed effect never un-completes verified work',
-      events().some((event) => event.type === 'case.completed' && event.data.case_id === halfCase),
+      'the Case did NOT complete: a product must not say "done" about a dangling effect',
+      !events().some((event) => event.type === 'case.completed' && event.data.case_id === halfCase),
     );
-    const halfReadout = cli(['inspect', 'run', halfResult.run?.run_id ?? 'run-none']);
+    const halfReadout = cli(['inspect', 'run', halfRunId]);
     check(
       'nothing was retried and nothing was rolled back: the branch is still there',
       provider.refSha(PUBLISH_CONTAINER, halfFacts.intent?.ref) ===
         halfFacts.observed?.remote_ref_sha && halfReadout.status === 0,
       halfFacts.intent?.ref,
+    );
+    // A fresh Run under the same grant is refused, so the Case is not merely
+    // stuck-open: it is open for exactly one act, and R2 holds under the new
+    // rule (ADR-0048 D-G).
+    const branchesBeforeSettling = provider.branches(PUBLISH_CONTAINER).length;
+    const freshUnderSpentGrant = cli(
+      ['run', 'start', '--case', halfCase, '--procedure', PUBLISH_PROCEDURE_REF],
+      { env: publishEnv },
+    );
+    check(
+      'a fresh Run under the same grant is refused, and the provider gains nothing',
+      freshUnderSpentGrant.status === 2 &&
+        freshUnderSpentGrant.stderr.includes('has already been used') &&
+        provider.branches(PUBLISH_CONTAINER).length === branchesBeforeSettling,
+      `exit ${freshUnderSpentGrant.status}: ${freshUnderSpentGrant.stderr.trim().slice(0, 160)}`,
+    );
+
+    // The person pushes the base the pull request needs — their act, not
+    // Continuity's — and then continues the Run that dangled.
+    mustRun('git', ['push', '--quiet', 'origin', 'HEAD:refs/heads/a-base-the-provider-lacks'], {
+      cwd: copy,
+    });
+    const pushesBeforeSettling = provider
+      .requests()
+      .filter((entry) => entry.git && entry.method === 'POST').length;
+    const settled = cli(['run', 'start', '--resume', halfRunId, '--format', 'json'], {
+      env: publishEnv,
+    });
+    const settledResult = settled.stdout ? JSON.parse(settled.stdout) : {};
+    const settledFacts = settledResult.publication ?? {};
+    check(
+      'continuing the half-failed Run settles it at exit 0, as a NEW Run naming it',
+      settled.status === 0 && settledResult.run?.resumes_run_id === halfRunId,
+      `exit ${settled.status}: ${settled.stderr.trim().slice(0, 200)}`,
+    );
+    // **The candidate survived the loss of the workspace.** The Run that made it
+    // disposed its own clone before it returned, and the consumer repository has
+    // never held that commit — so the only place it could have come from is the
+    // durable artifact, restored through the product's own port.
+    const restoredStep = (settledResult.steps ?? []).find((step) => step.executor === 'delegation');
+    check(
+      'its delegation step was RESTORED from the artifact, and no worker was invoked',
+      restoredStep?.replayed_from?.run_id === halfRunId &&
+        (restoredStep?.action ?? '').includes('No worker was invoked') &&
+        settledFacts.intent?.commit === halfFacts.intent?.commit,
+      JSON.stringify({
+        replayed: restoredStep?.replayed_from,
+        commit: settledFacts.intent?.commit,
+      }),
+    );
+    check(
+      'it inherited the origin Run’s candidate ref rather than minting its own',
+      settledFacts.intent?.ref === `refs/heads/continuity/candidate/${halfRunId}` &&
+        settledFacts.intent?.ref !== `refs/heads/continuity/candidate/${settledResult.run?.run_id}`,
+      settledFacts.intent?.ref,
+    );
+    check(
+      'it observed the branch it left and pushed nothing: only the pull request was opened',
+      settledFacts.observed?.already_held?.branch === 'matching' &&
+        settledFacts.observed?.already_held?.pull_request === 'absent' &&
+        settledFacts.act?.push?.attempted === false &&
+        settledFacts.act?.pull_request?.attempted === true &&
+        // One more branch than before, and it is the base a **person** pushed:
+        // the continuation added none. And not one git write of Continuity's
+        // own — the restore reads the local repository and the artifact, and
+        // never the provider.
+        provider.branches(PUBLISH_CONTAINER).length === branchesBeforeSettling + 1 &&
+        provider.requests().filter((entry) => entry.git && entry.method === 'POST').length ===
+          pushesBeforeSettling,
+      JSON.stringify(settledFacts.observed?.already_held ?? {}),
+    );
+    check(
+      'every Check ran again in this Run, and the Case completes on ITS results',
+      (settledResult.steps ?? []).filter((step) => step.executor === 'check').length >= 1 &&
+        (settledResult.steps ?? [])
+          .filter((step) => step.executor === 'check')
+          .every((step) => step.replayed_from === undefined) &&
+        events().some(
+          (event) => event.type === 'case.completed' && event.data.case_id === halfCase,
+        ),
+      `verification ${settledResult.verification}`,
     );
 
     // ── 9. A second Run publishes a second branch and never touches the first.
@@ -3596,7 +3688,11 @@ async function runCandidateScenario(tarball) {
     check(
       'the provider holds nothing Continuity did not create in its own namespace',
       branches.every(
-        (ref) => ref === 'refs/heads/main' || ref.startsWith('refs/heads/continuity/candidate/'),
+        (ref) =>
+          // The two a person pushed, and Continuity's own reserved namespace.
+          ref === 'refs/heads/main' ||
+          ref === 'refs/heads/a-base-the-provider-lacks' ||
+          ref.startsWith('refs/heads/continuity/candidate/'),
       ),
       branches.join(', '),
     );
@@ -5045,10 +5141,17 @@ async function runContinuedAttemptScenario(tarball) {
       'json',
     ]);
     const delegatedRunId = JSON.parse(delegated.stdout).run.run_id;
+    // Until 2026-07-31 this refused because "the standalone clone is destroyed
+    // when the Run ends". ADR-0048 D-D moved the fact the refusal is about, from
+    // the definition to the record: this Procedure declares no publish step, so
+    // no durable artifact is ever made for it (ADR-0046 D-I), so there is still
+    // nothing to restore — and the refusal now says the reason that is actually
+    // true of it. A delegated Run that *does* publish is continued, and scenario
+    // o proves that end to end.
     refusal(
-      'refusal 3 — a Procedure that delegates cannot be continued, and the reason is the clone',
+      'refusal 3 — a delegated Run whose record names no candidate cannot be continued',
       ['run', 'start', '--resume', delegatedRunId],
-      ['delegation step', 'standalone clone', 'destroyed when the Run ends'],
+      ['no durable candidate', 'declares a publish step', 'delegated work is redone'],
     );
 
     // ── 7. A Run that recorded an answer and then failed for a reason. It has

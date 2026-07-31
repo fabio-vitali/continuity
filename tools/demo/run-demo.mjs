@@ -3738,9 +3738,9 @@ async function playScenarioU(tarball) {
 
     say(
       wrap(
-        'And here is what it will not do. A recipe that hands work to a coding agent cannot be ' +
-          'continued at all, and Continuity says so by name rather than doing something ' +
-          'approximate:',
+        'And here is what it will not do. This recipe hands work to a coding agent and publishes ' +
+          'nothing, so nothing the agent produced was kept — and Continuity says so by name ' +
+          'rather than doing something approximate:',
         '  ',
       ),
     );
@@ -3750,11 +3750,23 @@ async function playScenarioU(tarball) {
     say(
       wrap(
         'The agent worked in a throwaway copy of the project, and that copy was deleted when the ' +
-          'run ended. Nothing written down can rebuild it, so a "continuation" would have to do ' +
-          'the whole thing again — which is starting over under a nicer word. Publishing is ' +
-          'refused for a harder reason still: it is an effect on somebody else’s server, under a ' +
-          'permission a person gave once, and nothing in the record can say whether continuing ' +
-          'would spend it twice.',
+          'run ended. Continuity keeps that work as a small file of its own — but only for a ' +
+          'recipe that goes on to publish it, because that is the only case where the work has ' +
+          'somewhere to go. This one does not, so there is nothing to rebuild from and a ' +
+          '"continuation" would have to do the whole thing again, which is starting over under a ' +
+          'nicer word.',
+        '  ',
+      ),
+    );
+    say();
+    say(
+      wrap(
+        'Where the file IS kept, the answer is the opposite one. Continuing rebuilds exactly the ' +
+          'work the first run produced — the same commit, from the file rather than from the ' +
+          'agent — re-runs every command and every check against it, and if the first run pushed ' +
+          'a branch and could not open the pull request, it opens that one pull request instead ' +
+          'of pushing a second branch. One permission, one branch, whatever happens to the ' +
+          'process in between.',
         '  ',
       ),
     );
@@ -3788,10 +3800,10 @@ async function playScenarioU(tarball) {
       JSON.parse(cli(['inspect', 'run', killed.run_id]).stdout).execution === 'interrupted',
     );
     expect(
-      'scenario U refuses to continue a run that handed work to an agent, by name',
+      'scenario U refuses to continue a delegated run whose record kept nothing, by name',
       refusedDelegation.status === 2 &&
-        refusedDelegation.stderr.includes('standalone clone') &&
-        refusedDelegation.stderr.includes('delegation step'),
+        refusedDelegation.stderr.includes('no durable candidate') &&
+        refusedDelegation.stderr.includes('declares a publish step'),
     );
     expect(
       'scenario U wrote nothing outside .continuity/',

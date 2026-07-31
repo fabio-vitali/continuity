@@ -532,6 +532,12 @@ export async function startRunCommand(
           summary: message,
           procedureProvenance: procedure.definition.provenance,
           ...(diffCapturedTo === undefined ? {} : { diffCapturedTo }),
+          // What the arm did, when it acted before the Run failed. The record
+          // already carries it on the step's own event, which stays the
+          // authoritative copy; a readout that dropped it would tell a person
+          // their Run failed and not what it did to somebody else's server
+          // first — which is exactly the state `publication-unsettled` names.
+          ...(publication === null ? {} : { publication }),
         };
       });
 
