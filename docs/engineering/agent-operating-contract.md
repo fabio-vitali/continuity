@@ -265,11 +265,11 @@ recommended next operation.
 
 ---
 
-## Current phase: Runtime increment 31 — the loop moves onto the record
+## Current phase: Runtime increment 32 — the arc opens: typed inspection, then the acceptance surface
 
 **Replaced wholesale when a human opens the next phase.**
 
-**Phase decision record: ADR-0054.** That line is machine-read: the self-hosting
+**Phase decision record: ADR-0055.** That line is machine-read: the self-hosting
 facts resolve the ADR that records this phase from it, and require that ADR to be
 present, at status `Proposed`, to name the increment this heading names, to be the
 **newest** ADR in `docs/decisions/`, and to have a row in the active index. It
@@ -278,52 +278,67 @@ opens the next phase moves this line with the heading, or the lane goes red.
 
 ### What this increment is
 
-**The self-hosted loop begins, on the owner's decision of 2026-08-01** — his own
-words: _"let's start with self-hosted loop, we'll complete the Studio with
-Continuity feature."_ The consolidation program is accepted, the agreed vision
-(Flow 1 end to end, a Studio that acts, the automation) has happened, and the
-loop's own Endgame says the two-session scaffolding retires piece by piece in
-favour of the product. Increment 31 is the first piece moving: the increment's
-ask enters as a **Signal** on this repository's record, its design brief becomes
-an accepted digest-pinned **Brief**, its **Case** opens from the ask, and its
-verification and closing claims are carried by an explicitly approved **Run**
-whose inference answer arrives through `agent submit` — after that command's
-named correctness gap (`submitAgentAnswer` outside `withWriteSession`, ADR-0053
-D-F) is closed fail-first. The acts go through the packed public artifact,
-which is ADR-0006 §2's own requirement for self-hosting. The full design record
-is **ADR-0054**; the implementation handoff is
-`~/continuity-handoffs/inc31-implement.md`.
+**The Studio-completion arc's first increment**, toward the owner's recorded
+target — every act except the publish grant (ADR-0054 D-A, D-E) — travelling
+through Continuity as every arc increment does: its ask a Signal, its design
+outcomes an accepted Brief, its Case opened from the ask, its verification and
+closing claims a Run, all through the packed artifact. Two halves, in a bound
+order:
 
-**What comes after is recorded, not started**: the Studio-completion arc is the
-self-hosted loop's first workload (increments 32 onward), toward the owner's
-selected target — every act except the publish grant. Nothing of it is admitted
-in this increment; each act enters through its own increment's design session
-with its recorded trigger quoted in full (ADR-0054 D-E). Delegated
-implementation work on this repository has a **landing path the product
-already owns** — a candidate branch and a pull request on `origin` — and the
-owner opened it on 2026-08-01, standing (ADR-0054 D-D): the two product
-writes, each behind a per-Case Decision, the merge his. **Increment 31 does
-not use it** — this increment performs no provider write — and the first
-delegated, publishing Run here is scoped by increment 32's design session.
+1. **The typing job first** (ADR-0053 D-F item 1, `C11`'s recipe):
+   `inspectSignal` and `inspectCase` stop returning `Record<string, unknown>`.
+   Two public contracts are **born** — `signal-inspection` and
+   `case-inspection`, versioned from birth at `0.1.0`, joining
+   `RECORD_SCHEMAS` — and the 44 defaulting accessor reads in
+   `application/studio.ts` become field accesses the type checker judges:
+   zero remain. This lands and goes green **before any acceptance-surface
+   checkpoint begins**, so no new surface ever adds a defaulting accessor
+   site over these documents (ADR-0054 D-F item 5).
+2. **Then the arc's first admitted acts**: accepting a **Procedure**, a
+   **Brief** or a **Profile**, and **opening a Case**, from the served page —
+   through the same application commands the CLI calls. The acceptance
+   trigger is fired by the owner's selection of 2026-08-01 and quoted in
+   full, observation first, in ADR-0055 D-C; Case opening was never cut with
+   a trigger and enters on the same recorded decision. The binding rule is
+   ADR-0055 D-D: **the record proposes, the page echoes, the server
+   re-derives** — the page constructs no domain payload (guard 15's line,
+   now over five acts), and no request value is ever joined to a path.
 
-**The drift controls of 2026-08-01 apply** (development-loop.md §"Standing
-decisions" 5): the correction slot under its four bounds, the apparatus-cost
-line in the closing report, the recorded retirement path, and the first
-scheduled wide look at increment 40's design session — not here.
+**Not admitted, each trigger unmoved** (ADR-0055 D-C): Run start ("the
+increment in which a resident process exists"), the publish grant ("entry 11's
+authentication story gaining a factor the OS user boundary does not already
+provide"), Signal recording (cut structurally), live updates of any kind, and
+entry 11's machinery half. The candidate-identity sentence (ADR-0050 D-C)
+stays queued for Run start's increment (ADR-0055 D-G).
+
+**The landing path is open and deliberately not used here** (ADR-0055 D-F):
+this increment is carried by the implementation session directly, and the
+first delegated, publishing Run on this repository is scoped by the
+increment-33 design session, with the base-branch gap named for it.
+
+**The drift controls apply** (development-loop.md §"Standing decisions" 5):
+the correction slot under its four bounds, the apparatus-cost line in the
+closing report, the recorded retirement path, and the first scheduled wide
+look at increment 40's design session — not here.
+
+The full design record is **ADR-0055**; the implementation handoff is
+`~/continuity-handoffs/inc32-implement.md`.
 
 ### Authorized in this phase
 
-- **the increment-31 implementation session**, under the two-session loop, per
-  `~/continuity-handoffs/inc31-implement.md`: the `submitAgentAnswer` fix with
-  its fail-first proof; the project Procedure's next version and the increment
-  Brief, accepted on the record; the increment-31 Signal, Case, and Run as
-  deliberate real acts through the packed artifact; the committed records those
-  acts produce;
+- **the increment-32 implementation session**, under the two-session loop, per
+  `~/continuity-handoffs/inc32-implement.md`: the two inspection contracts and
+  the typed queries with their fail-first proofs; the proposal derivations and
+  the four served acts under ADR-0055 D-D's bounds; guard 16's deliberate
+  narrowing with its positive control and negative fixture; the increment-32
+  Signal, Brief, Case, and Run as deliberate real acts through the packed
+  artifact, performed from the served page where the record honestly proposes
+  them; the committed records those acts produce;
 - **the correction slot** (development-loop.md §"Standing decisions" 5.2), under
   its four bounds, reported under its own heading;
 - **reading, reviewing and reporting**: reproducing any measurement, re-running
   any lane;
-- **local commits only**, on `runtime/increment-31-self-hosted-loop`.
+- **local commits only**, on `runtime/increment-32-studio-arc-opens`.
 
 ### Not authorized in this phase
 
@@ -335,11 +350,16 @@ scheduled wide look at increment 40's design session — not here.
 - **this repository is not pushed.** Its branch keeps no upstream and no tag at
   its head, and a self-hosting fact checks it;
 - **no unattended schedule.** None is armed; none is armed here;
-- **no contract version move.** None is expected; a needed one is a design-level
+- **no contract version move beyond the two births ADR-0055 D-B names** —
+  `signal-inspection` `0.1.0` and `case-inspection` `0.1.0`. The envelope stays
+  `0.11.0`, the run explanation `0.6.0`; a third move is a design-level
   conflict and the session stops;
+- **Nestfolio is not touched.** This increment names no modification scope
+  there, so outside one the repository is read-only evidence;
 - **nothing further admitted from the deferral ledger, nothing removed from it,
-  and no trigger's wording rewritten** — the Studio-arc destination is recorded
-  in ADR-0054 D-E and stays recorded, not admitted;
+  and no trigger's wording rewritten** — the acts this increment admits enter
+  through ADR-0055 D-C with their triggers quoted, and everything else keeps
+  its own;
 - **no ADR rewritten.** ADRs are appended to with dated notes; status lives in
   [`../decisions/README.md`](../decisions/README.md);
 - **no assertion deleted and no proof weakened.** Assertion counts are
@@ -364,14 +384,16 @@ runs exactly the test files that manifest gives it (ADR-0052).
 5. `pnpm build`
 6. `pnpm lane:1-product` — product correctness
 7. `pnpm lane:2-contracts` — public contract compatibility and historical
-   decoding; **`pnpm contracts:check` is its first step and reports no version
-   move** unless the session's ADR says which one and why
+   decoding; **`pnpm contracts:check` is its first step and reports exactly the
+   two births ADR-0055 D-B names** — `signal-inspection` `0.1.0` and
+   `case-inspection` `0.1.0` — and no other move
 8. `pnpm lane:3-faults` — deterministic concurrency and crash behaviour; its
    membership is the consolidation program's §6 matrices, one owner per matrix
 9. `pnpm lane:4-consumer` — packed-consumer behaviour; `pnpm test:consumer`
    assertion count **non-decreasing**, and `pnpm test:runner-arc` seven branches
 10. `pnpm lane:5-studio` — Studio and browser; the file-mode Playwright config
-    still has **no `webServer`**
+    still has **no `webServer`**, and the file-mode page still has **no form
+    for any act the served mode offers**
 11. `pnpm lane:6-self-host` — self-host record integrity; **eleven self-hosting
     facts**, which is the number of completion conditions the latest committed
     increment Case declares, and every one of its named assertions is one this
@@ -403,13 +425,15 @@ outside `.continuity/` is uncommitted when the lane runs.
 
 State this plainly in every report.
 
-**This increment exercises invariants 1 through 6**, through real acts on this
-repository's own record: a Case opened from a Signal that gains no authority
-(1, 3), transitions only through the engine under write sessions (2), a human
-Decision before the Run (4), one Run bound to exact versions (5), and
-completion through declared Checks over recorded evidence (6). **Invariant 8**
-is exercised only if the Procedure's next version proves to need a Profile
-change; the closing report says which way it went.
+**This increment exercises invariant 4 in a form it has never been exercised
+in**: the human floor's Decisions — for a Procedure, a Brief, a Profile, and a
+Case — may each now be recorded from a second surface, and the floor does not
+move. **Invariant 2** is exercised structurally on every new endpoint: the
+surface gains four acts and no authority, echoing only what the record
+proposed. **Invariants 1, 3, 5 and 6** are exercised through the increment's
+own paperwork Run, exactly as increment 31 exercised them. **Invariant 8** is
+exercised only if a Profile change proves needed; the closing report says
+which way it went.
 
 **Invariant 7 is still never demonstrated.** No producer of feedback Signals
 exists, deferral entry 19's trigger has not fired, and it is not
@@ -421,7 +445,7 @@ The design is recorded and the implementation session owns every repository
 mutation from here:
 
 ```text
-Run ~/continuity-handoffs/inc31-implement.md
+Run ~/continuity-handoffs/inc32-implement.md
 ```
 
 The same line is safe to paste again if a session dies; the handoff carries the
