@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 
 import { CONTINUITY_GITIGNORE, type ContinuityPaths } from './paths.js';
 
@@ -54,4 +54,19 @@ export async function readConsumerFile(path: string): Promise<string | null> {
  */
 export async function writeConsumerFile(path: string, content: string): Promise<void> {
   await writeFile(path, content, 'utf8');
+}
+
+/**
+ * The file names in a consumer-owned directory, sorted, or `[]` when the
+ * directory does not exist — a project need not carry one, and an absence is a
+ * fact rather than a failure. Names only, never paths: the caller joins each
+ * to the directory it asked about, and nothing else is ever joined to one.
+ */
+export async function listConsumerFiles(dir: string): Promise<readonly string[]> {
+  try {
+    return (await readdir(dir)).sort();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    throw error;
+  }
 }

@@ -472,7 +472,14 @@ export function createStudioHandler(options: StudioHandlerOptions): StudioHandle
     message: string,
   ): Promise<StudioResponse> {
     options.print(`Refused — ${message.split('\n')[0] ?? message}`);
-    return page(servedSurface({ case_id: caseId === '' ? null : caseId, field, message }));
+    return page(
+      servedSurface({
+        case_id: caseId === '' ? null : caseId,
+        proposal_ref: null,
+        field,
+        message,
+      }),
+    );
   }
 
   return {

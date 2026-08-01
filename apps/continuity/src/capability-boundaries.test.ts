@@ -36,12 +36,18 @@ function servedReach(ports: ServedSurface): string {
   void ports.models;
   // @ts-expect-error - C10: the served surface accepts no submitted answer
   void ports.submissions;
-  // @ts-expect-error - C10: the served surface scans no project
-  void ports.scanner;
-  // The positive control: the one act this surface may send needs the target a
-  // grant names, and the record it renders needs the ledger.
+  // The scanner joined the read surface in increment 32 (ADR-0055 D-D clause
+  // 1): the pending Profile proposal is derived by the same deterministic
+  // rescan the CLI previews. A scan is a reading, and the port has no write —
+  // so this line is a positive control now, where until increment 32 it was a
+  // negative fixture.
+  void ports.scanner.scan;
+  // The positive control: the acts this surface may send need the target a
+  // grant names, the record it renders needs the ledger, and the proposals it
+  // echoes need the committed-artefact listings.
   return typeof ports.publication.resolveTarget === 'function' &&
-    typeof ports.ledger.read === 'function'
+    typeof ports.ledger.read === 'function' &&
+    typeof ports.artifacts.listProcedures === 'function'
     ? 'reads'
     : 'unreachable';
 }

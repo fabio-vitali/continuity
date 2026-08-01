@@ -294,6 +294,7 @@ describe('rule 13 — a control names the act it records, never the judgment it 
       ...SERVED,
       refusal: {
         case_id: caseId,
+        proposal_ref: null,
         field: 'reason_code',
         message: 'Unknown Decision reason code "looks-good".',
       },

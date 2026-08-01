@@ -1,4 +1,4 @@
-import { relative } from 'node:path';
+import { join, relative } from 'node:path';
 
 import type { CapturePolicy } from '@continuity/contracts/runtime';
 import {
@@ -21,6 +21,7 @@ import {
   GitSourceRevisionReader,
   OfficialCheckEvaluators,
   OfficialDefinitionSource,
+  ProjectArtifactSource,
   ProjectBriefSource,
   ProjectDefinitionSource,
   RecordedAnswerSource,
@@ -34,6 +35,7 @@ import {
   FileLock,
   JsonlLedger,
   JsonProfileStore,
+  listConsumerFiles,
   projectBriefFile,
   projectProcedureFile,
   readConsumerFile,
@@ -118,6 +120,21 @@ export function compose(options: CompositionOptions): Composition {
     acceptedBriefs: async () => project(await ledger.read()).acceptedBriefs,
   });
 
+  // The committed artefacts the record may propose acts over (ADR-0055 D-D).
+  // Names come from the directory listing and are joined only to the directory
+  // they were listed from; nothing here ever joins a request value to a path.
+  const casesDir = join(paths.continuityDir, 'cases');
+  const artifacts = new ProjectArtifactSource({
+    official,
+    sha256: (input) => digest.sha256(input),
+    listProcedureFiles: () => listConsumerFiles(paths.proceduresDir),
+    readProcedureFile: (name) => readConsumerFile(join(paths.proceduresDir, name)),
+    listBriefFiles: () => listConsumerFiles(paths.briefsDir),
+    readBriefFile: (name) => readConsumerFile(join(paths.briefsDir, name)),
+    listCaseProposalFiles: () => listConsumerFiles(casesDir),
+    readCaseProposalFile: (name) => readConsumerFile(join(casesDir, name)),
+  });
+
   const readAnswersDocument = () => readConsumerFile(paths.recordedAnswersFile);
 
   // The one place the product reads the provider credential. It is handed to
@@ -171,6 +188,7 @@ export function compose(options: CompositionOptions): Composition {
     scanner: new DeterministicProjectScanner({ root: options.projectRoot }),
     definitions,
     briefs,
+    artifacts,
     commands: new ChildProcessCommandRunner({ cwd: options.projectRoot, env: options.env }),
     // The delegated workspace: a standalone clone this product makes in
     // temporary space and destroys, plus the two bounded read-only questions it

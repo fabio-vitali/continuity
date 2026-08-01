@@ -81,6 +81,7 @@ export {
   type AcceptedProcedureRecord,
   type ProjectDefinitionSourceOptions,
 } from './project-definitions.js';
+export { ProjectArtifactSource, type ProjectArtifactSourceOptions } from './project-artifacts.js';
 export {
   RecordedAnswerSource,
   RECORDED_ANSWERS_FILE,

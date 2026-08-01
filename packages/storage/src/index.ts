@@ -36,6 +36,7 @@ export {
 export { JsonProfileStore } from './profile.js';
 export {
   initializeWorkspace,
+  listConsumerFiles,
   readConsumerFile,
   writeConsumerFile,
   type WorkspaceInitialization,

@@ -1,12 +1,17 @@
 import type {
   CapturePolicy,
   CaseInspection,
+  CommandSpec,
   DecodedRunExplanation,
   ProcedureDefinition,
+  ProjectFact,
   ProjectProfile,
+  ProjectProfileProposal,
   SignalInspection,
   StudioActKind,
+  StudioBriefProposal,
   StudioCase,
+  StudioCaseProposal,
   StudioCheck,
   StudioCommand,
   StudioCompletionCondition,
@@ -16,8 +21,12 @@ import type {
   StudioFact,
   StudioFailure,
   StudioNextCommand,
+  StudioOpenSignal,
   StudioProcedure,
+  StudioProcedureProposal,
+  StudioProfileProposal,
   StudioProject,
+  StudioProposals,
   StudioPublishFacts,
   StudioPublishGrant,
   StudioRun,
@@ -28,10 +37,20 @@ import type {
   StudioStepExecution,
   StudioTimelineEntry,
 } from '@continuity/contracts/runtime';
+import { canonicalJson, toRecord } from '@continuity/contracts/runtime';
 
 import { DECISION_REASON_CODES, type DecisionReasonCode } from './context.js';
 import type { QueryPorts } from '../capabilities.js';
+import type {
+  ApplicationPorts,
+  CommittedBriefArtifact,
+  CommittedCaseProposalArtifact,
+  CommittedProcedureArtifact,
+} from '../ports.js';
 import { renderDelegationDetails, renderPublicationRows } from '../explanation-text.js';
+import { summarizeProfileDiff } from '../profile-diff.js';
+import { rescanPreview } from './onboarding.js';
+import { reviewedArtifactKey } from '../reviewed-artifact.js';
 import { withReadSession, type ReadSession } from './read-session.js';
 import { resumeReadiness, type ResumeReadiness } from './resume-plan.js';
 import {
@@ -178,9 +197,9 @@ const DECISION_REASON_MEANINGS: Readonly<Record<DecisionReasonCode, string>> = {
 };
 
 const AWAITING_NOTE =
-  'Derived from the record: how many Cases and Runs name an act that is a person’s. It is a ' +
-  'count over the two views below, not a place of its own, and nothing here chooses what to do ' +
-  'about any of it.';
+  'Derived from the record and the project’s own tree: how many things here name an act that is ' +
+  'a person’s. It is a count over the lines the views below print, not a place of its own, and ' +
+  'nothing here chooses what to do about any of it.';
 
 /**
  * Rule 14 (ADR-0033 D-K, D-F): why a line is printed rather than offered.
@@ -204,6 +223,48 @@ const RUN_START_PRINTED_ONLY_NOTE =
   'This line is printed, never offered as a control. This surface records a judgment; it does ' +
   'not perform work, and it does not authorise an effect outside this machine. A Run is begun at ' +
   'a terminal.';
+
+// ---------------------------------------------- what the record proposes --
+
+/**
+ * The sentences the four proposal derivations carry (ADR-0055 D-D clause 1).
+ * Written here, once, for the same reason every other sentence is: the
+ * qualifications travel with the data, and a renderer cannot drop one by
+ * forgetting it. Rules 13 and 14 govern them; rule 18 governs the Profile's.
+ */
+const PROCEDURE_PROPOSAL_NOTE =
+  'Accepting records the human-floor Decision and pins the digest of exactly these bytes; the ' +
+  'definition loads only while the file still matches what was reviewed. The reason code is ' +
+  'yours to choose from the four the CLI lists.';
+
+const BRIEF_PROPOSAL_NOTE =
+  'Accepting records that a person read these exact bytes, and pins their digest. A Brief is ' +
+  'the only free text a delegated worker is given, and it grants no authority — the declared ' +
+  'Checks decide what a delegated Run proves. The reason code is yours to choose from the four ' +
+  'the CLI lists.';
+
+const PROFILE_PROPOSAL_NOTE =
+  'Accepting records a new Profile version whose event supersedes the accepted one by id — ' +
+  'never a rewrite, and the earlier acceptance stays in the ledger. This surface accepts the ' +
+  'proposal as proposed: choosing a test script, binding a command and reviewing command bounds ' +
+  'stay work at a terminal. The reason code is yours to choose from the four the CLI lists.';
+
+/** Rule 18: which register moved, and what accepting it does. */
+const PROFILE_REGISTER_NOTE =
+  'A changed fact changes the record and does not change what Continuity runs. A changed ' +
+  'binding changes what every accepted Procedure naming it will execute at the next Run, and ' +
+  'no Procedure is re-accepted.';
+
+const CASE_PROPOSAL_NOTE =
+  'Opening copies the proposal into the ledger and records no Decision — opening is ' +
+  'authorship, not acceptance, and the opened Case awaits its own acceptance like every other. ' +
+  'The Signal the Case answers is yours to choose from the record’s open Signals; the line ' +
+  'names the oldest.';
+
+const CASE_PROPOSAL_NO_SIGNAL_NOTE =
+  'Opening a Case names the Signal it answers, and this record holds no open Signal — every ' +
+  'recorded Signal is already named by a Case. Submit the ask as a Signal first; this line is ' +
+  'a template, not a command to copy.';
 
 // ------------------------------------------------------------- the composer --
 
@@ -242,6 +303,32 @@ export interface StudioSnapshotInputs {
    * the command run the same code, so it cannot.
    */
   readonly resumeReadiness: ReadonlyMap<string, ResumeReadiness>;
+  /**
+   * The committed artefacts the record may propose acts over (ADR-0055 D-D
+   * clause 1), read from the project's own tree behind the artifacts port.
+   */
+  readonly committedProcedures: readonly CommittedProcedureArtifact[];
+  readonly committedBriefs: readonly CommittedBriefArtifact[];
+  readonly committedCaseProposals: readonly CommittedCaseProposalArtifact[];
+  /**
+   * The pending Profile proposal the deterministic rescan derives, or `null`
+   * when the rescan proposes no change — and `null` too when the accepted
+   * bound script no longer resolves, because a preview with no proposal is
+   * drift a person resolves at a terminal, not an act this record proposes.
+   */
+  readonly profileRescan: StudioProfileRescanInput | null;
+  /** `id@version` keys the ledger has accepted, so a proposal never re-proposes one. */
+  readonly acceptedProcedureKeys: readonly string[];
+  readonly acceptedBriefKeys: readonly string[];
+}
+
+/** What the rescan preview derived, reduced to what the composer needs. */
+export interface StudioProfileRescanInput {
+  readonly proposal: ProjectProfileProposal;
+  /** Digest of the proposed document — the identity an act echoes. */
+  readonly proposalDigest: string;
+  /** The same summary an acceptance Decision would record. */
+  readonly changeSummary: string;
 }
 
 /**
@@ -297,13 +384,19 @@ export function composeStudioSnapshot(inputs: StudioSnapshotInputs): StudioSnaps
     return [composeCase(listed, inspected, runsByCase.get(listed.caseId))];
   });
 
-  // One derived fact, from the derivation the views already use (D-L). A
-  // surface that can act must not hide what it can act on; making it a
-  // destination would be the first step of the catalog's information
-  // architecture, and that stays cut with its trigger unchanged.
+  const proposals = composeProposals(inputs);
+
+  // One derived fact, from the derivation the views already use (D-L,
+  // ADR-0055 D-D). A surface that can act must not hide what it can act on;
+  // making it a destination would be the first step of the catalog's
+  // information architecture, and that stays cut with its trigger unchanged.
   const awaitingCount =
     cases.filter((entry) => entry.next_command !== null).length +
-    runs.filter((run) => run.next_command !== null).length;
+    runs.filter((run) => run.next_command !== null).length +
+    proposals.procedures.length +
+    proposals.briefs.length +
+    (proposals.profile === null ? 0 : 1) +
+    proposals.cases.length;
 
   return {
     snapshot: {
@@ -334,7 +427,186 @@ export function composeStudioSnapshot(inputs: StudioSnapshotInputs): StudioSnaps
     }),
     cases,
     runs,
+    proposals,
   };
+}
+
+// ------------------------------------------------ the proposal derivations --
+
+/**
+ * The record proposes (ADR-0055 D-D clause 1): four derivations, each reading
+ * a file a person committed or a record the runtime wrote, deterministically.
+ * No derivation invents work. An artefact the ledger has already accepted is
+ * not proposed again — a supersession is never a proposal — and a committed
+ * Case proposal the ledger has already opened proposes nothing.
+ */
+function composeProposals(inputs: StudioSnapshotInputs): StudioProposals {
+  const acceptedProcedures = new Set(inputs.acceptedProcedureKeys);
+  const acceptedBriefs = new Set(inputs.acceptedBriefKeys);
+
+  const procedures: StudioProcedureProposal[] = inputs.committedProcedures
+    .filter(
+      (artifact) =>
+        !acceptedProcedures.has(
+          reviewedArtifactKey(artifact.definition.procedureId, artifact.definition.version),
+        ),
+    )
+    .map((artifact) => ({
+      id: artifact.definition.procedureId,
+      version: artifact.definition.version,
+      digest: artifact.digest,
+      location: artifact.location,
+      title: artifact.definition.title,
+      mutating: artifact.definition.mutating,
+      steps: artifact.definition.steps.map((step) => ({
+        step_id: step.stepId,
+        title: step.title,
+        executor: step.executor,
+        check_ref: step.executor === 'check' ? `${step.checkId}@${step.checkVersion}` : null,
+      })),
+      next_command: {
+        what:
+          `This project commits Procedure ${artifact.definition.procedureId}@` +
+          `${artifact.definition.version} and the ledger records no acceptance of it. It does ` +
+          'not load until a person accepts it.',
+        command: `continuity procedure accept ${artifact.location} --reason reviewed-and-accepted`,
+        complete: true,
+        note: PROCEDURE_PROPOSAL_NOTE,
+        act: 'procedure-acceptance',
+        printed_only_note: null,
+      },
+    }));
+
+  const briefs: StudioBriefProposal[] = inputs.committedBriefs
+    .filter(
+      (artifact) => !acceptedBriefs.has(reviewedArtifactKey(artifact.briefId, artifact.version)),
+    )
+    .map((artifact) => ({
+      id: artifact.briefId,
+      version: artifact.version,
+      digest: artifact.digest,
+      bytes: artifact.bytes,
+      location: artifact.location,
+      text: artifact.text,
+      next_command: {
+        what:
+          `This project commits Brief ${artifact.briefId}@${artifact.version} and the ledger ` +
+          'records no acceptance of it. A delegation step does not load it until a person ' +
+          'accepts it.',
+        command: `continuity brief accept ${artifact.location} --reason reviewed-and-accepted`,
+        complete: true,
+        note: BRIEF_PROPOSAL_NOTE,
+        act: 'brief-acceptance',
+        printed_only_note: null,
+      },
+    }));
+
+  const profile: StudioProfileProposal | null = inputs.profileRescan
+    ? {
+        proposal_digest: inputs.profileRescan.proposalDigest,
+        change_summary: inputs.profileRescan.changeSummary,
+        register_note: PROFILE_REGISTER_NOTE,
+        facts: composeFacts(inputs.profileRescan.proposal.facts),
+        commands: composeCommands(inputs.profileRescan.proposal.commands),
+        next_command: {
+          what: 'A rescan of this project proposes changes against the accepted Project Profile.',
+          command: 'continuity init --accept --reason reviewed-and-accepted',
+          complete: true,
+          note: PROFILE_PROPOSAL_NOTE,
+          act: 'profile-acceptance',
+          printed_only_note: null,
+        },
+      }
+    : null;
+
+  // The record's own open Signals: recorded, and not yet named by any Case.
+  const answered = new Set(inputs.inspectedCases.flatMap((record) => [...record.signalIds]));
+  const openSignals: StudioOpenSignal[] = inputs.signals
+    .filter((signal) => !answered.has(signal.signalId))
+    .map((signal) => ({
+      signal_id: signal.signalId,
+      summary: signal.summary,
+      received_at: signal.receivedAt,
+    }));
+  const oldestOpen = openSignals[0] ?? null;
+
+  // A committed proposal the ledger has opened is recognised by content: the
+  // proposal is copied into the ledger verbatim at `case.opened`, so a Case
+  // whose title, intended outcome and completion conditions equal the
+  // document's is the document, opened. There is nothing else to compare —
+  // a proposal is deliberately not digest-pinned (ADR-0014).
+  const openedContents = new Set(
+    inputs.inspectedCases.map((record) =>
+      canonicalJson(
+        toRecord({
+          title: record.title,
+          intendedOutcome: record.intendedOutcome,
+          completionConditions: record.completionConditions,
+        }),
+      ),
+    ),
+  );
+  const cases: StudioCaseProposal[] = inputs.committedCaseProposals
+    .filter(
+      (artifact) =>
+        !openedContents.has(
+          canonicalJson(
+            toRecord({
+              title: artifact.proposal.title,
+              intendedOutcome: artifact.proposal.intendedOutcome,
+              completionConditions: artifact.proposal.completionConditions,
+            }),
+          ),
+        ),
+    )
+    .map((artifact) => ({
+      digest: artifact.digest,
+      location: artifact.location,
+      title: artifact.proposal.title,
+      intended_outcome: artifact.proposal.intendedOutcome,
+      completion_conditions: artifact.proposal.completionConditions.map((condition) => ({
+        id: condition.conditionId,
+        statement: condition.statement,
+        check_ids: condition.checks.map((check) => check.checkId),
+      })),
+      next_command: {
+        what: `This project commits a Case proposal — “${artifact.proposal.title}” — that the ledger has not opened.`,
+        command: `continuity case open --from ${artifact.location} --from-signal ${oldestOpen?.signal_id ?? '<signal-id>'}`,
+        // Complete exactly when the record itself holds a Signal the Case
+        // could answer; with none, the line is a template naming what is
+        // missing, and it is never an act (F5, ADR-0033 D-E).
+        complete: oldestOpen !== null,
+        note: oldestOpen === null ? CASE_PROPOSAL_NO_SIGNAL_NOTE : CASE_PROPOSAL_NOTE,
+        act: oldestOpen === null ? null : 'case-opening',
+        printed_only_note: null,
+      },
+    }));
+
+  return { procedures, briefs, profile, cases, open_signals: openSignals };
+}
+
+/** One rendering for a command set, shared by the Profile and its proposal. */
+function composeCommands(commands: Readonly<Record<string, CommandSpec>>): StudioCommand[] {
+  return Object.entries(commands).map(([name, spec]) => ({
+    name,
+    argv: [...spec.argv],
+    timeout_ms: spec.timeoutMs,
+    max_output_bytes: spec.maxOutputBytes,
+    env_allowlist: [...spec.envAllowlist],
+    role: name === 'test' ? 'test' : 'bound',
+  }));
+}
+
+/** One rendering for a fact list, shared by the Profile and its proposal. */
+function composeFacts(facts: readonly ProjectFact[]): StudioFact[] {
+  return facts.map((fact) => ({
+    fact_id: fact.factId,
+    kind: fact.kind,
+    value: fact.value,
+    source: fact.source,
+    confidence: fact.confidence,
+    method: fact.method,
+  }));
 }
 
 function composeProject(
@@ -343,23 +615,8 @@ function composeProject(
   inspectedCases: readonly CaseInspection[],
   acceptedBriefs: readonly ListedBrief[],
 ): StudioProject {
-  const commands: StudioCommand[] = Object.entries(profile.commands).map(([name, spec]) => ({
-    name,
-    argv: [...spec.argv],
-    timeout_ms: spec.timeoutMs,
-    max_output_bytes: spec.maxOutputBytes,
-    env_allowlist: [...spec.envAllowlist],
-    role: name === 'test' ? 'test' : 'bound',
-  }));
-
-  const facts: StudioFact[] = profile.facts.map((fact) => ({
-    fact_id: fact.factId,
-    kind: fact.kind,
-    value: fact.value,
-    source: fact.source,
-    confidence: fact.confidence,
-    method: fact.method,
-  }));
+  const commands = composeCommands(profile.commands);
+  const facts = composeFacts(profile.facts);
 
   // Every Procedure a Run of some Case was bound to, with where its authority
   // came from. `inspectCase` already resolves provenance and the acceptance
@@ -914,9 +1171,37 @@ export interface StudioSnapshotOptions {
  * `event_count` against the transition count the session now carries — is
  * `C04`'s work; this session gives it one reading to be coherent about.
  */
+/**
+ * What the proposal derivations read beyond the session (ADR-0055 D-D clause
+ * 1): the committed artefacts behind the artifacts port, and the deterministic
+ * scanner the rescan preview runs. Both are readings; neither is authority.
+ */
+export type StudioProposalSources = Pick<ApplicationPorts, 'artifacts' | 'scanner'>;
+
+/**
+ * The pending Profile proposal, or `null` when the rescan proposes no change —
+ * derived against the Profile the session already resolved, so no second
+ * replay happens. A preview whose proposal is `null` (the accepted bound
+ * script no longer resolves) is drift a person resolves at a terminal, not an
+ * act this record proposes, and it derives `null` here too.
+ */
+export async function deriveProfileRescan(
+  session: ReadSession,
+  scanner: ApplicationPorts['scanner'],
+): Promise<StudioProfileRescanInput | null> {
+  const preview = await rescanPreview(scanner, session.profile);
+  if (preview.proposal === null || preview.diff === null || !preview.diff.changed) return null;
+  return {
+    proposal: preview.proposal,
+    proposalDigest: session.ports.digest.sha256(canonicalJson(toRecord(preview.proposal))),
+    changeSummary: summarizeProfileDiff(preview.diff),
+  };
+}
+
 export async function buildStudioSnapshot(
   session: ReadSession,
   options: StudioSnapshotOptions,
+  sources: StudioProposalSources,
 ): Promise<StudioSnapshot> {
   const ports = session.ports;
   const profile = session.profile;
@@ -976,6 +1261,15 @@ export async function buildStudioSnapshot(
     );
   }
 
+  // The committed artefacts, read behind the artifacts port; and the pending
+  // Profile proposal, by the same deterministic rescan the CLI previews —
+  // against the Profile this session already resolved, so the snapshot's
+  // one-replay property holds (ADR-0055 D-D clause 1).
+  const committedProcedures = await sources.artifacts.listProcedures();
+  const committedBriefs = await sources.artifacts.listBriefs();
+  const committedCaseProposals = await sources.artifacts.listCaseProposals();
+  const profileRescan = await deriveProfileRescan(session, sources.scanner);
+
   return composeStudioSnapshot({
     generatedAt: ports.clock.now(),
     continuityVersion: options.continuityVersion,
@@ -994,6 +1288,12 @@ export async function buildStudioSnapshot(
     inspectedCases,
     explainedRuns,
     resumeReadiness: readiness,
+    committedProcedures,
+    committedBriefs,
+    committedCaseProposals,
+    profileRescan,
+    acceptedProcedureKeys: [...session.state.acceptedProcedures.keys()],
+    acceptedBriefKeys: [...session.state.acceptedBriefs.keys()],
   });
 }
 
@@ -1010,10 +1310,10 @@ export async function buildStudioSnapshot(
  * a test compares the two documents field for field.
  */
 export async function readStudioSnapshot(
-  ports: QueryPorts,
+  ports: QueryPorts & StudioProposalSources,
   options: StudioSnapshotOptions,
 ): Promise<StudioSnapshot> {
-  return withReadSession(ports, (session) => buildStudioSnapshot(session, options));
+  return withReadSession(ports, (session) => buildStudioSnapshot(session, options, ports));
 }
 
 /**

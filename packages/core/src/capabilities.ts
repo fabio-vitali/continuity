@@ -106,14 +106,18 @@ export type CaseAcceptPorts = CaseOpenPorts & {
 };
 
 /**
- * The whole of what the served Studio surface is handed: one composed read, and
- * one act.
+ * The whole of what the served Studio surface is handed: one composed read —
+ * which since increment 32 includes the proposal derivations' two sources, the
+ * committed-artefact listings and the deterministic scanner (ADR-0055 D-D
+ * clause 1) — and the acts the record may propose.
  *
- * It is deliberately the union of two named surfaces rather than a list of its
- * own, so that "Studio reaches the read service and its existing Case-accept
- * command" is a sentence a reader can check against the type.
+ * It is deliberately a union of named surfaces rather than a list of its own,
+ * so that what Studio reaches is a sentence a reader can check against the
+ * type.
  */
-export type StudioSurfacePorts = QueryPorts & CaseAcceptPorts;
+export type StudioSurfacePorts = QueryPorts &
+  CaseAcceptPorts &
+  Pick<ApplicationPorts, 'artifacts' | 'scanner'>;
 
 /**
  * **The publication coordinator's whole surface, and nothing else in the product

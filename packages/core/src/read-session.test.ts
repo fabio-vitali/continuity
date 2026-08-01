@@ -200,7 +200,7 @@ async function everyReadOnlyQuery(
       projectRoot: SNAPSHOT_OPTIONS.projectRoot,
     }),
   );
-  await withReadSession(ports, (session) => buildStudioSnapshot(session, SNAPSHOT_OPTIONS));
+  await withReadSession(ports, (session) => buildStudioSnapshot(session, SNAPSHOT_OPTIONS, ports));
 }
 
 /** Every read-only query, and the refusal each of them owes. */
@@ -223,7 +223,8 @@ async function everyReadOnlyQueryRefuses(
           projectRoot: SNAPSHOT_OPTIONS.projectRoot,
         }),
       ),
-    () => withReadSession(ports, (session) => buildStudioSnapshot(session, SNAPSHOT_OPTIONS)),
+    () =>
+      withReadSession(ports, (session) => buildStudioSnapshot(session, SNAPSHOT_OPTIONS, ports)),
   ];
   for (const attempt of attempts) {
     const error = await attempt().then(
@@ -264,7 +265,7 @@ describe('C03: a read-only query writes no file and appends no event', () => {
     const { accepted } = await interruptedMaterialization(walked.ports);
 
     const snapshot = await withReadSession(walked.ports, (session) =>
-      buildStudioSnapshot(session, SNAPSHOT_OPTIONS),
+      buildStudioSnapshot(session, SNAPSHOT_OPTIONS, walked.ports),
     );
 
     expect(snapshot.project.profile_id).toBe(accepted.profileId);
@@ -357,7 +358,9 @@ describe('C03: one command constructs exactly one projection', () => {
     const counted = new InstrumentedLedger(walked.ports.ledger);
     const ports: ApplicationPorts = { ...walked.ports, ledger: counted };
 
-    await withReadSession(ports, (session) => buildStudioSnapshot(session, SNAPSHOT_OPTIONS));
+    await withReadSession(ports, (session) =>
+      buildStudioSnapshot(session, SNAPSHOT_OPTIONS, ports),
+    );
 
     expect(counted.reads).toBe(1);
   });
@@ -430,7 +433,7 @@ describe('C03: a command answers from one moment', () => {
         });
 
         // A's session is what it was when it opened, at the end of A's life.
-        const snapshot = await buildStudioSnapshot(commandA, SNAPSHOT_OPTIONS);
+        const snapshot = await buildStudioSnapshot(commandA, SNAPSHOT_OPTIONS, walked.ports);
         return {
           firstSeenAtOpen,
           firstSeenAtClose: snapshot.project.profile_id,
@@ -440,7 +443,7 @@ describe('C03: a command answers from one moment', () => {
     );
 
     const commandB = await withReadSession(walked.ports, (session) =>
-      buildStudioSnapshot(session, SNAPSHOT_OPTIONS),
+      buildStudioSnapshot(session, SNAPSHOT_OPTIONS, walked.ports),
     );
 
     expect(firstSeenAtClose).toBe(firstSeenAtOpen);

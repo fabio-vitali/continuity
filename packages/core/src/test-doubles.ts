@@ -37,6 +37,9 @@ import type {
   CommandOutcome,
   CommandRunnerPort,
   CommandRunOptions,
+  CommittedBriefArtifact,
+  CommittedCaseProposalArtifact,
+  CommittedProcedureArtifact,
   CollectCandidatesRequest,
   DefinitionSourcePort,
   DelegatedWorkspace,
@@ -57,6 +60,7 @@ import type {
   ModelInvocationResult,
   ObservedIssue,
   ProfileStorePort,
+  ProjectArtifactSourcePort,
   ProjectScannerPort,
   ProjectScanOptions,
   ObservedPullRequest,
@@ -1080,6 +1084,42 @@ export class StubPublication implements PublicationPort {
   }
 }
 
+/**
+ * The committed artefacts a test's project tree carries (ADR-0055 D-D). Empty
+ * by default: a project need not commit any. A test that stages one plays the
+ * person who committed the file — the artefacts are consumer-authored in real
+ * life too, and the snapshot a test renders is still produced by the runtime.
+ */
+export class StubArtifacts implements ProjectArtifactSourcePort {
+  readonly #procedures: readonly CommittedProcedureArtifact[];
+  readonly #briefs: readonly CommittedBriefArtifact[];
+  readonly #caseProposals: readonly CommittedCaseProposalArtifact[];
+
+  constructor(
+    options: {
+      readonly procedures?: readonly CommittedProcedureArtifact[];
+      readonly briefs?: readonly CommittedBriefArtifact[];
+      readonly caseProposals?: readonly CommittedCaseProposalArtifact[];
+    } = {},
+  ) {
+    this.#procedures = options.procedures ?? [];
+    this.#briefs = options.briefs ?? [];
+    this.#caseProposals = options.caseProposals ?? [];
+  }
+
+  async listProcedures(): Promise<readonly CommittedProcedureArtifact[]> {
+    return this.#procedures;
+  }
+
+  async listBriefs(): Promise<readonly CommittedBriefArtifact[]> {
+    return this.#briefs;
+  }
+
+  async listCaseProposals(): Promise<readonly CommittedCaseProposalArtifact[]> {
+    return this.#caseProposals;
+  }
+}
+
 export interface TestPortsOverrides {
   readonly ids?: IdGenerator;
   readonly ledger?: LedgerPort;
@@ -1089,6 +1129,7 @@ export interface TestPortsOverrides {
   readonly checks?: CheckEvaluatorPort;
   readonly definitions?: DefinitionSourcePort;
   readonly briefs?: BriefSourcePort;
+  readonly artifacts?: ProjectArtifactSourcePort;
   readonly workspace?: DelegatedWorkspacePort;
   readonly scanner?: ProjectScannerPort;
   readonly clock?: Clock;
@@ -1118,6 +1159,7 @@ export function createTestPorts(overrides: TestPortsOverrides = {}): Application
     scanner: overrides.scanner ?? new StubScanner(),
     definitions: overrides.definitions ?? new StubDefinitions(),
     briefs: overrides.briefs ?? new StubBriefSource(),
+    artifacts: overrides.artifacts ?? new StubArtifacts(),
     workspace: overrides.workspace ?? new StubWorkspace(),
     commands: overrides.commands ?? new StubCommandRunner(),
     checks: overrides.checks ?? new StubCheckEvaluator(),

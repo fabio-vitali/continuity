@@ -1,5 +1,6 @@
 import type {
   AnswerProvenance,
+  CaseProposal,
   CheckDefinition,
   CommandSpec,
   ContinuityAttributeKey,
@@ -390,6 +391,59 @@ export interface ResolvedBrief {
  */
 export interface BriefSourcePort {
   loadBrief(id: string, version: string): Promise<ResolvedBrief>;
+}
+
+/**
+ * A committed project Procedure definition, as it stands in the tree at this
+ * reading. `document` is the parsed file exactly as acceptance would receive
+ * it; `digest` is the canonical digest an acceptance would pin.
+ */
+export interface CommittedProcedureArtifact {
+  readonly definition: ProcedureDefinition;
+  readonly document: unknown;
+  readonly digest: string;
+  /** `.continuity/procedures/<id>.<version>.procedure.json`, for messages and printed lines. */
+  readonly location: string;
+}
+
+/** A committed Brief, identified by its file name as every Brief is. */
+export interface CommittedBriefArtifact {
+  readonly briefId: string;
+  readonly version: string;
+  /** The reviewed Markdown, verbatim — what an acceptance pins the digest of. */
+  readonly text: string;
+  readonly digest: string;
+  readonly bytes: number;
+  readonly location: string;
+}
+
+/** A committed Case proposal document, with the digest of its exact bytes. */
+export interface CommittedCaseProposalArtifact {
+  readonly proposal: CaseProposal;
+  readonly document: unknown;
+  /** Digest of the file's bytes: the identity a surface echoes, never a path. */
+  readonly digest: string;
+  readonly location: string;
+}
+
+/**
+ * The reviewed artefacts a person has committed in the project's own tree
+ * (ADR-0055 D-D clause 1). **Reading these grants nothing**: a committed file
+ * has no authority by presence, and this port exists so the record can
+ * propose the acceptance or opening a person may then perform — through the
+ * same application commands, wherever they sit.
+ *
+ * Each listing returns only artefacts the corresponding acceptance would not
+ * refuse on sight: a file that fails validation is not listed, because a
+ * proposal to perform an act that must refuse is not a proposal. The
+ * acceptance path itself still names every refusal reason — this port never
+ * replaces it, and never loads with any authority a loader's digest rule
+ * confers.
+ */
+export interface ProjectArtifactSourcePort {
+  listProcedures(): Promise<readonly CommittedProcedureArtifact[]>;
+  listBriefs(): Promise<readonly CommittedBriefArtifact[]>;
+  listCaseProposals(): Promise<readonly CommittedCaseProposalArtifact[]>;
 }
 
 /**
@@ -958,6 +1012,8 @@ export interface ApplicationPorts {
   readonly scanner: ProjectScannerPort;
   readonly definitions: DefinitionSourcePort;
   readonly briefs: BriefSourcePort;
+  /** The committed artefacts the record may propose acts over (ADR-0055 D-D). */
+  readonly artifacts: ProjectArtifactSourcePort;
   readonly commands: CommandRunnerPort;
   readonly workspace: DelegatedWorkspacePort;
   readonly checks: CheckEvaluatorPort;

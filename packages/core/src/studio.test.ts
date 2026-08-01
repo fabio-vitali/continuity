@@ -1,15 +1,22 @@
 import type { ProcedureDefinition } from '@continuity/contracts/runtime';
-import { FORBIDDEN_CLAIMS, findForbiddenClaims } from '@continuity/contracts/runtime';
+import {
+  FORBIDDEN_CLAIMS,
+  findForbiddenClaims,
+  toDomain,
+  toRecord,
+} from '@continuity/contracts/runtime';
 import { describe, expect, it } from 'vitest';
 
 import { acceptProjectBrief } from './application/briefs.js';
-import { acceptCaseCommand, openCaseCommand } from './application/cases.js';
+import { acceptCaseCommand, openCaseCommand, openCaseFromProposal } from './application/cases.js';
 import { acceptProfileProposal, proposeProfile } from './application/onboarding.js';
+import { acceptProjectProcedure } from './application/procedures.js';
 import { startRunCommand } from './application/runs.js';
 import { submitSignal } from './application/signals.js';
 import {
   buildStudioSnapshot,
   composeStudioSnapshot,
+  deriveProfileRescan,
   type StudioSnapshotInputs,
 } from './application/studio.js';
 import {
@@ -24,12 +31,20 @@ import {
 import { readState } from './application/context.js';
 import { withReadSession } from './application/read-session.js';
 import { resumeReadiness, type ResumeReadiness } from './application/resume-plan.js';
-import type { ApplicationPorts } from './ports.js';
+import type {
+  ApplicationPorts,
+  CommittedBriefArtifact,
+  CommittedCaseProposalArtifact,
+  CommittedProcedureArtifact,
+} from './ports.js';
 import {
   createTestPorts,
+  PROPOSAL,
   SIGNAL_ENVELOPE,
+  StubArtifacts,
   StubCheckEvaluator,
   StubCommandRunner,
+  StubScanner,
   TEST_ENVELOPE,
   type TestPortsOverrides,
 } from './test-doubles.js';
@@ -119,6 +134,14 @@ async function gather(ports: ApplicationPorts): Promise<StudioSnapshotInputs> {
           }),
         ),
       ),
+      // The committed artefacts and the rescan derivation, exactly as the
+      // query gathers them (ADR-0055 D-D clause 1).
+      committedProcedures: await ports.artifacts.listProcedures(),
+      committedBriefs: await ports.artifacts.listBriefs(),
+      committedCaseProposals: await ports.artifacts.listCaseProposals(),
+      profileRescan: await deriveProfileRescan(session, ports.scanner),
+      acceptedProcedureKeys: [...state.acceptedProcedures.keys()],
+      acceptedBriefKeys: [...state.acceptedBriefs.keys()],
       // What a continuation would carry for each Run, decided by the module the
       // command decides from (ADR-0050 D-H). It reads the projection this
       // session already built and the same definitions port `explainRun` reads
@@ -152,7 +175,7 @@ describe('the Studio snapshot is a reading of the record', () => {
   it('names the real Signals, Cases and Runs the same queries report', async () => {
     const { ports, caseId, signalId, run } = await walkedProject();
     const snapshot = await withReadSession(ports, (session) =>
-      buildStudioSnapshot(session, OPTIONS),
+      buildStudioSnapshot(session, OPTIONS, ports),
     );
 
     expect(snapshot.signals.map((signal) => signal.signal_id)).toEqual([signalId]);
@@ -165,7 +188,7 @@ describe('the Studio snapshot is a reading of the record', () => {
   it('keeps a Run’s two outcomes as two fields, and never fuses them (rule 1)', async () => {
     const { ports } = await walkedProject();
     const snapshot = await withReadSession(ports, (session) =>
-      buildStudioSnapshot(session, OPTIONS),
+      buildStudioSnapshot(session, OPTIONS, ports),
     );
     const run = snapshot.runs[0];
 
@@ -190,7 +213,7 @@ describe('the Studio snapshot is a reading of the record', () => {
       }),
     });
     const snapshot = await withReadSession(ports, (session) =>
-      buildStudioSnapshot(session, OPTIONS),
+      buildStudioSnapshot(session, OPTIONS, ports),
     );
     const entry = snapshot.cases[0];
     const run = snapshot.runs[0];
@@ -208,7 +231,7 @@ describe('the Studio snapshot is a reading of the record', () => {
   it('carries the source revision as recorded, and never compares it (rule 3)', async () => {
     const { ports } = await walkedProject();
     const snapshot = await withReadSession(ports, (session) =>
-      buildStudioSnapshot(session, OPTIONS),
+      buildStudioSnapshot(session, OPTIONS, ports),
     );
 
     expect(snapshot.runs[0]?.source_revision?.head).toBe('f'.repeat(40));
@@ -232,7 +255,7 @@ describe('the Studio snapshot is a reading of the record', () => {
     });
 
     const proposed = await withReadSession(ports, (session) =>
-      buildStudioSnapshot(session, OPTIONS),
+      buildStudioSnapshot(session, OPTIONS, ports),
     );
     expect(proposed.cases[0]?.next_command).toEqual({
       what: 'This Case is open and has not been accepted. Nothing may run under it yet.',
@@ -253,7 +276,7 @@ describe('the Studio snapshot is a reading of the record', () => {
       reasonCode: 'outcome-agreed',
     });
     const accepted = await withReadSession(ports, (session) =>
-      buildStudioSnapshot(session, OPTIONS),
+      buildStudioSnapshot(session, OPTIONS, ports),
     );
     expect(accepted.cases[0]?.next_command?.complete).toBe(false);
     expect(accepted.cases[0]?.next_command?.command).toContain('<id@version>');
@@ -270,7 +293,9 @@ describe('the Studio snapshot is a reading of the record', () => {
       procedureId: 'official.verify-declared-test',
       procedureVersion: '1.0.0',
     });
-    const ran = await withReadSession(ports, (session) => buildStudioSnapshot(session, OPTIONS));
+    const ran = await withReadSession(ports, (session) =>
+      buildStudioSnapshot(session, OPTIONS, ports),
+    );
     expect(ran.cases[0]?.next_command).toBeNull();
   });
 
@@ -283,7 +308,9 @@ describe('the Studio snapshot is a reading of the record', () => {
    */
   it('lists the Briefs this project accepted, with what the acceptance pinned', async () => {
     const ports = await acceptedProject();
-    const before = await withReadSession(ports, (session) => buildStudioSnapshot(session, OPTIONS));
+    const before = await withReadSession(ports, (session) =>
+      buildStudioSnapshot(session, OPTIONS, ports),
+    );
     expect(before.project.briefs).toEqual([]);
 
     const text = '# Fix the outbox\n\nMake the declared test pass. Change nothing else.\n';
@@ -295,7 +322,9 @@ describe('the Studio snapshot is a reading of the record', () => {
       reasonCode: 'reviewed-and-accepted',
     });
 
-    const after = await withReadSession(ports, (session) => buildStudioSnapshot(session, OPTIONS));
+    const after = await withReadSession(ports, (session) =>
+      buildStudioSnapshot(session, OPTIONS, ports),
+    );
     expect(after.project.briefs).toHaveLength(1);
     const [brief] = after.project.briefs;
     if (!brief) throw new Error('expected the accepted Brief to be listed');
@@ -321,7 +350,7 @@ describe('the Studio snapshot is a reading of the record', () => {
   it('carries every qualification the wording rules require', async () => {
     const { ports } = await walkedProject();
     const snapshot = await withReadSession(ports, (session) =>
-      buildStudioSnapshot(session, OPTIONS),
+      buildStudioSnapshot(session, OPTIONS, ports),
     );
 
     expect(snapshot.snapshot.snapshot_note).toContain('not a live view');
@@ -342,7 +371,7 @@ describe('the Studio snapshot is a reading of the record', () => {
   it('contains no forbidden claim of rule 11', async () => {
     const { ports } = await walkedProject();
     const snapshot = await withReadSession(ports, (session) =>
-      buildStudioSnapshot(session, OPTIONS),
+      buildStudioSnapshot(session, OPTIONS, ports),
     );
 
     expect(findForbiddenClaims(JSON.stringify(snapshot))).toEqual([]);
@@ -359,7 +388,7 @@ describe('the snapshot inherits its sanitization rather than re-implementing it'
       }),
     });
     const snapshot = await withReadSession(ports, (session) =>
-      buildStudioSnapshot(session, OPTIONS),
+      buildStudioSnapshot(session, OPTIONS, ports),
     );
     const serialized = JSON.stringify(snapshot);
 
@@ -370,7 +399,7 @@ describe('the snapshot inherits its sanitization rather than re-implementing it'
   it('carries no model reasoning channel, by construction', async () => {
     const { ports } = await walkedProject();
     const snapshot = await withReadSession(ports, (session) =>
-      buildStudioSnapshot(session, OPTIONS),
+      buildStudioSnapshot(session, OPTIONS, ports),
     );
     for (const run of snapshot.runs) {
       for (const step of run.steps) {
@@ -394,7 +423,9 @@ describe('the composer is pure, and the query reads and nothing else', () => {
   it('is the same document the query builds, so the query adds nothing of its own', async () => {
     const { ports } = await walkedProject();
     const inputs = await gather(ports);
-    const built = await withReadSession(ports, (session) => buildStudioSnapshot(session, OPTIONS));
+    const built = await withReadSession(ports, (session) =>
+      buildStudioSnapshot(session, OPTIONS, ports),
+    );
 
     // `generated_at` is the one thing the query reads from the clock; every
     // other byte comes from the query results the composer was handed.
@@ -419,10 +450,24 @@ describe('the composer is pure, and the query reads and nothing else', () => {
       },
     }) as ApplicationPorts;
 
-    await withReadSession(watched, (session) => buildStudioSnapshot(session, OPTIONS));
+    await withReadSession(watched, (session) => buildStudioSnapshot(session, OPTIONS, watched));
 
+    // `artifacts` and `scanner` joined the read surface in increment 32
+    // (ADR-0055 D-D clause 1): the committed-artefact listings and the
+    // deterministic rescan are what the proposal derivations read. Both are
+    // readings — the artifacts port has no write, and a scan writes nothing.
     expect([...touched].sort()).toEqual(
-      ['clock', 'definitions', 'diagnostics', 'digest', 'evidence', 'ledger', 'profiles'].sort(),
+      [
+        'artifacts',
+        'clock',
+        'definitions',
+        'diagnostics',
+        'digest',
+        'evidence',
+        'ledger',
+        'profiles',
+        'scanner',
+      ].sort(),
     );
     for (const forbidden of [
       'commands',
@@ -434,7 +479,6 @@ describe('the composer is pure, and the query reads and nothing else', () => {
       'sourceRevision',
       'tracker',
       'publication',
-      'scanner',
       'lock',
       'runLock',
       'telemetry',
@@ -447,7 +491,7 @@ describe('the composer is pure, and the query reads and nothing else', () => {
   it('appends nothing: the ledger is byte-identical after it has been read', async () => {
     const { ports } = await walkedProject();
     const before = await ports.ledger.read();
-    await withReadSession(ports, (session) => buildStudioSnapshot(session, OPTIONS));
+    await withReadSession(ports, (session) => buildStudioSnapshot(session, OPTIONS, ports));
     const after = await ports.ledger.read();
 
     expect(after.length).toBe(before.length);
@@ -492,5 +536,237 @@ describe('increment 32: the inspection documents are typed, executed by pnpm typ
     expect(typeof signalFieldIsJudged).toBe('function');
     expect(typeof renamedCaseFieldIsRefused).toBe('function');
     expect(typeof caseFieldIsJudged).toBe('function');
+  });
+});
+
+// --------------------------------------- increment 32: the record proposes --
+
+/**
+ * The four proposal derivations (ADR-0055 D-D clause 1): the snapshot derives
+ * complete `StudioNextCommand` lines from the record and the project's own
+ * tree, and stops deriving each the moment the ledger holds the act. The
+ * committed artefacts a test stages are consumer-authored in real life too —
+ * the runtime never writes one — and every snapshot below is still produced by
+ * the real composition over a ledger the real engine wrote.
+ */
+const PROJECT_PROCEDURE: ProcedureDefinition = {
+  schemaVersion: '0.4.0',
+  procedureId: 'project.verify-the-declared-test',
+  version: '1.0.0',
+  title: 'Verify the declared test',
+  provenance: 'project',
+  mutating: false,
+  steps: [
+    {
+      stepId: 'run-declared-test',
+      title: 'Run the declared test command',
+      executor: 'command',
+      commandRef: 'test',
+    },
+    {
+      stepId: 'evaluate-declared-test',
+      title: 'Evaluate the declared-test Check',
+      executor: 'check',
+      checkId: CHECK_ID,
+      checkVersion: '1.0.0',
+    },
+  ],
+};
+
+const COMMITTED_PROCEDURE: CommittedProcedureArtifact = {
+  definition: PROJECT_PROCEDURE,
+  document: toRecord(PROJECT_PROCEDURE),
+  digest: `sha256:${'d'.repeat(64)}`,
+  location: '.continuity/procedures/project.verify-the-declared-test.1.0.0.procedure.json',
+};
+
+const COMMITTED_BRIEF: CommittedBriefArtifact = {
+  briefId: 'project.fix-the-outbox',
+  version: '1.0.0',
+  text: 'Fix the failing outbox test without changing the suite.',
+  digest: `sha256:${'b'.repeat(64)}`,
+  bytes: 55,
+  location: '.continuity/briefs/project.fix-the-outbox.1.0.0.brief.md',
+};
+
+const CASE_PROPOSAL_DOCUMENT = {
+  title: 'Verify the declared outbox test end to end',
+  intended_outcome: 'The declared outbox test passes with Proof.',
+  completion_conditions: [
+    {
+      condition_id: 'declared-completion',
+      statement: `The declared test "${TEST_NAME}" passes.`,
+      checks: [{ check_id: CHECK_ID, version: '1.0.0', params: { test_name: TEST_NAME } }],
+    },
+  ],
+};
+
+const COMMITTED_CASE_PROPOSAL: CommittedCaseProposalArtifact = {
+  proposal: toDomain(CASE_PROPOSAL_DOCUMENT as never),
+  document: CASE_PROPOSAL_DOCUMENT,
+  digest: `sha256:${'c'.repeat(64)}`,
+  location: '.continuity/cases/verify-outbox.case.json',
+};
+
+const snapshotOf = (ports: ApplicationPorts) =>
+  withReadSession(ports, (session) => buildStudioSnapshot(session, OPTIONS, ports));
+
+describe('increment 32: the record proposes, and stops proposing what the ledger holds', () => {
+  it('proposes accepting a committed Procedure the ledger has not accepted, and stops once it has', async () => {
+    const { ports } = await walkedProject({
+      artifacts: new StubArtifacts({ procedures: [COMMITTED_PROCEDURE] }),
+    });
+
+    const before = await snapshotOf(ports);
+    expect(before.proposals.procedures).toHaveLength(1);
+    expect(before.proposals.procedures[0]).toMatchObject({
+      id: PROJECT_PROCEDURE.procedureId,
+      version: PROJECT_PROCEDURE.version,
+      digest: COMMITTED_PROCEDURE.digest,
+      title: PROJECT_PROCEDURE.title,
+    });
+    // The target travels whole: the steps are on the payload, so they are on
+    // the screen when the choice is made (ADR-0055 D-E).
+    expect(before.proposals.procedures[0]?.steps.map((step) => step.executor)).toEqual([
+      'command',
+      'check',
+    ]);
+    expect(before.proposals.procedures[0]?.steps[1]?.check_ref).toBe(`${CHECK_ID}@1.0.0`);
+    expect(before.proposals.procedures[0]?.next_command).toMatchObject({
+      act: 'procedure-acceptance',
+      complete: true,
+      command: `continuity procedure accept ${COMMITTED_PROCEDURE.location} --reason reviewed-and-accepted`,
+    });
+
+    await acceptProjectProcedure(
+      ports,
+      TEST_ENVELOPE,
+      async () => ({ definition: PROJECT_PROCEDURE, digest: COMMITTED_PROCEDURE.digest }),
+      {
+        document: COMMITTED_PROCEDURE.document,
+        location: COMMITTED_PROCEDURE.location,
+        reasonCode: 'reviewed-and-accepted',
+      },
+    );
+
+    const after = await snapshotOf(ports);
+    expect(after.proposals.procedures).toEqual([]);
+    // The count moved with the derivation, because it is the same derivation.
+    expect(before.snapshot.awaiting_count).toBe(after.snapshot.awaiting_count + 1);
+  });
+
+  it('proposes accepting a committed Brief the ledger has not accepted, with its bytes whole', async () => {
+    const { ports } = await walkedProject({
+      artifacts: new StubArtifacts({ briefs: [COMMITTED_BRIEF] }),
+    });
+
+    const before = await snapshotOf(ports);
+    expect(before.proposals.briefs).toHaveLength(1);
+    // The Brief's own text is the target, shown verbatim (ADR-0055 D-E).
+    expect(before.proposals.briefs[0]?.text).toBe(COMMITTED_BRIEF.text);
+    expect(before.proposals.briefs[0]?.next_command).toMatchObject({
+      act: 'brief-acceptance',
+      complete: true,
+      command: `continuity brief accept ${COMMITTED_BRIEF.location} --reason reviewed-and-accepted`,
+    });
+
+    await acceptProjectBrief(ports, TEST_ENVELOPE, {
+      text: COMMITTED_BRIEF.text,
+      location: COMMITTED_BRIEF.location,
+      briefId: COMMITTED_BRIEF.briefId,
+      version: COMMITTED_BRIEF.version,
+      reasonCode: 'reviewed-and-accepted',
+    });
+
+    expect((await snapshotOf(ports)).proposals.briefs).toEqual([]);
+  });
+
+  it('proposes accepting a changed rescan as proposed, and nothing when nothing changed', async () => {
+    const { ports } = await walkedProject();
+
+    // The scanner reports exactly what was accepted: no change, no proposal.
+    expect((await snapshotOf(ports)).proposals.profile).toBeNull();
+
+    // The project moved under the accepted Profile: the same deterministic
+    // rescan the CLI previews derives the pending proposal.
+    const movedProposal = {
+      ...PROPOSAL,
+      facts: [
+        ...PROPOSAL.facts,
+        {
+          factId: 'fact-000000000002',
+          kind: 'package-manager' as const,
+          value: 'pnpm',
+          source: 'pnpm-lock.yaml',
+          confidence: 1,
+          method: 'deterministic' as const,
+        },
+      ],
+    };
+    const moved: ApplicationPorts = { ...ports, scanner: new StubScanner(movedProposal) };
+    const proposed = await snapshotOf(moved);
+    expect(proposed.proposals.profile).not.toBeNull();
+    expect(proposed.proposals.profile?.change_summary).toContain('fact added');
+    expect(proposed.proposals.profile?.next_command).toMatchObject({
+      act: 'profile-acceptance',
+      complete: true,
+      command: 'continuity init --accept --reason reviewed-and-accepted',
+    });
+    // The proposed facts are the target, shown whole (ADR-0055 D-E), and the
+    // rule-18 register sentence travels with them.
+    expect(proposed.proposals.profile?.facts).toHaveLength(2);
+    expect(proposed.proposals.profile?.register_note).toContain(
+      'does not change what Continuity runs',
+    );
+  });
+
+  it('proposes opening a committed Case proposal beside the record’s open Signals, and stops once it is opened', async () => {
+    const ports = await acceptedProject({
+      artifacts: new StubArtifacts({ caseProposals: [COMMITTED_CASE_PROPOSAL] }),
+    });
+    const submitted = await submitSignal(ports, TEST_ENVELOPE, { envelope: SIGNAL_ENVELOPE });
+    if (submitted.outcome !== 'accepted') throw new Error('expected an accepted Signal');
+
+    const before = await snapshotOf(ports);
+    // The record's own open Signals: recorded, and not yet named by any Case.
+    expect(before.proposals.open_signals.map((signal) => signal.signal_id)).toEqual([
+      submitted.signal.signalId,
+    ]);
+    expect(before.proposals.cases).toHaveLength(1);
+    expect(before.proposals.cases[0]?.completion_conditions[0]?.check_ids).toEqual([CHECK_ID]);
+    expect(before.proposals.cases[0]?.next_command).toMatchObject({
+      act: 'case-opening',
+      complete: true,
+      command: `continuity case open --from ${COMMITTED_CASE_PROPOSAL.location} --from-signal ${submitted.signal.signalId}`,
+    });
+
+    await openCaseFromProposal(ports, TEST_ENVELOPE, {
+      fromSignalId: submitted.signal.signalId,
+      document: COMMITTED_CASE_PROPOSAL.document,
+      location: COMMITTED_CASE_PROPOSAL.location,
+    });
+
+    const after = await snapshotOf(ports);
+    // Opened is recognised by content: the proposal was copied into the ledger
+    // verbatim, so the Case that equals it is the document, opened.
+    expect(after.proposals.cases).toEqual([]);
+    // …and the Signal it answered is no longer open.
+    expect(after.proposals.open_signals).toEqual([]);
+  });
+
+  it('prints the Case-proposal line as a template when the record holds no open Signal', async () => {
+    // walkedProject answers its one Signal with a Case, so none stays open.
+    const { ports } = await walkedProject({
+      artifacts: new StubArtifacts({ caseProposals: [COMMITTED_CASE_PROPOSAL] }),
+    });
+
+    const snapshot = await snapshotOf(ports);
+    expect(snapshot.proposals.open_signals).toEqual([]);
+    expect(snapshot.proposals.cases[0]?.next_command).toMatchObject({
+      act: null,
+      complete: false,
+    });
+    expect(snapshot.proposals.cases[0]?.next_command.command).toContain('<signal-id>');
+    expect(snapshot.proposals.cases[0]?.next_command.note).toContain('template');
   });
 });

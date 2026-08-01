@@ -23,7 +23,11 @@ import { withReadSession } from './application/read-session.js';
 import { resumeReadiness, type ResumeReadiness } from './application/resume-plan.js';
 import { startRunCommand } from './application/runs.js';
 import { submitSignal } from './application/signals.js';
-import { composeStudioSnapshot, type StudioSnapshotInputs } from './application/studio.js';
+import {
+  composeStudioSnapshot,
+  deriveProfileRescan,
+  type StudioSnapshotInputs,
+} from './application/studio.js';
 import { renderPublicationRows, renderStepDetails } from './explanation-text.js';
 import { PersistenceError } from './errors.js';
 import type { ApplicationPorts, LedgerPort } from './ports.js';
@@ -164,6 +168,14 @@ async function gather(ports: ApplicationPorts): Promise<StudioSnapshotInputs> {
           }),
         ),
       ),
+      // The committed artefacts and the rescan derivation, exactly as the
+      // query gathers them (ADR-0055 D-D clause 1).
+      committedProcedures: await ports.artifacts.listProcedures(),
+      committedBriefs: await ports.artifacts.listBriefs(),
+      committedCaseProposals: await ports.artifacts.listCaseProposals(),
+      profileRescan: await deriveProfileRescan(session, ports.scanner),
+      acceptedProcedureKeys: [...state.acceptedProcedures.keys()],
+      acceptedBriefKeys: [...state.acceptedBriefs.keys()],
       // What a continuation would carry for each Run, from the module the
       // command decides from (ADR-0050 D-H).
       resumeReadiness: new Map(

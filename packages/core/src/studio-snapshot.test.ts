@@ -149,6 +149,11 @@ const PORT_READS: Readonly<Record<string, readonly string[]>> = {
   evidence: ['read', 'has'],
   diagnostics: ['summarize'],
   definitions: ['loadProcedure', 'loadCheck', 'loadModelCatalog'],
+  // The proposal derivations' two sources, added in increment 32 (ADR-0055
+  // D-D clause 1). Both are readings: the artifacts port declares no write at
+  // all, and a scan writes nothing.
+  artifacts: ['listProcedures', 'listBriefs', 'listCaseProposals'],
+  scanner: ['scan'],
 };
 
 const PORT_WRITES: Readonly<Record<string, readonly string[]>> = {
@@ -274,7 +279,11 @@ function incoherences(snapshot: StudioSnapshot, eventCount: number): string[] {
 
   const awaiting =
     snapshot.cases.filter((entry) => entry.next_command !== null).length +
-    snapshot.runs.filter((run) => run.next_command !== null).length;
+    snapshot.runs.filter((run) => run.next_command !== null).length +
+    snapshot.proposals.procedures.length +
+    snapshot.proposals.briefs.length +
+    (snapshot.proposals.profile === null ? 0 : 1) +
+    snapshot.proposals.cases.length;
   if (snapshot.snapshot.awaiting_count !== awaiting) {
     problems.push(
       `awaiting_count is ${snapshot.snapshot.awaiting_count}, the views hold ${awaiting}`,
@@ -362,7 +371,7 @@ describe('C04: one document describes one moment', () => {
 
     const first = await readStudioSnapshot(walked.ports, OPTIONS);
     const second = await withReadSession(walked.ports, (session) =>
-      buildStudioSnapshot(session, OPTIONS),
+      buildStudioSnapshot(session, OPTIONS, walked.ports),
     );
 
     expect(withoutGeneratedAt(second)).toEqual(withoutGeneratedAt(first));
@@ -445,17 +454,28 @@ describe('C04: a snapshot read appends no event and writes no file', () => {
     // read — the lockless repair, exactly as it existed until `C03` moved it.
     await withReadSession(watched.ports, async (session) => {
       await session.ports.profiles.write(profile);
-      return buildStudioSnapshot(session, OPTIONS);
+      return buildStudioSnapshot(session, OPTIONS, watched.ports);
     });
 
     expect(portSurfaceViolations(watched.called)).toEqual([
       'a snapshot read wrote through profiles.write',
     ]);
     // …and the observation the old proof made — which ports were touched — is
-    // identical either way, which is why it had to become finer.
+    // identical either way, which is why it had to become finer. `artifacts`
+    // and `scanner` joined the read surface in increment 32 (ADR-0055 D-D).
     const ports = new Set([...watched.called].map((call) => call.split('.')[0]));
     expect([...ports].sort()).toEqual(
-      ['clock', 'definitions', 'diagnostics', 'digest', 'evidence', 'ledger', 'profiles'].sort(),
+      [
+        'artifacts',
+        'clock',
+        'definitions',
+        'diagnostics',
+        'digest',
+        'evidence',
+        'ledger',
+        'profiles',
+        'scanner',
+      ].sort(),
     );
   });
 

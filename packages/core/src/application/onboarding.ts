@@ -9,6 +9,7 @@ import { canonicalJson, toRecord } from '@continuity/contracts/runtime';
 import { acceptProfile } from '../engine.js';
 import { UsageError } from '../errors.js';
 import { assertModeSupported } from '../policy.js';
+import type { RecordReadPorts } from '../capabilities.js';
 import type { ApplicationPorts, ProjectScanOptions, ReviewedCommandBounds } from '../ports.js';
 import { boundScriptName, diffProfile, summarizeProfileDiff } from '../profile-diff.js';
 import {
@@ -84,6 +85,15 @@ export interface ProfilePreview {
 }
 
 /**
+ * What the rescan preview reads: the accepted record, and the deterministic
+ * scanner. Narrowed (ADR-0049's discipline) because increment 32 gives the
+ * preview a second caller — the Studio snapshot derives the pending Profile
+ * proposal from it (ADR-0055 D-D clause 1) — and a preview is a reading, so
+ * the type says it can be nothing else.
+ */
+export type ProfilePreviewPorts = RecordReadPorts & Pick<ApplicationPorts, 'scanner' | 'telemetry'>;
+
+/**
  * `continuity init`, rescan-aware: with no accepted profile this is the first
  * scan; with one, the same deterministic scanner re-runs and the fresh
  * proposal is compared to the accepted content. Either way it writes nothing.
@@ -96,7 +106,7 @@ export interface ProfilePreview {
  * human must resolve.
  */
 export async function previewProfile(
-  ports: ApplicationPorts,
+  ports: ProfilePreviewPorts,
   options: ProjectScanOptions = {},
 ): Promise<ProfilePreview> {
   const span = ports.telemetry.startSpan('continuity.init.scan');
@@ -115,62 +125,77 @@ export async function previewProfile(
     // The comparison basis is the accepted profile, drift-checked: a
     // hand-edited file cannot decide what a rescan changed.
     const accepted = await requireAcceptedProfile(ports);
-    const testScript =
-      options.testScript === undefined
-        ? ({ name: boundScriptName(accepted.commands.test), source: 'accepted-binding' } as const)
-        : ({ name: options.testScript, source: 'explicit' } as const);
-    // Every accepted binding is re-applied, so the rescan compares like with
-    // like; an explicit --bind-command adds to them — one surface, no special
-    // case at first acceptance or at rescan.
-    const acceptedBinds = Object.keys(accepted.commands).filter((name) => name !== 'test');
-    const bindCommands = [...new Set([...acceptedBinds, ...(options.bindCommands ?? [])])];
-    // …and so are the accepted **bounds**, for exactly the same reason
-    // (ADR-0026 D-E). The scanner mints its defaults on every scan, so without
-    // this an unchanged rescan would propose reverting a reviewed 900 s
-    // timeout to 120 s — invariant 8 inverted, the scanner silently rewriting
-    // reviewed configuration. An explicit flag overrides, per binding and per
-    // bound, and the diff then shows what moved.
-    const commandBounds = carryAcceptedBounds(accepted, options.commandBounds);
-    try {
-      const proposal = await ports.scanner.scan({
-        testScript: testScript.name,
-        ...(bindCommands.length === 0 ? {} : { bindCommands }),
-        commandBounds,
-      });
-      return { proposal, diff: diffProfile({ accepted, proposal }), testScript };
-    } catch (error) {
-      if (!(error instanceof UsageError)) throw error;
-      // Blame assignment: a refusal of what the human just typed is a usage
-      // error; a refusal of what the accepted profile re-applied is the drift
-      // the diff must report. A probe scan with only the explicit inputs tells
-      // the two apart — it throws exactly when the explicit input is at fault.
-      //
-      // A reviewed bound is an explicit input too, and the probe must be able
-      // to represent it: a bound naming a binding the acceptance already holds
-      // needs that binding in the probe, or the probe would invent a "no such
-      // binding" refusal the human is not responsible for.
-      const explicitBounds = Object.keys(options.commandBounds ?? {});
-      const probeBinds = [
-        ...new Set([
-          ...(options.bindCommands ?? []),
-          ...explicitBounds.filter((name) => name !== 'test' && acceptedBinds.includes(name)),
-        ]),
-      ];
-      if (options.testScript !== undefined || probeBinds.length > 0 || explicitBounds.length > 0) {
-        await ports.scanner.scan({
-          ...(options.testScript === undefined ? {} : { testScript: options.testScript }),
-          ...(probeBinds.length === 0 ? {} : { bindCommands: probeBinds }),
-          ...(options.commandBounds === undefined ? {} : { commandBounds: options.commandBounds }),
-        });
-      }
-      return {
-        proposal: null,
-        diff: diffProfile({ accepted, proposal: null, scanRefusal: error.message }),
-        testScript,
-      };
-    }
+    return rescanPreview(ports.scanner, accepted, options);
   } finally {
     span.end();
+  }
+}
+
+/**
+ * The rescan half of {@link previewProfile}, against an accepted Profile the
+ * caller has already resolved. Split out in increment 32 so the Studio
+ * snapshot can derive the pending Profile proposal from the session's own
+ * resolved Profile (ADR-0055 D-D clause 1) without a second replay — the
+ * snapshot's one-replay property is an executed counter, not a convention.
+ */
+export async function rescanPreview(
+  scanner: ApplicationPorts['scanner'],
+  accepted: ProjectProfile,
+  options: ProjectScanOptions = {},
+): Promise<ProfilePreview> {
+  const testScript =
+    options.testScript === undefined
+      ? ({ name: boundScriptName(accepted.commands.test), source: 'accepted-binding' } as const)
+      : ({ name: options.testScript, source: 'explicit' } as const);
+  // Every accepted binding is re-applied, so the rescan compares like with
+  // like; an explicit --bind-command adds to them — one surface, no special
+  // case at first acceptance or at rescan.
+  const acceptedBinds = Object.keys(accepted.commands).filter((name) => name !== 'test');
+  const bindCommands = [...new Set([...acceptedBinds, ...(options.bindCommands ?? [])])];
+  // …and so are the accepted **bounds**, for exactly the same reason
+  // (ADR-0026 D-E). The scanner mints its defaults on every scan, so without
+  // this an unchanged rescan would propose reverting a reviewed 900 s
+  // timeout to 120 s — invariant 8 inverted, the scanner silently rewriting
+  // reviewed configuration. An explicit flag overrides, per binding and per
+  // bound, and the diff then shows what moved.
+  const commandBounds = carryAcceptedBounds(accepted, options.commandBounds);
+  try {
+    const proposal = await scanner.scan({
+      testScript: testScript.name,
+      ...(bindCommands.length === 0 ? {} : { bindCommands }),
+      commandBounds,
+    });
+    return { proposal, diff: diffProfile({ accepted, proposal }), testScript };
+  } catch (error) {
+    if (!(error instanceof UsageError)) throw error;
+    // Blame assignment: a refusal of what the human just typed is a usage
+    // error; a refusal of what the accepted profile re-applied is the drift
+    // the diff must report. A probe scan with only the explicit inputs tells
+    // the two apart — it throws exactly when the explicit input is at fault.
+    //
+    // A reviewed bound is an explicit input too, and the probe must be able
+    // to represent it: a bound naming a binding the acceptance already holds
+    // needs that binding in the probe, or the probe would invent a "no such
+    // binding" refusal the human is not responsible for.
+    const explicitBounds = Object.keys(options.commandBounds ?? {});
+    const probeBinds = [
+      ...new Set([
+        ...(options.bindCommands ?? []),
+        ...explicitBounds.filter((name) => name !== 'test' && acceptedBinds.includes(name)),
+      ]),
+    ];
+    if (options.testScript !== undefined || probeBinds.length > 0 || explicitBounds.length > 0) {
+      await scanner.scan({
+        ...(options.testScript === undefined ? {} : { testScript: options.testScript }),
+        ...(probeBinds.length === 0 ? {} : { bindCommands: probeBinds }),
+        ...(options.commandBounds === undefined ? {} : { commandBounds: options.commandBounds }),
+      });
+    }
+    return {
+      proposal: null,
+      diff: diffProfile({ accepted, proposal: null, scanRefusal: error.message }),
+      testScript,
+    };
   }
 }
 

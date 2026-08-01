@@ -239,12 +239,19 @@ export interface StudioNextCommand {
 }
 
 /**
- * The acts a surface with controls may perform. There is exactly one, and
- * adding a second is a product decision with its own increment (ADR-0033 D-F):
- * a Run start, a publish grant, an artefact acceptance and a Signal are each
- * cut here with their own trigger.
+ * The acts a surface with controls may perform (ADR-0055 D-C). Increment 25
+ * admitted one; increment 32 admits four more on the owner's recorded decision
+ * of 2026-08-01 — the three artefact acceptances, whose cut trigger was fired
+ * by that selection, and Case opening, which was never cut with one. What is
+ * still not here keeps its own trigger: a Run start, a publish grant, a
+ * Signal, and live updates of any kind.
  */
-export type StudioActKind = 'case-acceptance';
+export type StudioActKind =
+  | 'case-acceptance'
+  | 'procedure-acceptance'
+  | 'brief-acceptance'
+  | 'profile-acceptance'
+  | 'case-opening';
 
 export interface StudioDecision {
   readonly decision_id: string;
@@ -472,12 +479,108 @@ export interface StudioRun {
   readonly next_command: StudioNextCommand | null;
 }
 
+/**
+ * What the record proposes (ADR-0055 D-D clause 1): complete
+ * {@link StudioNextCommand} lines derived from the record and the project's own
+ * tree — a committed Procedure at a version the ledger has not accepted, a
+ * committed Brief the ledger has not accepted, a pending Profile proposal the
+ * deterministic rescan derives, a committed Case proposal the ledger has not
+ * opened. **No derivation invents work**: each reads a file a person committed
+ * or a record the runtime wrote, deterministically. Each proposal carries its
+ * target whole (D-E), because the target must be on the screen when the choice
+ * is made — which is more than the terminal shows.
+ */
+export interface StudioProposals {
+  readonly procedures: readonly StudioProcedureProposal[];
+  readonly briefs: readonly StudioBriefProposal[];
+  readonly profile: StudioProfileProposal | null;
+  readonly cases: readonly StudioCaseProposal[];
+  /**
+   * The record's own open Signals — recorded, and not yet named by any Case.
+   * A Case opening chooses the Signal it answers from this list and never
+   * types one (ADR-0055 D-D clause 2).
+   */
+  readonly open_signals: readonly StudioOpenSignal[];
+}
+
+/** A committed project Procedure at a version the ledger has not accepted. */
+export interface StudioProcedureProposal {
+  readonly id: string;
+  readonly version: string;
+  /** The canonical digest an acceptance would pin, derived from the committed bytes. */
+  readonly digest: string;
+  readonly location: string;
+  readonly title: string;
+  readonly mutating: boolean;
+  /** The definition's steps, whole: what a person reads before deciding. */
+  readonly steps: readonly StudioProposedProcedureStep[];
+  readonly next_command: StudioNextCommand;
+}
+
+export interface StudioProposedProcedureStep {
+  readonly step_id: string;
+  readonly title: string;
+  readonly executor: string;
+  /** The Check a check step evaluates, as `id@version`; `null` on every other step. */
+  readonly check_ref: string | null;
+}
+
+/** A committed Brief the ledger has not accepted, its bytes shown whole. */
+export interface StudioBriefProposal {
+  readonly id: string;
+  readonly version: string;
+  readonly digest: string;
+  readonly bytes: number;
+  readonly location: string;
+  /** The Brief's own text, verbatim: exactly what an acceptance pins. */
+  readonly text: string;
+  readonly next_command: StudioNextCommand;
+}
+
+/**
+ * A pending Profile proposal, derived by the same deterministic rescan the CLI
+ * previews: the accepted selections re-applied, the fresh proposal compared to
+ * the accepted content. Present only while the comparison reports a change.
+ * The served act accepts it **as proposed** (ADR-0055 D-D): the selections the
+ * CLI offers at acceptance stay terminal work.
+ */
+export interface StudioProfileProposal {
+  /** Digest of the proposed document: the identity an act echoes, never content. */
+  readonly proposal_digest: string;
+  /** What moved, in the rescan's own words — the same summary a Decision records. */
+  readonly change_summary: string;
+  /** Rule 18: which register moved, and what accepting it does. */
+  readonly register_note: string;
+  readonly facts: readonly StudioFact[];
+  readonly commands: readonly StudioCommand[];
+  readonly next_command: StudioNextCommand;
+}
+
+/** A committed Case proposal the ledger has not opened, its conditions whole. */
+export interface StudioCaseProposal {
+  /** Digest of the file's exact bytes: the identity an act echoes, never a path. */
+  readonly digest: string;
+  readonly location: string;
+  readonly title: string;
+  readonly intended_outcome: string;
+  readonly completion_conditions: readonly StudioCompletionCondition[];
+  readonly next_command: StudioNextCommand;
+}
+
+/** An open Signal a Case opening may answer. */
+export interface StudioOpenSignal {
+  readonly signal_id: string;
+  readonly summary: string;
+  readonly received_at: string;
+}
+
 export interface StudioSnapshot {
   readonly snapshot: StudioSnapshotHeader;
   readonly project: StudioProject;
   readonly signals: readonly StudioSignal[];
   readonly cases: readonly StudioCase[];
   readonly runs: readonly StudioRun[];
+  readonly proposals: StudioProposals;
 }
 
 /**
@@ -519,6 +622,11 @@ export interface StudioSurface {
 export interface StudioSurfaceRefusal {
   /** The Case the refusal belongs beside, when the request named a real one. */
   readonly case_id: string | null;
+  /**
+   * The proposal the refusal belongs beside — an artefact `id@version` or a
+   * document digest — when the refused act named one (ADR-0055 D-D).
+   */
+  readonly proposal_ref: string | null;
   /** The form field the error is associated with, when one is at fault. */
   readonly field: string | null;
   /** The product's own sentence, in the product's own register. */
