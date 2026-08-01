@@ -20,19 +20,10 @@
 > disagreement is a defect in the other** — record it in
 > [`../engineering/doc-currency-inventory.md`](../engineering/doc-currency-inventory.md).
 >
-> **Maintenance.** Every consolidation session updates the parts its work
-> changed, in the same commit; `C14` audits the whole against the code. After the
-> program, an increment that changes any structure named here updates it in the
-> increment's own commit. This document is wired to that obligation, which is
-> what the untriggered documents lacked.
->
-> **Audited 2026-07-31 by `C14`, statement by statement** (ADR-0053 D-A). Two
-> statements were false and are corrected below: §2's ledger shape, which `C13`
-> moved without moving the sentence, and §6's enumeration of the four provider
-> reads, which named a local git call and omitted the one `C08` added. **Both are
-> claims now** rather than sentences — `tools/self-host/doc-claims.test.ts`
-> replays the ledger for the first — because a number nobody derives drifts
-> again. Everything else in this document was checked against a symbol and holds.
+> **Maintenance.** An increment that changes any structure named here updates it
+> in the increment's own commit. This document is wired to that obligation, which
+> is what the untriggered documents lacked, and it was last audited statement by
+> statement against the code on 2026-07-31 (ADR-0053).
 
 ## 1. Shape
 
@@ -99,11 +90,9 @@ events that transition appended, behind a header line that carries the digest of
 the format-1 file it was converted from. The reader schema-validates before
 writing, enforces `seq` contiguity, truncates only a torn tail, and refuses
 interior corruption. On this repository: 596 transition lines, 792 events, `seq`
-1..792 contiguous, one digest-linked conversion seam. **This pair is checked, not
-stated** — `tools/self-host/doc-claims.test.ts` replays the ledger and compares.
-It said 595 and 790 until `C14` found it: `C13` appended one transition, the
-Project Profile re-acceptance its own ADR argued for, and nothing was watching
-this sentence.
+1..792 contiguous, one digest-linked conversion seam — **a pair that is checked,
+not stated**: `tools/self-host/doc-claims.test.ts` replays the ledger and
+compares it against this sentence.
 
 **The read model is replay.** There is no second store and no cache. The
 projection upcasts historical event vocabulary in one place, and the current
@@ -283,9 +272,8 @@ is how the publish arm observes what the provider already holds before it acts
 (ADR-0047). `resolveTarget` and `baseBranchRelation` are **not** among them: both
 run git in the operator's own repository — `config --get remote.origin.url`,
 `symbolic-ref`, and one bounded ancestry question — and reach no provider at all.
-(Until `C14` this sentence counted `resolveTarget` as a provider read and omitted
-the pull-request observation. The count was right by accident and what it counted
-was wrong; the enumeration is here so the next reader can check it.)
+The enumeration is spelled out so the next reader can check it rather than count
+it.
 
 Credentials are read at the moment of use from `~/.config/continuity/`
 (`github-token` for reads, `github-publish-token` for writes) and never appear in

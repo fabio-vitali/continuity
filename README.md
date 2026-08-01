@@ -55,12 +55,16 @@ maturation of the project's own guardrails — with no autonomous learning and n
 > a **recorded answer**, because that is the only thing this product writes down whole. Every
 > command is re-run and every Check is re-evaluated, so **no verification is ever carried across**
 > — which means a continuation can end worse than a fresh attempt and can never end better than
-> the Checks say. A Run whose Procedure delegates or publishes **cannot be continued at all** and
-> refuses by name: the standalone clone is destroyed with the Run and no record can rebuild it,
-> and publishing is an effect outside this machine under a permission an observation spends. No
-> surface offers a resume control — a Run is work rather than a Decision — and where a Run cannot
-> be continued the surface prints the fresh-attempt line and says why. See
-> [ADR-0034](docs/decisions/0034-durable-run-resumption.md).
+> the Checks say. A Run whose Procedure delegates or publishes is continued too: the delegation
+> step is **restored** from the durable candidate artifact its record names — a single-commit git
+> bundle written beside the ledger, verified by digest — and the publish step is **reconciled**
+> under the origin Run's own identity, observing what the provider already holds before it acts,
+> so one human grant is still one branch across an interruption. What refuses, by name: a
+> delegation step whose record names no candidate. No surface offers a resume control — a Run is
+> work rather than a Decision — and where a Run cannot be continued the surface prints the
+> fresh-attempt line and says why. See
+> [ADR-0034](docs/decisions/0034-durable-run-resumption.md) and
+> [ADR-0048](docs/decisions/0048-delegated-and-publishing-continuation.md).
 
 ## The product in one minute
 
@@ -749,18 +753,23 @@ orchestrates repository development only; it will never be required in a consume
 pnpm format:check
 pnpm lint
 pnpm typecheck
-pnpm contracts:check
-pnpm test
-pnpm test:tap
 pnpm build
+pnpm test            # the eight verification lanes, in order
 pnpm setup:browsers
-pnpm test:e2e
-pnpm test:consumer
-pnpm guards
-pnpm demo
 ```
 
-`pnpm verify` runs all of these except the install and `setup:browsers`.
+`pnpm test` is the eight verification lanes — product correctness, contract
+compatibility, deterministic faults, the packed consumer, Studio and browser,
+self-host record integrity, process compliance, and the demo narration — run in
+that order and stopping at the first that fails. Each lane is its own script
+(`pnpm lane:3-faults`, `pnpm lane:6-self-host`, …) runnable alone, and
+[`tools/lanes/lanes.mjs`](tools/lanes/lanes.mjs) is the one authority for which
+test file runs in which lane and what a failure there means. `pnpm
+contracts:check`, `pnpm test:e2e`, `pnpm test:consumer`, `pnpm test:runner-arc`,
+`pnpm guards` and `pnpm demo` each run inside the lane that owns them; `pnpm
+test:tap` is the self-host lane's own slice, the one the self-hosted Case
+declares as this repository's test. `pnpm verify` chains the format check, lint,
+typecheck, build and the lanes.
 
 `setup:browsers` is required once on a fresh machine before the Playwright path; it installs the
 pinned Playwright release's Chromium build into the local user cache.

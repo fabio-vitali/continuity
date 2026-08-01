@@ -217,9 +217,9 @@ recorded reason but may not silently drop:
    the one it continues**, carrying a recorded inference answer and nothing else;
    every command is re-run and every Check re-evaluated, so no verification is
    ever carried across. `run.interrupted` stays terminal and no record was
-   rewritten. Invariant 5 is exercised **in part**: not for delegated or
-   publishing Procedures, which refuse by name — **completed for that flow on
-   2026-07-31 by step 8 below** (dated note, 2026-08-01);
+   rewritten. What increment 26 left out — delegated and publishing
+   Procedures — is step 8 below, **landed**, so invariant 5 now holds for the
+   principal flow;
 
 8. **Resuming a delegated Run**: reconstructing the standalone clone from the
    recorded base revision and the observed patch, so a worker's minutes are not
@@ -269,19 +269,15 @@ recorded reason but may not silently drop:
    **redone**, not continued, until one of those refusals is reconsidered.
 
    > **Unblocked and landed, 2026-07-31 — a fourth source was found, exactly as
-   > the paragraph above allows, and nothing above is reworded.** `C00` selected
-   > the source (ADR-0039 D-F): a single-commit git bundle at a content-addressed
-   > name under `.continuity/candidates/`, git-ignored, mode `0600` — durable
-   > without being any of the three refused things, because it enters no git
-   > object store and no evidence directory. `C07` built the carrier (ADR-0046),
-   > `C08` built the reconciliation arm a continuation re-enters (ADR-0047), and
-   > `C09` wired both, including the candidate-ref inheritance stated above, **as
-   > written** (ADR-0048). All three refusals stand. The authoritative state row
-   > is [`deferral-and-build-order-status.md` §2 step 8](deferral-and-build-order-status.md).
-   > (This note was owed on 2026-07-31 and written on 2026-08-01: the program's
-   > sessions updated the status index and left this file's copy of the same fact
-   > stale, which `C14`'s delegated-acceptance pass caught — one question was
-   > getting two answers, one of them false.)
+   > the paragraph above allows, and nothing above is reworded.** The source
+   > (ADR-0039 D-F): a single-commit git bundle at a content-addressed name under
+   > `.continuity/candidates/`, git-ignored, mode `0600` — durable without being
+   > any of the three refused things, because it enters no git object store and
+   > no evidence directory. ADR-0046 built the carrier, ADR-0047 the
+   > reconciliation arm a continuation re-enters, and ADR-0048 wired both,
+   > including the candidate-ref inheritance stated above, **as written**. All
+   > three refusals stand. The authoritative state row is
+   > [`deferral-and-build-order-status.md` §2 step 8](deferral-and-build-order-status.md).
 
 An increment that lands one of these lands it in the **minimal form §6
 describes**, not the catalog's full apparatus. That constraint is what makes
@@ -332,35 +328,29 @@ with its own trigger: **a resumed Run is a Run, and a Run is work rather than a
 Decision.** A future session reading "the semantics are real" must not read it as
 permission.
 
-What is **not** done, and is named in the same breath every time: invariant 5 is
-exercised **in part**. A Run whose Procedure declares a `delegation` or `publish`
-step cannot be continued and refuses by name, so a delegated Run's work is still
-lost. That is build-order step 8 above.
-
-> **No longer true since 2026-07-31** (dated note, 2026-08-01). Step 8 landed —
-> see the note under step 8 above. Invariant 5 now holds for the principal
-> delegated-and-publishing flow: the candidate is restored from its durable
-> artifact, every command re-runs, every Check is re-evaluated, and the
-> publication reconciles under the origin Run's identity. What still refuses, by
-> name: a delegation step whose record names no candidate — every Procedure that
-> delegates without publishing — and a Procedure declaring two delegation steps.
-> The maintained statement is
-> [`../architecture/invariant-matrix.md`](../architecture/invariant-matrix.md),
-> invariant 5.
+**Step 8 completed the delegated half on 2026-07-31** (ADR-0048), so invariant 5
+now holds for the principal delegated-and-publishing flow: the candidate is
+restored from its durable artifact, every command re-runs, every Check is
+re-evaluated, and the publication reconciles under the origin Run's identity.
+What still refuses, by name and in the same breath every time: a delegation step
+whose record names no candidate — every Procedure that delegates without
+publishing — and a Procedure declaring two delegation steps. The maintained
+statement is
+[`../architecture/invariant-matrix.md`](../architecture/invariant-matrix.md),
+invariant 5.
 
 ### 5. The drift controls
 
-> Adopted 2026-08-01 on the owner's **delegated** decision. After the
-> consolidation program closed, he named the risk in his own words — that
-> proceeding by isolated sessions had favoured _"interventi puntuali ad
-> aggiustamenti"_ over systemic answers, accumulating complexity at the expense
-> of consistency and simplicity — and delegated the disposition of the review's
-> three process findings (P1, P2, P3): _"valuta tu attentamente e prendi scelte
-> autonome sul da farsi."_ These four rules are that disposition, recorded in
-> ADR-0053's dated note of 2026-08-01. The evidence they answer is not
-> hypothetical: the apparatus grew ~1,500 lines/day while unwatched and 12
-> lines/session while watched, and the closing audit found four false statements
-> in maintained records that every per-session check had missed.
+> Adopted 2026-08-01 on the owner's **delegated** decision (ADR-0053). He named
+> the risk in his own words — that proceeding by isolated sessions favours
+> _"interventi puntuali ad aggiustamenti"_ over systemic answers, accumulating
+> complexity at the expense of consistency and simplicity — and delegated the
+> disposition: _"valuta tu attentamente e prendi scelte autonome sul da farsi."_
+> These four rules are that disposition. The evidence they answer is measured,
+> not hypothetical: unwatched, the apparatus has grown at ~1,500 lines/day;
+> watched, at ~12 lines/session — and a green claims check has still let four
+> false statements stand in maintained records, because a claim only checks what
+> somebody thought to claim.
 
 **5.1 The scheduled wide look (P1, adopted).** The design session of every
 runtime increment whose number is divisible by ten — increment 40 is the first —
@@ -368,11 +358,10 @@ runtime increment whose number is divisible by ten — increment 40 is the first
 list in `docs/review/`, no code edits, findings routed to increments rather than
 fixed inline. The owner may fire one at any time in between, and an
 owner-fired review resets the count. Ten is a choice, not a law: thirty
-increments of unwatched drift needed a fifteen-session program to consolidate,
-so the cap on unreviewed accumulation is set at a third of that. The continuous
+increments of unwatched drift once took fifteen sessions to repair, so the cap
+on unreviewed accumulation is set at a third of that. The continuous
 instruments (5.4, the claims check, the guards) watch what a check can name;
-the wide look exists for what none of them can — which is exactly what the
-closing audit's gate 19 caught slipping through a green claims check.
+the wide look exists for what none of them can.
 
 **5.2 The correction slot (P2, adopted).** An implementation session may close a
 small finding **in the same increment that surfaced it**, without waiting for

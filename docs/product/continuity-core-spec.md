@@ -420,12 +420,18 @@ number it guessed. What it never states is what a provider's page will display: 
 pins its own comparison point when it is opened, and modelling somebody else's rendering
 rules would be claiming more than was observed.
 
-There is still no Effect Broker, no outbox, no reconciliation machinery, and no capability
-grant vocabulary. What replaces the outbox is stated rather than skipped: the reviewed
-Procedure, the Decision's grant and `run.started` make the intent durable before the act,
-and the candidate ref is a pure function of the Run id — so a crash between the push and
-the record leaves the ledger already naming what to look for. The broker _apparatus_ keeps
-its own observed trigger (§7 entry 6).
+There is still no Effect Broker, no outbox, and no capability-grant vocabulary. What
+replaces the outbox is stated rather than skipped: the reviewed Procedure, the Decision's
+grant and `run.started` make the intent durable before the act, and the candidate ref is a
+pure function of the Run id — so a crash between the push and the record leaves the ledger
+already naming what to look for. And publication **reconciles** (ADR-0047): the record
+names the candidate's ref _and commit_ before the first provider write, the publish arm
+observes what the provider already holds before it acts, both provider writes are
+conditional on that observation, and the grant's reservation is **derived from the record
+and stored nowhere** — the preflight also asks the provider about every prior candidate of
+the Case, so a fresh Run under a grant whose prior candidate the provider still holds is
+refused before anything is pushed. The broker _apparatus_ keeps its own observed trigger
+(§7 entry 6).
 
 **Two credentials, two powers, named apart.** The **push carries no Continuity credential
 at all**: git authenticates the way the operator already pushes, and every credential
@@ -1408,14 +1414,20 @@ against the **redone** command's report. If the report moved, the grounding Chec
 the Case is not verified, and the honest next act is a fresh attempt. **A resumption can
 end worse than a fresh attempt would, and it can never end better than the Checks say.**
 
-**What is still lost work, said as plainly as the sentence it replaces:** **a delegated
-Run's work.** The standalone clone is created in temporary space, its path is never
-persisted, and it is destroyed when the Run ends, so nothing on the record can rebuild it
-— a continuation would have to redo the delegation, which is a fresh attempt wearing a
-better word. Resuming one is **build-order step 8** in the development loop's §3, not a §7
-deferral entry, because it is a destination the product has committed to. Publishing rides
-the same step and is unreachable without it, since a publish step structurally requires a
-delegation step before it.
+**A delegated Run's work survives the loss of its workspace** (ADR-0046, ADR-0048). The
+standalone clone is still temporary space, its path still never persisted, destroyed when
+the Run ends — and the candidate it produced is not lost with it: a delegation step that
+produces one also writes it to `.continuity/candidates/<sha256>.bundle`, a single-commit
+git bundle named on the step by digest, size, commit and ref, from which a continuation
+**restores** the identical candidate commit in a fresh workspace. A publishing Run is
+continued under the origin Run's own candidate ref, so the `ls-remote` preflight refuses a
+second branch under one grant. The artifact grants nothing: missing, altered or unusable,
+it refuses by name and the delegated work is redone. What still refuses, by name: a
+delegation step whose record names no candidate — every Procedure that delegates without
+publishing, because an artifact is made only when a publish step is declared — and a
+Procedure declaring two delegation steps, because the tree an intermediate one left is on
+no record. This is **build-order step 8** in the development loop's §3, not a §7 deferral
+entry, because it is a destination the product committed to — **landed**.
 
 **No surface exposes a resume control, and the rule that keeps it off the page is not the
 absence of semantics** — those are real from increment 26. It is ADR-0033's own cut, with
@@ -1429,17 +1441,19 @@ survives it — C7 spawns detached precisely so a timeout can take the tree — 
 resumption started promptly can put a second copy of that command beside one still
 running, and Continuity can see neither. That is true of a **fresh attempt** today, word
 for word; resume changes only how quickly a person is likely to do it, and reaping it
-needs the supervisor (§7 entry 2). The **publish window**: if a process died between the
-provider confirming a push and the transition being appended, the ledger records no
-publish step, the grant reads standing, and a branch exists on the provider — so §4.3's
-"one human act, one published candidate" is narrower than it reads, closing the
-interleaving where the publish step _was_ recorded. What closes the other one is the rule
-build-order step 8 carries — a resumed attempt of a publishing Run inherits the prior
-Run's candidate ref, so the existing `ls-remote` preflight refuses and names the branch —
-and it needs no new deferral entry, because §7 entry 6's broker apparatus already carries
-the trigger: _the first effect whose outcome was lost or double-applied, or unattended
-dispatch_. **The last clause was missing from this sentence until 2026-07-30**, when the
-consolidation program's first session found it and restored it. That is not a small
+needs the supervisor (§7 entry 2). The **publish window** — a process dying between the
+provider confirming a push and the transition being appended — has one durable state and
+one deterministic recovery (ADR-0047, ADR-0048): the ledger already names the candidate's
+ref and commit from the step before the push, the grant preflight asks the provider about
+every prior candidate of the Case and refuses a fresh Run while one stands, and a
+continuation of the interrupted Run **finishes the act rather than repeating it** —
+observing first, pushing only what is absent, opening only the missing pull request — so
+§4.3's "one human act, one published candidate" holds across the crash too. A resumed
+attempt of a publishing Run inherits the prior Run's candidate ref, which is the rule
+build-order step 8 carries, and it needed no new deferral entry, because §7 entry 6's
+broker apparatus already carries the trigger: _the first effect whose outcome was lost or
+double-applied, or unattended dispatch_. **The last clause was missing from this sentence
+until 2026-07-30**, when it was found and restored (ADR-0039 D-D). That is not a small
 correction: increment 30 performed an unattended dispatch, and a session reading this
 citation rather than the row it cites would have concluded — correctly, on the words in
 front of it — that nothing had fired. The trigger **has** fired, and ADR-0039 D-D

@@ -74,12 +74,15 @@ page prints the CLI line and says **why** it is a line rather than a control.
 about why** (increment 26). Since ADR-0034 a Run whose process died can be
 continued — that mechanism is real, and the page will now print
 `continuity run start --resume <run-id>` where the record holds something a
-continuation can carry. It is still a **printed line and never a control**, and
+continuation can carry. That includes a Run whose Procedure delegates or
+publishes: the delegation is restored from the durable candidate artifact its
+record names, and the publication is reconciled under the origin Run's own
+identity (ADR-0048). It is still a **printed line and never a control**, and
 the reason is not that the semantics are missing: it is that **a continuation is
 a Run, and a Run is work rather than a Decision.** Where a Run cannot be
-continued at all — its Procedure delegates or publishes, or its record holds
-nothing to carry — the page prints the fresh-attempt line instead and says
-**why**. Never a disabled control, and never silence.
+continued — its record holds nothing a continuation could carry, or its
+delegation step names no candidate — the page prints the fresh-attempt line
+instead and says **why**. Never a disabled control, and never silence.
 
 That is the honest limit of this surface, and it is worth stating before
 reviewing it: **somebody who will not use a command line can now give Continuity
