@@ -1,0 +1,47 @@
+{
+  "schema_version": "0.4.0",
+  "procedure_id": "project.increment-is-complete",
+  "version": "1.1.0",
+  "title": "The increment is complete: its declared facts hold and its closing claims are grounded (continuity's own)",
+  "provenance": "project",
+  "mutating": false,
+  "steps": [
+    {
+      "step_id": "run-declared-facts",
+      "title": "Run the declared command that publishes the increment's facts",
+      "executor": "command",
+      "command_ref": "test"
+    },
+    {
+      "step_id": "evaluate-declared-facts",
+      "title": "Evaluate the declared-test Check for each fact the Case names",
+      "executor": "check",
+      "check_id": "official.declared-test-passes",
+      "check_version": "1.0.0"
+    },
+    {
+      "step_id": "cite-closing-assertions",
+      "title": "Cite the closing assertions that stand behind the increment",
+      "executor": "inference",
+      "objective": "Name the assertions in the declared test report that stand behind this increment's closing claims.",
+      "model": {
+        "catalog_id": "external.agent-supplied",
+        "effort": "low"
+      },
+      "requested": {
+        "catalog_id": "anthropic.claude-fable",
+        "effort": "xhigh"
+      },
+      "justification": "The closing claims are a bounded selection quoted verbatim from the increment's own report. The session that built the increment already holds the whole of it, so the answer arrives through the submission channel at no marginal cost, and the grounding Check verifies every citation rather than trusting the submitter.",
+      "answer_ref": "cited-assertions",
+      "evidence_ref": "preceding-command-stdout"
+    },
+    {
+      "step_id": "evaluate-citations",
+      "title": "Evaluate the grounding Check over the cited closing assertions",
+      "executor": "check",
+      "check_id": "official.citations-are-grounded",
+      "check_version": "1.0.0"
+    }
+  ]
+}
