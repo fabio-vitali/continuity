@@ -27,55 +27,52 @@ title: Continuity — onboarding and maintained project binding
 }}%%
 flowchart TB
   accTitle: Continuity onboarding and project binding lifecycle
-  accDescr: Deterministic scanning produces sourced and confidence-rated facts before optional semantic suggestions. A human reviews the Project Profile. Later rescans can only propose a diff for human review.
+  accDescr: A deterministic scan produces sourced facts and proposed command bindings with reviewed bounds. A human accepts the Project Profile with a recorded Decision; the acceptance event is appended first and the profile file is written from it, re-verified by digest on every load. A later rescan can only propose a diff; accepting one records a superseding Decision and a new Profile identity — nothing is ever silently rewritten.
 
   REPO["Consumer Project<br/><small>native source · tests · docs · CI · build commands</small>"]:::consumer
 
-  subgraph CL["Continuity · Project Mapper + Setup Wizard"]
+  subgraph CL["Continuity · deterministic scan and reviewed binding"]
     direction TB
 
     subgraph FIRST["1 · Initial binding"]
       direction LR
-      START["Start onboarding"]:::product
-      SCAN["Deterministic scan<br/><small>first</small>"]:::product
-      FACTS["Sourced Facts<br/><small>observed value · source · confidence</small>"]:::artifact
-      REVIEW{"Decision · Setup Wizard review<br/><small>human confirms · edits · rejects</small>"}:::gate
+      START["continuity init"]:::product
+      SCAN["Deterministic scan<br/><small>every fact sourced · nothing inferred</small>"]:::product
+      FACTS["Sourced facts + proposed bindings<br/><small>observed value · source · confidence<br/>command bounds a human reviews</small>"]:::artifact
+      REVIEW{"Decision · accept the Profile?<br/><small>human · recorded with a reason code</small>"}:::gate
       BOUND["Project bound"]:::complete
 
-      START -->|begin| SCAN
+      START -->|scan this repository| SCAN
       SCAN -->|facts ready| FACTS
-      FACTS -->|present evidence| REVIEW
-      REVIEW -->|approve binding| BOUND
+      FACTS -->|presented whole| REVIEW
+      REVIEW -->|accept| BOUND
     end
 
-    SUGGEST["Semantic suggestions<br/><small>optional · second · never replace sourced facts</small>"]:::note
-    PROFILE["Reviewed Project Profile<br/><small>Git-portable .continuity/ configuration</small>"]:::artifact
+    PROFILE["Reviewed Project Profile<br/><small>profile.accepted event first · then profile.json<br/>digest re-verified on every load</small>"]:::artifact
 
     subgraph MAINT["2 · Maintenance after the project changes"]
       direction LR
-      RESCAN["Maintenance rescan<br/><small>same evidence-first mapper</small>"]:::product
+      RESCAN["A later rescan<br/><small>the same deterministic scanner</small>"]:::product
       DIFF["Proposed Profile diff<br/><small>source + confidence retained</small>"]:::artifact
-      DIFF_REVIEW{"Decision · Project Profile diff review<br/><small>human accepts selected changes or rejects</small>"}:::gate
+      DIFF_REVIEW{"Decision · accept the diff?<br/><small>human · a superseding acceptance,<br/>never a rewrite</small>"}:::gate
       UPDATED["Binding updated"]:::complete
       UNCHANGED["Current binding unchanged"]:::note
 
-      RESCAN -.->|propose diff · never rewrite profile| DIFF
+      RESCAN -.->|proposes a diff · never rewrites| DIFF
       DIFF -->|open review| DIFF_REVIEW
-      DIFF_REVIEW -->|accept selected changes| UPDATED
+      DIFF_REVIEW -->|accept| UPDATED
       DIFF_REVIEW -->|reject| UNCHANGED
     end
 
-    FACTS -.->|bounded context for suggestions| SUGGEST
-    SUGGEST -.->|clearly marked suggestions| REVIEW
-    REVIEW -.->|write approved profile| PROFILE
-    PROFILE -.->|active binding| BOUND
-    BOUND -->|later project drift| RESCAN
+    REVIEW -.->|event first · then the file| PROFILE
+    PROFILE -.->|active binding · verified by digest| BOUND
+    BOUND -->|the project changes| RESCAN
     PROFILE -.->|reviewed baseline| RESCAN
-    DIFF_REVIEW -.->|approved selections only| NEXT_PROFILE["Next reviewed Project Profile"]:::artifact
+    DIFF_REVIEW -.->|superseding Decision · a new Profile identity| NEXT_PROFILE["Next reviewed Project Profile<br/><small>names the Profile it supersedes</small>"]:::artifact
     NEXT_PROFILE -.->|becomes active| UPDATED
   end
 
-  REPO -.->|read-only repository input| SCAN
+  REPO -.->|tracked bytes · read-only| SCAN
   REPO -.->|current repository state| RESCAN
 
   classDef actor fill:#1B2432,stroke:#A9B7CC,color:#F5F7FB,stroke-width:1.5px;
@@ -94,5 +91,5 @@ flowchart TB
   style MAINT fill:#101B2A,stroke:#334155,stroke-width:1px,color:#CBD5E1
 
   %% Control flow is solid cyan; artifact/data flow is dashed violet.
-  linkStyle 0,2,3,5,6,7,12 stroke:#56B9FF,stroke-width:2.2px,color:#D9F3FF
-  linkStyle 1,4,8,9,10,11,13,14,15,16,17 stroke:#A78BFA,stroke-width:1.9px,stroke-dasharray:8 5,color:#EDE9FE
+  linkStyle 0,2,3,5,6,7,10 stroke:#56B9FF,stroke-width:2.2px,color:#D9F3FF
+  linkStyle 1,4,8,9,11,12,13,14,15 stroke:#A78BFA,stroke-width:1.9px,stroke-dasharray:8 5,color:#EDE9FE

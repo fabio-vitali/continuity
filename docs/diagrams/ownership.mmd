@@ -27,12 +27,13 @@ title: Continuity — ownership, distribution, and consumer boundary
 }}%%
 flowchart TB
   accTitle: Continuity ownership packaging and consumer boundary
-  accDescr: Product implementation is distributed as versioned Continuity artifacts and runs outside a consumer project. The consumer owns its native assets and a thin Git-portable dot-continuity surface. External humans and coding agents cross only labeled public boundaries.
+  accDescr: Product implementation is distributed as a versioned npm package and runs outside a consumer project. The consumer owns its native assets and a thin Git-portable dot-continuity surface: the reviewed Profile, project-owned Procedures and Briefs, and the committed ledger; local disposable state is git-ignored. The coding agent is the consumer's own declared script, invoked by the delegation executor in a standalone clone. The provider receives exactly two writes — a candidate branch and a pull request — and answers four bounded reads.
 
   subgraph ACTORS["External actors"]
     direction LR
     HUMAN["Human"]:::actor
-    AGENT["Coding Agent<br/><small>model-neutral external actor</small>"]:::actor
+    AGENT["Coding Agent<br/><small>the consumer's own declared script ·<br/>invoked in a standalone clone</small>"]:::actor
+    PROVIDER["Repository provider<br/><small>2 writes: candidate branch · pull request<br/>4 bounded reads · merging stays human</small>"]:::actor
   end
 
   subgraph PRODUCT["Continuity · product-owned implementation and distribution"]
@@ -40,16 +41,16 @@ flowchart TB
 
     subgraph DISTRIBUTION["Versioned distribution and entry surfaces"]
       direction LR
-      PACKAGE["Versioned product artifacts<br/><small>npm package · continuity command · built Studio</small><br/><small>resolved from a versioned installation · never vendored into consumer source</small>"]:::artifact
-      SURFACES["Stable public surfaces<br/><small>Studio · CLI · localhost HTTP/OpenAPI · MCP</small>"]:::product
-      OFFICIAL["Official versioned Procedures + Checks"]:::product
+      PACKAGE["Versioned product artifact<br/><small>npm package · continuity command · bundled schemas</small><br/><small>installed by the consumer · never vendored into consumer source</small>"]:::artifact
+      SURFACES["Stable public surfaces<br/><small>CLI · Studio page · served mode, one act</small>"]:::product
+      OFFICIAL["Product-owned Procedures + Checks<br/><small>one registry: each definition ships with its evaluator</small>"]:::product
     end
 
     subgraph LOCAL["One modular local product"]
       direction LR
-      MAPPER["Project Mapper<br/>+ Setup Wizard"]:::product
-      ENGINE["Case Engine<br/>+ Procedure / Check Runtime"]:::engine
-      STATE["State + evidence ports<br/><small>accepted-event writer · rebuildable SQLite read model<br/>local raw logs/evidence until retained or exported</small>"]:::artifact
+      MAPPER["Deterministic scanner<br/>+ Profile diff"]:::product
+      ENGINE["Case Engine<br/>+ Run runtime · five typed executors"]:::engine
+      STATE["Storage ports<br/><small>append-only JSONL ledger · locks<br/>read model = replay, no second store</small>"]:::artifact
     end
 
     PACKAGE -.->|contains versioned implementation| SURFACES
@@ -60,38 +61,40 @@ flowchart TB
     ENGINE -.->|events · Decisions · Proof refs| STATE
   end
 
-  subgraph CONSUMER["Consumer-owned project · Example Consumer: Tiny Orders"]
+  subgraph CONSUMER["Consumer-owned project"]
     direction TB
 
     subgraph THIN["Thin .continuity/ surface · reviewed and Git-portable"]
       direction LR
-      PROFILE["Project Profile"]:::artifact
-      PROJECT_DEFS["Project-owned Procedures<br/>Checks + policy"]:::artifact
-      LEDGER["Accepted portable ledger<br/>+ locks"]:::artifact
-      SHIMS["Generated model-specific shims<br/><small>discovery / invocation only</small>"]:::artifact
+      PROFILE["Project Profile<br/><small>accepted · digest-verified</small>"]:::artifact
+      PROJECT_DEFS["Project-owned Procedures + Briefs<br/><small>digest-pinned to their acceptance</small>"]:::artifact
+      LEDGER["Committed ledger + Case proposals<br/>+ recorded answers"]:::artifact
+      LOCAL_STATE["Local, git-ignored, disposable<br/><small>candidates · evidence · diagnostics · lock</small>"]:::note
     end
 
-    NATIVE["Native consumer assets<br/><small>source · tests · docs · CI · backlog integrations · build commands</small>"]:::consumer
+    NATIVE["Native consumer assets<br/><small>source · tests · docs · CI · build commands</small>"]:::consumer
     NO_RUNTIME["No vendored Continuity runtime<br/>No consumer Nx requirement"]:::note
   end
 
-  HUMAN -->|Studio / CLI · commands + Decisions ↔ explanations| SURFACES
-  AGENT -->|MCP / CLI / local HTTP · commands ↔ same sanitized inspection| SURFACES
-  AGENT -.->|discover / invoke through generated metadata only| SHIMS
+  HUMAN -->|commands + Decisions ↔ explanations| SURFACES
+  ENGINE -->|delegation invokes the declared agent, in a standalone clone| AGENT
+  AGENT -.->|edited clone → the runner computes the diff| ENGINE
+  ENGINE -->|publish: push candidate branch · open pull request| PROVIDER
+  PROVIDER -.->|observed state · poll's one issue page| ENGINE
 
   MAPPER -.->|read-only repository scan| NATIVE
-  MAPPER -.->|write reviewed profile · propose profile diff| PROFILE
-  ENGINE -.->|load project-owned Procedure / Check / policy| PROJECT_DEFS
-  STATE -.->|append accepted domain-event records| LEDGER
-  ENGINE -->|approved typed effects only| NATIVE
-  ENGINE -.->|read Check inputs + evidence references| NATIVE
+  MAPPER -.->|proposes · a human accepts| PROFILE
+  ENGINE -.->|loads while the digest matches its acceptance| PROJECT_DEFS
+  STATE -.->|appends accepted domain events| LEDGER
+  ENGINE -->|bound project commands only| NATIVE
+  ENGINE -.->|TAP reports · Check inputs · evidence| NATIVE
 
   %% Invisible layout links keep peer-owned items aligned; they carry no semantics.
   HUMAN ~~~ AGENT
   SURFACES ~~~ OFFICIAL
   PROFILE ~~~ PROJECT_DEFS
   PROJECT_DEFS ~~~ LEDGER
-  LEDGER ~~~ SHIMS
+  LEDGER ~~~ LOCAL_STATE
 
   classDef actor fill:#1B2432,stroke:#A9B7CC,color:#F5F7FB,stroke-width:1.5px;
   classDef product fill:#12304A,stroke:#57C7FF,color:#F5F7FB,stroke-width:1.8px;
@@ -113,5 +116,5 @@ flowchart TB
 
   %% Internal control is solid cyan. Artifact/data and every read crossing are dashed violet.
   %% Approved mutation is the only solid control crossing into native consumer assets.
-  linkStyle 1,2,3,6,7,13 stroke:#56B9FF,stroke-width:2.2px,color:#D9F3FF
-  linkStyle 0,4,5,8,9,10,11,12,14 stroke:#A78BFA,stroke-width:1.9px,stroke-dasharray:8 5,color:#EDE9FE
+  linkStyle 1,2,3,6,7,9,15 stroke:#56B9FF,stroke-width:2.2px,color:#D9F3FF
+  linkStyle 0,4,5,8,10,11,12,13,14,16 stroke:#A78BFA,stroke-width:1.9px,stroke-dasharray:8 5,color:#EDE9FE
