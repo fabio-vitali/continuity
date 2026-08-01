@@ -148,8 +148,10 @@ Answer by number; a short **yes/no + correction** is enough.
    Check read? What is missing?
 4. Do the printed command lines look like something you would actually type? Is
    any of them missing an input it needs?
-5. In served mode, is it clear at every point which single thing the page can
-   record — and that everything else is still a line you type at a terminal?
+5. In served mode, is it clear at every point what the page can record — the
+   Decision that accepts a Case, a Procedure, a Brief or a Profile you have
+   read, and the opening of a Case from a committed proposal — and that
+   everything else is still a line you type at a terminal?
 6. Is anything on the page a fact the product does not actually hold?
 7. Which view would you want first if you could only have one, and what would you
    cut from the other three?
@@ -160,9 +162,13 @@ Choose one outcome:
 
 - **Revise the surface**: a wording rule is wrong, or a view answers the wrong
   question.
-- **Approve it as it is**, and decide separately whether any second act should
-  ever reach this surface. Each one that was cut has its own trigger on the
+- **Approve it as it is**, and decide separately whether any further act should
+  ever reach this surface. Each one still cut has its own trigger on the
   record: starting a Run waits for a resident process to exist; granting a
   publish waits for an authentication story with a factor the operating-system
-  user boundary does not already provide; accepting an artefact waits for the
-  first operator who must do it without a terminal.
+  user boundary does not already provide; recording a Signal is cut
+  structurally, because the page would be constructing a domain payload. (The
+  artefact acceptances waited for the first operator who must do it without a
+  terminal; the owner's selection of 2026-08-01 fired that trigger, and they
+  landed on this surface in increment 32 — beside Case opening, which was never
+  cut with one, ADR-0055.)

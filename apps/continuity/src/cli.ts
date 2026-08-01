@@ -209,7 +209,7 @@ const HELP = `continuity ${CONTINUITY_VERSION} — observe mode
                                                    ignore file already covers; --out names any
                                                    other path. With --format json it prints the
                                                    same snapshot and writes no file
-  continuity studio --serve                        serve the same page, and ONE act, on 127.0.0.1
+  continuity studio --serve                        serve the same page, and its acts, on 127.0.0.1
                                                    at a port the operating system chooses. It
                                                    writes no file at all. It is a FOREGROUND
                                                    process: it prints a one-time link, serves the
@@ -217,16 +217,17 @@ const HELP = `continuity ${CONTINUITY_VERSION} — observe mode
                                                    act and every refusal, and ends when you stop
                                                    it. Nothing detaches, no timer is installed,
                                                    and nothing survives it.
-                                                   The one act the page can record is the Decision
-                                                   that accepts a Case — the same
-                                                   \`continuity case accept\` this CLI runs, under
-                                                   whatever --actor you started this command with,
-                                                   and never with a publish grant. It cannot start
-                                                   a Run, cannot accept a Procedure, a Brief or a
-                                                   Profile, and cannot record a Signal; where the
-                                                   record shows one of those awaiting you, the
-                                                   page prints the line and says why it is a line
-                                                   rather than a control.
+                                                   The page can record the Decision that accepts a
+                                                   Case, a Procedure, a Brief or a Profile the
+                                                   record proposes, and the opening of a Case from
+                                                   a committed proposal — each the same command
+                                                   this CLI runs, under whatever --actor you
+                                                   started this command with, and never with a
+                                                   publish grant. It cannot start a Run and cannot
+                                                   record a Signal; where the record shows one of
+                                                   those awaiting you, the page prints the line
+                                                   and says why it is a line rather than a
+                                                   control.
                                                    The link carries a one-time key, the session
                                                    lives in memory and dies with this process, and
                                                    nothing here is a boundary against anything

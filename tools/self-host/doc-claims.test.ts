@@ -473,6 +473,8 @@ function writableSchemaVersion(schemaFile: string): string {
 const CONTRACT_SOURCES: Readonly<Record<string, () => string>> = {
   'Event envelope': () => CURRENT_EVENT_SCHEMA_VERSION,
   'Run explanation': () => writableSchemaVersion('run-explanation.schema.json'),
+  'Signal inspection': () => writableSchemaVersion('signal-inspection.schema.json'),
+  'Case inspection': () => writableSchemaVersion('case-inspection.schema.json'),
   'Procedure definition': () => writableSchemaVersion('procedure-definition.schema.json'),
   'Check definition': () => writableSchemaVersion('check-definition.schema.json'),
   'Project Profile': () => writableSchemaVersion('project-profile.schema.json'),

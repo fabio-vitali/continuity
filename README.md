@@ -575,7 +575,7 @@ requests it can open per approval is one.
 This repository is a consumer of itself, in Observe mode. `.continuity/profile.json` binds the
 reviewed test command to the `test:tap` script — a bounded vitest slice in TAP form, selected by a
 human with `continuity init --test-script test:tap` from the scripts `package.json` already declares
-— and `.continuity/ledger/events.jsonl` records 31 Signals, 33 human-authored Cases, and 31
+— and `.continuity/ledger/events.jsonl` records 32 Signals, 34 human-authored Cases, and 32
 authorized Runs.
 
 Those counts are **derived and checked**, not maintained by hand:
@@ -663,10 +663,10 @@ something waiting for you, it prints the CLI line you would type.
 **The default location is already ignored.** `.continuity/diagnostics/` is in the ignore file
 Continuity writes, so the page never appears in your `git status`.
 
-## Record one judgment from that page
+## Record a judgment from that page
 
 ```sh
-continuity studio --serve          # serves the same page, and ONE act, until you stop it
+continuity studio --serve          # serves the same page, and its acts, until you stop it
 ```
 
 This binds `127.0.0.1` on a port your operating system chooses, prints one link carrying a
@@ -675,17 +675,23 @@ all, and it prints a line for every act it records and every request it refuses.
 with `--out` or `--format json`: those are different acts, and asking for two at once is a usage
 error that says so.
 
-**The one thing the served page can record is the Decision that accepts a Case** — the same act
-`continuity case accept <case-id> --reason <code>` performs, through the same application command.
-The floor did not move: you still name the target and still name why. What changed is the input
-device. The Case's identity, its outcome and every completion condition with the Checks that decide
-it are on the screen when you choose; the reason is chosen from four with none selected in advance;
-the control does not exist until you have chosen one; and it reads **"Record this Decision"**,
-because that is what it does.
+**The served page can record the Decision that accepts a Case, a Procedure, a Brief or a Profile
+you have read, and the opening of a Case from a committed proposal** — each the same act the
+corresponding CLI command performs, through the same application command. The floor did not move:
+you still name the target and still name why. What changed is the input device. The target is on
+the screen whole when you choose — a Case's conditions, a Procedure's steps, a Brief's text, a
+Profile proposal's facts and diff; the choice within the act (the reason code, or the Signal a
+Case answers) is made from the record's own offerings with none selected in advance; the control
+does not exist until you have chosen; and it names the write it performs — **"Record this
+Decision"**, or for Case opening, which records no Decision because opening is authorship,
+**"Open this Case"**. The record proposes, the page echoes, the server re-derives: an artefact
+already accepted, a proposal already opened, or committed bytes that no longer match what the
+page showed are refusals with the product's own sentence, and no request value is ever joined to
+a path.
 
-**What it may never do:** start a Run, grant a permission to publish, accept a Procedure, a Brief or
-a Profile, record a Signal, or reach a provider. Where the record shows one of those awaiting you,
-the page prints the line and says why it is a line rather than a control.
+**What it may never do:** start a Run, grant a permission to publish, record a Signal, or reach a
+provider. Where the record shows one of those awaiting you, the page prints the line and says why
+it is a line rather than a control.
 
 **And what the machinery does not claim.** A port on your own machine is reachable by every other
 page your browser has open, so before recording anything the server asks five separate questions,

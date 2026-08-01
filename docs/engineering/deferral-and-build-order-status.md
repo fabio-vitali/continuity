@@ -139,6 +139,21 @@ rendered from typed fields now. A rule whose subject stops being a string is a
 rule with a stronger proof, not a new rule. Guards stay **nineteen**, wording
 rules **eighteen**, deferral entries **twenty**.
 
+**Increment 32 narrowed guard 16, deliberately, and the narrowing is the
+admission** (ADR-0055 D-H, 2026-08-01). Its claim was _the served surface
+reaches nothing that runs, publishes, or accepts an artefact_; it is now _the
+served surface reaches nothing that runs or publishes_, because the artefact
+acceptances and Case opening entered on their fired trigger and the import
+allowlist gained the four application commands with their readings. The
+never-names-a-publish clause and the Run-start bound stay exactly where they
+were; the Case-opening clause `C10` added moved with the admission; the
+negative fixture (a Run start) still bites and the clean world imports an
+admitted command as the positive control. Rule 13 was **amended in place**, as
+rule 7 was in increment 25: its subject was always the control labels, and the
+one control that records no Decision — Case opening — reads "Open this Case",
+the write it performs. Guards stay **nineteen**, wording rules **eighteen**,
+deferral entries **twenty**.
+
 **`C12` added none either, and it did not touch a wording rule at all**
 (ADR-0051). It shares mechanics a Procedure and a Brief had implemented twice
 and pairs each product-owned Check's definition with its evaluator in one

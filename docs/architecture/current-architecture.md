@@ -89,7 +89,7 @@ state. Nothing is written anywhere else.
 events that transition appended, behind a header line that carries the digest of
 the format-1 file it was converted from. The reader schema-validates before
 writing, enforces `seq` contiguity, truncates only a torn tail, and refuses
-interior corruption. On this repository: 617 transition lines, 829 events, `seq`
+interior corruption. On this repository: 637 transition lines, 864 events, `seq`
 1..829 contiguous, one digest-linked conversion seam — **a pair that is checked,
 not stated**: `tools/self-host/doc-claims.test.ts` replays the ledger and
 compares it against this sentence.
@@ -302,9 +302,10 @@ nothing, checks out nothing, and changes no record (ADR-0052 D-G).
 
 - **file mode** writes one self-contained page — read-only, no server;
 - **served mode** (`--serve`) is a foreground loopback server on a random port
-  with three exact routes, a one-time in-memory bootstrap, a `HttpOnly;
+  with seven exact routes, a one-time in-memory bootstrap, a `HttpOnly;
 SameSite=Strict` session, exact `Origin`/`Host` and `Sec-Fetch-Site` checks, a
-  CSRF field, a hash-based CSP, and no CORS header.
+  CSRF field, a per-endpoint field allowlist, a hash-based CSP, and no CORS
+  header.
 
 Both modes build the same document through one construction, `readStudioSnapshot`
 — one reading of the record, from which every object and every counter in the
@@ -313,15 +314,32 @@ explanation rather than a JSON document it decoded again with defaulting
 accessors: ninety-six such reads became field accesses, the publish step's facts
 stopped being parsed back out of their own rendering, and whether a Run can be
 continued is answered by `resume-plan.ts` — the module the _command_ refuses
-from — so a printed line and a refusal cannot disagree (ADR-0050).
+from — so a printed line and a refusal cannot disagree (ADR-0050). The two
+inspection documents the snapshot composes from are typed the same way:
+`inspectSignal` and `inspectCase` return types generated from their own
+canonical schemas — `signal-inspection` and `case-inspection`, each born
+versioned at `0.1.0` — and the forty-four defaulting accessor reads over those
+two documents are zero (ADR-0055 D-B). The snapshot also derives **what the
+record proposes** from the project's own tree: a committed Procedure or Brief
+the ledger has not accepted, a pending Profile proposal the deterministic
+rescan derives, and a committed Case proposal the ledger has not opened, each
+carried whole so the target is on the screen when the choice is made.
 
-Served Studio performs **exactly one act**: the Decision that accepts a Case,
-through the same application command the CLI calls, deliberately narrower (no
-`--may-publish`). Its authority is judged twice: locklessly before the lock is
-taken, from a fresh reading of **that one Case**, and again **under the writer
-lock** from the writer's own replay — so an acceptance that arrived in between is
-refused rather than superseded, and a page a person is looking at is never
-authority. **No Run has ever been started from a browser, and none can be.**
+Served Studio performs **five acts** (ADR-0055 D-C, D-D): the Decision that
+accepts a Case, a Procedure, a Brief, or a Profile, and the opening of a Case
+from a committed proposal — each through the same application command the CLI
+calls, each deliberately narrower. No endpoint has a parameter that could carry
+a publish grant, an actor, or domain content; the artefact's bytes come from
+the project's own tree behind ports, never from a request; the Profile is
+accepted **as proposed**, with the CLI's selections staying terminal work; and
+Case opening records **no Decision**, because opening is authorship and the
+opened Case awaits its own acceptance like every other. Every act's authority
+is judged twice: locklessly before the lock is taken, from a fresh derivation
+of what the record proposes, and again **under the writer lock** from the
+writer's own replay — so an acceptance or an opening that arrived in between
+is refused rather than repeated or superseded, and a page a person is looking
+at is never authority. **No Run has ever been started from a browser, and none
+can be.**
 
 The browser bundle carries no byte of domain logic. `@continuity/contracts`
 exports types only, which erase at compile time, and the bundle imports **one
@@ -358,6 +376,8 @@ still decode.
 | -------------------- | -------------------------- |
 | Event envelope       | 0.11.0                     |
 | Run explanation      | 0.6.0                      |
+| Signal inspection    | 0.1.0                      |
+| Case inspection      | 0.1.0                      |
 | Procedure definition | 0.4.0                      |
 | Check definition     | 0.3.0                      |
 | Project Profile      | 0.1.0                      |
