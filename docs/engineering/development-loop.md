@@ -218,7 +218,8 @@ recorded reason but may not silently drop:
    every command is re-run and every Check re-evaluated, so no verification is
    ever carried across. `run.interrupted` stays terminal and no record was
    rewritten. Invariant 5 is exercised **in part**: not for delegated or
-   publishing Procedures, which refuse by name;
+   publishing Procedures, which refuse by name — **completed for that flow on
+   2026-07-31 by step 8 below** (dated note, 2026-08-01);
 
 8. **Resuming a delegated Run**: reconstructing the standalone clone from the
    recorded base revision and the observed patch, so a worker's minutes are not
@@ -266,6 +267,21 @@ recorded reason but may not silently drop:
    implementation gap waiting for an increment — it is the price of two refusals
    the product made on purpose, and the honest reading is that a delegated Run is
    **redone**, not continued, until one of those refusals is reconsidered.
+
+   > **Unblocked and landed, 2026-07-31 — a fourth source was found, exactly as
+   > the paragraph above allows, and nothing above is reworded.** `C00` selected
+   > the source (ADR-0039 D-F): a single-commit git bundle at a content-addressed
+   > name under `.continuity/candidates/`, git-ignored, mode `0600` — durable
+   > without being any of the three refused things, because it enters no git
+   > object store and no evidence directory. `C07` built the carrier (ADR-0046),
+   > `C08` built the reconciliation arm a continuation re-enters (ADR-0047), and
+   > `C09` wired both, including the candidate-ref inheritance stated above, **as
+   > written** (ADR-0048). All three refusals stand. The authoritative state row
+   > is [`deferral-and-build-order-status.md` §2 step 8](deferral-and-build-order-status.md).
+   > (This note was owed on 2026-07-31 and written on 2026-08-01: the program's
+   > sessions updated the status index and left this file's copy of the same fact
+   > stale, which `C14`'s delegated-acceptance pass caught — one question was
+   > getting two answers, one of them false.)
 
 An increment that lands one of these lands it in the **minimal form §6
 describes**, not the catalog's full apparatus. That constraint is what makes
@@ -320,6 +336,72 @@ What is **not** done, and is named in the same breath every time: invariant 5 is
 exercised **in part**. A Run whose Procedure declares a `delegation` or `publish`
 step cannot be continued and refuses by name, so a delegated Run's work is still
 lost. That is build-order step 8 above.
+
+> **No longer true since 2026-07-31** (dated note, 2026-08-01). Step 8 landed —
+> see the note under step 8 above. Invariant 5 now holds for the principal
+> delegated-and-publishing flow: the candidate is restored from its durable
+> artifact, every command re-runs, every Check is re-evaluated, and the
+> publication reconciles under the origin Run's identity. What still refuses, by
+> name: a delegation step whose record names no candidate — every Procedure that
+> delegates without publishing — and a Procedure declaring two delegation steps.
+> The maintained statement is
+> [`../architecture/invariant-matrix.md`](../architecture/invariant-matrix.md),
+> invariant 5.
+
+### 5. The drift controls
+
+> Adopted 2026-08-01 on the owner's **delegated** decision. After the
+> consolidation program closed, he named the risk in his own words — that
+> proceeding by isolated sessions had favoured _"interventi puntuali ad
+> aggiustamenti"_ over systemic answers, accumulating complexity at the expense
+> of consistency and simplicity — and delegated the disposition of the review's
+> three process findings (P1, P2, P3): _"valuta tu attentamente e prendi scelte
+> autonome sul da farsi."_ These four rules are that disposition, recorded in
+> ADR-0053's dated note of 2026-08-01. The evidence they answer is not
+> hypothetical: the apparatus grew ~1,500 lines/day while unwatched and 12
+> lines/session while watched, and the closing audit found four false statements
+> in maintained records that every per-session check had missed.
+
+**5.1 The scheduled wide look (P1, adopted).** The design session of every
+runtime increment whose number is divisible by ten — increment 40 is the first —
+**opens with a bounded whole-repository review**: read-only, one dated findings
+list in `docs/review/`, no code edits, findings routed to increments rather than
+fixed inline. The owner may fire one at any time in between, and an
+owner-fired review resets the count. Ten is a choice, not a law: thirty
+increments of unwatched drift needed a fifteen-session program to consolidate,
+so the cap on unreviewed accumulation is set at a third of that. The continuous
+instruments (5.4, the claims check, the guards) watch what a check can name;
+the wide look exists for what none of them can — which is exactly what the
+closing audit's gate 19 caught slipping through a green claims check.
+
+**5.2 The correction slot (P2, adopted).** An implementation session may close a
+small finding **in the same increment that surfaced it**, without waiting for
+the next cycle, when all four bounds hold: the finding is about the increment's
+own subject; closing it moves no contract version; it opens with its own
+fail-first proof like everything else; and it is reported under its own heading
+in the closing report, so in-flight corrections stay visible rather than
+dissolving into the diff. A finding that fails any bound goes to the queue —
+the slot is for removing the institutionalized one-increment lag on
+five-minute fixes, never for widening scope.
+
+**5.3 The retirement path (P3, adopted).** A **guard or a wording rule** may
+retire: a dated note in
+[`deferral-and-build-order-status.md` §4](deferral-and-build-order-status.md) —
+the same index that records every addition — plus a proof that the property it
+defended is defended elsewhere, or a recorded decision that the property was
+falsified and the pin should go with it. A **deferral-ledger entry** retires
+only on the owner's explicit decision, because an entry is deferred _product_
+scope and striking one is a product choice. Nothing is retired by this
+adoption itself; the first eligible case is named in the index — the wording
+property that was falsified and then pinned in its falsified form — and it
+waits for a session that does the proof.
+
+**5.4 The apparatus-cost line (adopted with P1, as its instrument).** Every
+implementation session's closing report states, in one line each: the
+increment's net line delta under `tools/`, and the three rule populations —
+guards, wording rules, deferral entries. Both are one `wc -l` and three counts
+the status index already derives; what the line buys is that the growth rate
+the review had to excavate is visible per increment, forever.
 
 ## The cadence
 

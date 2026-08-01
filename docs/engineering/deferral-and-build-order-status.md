@@ -81,18 +81,27 @@ drop a step.
 Concepts retire with proof — the `capabilities` array, the Stage-0 fixture Studio
 model, `case.blocked` on the write path, the sixteen-term glossary. **Rules do
 not.** Nineteen guards, eighteen wording rules and twenty deferral entries have
-accumulated with no retirement path, including a wording property that was
-falsified and then pinned in its falsified form rather than retired.
+accumulated with — until 2026-08-01 — no retirement path, including a wording
+property that was falsified and then pinned in its falsified form rather than
+retired.
 
 The consolidated review proposes a **rule-retirement path symmetric to the
 deletion list** — a guard, a wording rule or a deferral entry may retire with a
-dated note and proof. **It is not adopted.** Adopting it is a process amendment
-that needs its own recorded decision. **`C14` put it to the owner on 2026-07-31**
-in the concrete form ADR-0053 D-H records — retirement with a dated note and a
-proof that what the rule defended is defended elsewhere, recorded in the same
-index that records the additions — together with the review cadence (P1) and the
-same-increment correction slot (P2). **Being put is not being adopted.** Until
-the owner accepts, nothing retires.
+dated note and proof. `C14` put it to the owner on 2026-07-31 in the concrete
+form ADR-0053 D-H records, together with the review cadence (P1) and the
+same-increment correction slot (P2).
+
+> **Adopted 2026-08-01**, all three, on the owner's delegated decision
+> (`development-loop.md` §"Standing decisions" 5, ADR-0053's dated note). The
+> path, exactly: a **guard or wording rule** retires with a dated note **in this
+> section** plus a proof that what it defended is defended elsewhere, or a
+> recorded decision that a falsified property's pin goes with the property. A
+> **deferral-ledger entry** retires only on the owner's explicit decision —
+> striking one is product scope. **Nothing retired on adoption day**, and the
+> first eligible case is named so it is not rediscovered: the falsified
+> forbidden-claims wording property, pinned in its falsified form
+> (`studio-wording.ts`, the 29-line retraction comment), waiting for a session
+> that does the proof.
 
 **Guards moved 18 → 19 on 2026-07-30** (`C01`, ADR-0040 D-D): guard 19 requires a
 new scenario to enter through the declarative engine, and carries the porting

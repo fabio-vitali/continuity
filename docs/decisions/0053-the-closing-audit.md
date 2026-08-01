@@ -432,3 +432,57 @@ admitted from the deferral ledger, nothing is removed from it, and no trigger's
 wording is rewritten. No unattended schedule is armed. No contract version moves.
 And no green general suite is treated as a substitute for the nineteen gates —
 which is why every lane's exit code is reported on its own.
+
+---
+
+## Dated note, 2026-08-01 — the delegation widened, and the three P findings are adopted
+
+Written the day after the acceptance, because the owner's next two messages
+changed two things D-M records.
+
+**1. The acceptance was re-grounded in the original observation, and it stands.**
+After delegating the accept/refuse decision, the owner asked for the verdict to
+be rendered against the observation that started the whole chain — his own
+words, quoted here because they are the program's real commissioning test:
+
+> _"Il mio timore è che, continuando così con interventi frammentati, si sia
+> accumulata complessità a discapito della consistenza e della semplicità,
+> favorendo interventi puntuali ad aggiustamenti ed eventuali revisioni a più
+> alto livello, architetturali, che implicitamente, con una visione più
+> sistemica, possano dare risposte più generiche e rendere inutili aggiustamenti
+> puntuali, evitando di fare esplodere la complessità."_
+
+The verdict against exactly those three axes — simpler, more consistent, more
+generic — is the audit document's §10, measured on the whole-program diff. In
+one sentence each: **consistency** is the unambiguous win (every
+same-question-two-answers site the review found is closed, one authority each,
+and the false-claim count went 8 → 0 with checks); **genericity** is real and
+restrained (one compiler, one total continuation function, one read session, one
+reviewed-artifact mechanic, one Check registry, one scenario engine — each
+replacing counted point mechanisms — while the tempting generic frameworks were
+refused by name); **simplicity** is honest rather than flattering — production
+code grew 21,804 → 26,743 lines, the price of guarantees the invariants promised
+and the code did not have, and what shrank is what his fear named: mechanism
+count, duplication, and the growth _rate_ (~1,500 apparatus lines/day unwatched
+→ 12/session watched).
+
+**2. P1, P2 and P3 were delegated and are adopted.** D-M recorded the owner's
+first answer on P1 — no formalized cadence, he asks — and that answer is
+**superseded by his own later instruction**: _"valuta tu attentamente e prendi
+scelte autonome sul da farsi."_ The disposition, recorded in full in
+`development-loop.md` §"Standing decisions" 5 and in the deferral status index
+§4: **P1 adopted** as a bounded wide look opening the design session of every
+tenth runtime increment, owner-fireable anytime in between; **P2 adopted** as
+the four-bound same-increment correction slot D-H proposed; **P3 adopted** as
+the retirement path for guards and wording rules — deferral entries stay
+owner-only, because striking one is product scope. A fourth rule rides with
+P1 as its instrument: every implementation closing report carries the
+apparatus-cost line and the three rule populations.
+
+**3. One stale record found and corrected in the same pass.**
+`development-loop.md` still said build-order step 8 was blocked and a delegated
+Run's work still lost — false since 2026-07-31, because the program's sessions
+updated the status index and not the loop's own copy of the same fact. Both
+sites now carry dated notes pointing at the maintained statements. That is the
+audit's own finding class — one question, two answers, one false — surfacing
+once more in the one process document gate 19's five-record scope did not cover.

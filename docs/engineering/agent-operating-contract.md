@@ -309,21 +309,19 @@ would. Runtime increment 31 returns to the two-session loop
 produces an implementation handoff, an implementation session that owns every
 repository mutation — unless the owner decides otherwise.
 
-### The wide look is owner-triggered, and that is a decision
+### The drift controls are adopted (2026-08-01)
 
-Asked on 2026-07-31 whether to adopt a standing review cadence — one
-whole-repository review every _N_ increments, run whether or not anything
-triggered it — the owner **declined to formalize one** and said he will ask for a
-review himself from time to time. **Recorded rather than left implicit** (ADR-0053
-D-M): there is no scheduled review, the wide look stays owner-triggered, and no
-session may infer one, arm one, or treat its absence as an oversight. The
-consolidated review of 2026-07-30 is what one looks like when he asks.
-
-The other two process proposals stay **unadopted**: there is no same-increment
-correction slot, and there is no rule-retirement path — so guards, wording rules
-and deferral entries still only accumulate, and
-[`deferral-and-build-order-status.md` §4](deferral-and-build-order-status.md)
-is where that is visible.
+The review's three process findings were **adopted on the owner's delegated
+decision**, superseding his first answer of 2026-07-31; the authoritative
+statement is [`development-loop.md`](development-loop.md) §"Standing decisions"
+5, and the record is ADR-0053's dated note. In one line each: a bounded
+whole-repository review opens the design session of **every tenth runtime
+increment** (increment 40 first), owner-fireable anytime in between; an
+implementation session may close a small finding **in its own increment** under
+four stated bounds; **guards and wording rules may retire** with a dated note
+and an equivalent-defence proof, while deferral entries stay owner-only; and
+every implementation closing report carries the **apparatus-cost line**. Nothing
+was retired on adoption day.
 
 ### Authorized in this phase
 

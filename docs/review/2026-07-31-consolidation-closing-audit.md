@@ -583,3 +583,75 @@ session closes it in the same commit as it opens the next.
 is before this diff, its closing report was never accepted, and the owner's
 delegation was scoped to the refactoring's own diff. Inventing an approval he
 did not give would be the opposite of what this record is for.
+
+---
+
+## 10. The verdict against the original observation
+
+**Added 2026-08-01.** The owner re-grounded the acceptance one more time: not
+the program's plan, not the meta-review brief, but the observation that started
+everything — the fear that fragmented sessions had accumulated complexity at the
+expense of **consistency** and **simplicity**, favouring point fixes where a
+systemic view would have given **more generic answers** and kept complexity from
+exploding. He asked for the pre/post comparison to be made against exactly those
+three axes, by the delegate. Here it is, measured on `5920a27..HEAD`.
+
+**First, the fear itself was correct**, and that should be said before grading
+the cure: the consolidated review confirmed it on both fronts it predicted. The
+statically-disciplined core had not fragmented; the dynamic seams and everything
+no trigger forced open had — which is his sentence, verified.
+
+### 10.1 Consistency — the unambiguous win
+
+Every site the review found where one question had two answers is closed, and
+each closure is checkable:
+
+| One question, formerly two answers                                                                     | Now                                                 |
+| ------------------------------------------------------------------------------------------------------ | --------------------------------------------------- |
+| Can this Run be continued? (command allowlist vs Studio denylist)                                      | one module, `resume-plan.ts`, both surfaces         |
+| What may a Procedure be? (schema, acceptance, runtime, resume…)                                        | one compiler, both Procedure kinds, both paths      |
+| What does this acceptance rule mean? (written out 8×)                                                  | one function, `acceptReviewedArtifact`              |
+| Which Checks exist? (two unrelated lists)                                                              | one registry pairing definition with evaluator      |
+| What may the served page do? (two hand-written sentences, one word apart, each pinned by its own test) | one exported constant                               |
+| What are the development permissions? (4 contradicting sites)                                          | stated once, three sites corrected with dated notes |
+| What state does one command see? (per-query re-reads)                                                  | one `ReadSession`, one replay, proven by counter    |
+| Checkably false statements in maintained documents                                                     | 8 → **0**, and the claims check keeps the count     |
+
+### 10.2 Genericity — real, and restrained in both directions
+
+His phrase was "risposte più generiche" that make point fixes unnecessary. The
+program delivered that shape repeatedly — one compiler where dataflow refusals
+were scattered per-site (some firing only after `run.started`); one **total
+function** over the executor set for continuation, where a sixth executor kind
+now fails to compile instead of being handled by whichever list remembered it;
+one scenario engine where 43 bespoke functions grew by copy-paste; one lane
+manifest where test membership was whatever a glob caught.
+
+And the other half of his sentence — "evitando di fare esplodere la
+complessità" — was honoured as **restraint**: where a generic framework was the
+tempting answer it was refused by name. No transactional outbox (a derived
+reservation instead); no blob store (one artifact kind, fail-closed); no plugin
+bus (a closed registry); no supervisor (the existing writer lock). The deferral
+ledger gained no entry and lost none.
+
+### 10.3 Simplicity — honest, not flattering
+
+**In lines, the system is bigger.** Production source in `packages/` and `apps/`
+went 21,804 → 26,743 (+23%); proofs went 19,495 → 26,487; documentation went 57
+files → 81. Anyone told "the refactoring made it simpler" deserves those numbers
+first.
+
+**What the growth bought is not optional weight.** The largest additions are the
+mechanisms the invariants had promised and the code did not have — the durable
+candidate, publication reconciliation, continuation — plus the proofs that hold
+every closed seam shut. **What shrank is what the fear was about**: duplicated
+mechanisms (13 deleted in `C12` alone, two `readBoundedJson`, two git spawners,
+five credential lists, 96 untyped Studio reads, 44 twice-run test files); and
+above all the **growth rate** — ~1,500 apparatus lines/day unwatched became 12
+lines/session watched, and document drift became a checked claim instead of a
+discovery.
+
+**Verdict: accepted on all three axes**, with simplicity accepted as "simpler in
+structure and rate, larger in lines", stated in that order. The three process
+adoptions of 2026-08-01 (ADR-0053's dated note) exist to keep the rate half
+true.
