@@ -300,3 +300,47 @@ through the increment's own paperwork Run, exactly as increment 31 exercised
 them. **Invariant 8** is exercised only if a Profile change proves needed; the
 closing report says which way it went. **Invariant 7 is not exercised and has
 never been demonstrated; no report may present it as exercised.**
+
+## Mechanical deviations (implementation session, 2026-08-01/02)
+
+Recorded per the operating contract. Each is mechanical; none is a
+design-level change.
+
+1. **Rule 13 was amended in place rather than moved or added.** Its subject was
+   always the control labels, and Case opening's control records no Decision —
+   a label reading "Record this Decision" would claim a write that does not
+   happen. The rule now names both labels ("Record this Decision"; "Open this
+   Case" for the one control that records none), with the amendment's reason
+   inside the rule, exactly as rule 7 was corrected in increment 25. Count
+   stays eighteen.
+2. **The served module's import allowlist gained the readings beside the four
+   commands**: `readStudioProposals` (the endpoints' own preflight — the same
+   derivation the page's lines come from), `previewProfile` (the Profile
+   acceptance re-runs the deterministic rescan freshly), and the
+   `ProjectProcedureValidator` type (the rules composed at the root and handed
+   in). D-H's "with whatever loaders serve them, behind ports", applied.
+3. **Case opening's route is `POST /case/opening`, not under `/decision/`**,
+   because opening records no Decision and a route that said `/decision/`
+   would claim one. Seven routes total.
+4. **The `agent-answer` schema caps cited assertions at five**, so the closing
+   submission cites five (the first attempt cited six and was refused by the
+   product's own validator, which is the product working).
+5. **The `C10` profile-acceptance type fixture converted from negative to
+   positive** when `acceptProfileProposal`'s declaration narrowed to
+   `ProfileAcceptPorts` — precisely the conversion the fixture's own comment
+   instructed for that day, with guard 13 remaining the boundary. The
+   thirty-seven type-level fixtures are thirty-five; the two maintained
+   documents stating the count moved in the same commit.
+6. **The under-lock halves of D-D clause 3 are new command bounds**:
+   `onlyWhileUnaccepted` on the two artefact acceptances and
+   `onlyWhileUnopened` on `openCaseFromProposal`, beside the existing
+   `onlyWhileProposed` — passed by the served surface, not by the CLI, for the
+   reasons that flag's comment already states. "Already opened" is content
+   equality, because a proposal is copied into the ledger verbatim and content
+   is the only identity it has.
+7. **The rescan preview's ports narrowed** (`ProfilePreviewPorts`) and its
+   rescan half split out as `rescanPreview`, so the snapshot derives the
+   pending Profile proposal against the session's own resolved Profile — the
+   one-replay property is an executed counter and it still holds. The
+   `artifacts` port and the `scanner` joined the Studio read surface, and the
+   port-surface proofs were amended deliberately to say so.
