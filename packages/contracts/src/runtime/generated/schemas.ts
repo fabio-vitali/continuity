@@ -30,6 +30,273 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
     },
     additionalProperties: false,
   },
+  'case-inspection.schema.json': {
+    $schema: 'https://json-schema.org/draft/2020-12/schema',
+    $id: 'https://continuity.local/schemas/case-inspection.schema.json',
+    title: 'CaseInspection',
+    description:
+      'The document `continuity inspect case --format json` prints and the Studio snapshot composes from (ADR-0055 D-B). Derived at read time from the ledger and persisted nowhere: the Case record with its two current facts, the Runs and Decisions that name it, what the latest acceptance permits, every Procedure its Runs were bound to with where its authority came from, and each recorded agent answer with its provenance labels. Born versioned at 0.1.0; nothing ever re-reads this document, so there is no historical shape to accept and `schema_version` is a const.',
+    type: 'object',
+    required: [
+      'schema_version',
+      'case_id',
+      'title',
+      'intended_outcome',
+      'acceptance',
+      'lifecycle',
+      'signal_ids',
+      'completion_conditions',
+      'created_at',
+      'created_by',
+      'run_ids',
+      'decision_ids',
+      'completion',
+      'attention',
+      'publish_grant',
+      'procedures',
+      'agent_answers',
+    ],
+    properties: {
+      schema_version: {
+        const: '0.1.0',
+        description:
+          'One version, the one this runtime writes. A derived document nothing decodes back needs no version range and no decoder (ADR-0055 D-B).',
+      },
+      case_id: { $ref: './common.schema.json#/$defs/entity_id' },
+      title: { type: 'string', minLength: 1 },
+      intended_outcome: { type: 'string', minLength: 1 },
+      acceptance: {
+        description: 'Whether a human has accepted this Case, as the projection holds it now.',
+        enum: ['proposed', 'accepted'],
+      },
+      lifecycle: {
+        description: 'Whether the Case is still open, as the projection holds it now.',
+        enum: ['open', 'completed'],
+      },
+      signal_ids: {
+        type: 'array',
+        items: { $ref: './common.schema.json#/$defs/entity_id' },
+        minItems: 1,
+      },
+      completion_conditions: {
+        type: 'array',
+        items: {
+          type: 'object',
+          required: ['condition_id', 'statement', 'checks'],
+          properties: {
+            condition_id: { type: 'string', pattern: '^[a-z][a-z0-9-]*$' },
+            statement: { type: 'string', minLength: 1 },
+            checks: {
+              type: 'array',
+              items: {
+                type: 'object',
+                required: ['check_id', 'version', 'params'],
+                properties: {
+                  check_id: { $ref: './common.schema.json#/$defs/definition_id' },
+                  version: { $ref: './common.schema.json#/$defs/semantic_version' },
+                  params: {
+                    type: 'object',
+                    description: 'Opaque Check parameters, validated against the Check definition.',
+                  },
+                },
+                additionalProperties: false,
+              },
+              minItems: 1,
+            },
+          },
+          additionalProperties: false,
+        },
+        minItems: 1,
+      },
+      created_at: { $ref: './common.schema.json#/$defs/iso_date_time' },
+      created_by: { $ref: './common.schema.json#/$defs/actor' },
+      acceptance_decision_id: { $ref: './common.schema.json#/$defs/entity_id' },
+      run_ids: { type: 'array', items: { $ref: './common.schema.json#/$defs/entity_id' } },
+      decision_ids: { type: 'array', items: { $ref: './common.schema.json#/$defs/entity_id' } },
+      completion: {
+        description:
+          'Set only by `case.completed`; `null` while the Case is open. Attention is derived, never stored.',
+        oneOf: [
+          {
+            type: 'object',
+            required: ['at', 'verified_by'],
+            properties: {
+              at: { $ref: './common.schema.json#/$defs/iso_date_time' },
+              verified_by: { type: 'array', items: { type: 'string', minLength: 1 } },
+            },
+            additionalProperties: false,
+          },
+          { type: 'null' },
+        ],
+      },
+      attention: {
+        description:
+          'Derived from the latest Run and deliberately not a third state: it is a reason, and it names the Run it came from so a reader can go and look (ADR-0024 D-C).',
+        oneOf: [
+          {
+            type: 'object',
+            required: ['run_id', 'at', 'reason_code', 'summary'],
+            properties: {
+              run_id: { $ref: './common.schema.json#/$defs/entity_id' },
+              at: { $ref: './common.schema.json#/$defs/iso_date_time' },
+              reason_code: {
+                type: 'string',
+                minLength: 1,
+                description:
+                  'The reason the latest ended Run left this Case needing a person. Recorded reason codes are constrained by the event envelope; this document reports what the projection derived, verbatim.',
+              },
+              summary: { type: 'string', minLength: 1 },
+            },
+            additionalProperties: false,
+          },
+          { type: 'null' },
+        ],
+      },
+      publish_grant: {
+        description:
+          'What the latest acceptance permits, in the words it was granted with (ADR-0029 D-B), and whether a Run has used it — derived from the ledger, never stored (ADR-0030 D-H). `null` when the latest acceptance carries no grant, which is the ordinary case.',
+        oneOf: [
+          {
+            type: 'object',
+            required: [
+              'decision_id',
+              'provider',
+              'container',
+              'scope_entry',
+              'permits',
+              'standing',
+              'spent_by_run_id',
+            ],
+            properties: {
+              decision_id: { $ref: './common.schema.json#/$defs/entity_id' },
+              provider: { const: 'github' },
+              container: { type: 'string', minLength: 1 },
+              scope_entry: { type: 'string', minLength: 1 },
+              permits: { type: 'string', minLength: 1 },
+              standing: { type: 'string', minLength: 1 },
+              spent_by_run_id: {
+                oneOf: [{ $ref: './common.schema.json#/$defs/entity_id' }, { type: 'null' }],
+              },
+            },
+            additionalProperties: false,
+          },
+          { type: 'null' },
+        ],
+      },
+      procedures: {
+        description:
+          'Every Procedure a Run of this Case was bound to, with where its authority came from. A consumer-owned definition names its acceptance, because a project Procedure runs on the authority of a Decision a human recorded on a day.',
+        type: 'array',
+        items: {
+          type: 'object',
+          required: [
+            'id',
+            'version',
+            'digest',
+            'provenance',
+            'provenance_note',
+            'accepted_at',
+            'acceptance_decision_id',
+          ],
+          properties: {
+            id: { $ref: './common.schema.json#/$defs/definition_id' },
+            version: { $ref: './common.schema.json#/$defs/semantic_version' },
+            digest: { $ref: './common.schema.json#/$defs/sha256_digest' },
+            provenance: { enum: ['project', 'product'] },
+            provenance_note: { type: 'string', minLength: 1 },
+            accepted_at: {
+              oneOf: [{ $ref: './common.schema.json#/$defs/iso_date_time' }, { type: 'null' }],
+            },
+            acceptance_decision_id: {
+              oneOf: [{ $ref: './common.schema.json#/$defs/entity_id' }, { type: 'null' }],
+            },
+          },
+          additionalProperties: false,
+        },
+      },
+      agent_answers: {
+        description:
+          'Provenance display for every recorded inference answer (ADR-0017): who answered as the current catalog describes it, what the submitting agent reported unverified, what was requested advisorily, and which catalog version resolved it. The labels travel with the data, so no surface can show a reported model as a verified one.',
+        type: 'array',
+        items: {
+          type: 'object',
+          required: [
+            'run_id',
+            'step_id',
+            'answered_by',
+            'provenance',
+            'requested',
+            'catalog_version',
+          ],
+          properties: {
+            run_id: { $ref: './common.schema.json#/$defs/entity_id' },
+            step_id: { type: 'string', minLength: 1 },
+            answered_by: {
+              type: 'object',
+              required: ['id', 'label'],
+              properties: {
+                id: { type: 'string', minLength: 1 },
+                label: { type: 'string', minLength: 1 },
+              },
+              additionalProperties: false,
+            },
+            provenance: {
+              oneOf: [
+                {
+                  type: 'object',
+                  required: [
+                    'submitted_by',
+                    'reported_model_id',
+                    'reported_model_note',
+                    'submitted_at',
+                  ],
+                  properties: {
+                    submitted_by: { $ref: './common.schema.json#/$defs/actor' },
+                    reported_model_id: { type: 'string', minLength: 1 },
+                    reported_model_note: { type: 'string', minLength: 1 },
+                    submitted_at: { $ref: './common.schema.json#/$defs/iso_date_time' },
+                  },
+                  additionalProperties: false,
+                },
+                { type: 'null' },
+              ],
+            },
+            requested: {
+              oneOf: [
+                {
+                  type: 'object',
+                  required: ['catalog_id', 'effort', 'note'],
+                  properties: {
+                    catalog_id: { type: 'string', minLength: 1 },
+                    effort: { $ref: './common.schema.json#/$defs/effort' },
+                    note: { type: 'string', minLength: 1 },
+                  },
+                  additionalProperties: false,
+                },
+                { type: 'null' },
+              ],
+            },
+            catalog_version: {
+              oneOf: [
+                {
+                  type: 'object',
+                  required: ['version', 'note'],
+                  properties: {
+                    version: { $ref: './common.schema.json#/$defs/semantic_version' },
+                    note: { type: 'string', minLength: 1 },
+                  },
+                  additionalProperties: false,
+                },
+                { type: 'null' },
+              ],
+            },
+          },
+          additionalProperties: false,
+        },
+      },
+    },
+    additionalProperties: false,
+  },
   'case-proposal.schema.json': {
     $schema: 'https://json-schema.org/draft/2020-12/schema',
     $id: 'https://continuity.local/schemas/case-proposal.schema.json',
@@ -3535,6 +3802,73 @@ export const canonicalSchemas: Readonly<Record<string, JsonSchemaDocument>> = {
         ],
       },
     },
+  },
+  'signal-inspection.schema.json': {
+    $schema: 'https://json-schema.org/draft/2020-12/schema',
+    $id: 'https://continuity.local/schemas/signal-inspection.schema.json',
+    title: 'SignalInspection',
+    description:
+      "The document `continuity inspect signal --format json` prints and the Studio snapshot composes from (ADR-0055 D-B). Derived at read time from the accepted Signal record and persisted nowhere: it is the record's fields plus the labels every surface owes an external reference (ADR-0028 D-J). Born versioned at 0.1.0; nothing ever re-reads this document, so there is no historical shape to accept and `schema_version` is a const.",
+    type: 'object',
+    required: [
+      'schema_version',
+      'signal_id',
+      'envelope_id',
+      'envelope_digest',
+      'type',
+      'source',
+      'subject',
+      'summary',
+      'fingerprint',
+      'mutation_authority',
+      'received_at',
+      'correlation_id',
+      'causation_id',
+      'trace_id',
+      'evidence_refs',
+    ],
+    properties: {
+      schema_version: {
+        const: '0.1.0',
+        description:
+          'One version, the one this runtime writes. A derived document nothing decodes back needs no version range and no decoder (ADR-0055 D-B).',
+      },
+      signal_id: { $ref: './common.schema.json#/$defs/entity_id' },
+      envelope_id: {
+        type: 'string',
+        minLength: 1,
+        description: 'The id carried by the submitted envelope, kept as provenance.',
+      },
+      envelope_digest: { $ref: './common.schema.json#/$defs/sha256_digest' },
+      type: { type: 'string', minLength: 1 },
+      source: { type: 'string', minLength: 1 },
+      subject: { type: 'string' },
+      summary: { type: 'string', minLength: 1 },
+      fingerprint: { type: 'string', minLength: 1 },
+      mutation_authority: { const: false },
+      received_at: { $ref: './common.schema.json#/$defs/iso_date_time' },
+      correlation_id: { $ref: './common.schema.json#/$defs/correlation_id' },
+      causation_id: { $ref: './common.schema.json#/$defs/correlation_id' },
+      trace_id: { $ref: './common.schema.json#/$defs/trace_id' },
+      evidence_refs: { type: 'array', items: { type: 'string' } },
+      external_ref: { $ref: './common.schema.json#/$defs/external_ref' },
+      external_ref_note: {
+        type: 'object',
+        description:
+          "The labels every surface owes an external reference (ADR-0028 D-J): which field is the identity, which are mutable display values, and that a title is observed rather than accepted scope. Present exactly when `external_ref` is; the labels travel with the data so no reader can mistake a tracker's current words for what a person agreed to.",
+        required: ['item_id', 'container', 'display_key', 'summary', 'authority'],
+        properties: {
+          item_id: { type: 'string', minLength: 1 },
+          container: { type: 'string', minLength: 1 },
+          display_key: { type: 'string', minLength: 1 },
+          summary: { type: 'string', minLength: 1 },
+          authority: { type: 'string', minLength: 1 },
+        },
+        additionalProperties: false,
+      },
+    },
+    dependentRequired: { external_ref: ['external_ref_note'], external_ref_note: ['external_ref'] },
+    additionalProperties: false,
   },
   'signal-record.schema.json': {
     $schema: 'https://json-schema.org/draft/2020-12/schema',

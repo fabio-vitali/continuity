@@ -146,6 +146,8 @@ export interface ContinuityRecordBundle {
   RecordedAnswers: RecordedAnswers;
   RunExplanation: RunExplanation;
   RunExplanationThrough02: RunExplanationThrough02;
+  SignalInspection: SignalInspection;
+  CaseInspection: CaseInspection;
 }
 export interface EnvelopeDecisionRecorded {
   type: 'decision.recorded';
@@ -2312,4 +2314,194 @@ export interface RunExplanationThrough02 {
     payload_limit_bytes: number;
     verbosity_changes_truth: false;
   };
+}
+/**
+ * The document `continuity inspect signal --format json` prints and the Studio snapshot composes from (ADR-0055 D-B). Derived at read time from the accepted Signal record and persisted nowhere: it is the record's fields plus the labels every surface owes an external reference (ADR-0028 D-J). Born versioned at 0.1.0; nothing ever re-reads this document, so there is no historical shape to accept and `schema_version` is a const.
+ */
+export interface SignalInspection {
+  /**
+   * One version, the one this runtime writes. A derived document nothing decodes back needs no version range and no decoder (ADR-0055 D-B).
+   */
+  schema_version: '0.1.0';
+  signal_id: string;
+  /**
+   * The id carried by the submitted envelope, kept as provenance.
+   */
+  envelope_id: string;
+  envelope_digest: string;
+  type: string;
+  source: string;
+  subject: string;
+  summary: string;
+  fingerprint: string;
+  mutation_authority: false;
+  received_at: string;
+  correlation_id: string;
+  causation_id: string;
+  trace_id: string;
+  evidence_refs: string[];
+  external_ref?: ExternalRef;
+  /**
+   * The labels every surface owes an external reference (ADR-0028 D-J): which field is the identity, which are mutable display values, and that a title is observed rather than accepted scope. Present exactly when `external_ref` is; the labels travel with the data so no reader can mistake a tracker's current words for what a person agreed to.
+   */
+  external_ref_note?: {
+    item_id: string;
+    container: string;
+    display_key: string;
+    summary: string;
+    authority: string;
+  };
+}
+/**
+ * The document `continuity inspect case --format json` prints and the Studio snapshot composes from (ADR-0055 D-B). Derived at read time from the ledger and persisted nowhere: the Case record with its two current facts, the Runs and Decisions that name it, what the latest acceptance permits, every Procedure its Runs were bound to with where its authority came from, and each recorded agent answer with its provenance labels. Born versioned at 0.1.0; nothing ever re-reads this document, so there is no historical shape to accept and `schema_version` is a const.
+ */
+export interface CaseInspection {
+  /**
+   * One version, the one this runtime writes. A derived document nothing decodes back needs no version range and no decoder (ADR-0055 D-B).
+   */
+  schema_version: '0.1.0';
+  case_id: string;
+  title: string;
+  intended_outcome: string;
+  /**
+   * Whether a human has accepted this Case, as the projection holds it now.
+   */
+  acceptance: 'proposed' | 'accepted';
+  /**
+   * Whether the Case is still open, as the projection holds it now.
+   */
+  lifecycle: 'open' | 'completed';
+  /**
+   * @minItems 1
+   */
+  signal_ids: [string, ...string[]];
+  /**
+   * @minItems 1
+   */
+  completion_conditions: [
+    {
+      condition_id: string;
+      statement: string;
+      /**
+       * @minItems 1
+       */
+      checks: [
+        {
+          check_id: string;
+          version: string;
+          /**
+           * Opaque Check parameters, validated against the Check definition.
+           */
+          params: {};
+        },
+        ...{
+          check_id: string;
+          version: string;
+          /**
+           * Opaque Check parameters, validated against the Check definition.
+           */
+          params: {};
+        }[],
+      ];
+    },
+    ...{
+      condition_id: string;
+      statement: string;
+      /**
+       * @minItems 1
+       */
+      checks: [
+        {
+          check_id: string;
+          version: string;
+          /**
+           * Opaque Check parameters, validated against the Check definition.
+           */
+          params: {};
+        },
+        ...{
+          check_id: string;
+          version: string;
+          /**
+           * Opaque Check parameters, validated against the Check definition.
+           */
+          params: {};
+        }[],
+      ];
+    }[],
+  ];
+  created_at: string;
+  created_by: string;
+  acceptance_decision_id?: string;
+  run_ids: string[];
+  decision_ids: string[];
+  /**
+   * Set only by `case.completed`; `null` while the Case is open. Attention is derived, never stored.
+   */
+  completion: {
+    at: string;
+    verified_by: string[];
+  } | null;
+  /**
+   * Derived from the latest Run and deliberately not a third state: it is a reason, and it names the Run it came from so a reader can go and look (ADR-0024 D-C).
+   */
+  attention: {
+    run_id: string;
+    at: string;
+    /**
+     * The reason the latest ended Run left this Case needing a person. Recorded reason codes are constrained by the event envelope; this document reports what the projection derived, verbatim.
+     */
+    reason_code: string;
+    summary: string;
+  } | null;
+  /**
+   * What the latest acceptance permits, in the words it was granted with (ADR-0029 D-B), and whether a Run has used it — derived from the ledger, never stored (ADR-0030 D-H). `null` when the latest acceptance carries no grant, which is the ordinary case.
+   */
+  publish_grant: {
+    decision_id: string;
+    provider: 'github';
+    container: string;
+    scope_entry: string;
+    permits: string;
+    standing: string;
+    spent_by_run_id: string | null;
+  } | null;
+  /**
+   * Every Procedure a Run of this Case was bound to, with where its authority came from. A consumer-owned definition names its acceptance, because a project Procedure runs on the authority of a Decision a human recorded on a day.
+   */
+  procedures: {
+    id: string;
+    version: string;
+    digest: string;
+    provenance: 'project' | 'product';
+    provenance_note: string;
+    accepted_at: string | null;
+    acceptance_decision_id: string | null;
+  }[];
+  /**
+   * Provenance display for every recorded inference answer (ADR-0017): who answered as the current catalog describes it, what the submitting agent reported unverified, what was requested advisorily, and which catalog version resolved it. The labels travel with the data, so no surface can show a reported model as a verified one.
+   */
+  agent_answers: {
+    run_id: string;
+    step_id: string;
+    answered_by: {
+      id: string;
+      label: string;
+    };
+    provenance: {
+      submitted_by: string;
+      reported_model_id: string;
+      reported_model_note: string;
+      submitted_at: string;
+    } | null;
+    requested: {
+      catalog_id: string;
+      effort: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+      note: string;
+    } | null;
+    catalog_version: {
+      version: string;
+      note: string;
+    } | null;
+  }[];
 }

@@ -1119,10 +1119,13 @@ async function dispatch(
           deps.stdout(`${JSON.stringify(toRecord(explanation), null, 2)}\n`);
           return 0;
         }
+        // Typed and camelCase in memory, `snake_case` on the wire — one
+        // conversion, at the edge, by the same function every other exchanged
+        // record uses (ADR-0055 D-B, `C11`'s recipe).
         const record =
           command.what === 'signal'
-            ? await inspectSignal(session, command.id)
-            : await inspectCase(session, command.id);
+            ? toRecord(await inspectSignal(session, command.id))
+            : toRecord(await inspectCase(session, command.id));
         deps.stdout(`${JSON.stringify(record, null, 2)}\n`);
         return 0;
       });

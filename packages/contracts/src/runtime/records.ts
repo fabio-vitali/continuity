@@ -8,6 +8,7 @@ import type {
   AgentAnswer as AgentAnswerJson,
   AnswerProvenance as AnswerProvenanceJson,
   Case as CaseJson,
+  CaseInspection as CaseInspectionJson,
   CaseThrough03 as CaseThrough03Json,
   CaseAcceptedData as CaseAcceptedDataJson,
   CaseBlockedData as CaseBlockedDataJson,
@@ -63,6 +64,7 @@ import type {
   SignalAcceptedData as SignalAcceptedDataJson,
   SignalCapturedData as SignalCapturedDataJson,
   SignalDeduplicatedData as SignalDeduplicatedDataJson,
+  SignalInspection as SignalInspectionJson,
   SignalRecord as SignalRecordJson,
   StepExecution as StepExecutionJson,
 } from './generated/records.js';
@@ -71,6 +73,7 @@ export type {
   AgentAnswerJson,
   AnswerProvenanceJson,
   CaseJson,
+  CaseInspectionJson,
   CaseThrough03Json,
   CaseAcceptedDataJson,
   CaseBlockedDataJson,
@@ -120,6 +123,7 @@ export type {
   SignalAcceptedDataJson,
   SignalCapturedDataJson,
   SignalDeduplicatedDataJson,
+  SignalInspectionJson,
   SignalRecordJson,
   StepExecutionJson,
 };
@@ -250,6 +254,25 @@ export const RUN_EXPLANATION_VERSIONS: readonly RunExplanationVersion[] = [
 export type RunStatusThrough03 = RunThrough03['status'];
 export type SignalRecord = Camelize<SignalRecordJson>;
 export type StepExecution = Camelize<StepExecutionJson>;
+
+/**
+ * The two inspection documents (ADR-0055 D-B). Derived at read time from the
+ * ledger and persisted nowhere, exactly as the run explanation is: what
+ * `continuity inspect signal|case --format json` prints and the Studio snapshot
+ * composes from. Each is born versioned at `0.1.0`; nothing ever decodes one
+ * back, so each `CURRENT_*` constant is the whole version story — no version
+ * range, no `-through-` companion, no decoder.
+ */
+export type SignalInspection = Camelize<SignalInspectionJson>;
+export type CaseInspection = Camelize<CaseInspectionJson>;
+
+/** The version every newly composed Signal inspection declares — and the only one. */
+export const CURRENT_SIGNAL_INSPECTION_VERSION =
+  '0.1.0' satisfies SignalInspectionJson['schema_version'];
+
+/** The version every newly composed Case inspection declares — and the only one. */
+export const CURRENT_CASE_INSPECTION_VERSION =
+  '0.1.0' satisfies CaseInspectionJson['schema_version'];
 
 export type BriefAcceptedData = Camelize<BriefAcceptedDataJson>;
 export type CaseAcceptedData = Camelize<CaseAcceptedDataJson>;

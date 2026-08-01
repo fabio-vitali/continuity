@@ -1,8 +1,10 @@
 import type {
   CapturePolicy,
+  CaseInspection,
   DecodedRunExplanation,
   ProcedureDefinition,
   ProjectProfile,
+  SignalInspection,
   StudioActKind,
   StudioCase,
   StudioCheck,
@@ -83,41 +85,6 @@ import {
  * pure function of those results, every one of those properties holds here by
  * construction.
  */
-
-// ------------------------------------------------------- reading JSON views --
-
-type Json = Record<string, unknown>;
-
-function isJson(value: unknown): value is Json {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
-function obj(source: Json, key: string): Json | null {
-  const value = source[key];
-  return isJson(value) ? value : null;
-}
-
-function str(source: Json, key: string, fallback = ''): string {
-  const value = source[key];
-  return typeof value === 'string' ? value : fallback;
-}
-
-function maybeStr(source: Json, key: string): string | null {
-  const value = source[key];
-  return typeof value === 'string' ? value : null;
-}
-
-function list(source: Json, key: string): Json[] {
-  const value = source[key];
-  return Array.isArray(value) ? value.filter(isJson) : [];
-}
-
-function strings(source: Json, key: string): string[] {
-  const value = source[key];
-  return Array.isArray(value)
-    ? value.filter((entry): entry is string => typeof entry === 'string')
-    : [];
-}
 
 // ------------------------------------------------------------- the sentences --
 
@@ -257,10 +224,10 @@ export interface StudioSnapshotInputs {
   readonly cases: readonly ListedCase[];
   readonly runs: readonly ListedRun[];
   readonly acceptedBriefs: readonly ListedBrief[];
-  /** `inspectSignal` results, in the order of `signals`. */
-  readonly inspectedSignals: readonly Json[];
-  /** `inspectCase` results, in the order of `cases`. */
-  readonly inspectedCases: readonly Json[];
+  /** `inspectSignal` results, in the order of `signals`. Typed from birth (ADR-0055 D-B). */
+  readonly inspectedSignals: readonly SignalInspection[];
+  /** `inspectCase` results, in the order of `cases`. Typed from birth (ADR-0055 D-B). */
+  readonly inspectedCases: readonly CaseInspection[];
   /** `explainRun` results, in the order of `runs`. */
   readonly explainedRuns: readonly DecodedRunExplanation[];
   /**
@@ -284,17 +251,14 @@ export interface StudioSnapshotInputs {
  */
 export function composeStudioSnapshot(inputs: StudioSnapshotInputs): StudioSnapshot {
   const caseTitles = new Map(inputs.cases.map((entry) => [entry.caseId, entry.title]));
-  const inspectedCaseById = new Map(
-    inputs.inspectedCases.map((record) => [str(record, 'case_id'), record]),
-  );
+  const inspectedCaseById = new Map(inputs.inspectedCases.map((record) => [record.caseId, record]));
 
   // A grant is spent by an observation, so the Run that spent it is the Run
   // whose push the provider confirmed. That is structure, never a parse of the
   // rendered publish text (rule 6).
   const publishConfirmedRunIds = new Set<string>();
   for (const record of inputs.inspectedCases) {
-    const grant = obj(record, 'publish_grant');
-    const spent = grant ? maybeStr(grant, 'spent_by_run_id') : null;
+    const spent = record.publishGrant?.spentByRunId ?? null;
     if (spent) publishConfirmedRunIds.add(spent);
   }
 
@@ -324,9 +288,14 @@ export function composeStudioSnapshot(inputs: StudioSnapshotInputs): StudioSnaps
     else runsByCase.set(run.case_id, [run]);
   }
 
-  const cases = inputs.cases.map((listed) =>
-    composeCase(listed, inspectedCaseById.get(listed.caseId) ?? {}, runsByCase.get(listed.caseId)),
-  );
+  // A Case with no inspection beside it is a caller error, not a page state:
+  // the two lists are built from one another. It is dropped rather than
+  // rendered from an empty object, which is what the untyped composer did.
+  const cases = inputs.cases.flatMap((listed) => {
+    const inspected = inspectedCaseById.get(listed.caseId);
+    if (!inspected) return [];
+    return [composeCase(listed, inspected, runsByCase.get(listed.caseId))];
+  });
 
   // One derived fact, from the derivation the views already use (D-L). A
   // surface that can act must not hide what it can act on; making it a
@@ -357,9 +326,12 @@ export function composeStudioSnapshot(inputs: StudioSnapshotInputs): StudioSnaps
       inputs.inspectedCases,
       inputs.acceptedBriefs,
     ),
-    signals: inputs.signals.map((listed, index) =>
-      composeSignal(listed, inputs.inspectedSignals[index] ?? {}),
-    ),
+    // A Signal with no inspection beside it is dropped on the same rule as a
+    // Run with no explanation: the lists are built from one another.
+    signals: inputs.signals.flatMap((listed, index) => {
+      const inspected = inputs.inspectedSignals[index];
+      return inspected ? [composeSignal(listed, inspected)] : [];
+    }),
     cases,
     runs,
   };
@@ -368,7 +340,7 @@ export function composeStudioSnapshot(inputs: StudioSnapshotInputs): StudioSnaps
 function composeProject(
   profile: ProjectProfile,
   profileDigest: string,
-  inspectedCases: readonly Json[],
+  inspectedCases: readonly CaseInspection[],
   acceptedBriefs: readonly ListedBrief[],
 ): StudioProject {
   const commands: StudioCommand[] = Object.entries(profile.commands).map(([name, spec]) => ({
@@ -394,18 +366,16 @@ function composeProject(
   // Decision; this only unions them.
   const procedures = new Map<string, StudioProcedure>();
   for (const record of inspectedCases) {
-    for (const entry of list(record, 'procedures')) {
-      const id = str(entry, 'id');
-      const version = str(entry, 'version');
-      const provenance = str(entry, 'provenance') === 'project' ? 'project' : 'product';
-      procedures.set(`${id}@${version}`, {
-        id,
-        version,
-        digest: str(entry, 'digest'),
-        provenance,
-        provenance_note: provenance === 'project' ? PROJECT_PROCEDURE_NOTE : PRODUCT_PROCEDURE_NOTE,
-        accepted_at: maybeStr(entry, 'accepted_at'),
-        acceptance_decision_id: maybeStr(entry, 'acceptance_decision_id'),
+    for (const entry of record.procedures) {
+      procedures.set(`${entry.id}@${entry.version}`, {
+        id: entry.id,
+        version: entry.version,
+        digest: entry.digest,
+        provenance: entry.provenance,
+        provenance_note:
+          entry.provenance === 'project' ? PROJECT_PROCEDURE_NOTE : PRODUCT_PROCEDURE_NOTE,
+        accepted_at: entry.acceptedAt,
+        acceptance_decision_id: entry.acceptanceDecisionId,
       });
     }
   }
@@ -440,15 +410,15 @@ function composeProject(
   };
 }
 
-function composeSignal(listed: ListedSignal, inspected: Json): StudioSignal {
-  const reference = obj(inspected, 'external_ref');
+function composeSignal(listed: ListedSignal, inspected: SignalInspection): StudioSignal {
+  const reference = inspected.externalRef;
   const external: StudioExternalRef | null = reference
     ? {
-        provider: str(reference, 'provider'),
-        item_id: str(reference, 'item_id'),
-        container: str(reference, 'container'),
-        display_key: str(reference, 'display_key'),
-        url: str(reference, 'url'),
+        provider: reference.provider,
+        item_id: reference.itemId,
+        container: reference.container,
+        display_key: reference.displayKey,
+        url: reference.url,
         identity_note: EXTERNAL_IDENTITY_NOTE,
         mutability_note: EXTERNAL_MUTABILITY_NOTE,
         authority_note: EXTERNAL_AUTHORITY_NOTE,
@@ -458,8 +428,8 @@ function composeSignal(listed: ListedSignal, inspected: Json): StudioSignal {
   return {
     signal_id: listed.signalId,
     type: listed.type,
-    source: str(inspected, 'source'),
-    subject: str(inspected, 'subject'),
+    source: inspected.source,
+    subject: inspected.subject,
     summary: listed.summary,
     received_at: listed.receivedAt,
     fingerprint: listed.fingerprint,
@@ -471,31 +441,28 @@ function composeSignal(listed: ListedSignal, inspected: Json): StudioSignal {
 
 function composeCase(
   listed: ListedCase,
-  inspected: Json,
+  inspected: CaseInspection,
   runs: readonly StudioRun[] | undefined,
 ): StudioCase {
-  const conditions: StudioCompletionCondition[] = list(inspected, 'completion_conditions').map(
+  const conditions: StudioCompletionCondition[] = inspected.completionConditions.map(
     (condition) => ({
-      id: str(condition, 'condition_id'),
-      statement: str(condition, 'statement'),
-      check_ids: list(condition, 'checks').map((check) => str(check, 'check_id')),
+      id: condition.conditionId,
+      statement: condition.statement,
+      check_ids: condition.checks.map((check) => check.checkId),
     }),
   );
 
-  const completionRecord = obj(inspected, 'completion');
-  const attentionRecord = obj(inspected, 'attention');
-  const grantRecord = obj(inspected, 'publish_grant');
-
+  const grantRecord = inspected.publishGrant;
   const grant: StudioPublishGrant | null = grantRecord
     ? {
-        decision_id: str(grantRecord, 'decision_id'),
-        provider: str(grantRecord, 'provider'),
-        container: str(grantRecord, 'container'),
-        scope_entry: str(grantRecord, 'scope_entry'),
-        permits: str(grantRecord, 'permits'),
-        standing: maybeStr(grantRecord, 'spent_by_run_id') === null ? 'standing' : 'spent',
-        standing_detail: str(grantRecord, 'standing'),
-        spent_by_run_id: maybeStr(grantRecord, 'spent_by_run_id'),
+        decision_id: grantRecord.decisionId,
+        provider: grantRecord.provider,
+        container: grantRecord.container,
+        scope_entry: grantRecord.scopeEntry,
+        permits: grantRecord.permits,
+        standing: grantRecord.spentByRunId === null ? 'standing' : 'spent',
+        standing_detail: grantRecord.standing,
+        spent_by_run_id: grantRecord.spentByRunId,
       }
     : null;
 
@@ -507,24 +474,24 @@ function composeCase(
   return {
     case_id: listed.caseId,
     title: listed.title,
-    intended_outcome: str(inspected, 'intended_outcome'),
+    intended_outcome: inspected.intendedOutcome,
     acceptance: listed.acceptance,
     lifecycle: listed.lifecycle,
     created_at: listed.createdAt,
-    created_by: str(inspected, 'created_by'),
-    signal_ids: strings(inspected, 'signal_ids'),
+    created_by: inspected.createdBy,
+    signal_ids: [...inspected.signalIds],
     run_ids: [...listed.runIds],
-    decision_ids: strings(inspected, 'decision_ids'),
+    decision_ids: [...inspected.decisionIds],
     completion_conditions: conditions,
-    completion: completionRecord
-      ? { at: str(completionRecord, 'at'), verified_by: strings(completionRecord, 'verified_by') }
+    completion: inspected.completion
+      ? { at: inspected.completion.at, verified_by: [...inspected.completion.verifiedBy] }
       : null,
-    attention: attentionRecord
+    attention: inspected.attention
       ? {
-          run_id: str(attentionRecord, 'run_id'),
-          at: str(attentionRecord, 'at'),
-          reason_code: str(attentionRecord, 'reason_code'),
-          summary: str(attentionRecord, 'summary'),
+          run_id: inspected.attention.runId,
+          at: inspected.attention.at,
+          reason_code: inspected.attention.reasonCode,
+          summary: inspected.attention.summary,
         }
       : null,
     publish_grant: grant,
@@ -959,11 +926,11 @@ export async function buildStudioSnapshot(
   const runs = await listRuns(session);
   const acceptedBriefs = await listAcceptedBriefs(session);
 
-  const inspectedSignals: Json[] = [];
+  const inspectedSignals: SignalInspection[] = [];
   for (const signal of signals) {
     inspectedSignals.push(await inspectSignal(session, signal.signalId));
   }
-  const inspectedCases: Json[] = [];
+  const inspectedCases: CaseInspection[] = [];
   for (const entry of cases) {
     inspectedCases.push(await inspectCase(session, entry.caseId));
   }

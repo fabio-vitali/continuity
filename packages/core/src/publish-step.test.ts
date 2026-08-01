@@ -735,23 +735,16 @@ describe('a grant authorises one published candidate, and the ledger is what say
     const ports = await publishingProject({ publication: new StubPublication() });
     const opened = await acceptedCase(ports, true);
 
-    const before = (await withReadSession(ports, (session) =>
-      inspectCase(session, opened.caseId),
-    )) as {
-      publish_grant: { standing: string; spent_by_run_id: string | null };
-    };
-    expect(before.publish_grant.spent_by_run_id).toBeNull();
-    expect(before.publish_grant.standing).toContain('ONE published candidate');
-    expect(before.publish_grant.standing).toContain('No Run has used it yet');
+    // Typed since increment 32: the grant is a field access, never a cast.
+    const before = await withReadSession(ports, (session) => inspectCase(session, opened.caseId));
+    expect(before.publishGrant?.spentByRunId).toBeNull();
+    expect(before.publishGrant?.standing).toContain('ONE published candidate');
+    expect(before.publishGrant?.standing).toContain('No Run has used it yet');
 
     const result = await startPublishingRun(ports, opened.caseId);
-    const after = (await withReadSession(ports, (session) =>
-      inspectCase(session, opened.caseId),
-    )) as {
-      publish_grant: { standing: string; spent_by_run_id: string | null };
-    };
-    expect(after.publish_grant.spent_by_run_id).toBe(result.run.runId);
-    expect(after.publish_grant.standing).toContain('used it by publishing');
+    const after = await withReadSession(ports, (session) => inspectCase(session, opened.caseId));
+    expect(after.publishGrant?.spentByRunId).toBe(result.run.runId);
+    expect(after.publishGrant?.standing).toContain('used it by publishing');
   });
 });
 

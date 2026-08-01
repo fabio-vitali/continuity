@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://continuity.local/schemas/signal-inspection.schema.json",
+  "title": "SignalInspection",
+  "description": "The document `continuity inspect signal --format json` prints and the Studio snapshot composes from (ADR-0055 D-B). Derived at read time from the accepted Signal record and persisted nowhere: it is the record's fields plus the labels every surface owes an external reference (ADR-0028 D-J). Born versioned at 0.1.0; nothing ever re-reads this document, so there is no historical shape to accept and `schema_version` is a const.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "signal_id",
+    "envelope_id",
+    "envelope_digest",
+    "type",
+    "source",
+    "subject",
+    "summary",
+    "fingerprint",
+    "mutation_authority",
+    "received_at",
+    "correlation_id",
+    "causation_id",
+    "trace_id",
+    "evidence_refs"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "0.1.0",
+      "description": "One version, the one this runtime writes. A derived document nothing decodes back needs no version range and no decoder (ADR-0055 D-B)."
+    },
+    "signal_id": {
+      "$ref": "./common.schema.json#/$defs/entity_id"
+    },
+    "envelope_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The id carried by the submitted envelope, kept as provenance."
+    },
+    "envelope_digest": {
+      "$ref": "./common.schema.json#/$defs/sha256_digest"
+    },
+    "type": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source": {
+      "type": "string",
+      "minLength": 1
+    },
+    "subject": {
+      "type": "string"
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1
+    },
+    "fingerprint": {
+      "type": "string",
+      "minLength": 1
+    },
+    "mutation_authority": {
+      "const": false
+    },
+    "received_at": {
+      "$ref": "./common.schema.json#/$defs/iso_date_time"
+    },
+    "correlation_id": {
+      "$ref": "./common.schema.json#/$defs/correlation_id"
+    },
+    "causation_id": {
+      "$ref": "./common.schema.json#/$defs/correlation_id"
+    },
+    "trace_id": {
+      "$ref": "./common.schema.json#/$defs/trace_id"
+    },
+    "evidence_refs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "external_ref": {
+      "$ref": "./common.schema.json#/$defs/external_ref"
+    },
+    "external_ref_note": {
+      "type": "object",
+      "description": "The labels every surface owes an external reference (ADR-0028 D-J): which field is the identity, which are mutable display values, and that a title is observed rather than accepted scope. Present exactly when `external_ref` is; the labels travel with the data so no reader can mistake a tracker's current words for what a person agreed to.",
+      "required": ["item_id", "container", "display_key", "summary", "authority"],
+      "properties": {
+        "item_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "container": {
+          "type": "string",
+          "minLength": 1
+        },
+        "display_key": {
+          "type": "string",
+          "minLength": 1
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1
+        },
+        "authority": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "dependentRequired": {
+    "external_ref": ["external_ref_note"],
+    "external_ref_note": ["external_ref"]
+  },
+  "additionalProperties": false
+}

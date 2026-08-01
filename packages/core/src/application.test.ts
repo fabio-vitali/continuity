@@ -203,7 +203,7 @@ describe('scenario B: the command passes and the Check does not', () => {
     await expect(
       withReadSession(ports, (session) => inspectCase(session, opened.caseId)),
     ).resolves.toMatchObject({
-      attention: { reason_code: 'test-skipped' },
+      attention: { reasonCode: 'test-skipped' },
     });
     const events = await ports.ledger.read();
     expect(events.at(-1)?.type).toBe('run.completed');
@@ -2460,17 +2460,16 @@ describe('the grant: a Case acceptance that names an effect it authorises', () =
       mayPublish: true,
     });
 
-    const inspected = (await withReadSession(ports, (session) =>
+    // Typed since increment 32: the grant is a field access, never a cast.
+    const inspected = await withReadSession(ports, (session) =>
       inspectCase(session, opened.case.caseId),
-    )) as Record<string, unknown>;
-    expect(inspected['publish_grant']).toMatchObject({
+    );
+    expect(inspected.publishGrant).toMatchObject({
       provider: 'github',
       container: 'octo/tiny-orders',
-      scope_entry: 'publish:github:octo/tiny-orders',
+      scopeEntry: 'publish:github:octo/tiny-orders',
     });
-    expect(String((inspected['publish_grant'] as Record<string, unknown>)['permits'])).toContain(
-      'it may not merge',
-    );
+    expect(inspected.publishGrant?.permits).toContain('it may not merge');
   });
 });
 
@@ -3207,14 +3206,15 @@ describe('the inference surface: brief and submit', () => {
     expect(ledgerText).not.toContain('usage');
     expect(ledgerText).not.toContain('2900');
 
-    // Provenance display reads the ledger and carries its labels with it.
+    // Provenance display reads the ledger and carries its labels with it —
+    // typed since increment 32, so the fields are accesses the checker judges.
     const inspected = await withReadSession(ports, (session) => inspectCase(session, caseId));
-    const answers = inspected['agent_answers'] as Record<string, unknown>[];
+    const answers = inspected.agentAnswers;
     expect(answers).toHaveLength(1);
     expect(answers[0]).toMatchObject({
-      step_id: 'name-verifying-tests',
-      answered_by: { id: 'external.agent-supplied' },
-      catalog_version: null,
+      stepId: 'name-verifying-tests',
+      answeredBy: { id: 'external.agent-supplied' },
+      catalogVersion: null,
     });
     expect(JSON.stringify(answers[0])).toContain('not verified');
     expect(JSON.stringify(answers[0])).toContain('Advisory');
@@ -3237,9 +3237,8 @@ describe('the inference surface: brief and submit', () => {
     const result = await startRunCommand(ports, TEST_ENVELOPE, { caseId, ...PROCEDURE_REF });
 
     const inspected = await withReadSession(ports, (session) => inspectCase(session, caseId));
-    const answers = inspected['agent_answers'] as Record<string, unknown>[];
-    expect(answers[0]).toMatchObject({
-      catalog_version: {
+    expect(inspected.agentAnswers[0]).toMatchObject({
+      catalogVersion: {
         version: '1.2.0',
         note: 'Resolved from Model Catalog v1.2.0 at the time this step ran.',
       },

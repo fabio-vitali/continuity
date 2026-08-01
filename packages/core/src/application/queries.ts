@@ -1,16 +1,20 @@
 import type {
   CapturePolicy,
+  CaseInspection,
   ModelCatalog,
   PublicationResult,
   RunExplanation,
   RunExplanationPublishDetails,
   RunExplanationStep,
   RunExplanationStepDetails,
+  SignalInspection,
   StepExecution,
 } from '@continuity/contracts/runtime';
 import {
   canonicalJson,
+  CURRENT_CASE_INSPECTION_VERSION,
   CURRENT_RUN_EXPLANATION_VERSION,
+  CURRENT_SIGNAL_INSPECTION_VERSION,
   sanitizeText,
   toRecord,
 } from '@continuity/contracts/runtime';
@@ -138,31 +142,63 @@ export async function listAcceptedBriefs(session: ReadSession): Promise<ListedBr
   }));
 }
 
-export async function inspectSignal(session: ReadSession, signalId: string) {
+/**
+ * The Signal inspection document, typed from birth (ADR-0055 D-B): the accepted
+ * record's fields, plus the labels every surface owes an external reference
+ * (ADR-0028 D-J) — which field is the identity, which two are mutable display
+ * values a rename or a renumber may change, and that a title is **observed**
+ * rather than accepted scope. The labels travel with the data, so no reader can
+ * mistake a tracker's current words for what a person agreed to. The CLI
+ * converts once at the edge with `toRecord`; Studio reads fields.
+ */
+export async function inspectSignal(
+  session: ReadSession,
+  signalId: string,
+): Promise<SignalInspection> {
   const state = session.state;
   const signal = state.signals.get(signalId);
   if (!signal) throw new UsageError(`Unknown Signal: ${signalId}`, 'other');
-  const record = toRecord<Record<string, unknown>>(signal);
-  // The external reference is shown with the labels every surface owes it
-  // (ADR-0028 D-J): which field is the identity, which two are mutable display
-  // values a rename or a renumber may change, and that a title is **observed**
-  // rather than accepted scope. The labels travel with the data, so no reader
-  // can mistake a tracker's current words for what a person agreed to.
-  if (signal.externalRef !== undefined) {
-    record['external_ref_note'] = {
-      item_id: 'The immutable provider id. This is the identity, and the whole fingerprint.',
-      container: 'Mutable display. A rename changes it and changes nothing else.',
-      display_key: 'Mutable display: the issue number, which the tracker may change.',
-      summary:
-        'The title as observed when this Signal was recorded. The tracker owns the current ' +
-        'text; the record keeps the ask as first observed, forever, append-only.',
-      authority: 'None. A Signal is an ask, and no external field is ever accepted scope.',
-    };
-  }
-  return record;
+  return {
+    schemaVersion: CURRENT_SIGNAL_INSPECTION_VERSION,
+    signalId: signal.signalId,
+    envelopeId: signal.envelopeId,
+    envelopeDigest: signal.envelopeDigest,
+    type: signal.type,
+    source: signal.source,
+    subject: signal.subject,
+    summary: signal.summary,
+    fingerprint: signal.fingerprint,
+    mutationAuthority: false,
+    receivedAt: signal.receivedAt,
+    correlationId: signal.correlationId,
+    causationId: signal.causationId,
+    traceId: signal.traceId,
+    evidenceRefs: [...signal.evidenceRefs],
+    ...(signal.externalRef === undefined
+      ? {}
+      : {
+          externalRef: signal.externalRef,
+          externalRefNote: {
+            itemId: 'The immutable provider id. This is the identity, and the whole fingerprint.',
+            container: 'Mutable display. A rename changes it and changes nothing else.',
+            displayKey: 'Mutable display: the issue number, which the tracker may change.',
+            summary:
+              'The title as observed when this Signal was recorded. The tracker owns the ' +
+              'current text; the record keeps the ask as first observed, forever, append-only.',
+            authority: 'None. A Signal is an ask, and no external field is ever accepted scope.',
+          },
+        }),
+  };
 }
 
-export async function inspectCase(session: ReadSession, caseId: string) {
+/**
+ * The Case inspection document, typed from birth (ADR-0055 D-B): the Case
+ * record with its two current facts, the Runs and Decisions that name it, what
+ * the latest acceptance permits, every Procedure its Runs were bound to, and
+ * each recorded agent answer with its provenance labels. The CLI converts once
+ * at the edge with `toRecord`; Studio reads fields.
+ */
+export async function inspectCase(session: ReadSession, caseId: string): Promise<CaseInspection> {
   const state = session.state;
   const entry = state.cases.get(caseId);
   if (!entry) throw new UsageError(`Unknown Case: ${caseId}`, 'other');
@@ -171,54 +207,55 @@ export async function inspectCase(session: ReadSession, caseId: string) {
   // contract cannot carry it and does not change. The labels travel with the
   // data, so no surface can show a reported model as a verified one.
   const catalog = (await session.ports.definitions.loadModelCatalog()).definition;
-  const agentAnswers = entry.runIds.flatMap((runId) => {
+  const agentAnswers: CaseInspection['agentAnswers'] = entry.runIds.flatMap((runId) => {
     const run = state.runs.get(runId);
     if (!run) return [];
-    return run.steps
-      .filter((step) => step.executor === 'inference' && step.execution)
-      .map((step) => {
-        const execution = step.execution;
-        if (!execution) return {};
-        const entryNow = catalog.models.find((model) => model.id === execution.modelId);
-        return {
-          run_id: runId,
-          step_id: step.stepId,
-          answered_by: {
+    return run.steps.flatMap((step) => {
+      if (step.executor !== 'inference') return [];
+      const execution = step.execution;
+      if (!execution) return [];
+      const entryNow = catalog.models.find((model) => model.id === execution.modelId);
+      return [
+        {
+          runId,
+          stepId: step.stepId,
+          answeredBy: {
             id: execution.modelId,
             label: entryNow?.label ?? "Unknown model (not in this version's catalog)",
           },
           provenance: execution.provenance
             ? {
-                submitted_by: execution.provenance.submittedBy,
-                reported_model_id: execution.provenance.reportedModelId,
-                reported_model_note:
+                submittedBy: execution.provenance.submittedBy,
+                reportedModelId: execution.provenance.reportedModelId,
+                reportedModelNote:
                   'Reported by the submitting agent, not verified by Continuity. Trust in the ' +
                   'answer comes from the grounding Check, not from this claim.',
-                submitted_at: execution.provenance.submittedAt,
+                submittedAt: execution.provenance.submittedAt,
               }
             : null,
           requested: execution.requested
             ? {
-                catalog_id: execution.requested.catalogId,
+                catalogId: execution.requested.catalogId,
                 effort: execution.requested.effort,
                 note: 'Advisory: the answering agent sees it and may honor it; nothing enforces it.',
               }
             : null,
-          catalog_version: execution.catalogVersion
+          catalogVersion: execution.catalogVersion
             ? {
                 version: execution.catalogVersion,
                 note: `Resolved from Model Catalog v${execution.catalogVersion} at the time this step ran.`,
               }
             : null,
-        };
-      });
+        },
+      ];
+    });
   });
 
   // Every Procedure this Case's Runs used, with where it came from. A
   // consumer-owned definition names the acceptance date, because a project
   // Procedure runs on the authority of a Decision a human recorded on a day,
   // and that is worth being able to read back.
-  const procedures = [
+  const procedures: CaseInspection['procedures'] = [
     ...new Map(
       entry.runIds.flatMap((runId) => {
         const run = state.runs.get(runId);
@@ -232,13 +269,13 @@ export async function inspectCase(session: ReadSession, caseId: string) {
               id: run.record.procedureId,
               version: run.record.procedureVersion,
               digest: run.record.procedureDigest,
-              provenance: accepted ? 'project' : 'product',
-              provenance_note: accepted
+              provenance: accepted ? ('project' as const) : ('product' as const),
+              provenanceNote: accepted
                 ? 'Consumer-owned: committed in this project and accepted by a human, who pinned ' +
                   'the digest above. It loads only while the file still matches.'
                 : 'Product-shipped: it came with this version of Continuity.',
-              accepted_at: accepted?.acceptedAt ?? null,
-              acceptance_decision_id: accepted?.decisionId ?? null,
+              acceptedAt: accepted?.acceptedAt ?? null,
+              acceptanceDecisionId: accepted?.decisionId ?? null,
             },
           ] as const,
         ];
@@ -261,24 +298,42 @@ export async function inspectCase(session: ReadSession, caseId: string) {
   // is deliberately not a third state: it is a reason, and it names the Run it
   // came from so a reader can go and look (ADR-0024 D-C).
   const attention = caseAttention(state, caseId);
+  const record = entry.record;
   return {
-    ...toRecord<Record<string, unknown>>({
-      ...entry.record,
-      acceptance: entry.acceptance,
-      lifecycle: entry.lifecycle,
-    }),
-    run_ids: entry.runIds,
-    decision_ids: entry.decisionIds,
-    completion: entry.completion ? toRecord<Record<string, unknown>>(entry.completion) : null,
-    attention: attention ? toRecord<Record<string, unknown>>(attention) : null,
-    publish_grant:
-      grant === null
+    schemaVersion: CURRENT_CASE_INSPECTION_VERSION,
+    caseId: record.caseId,
+    title: record.title,
+    intendedOutcome: record.intendedOutcome,
+    acceptance: entry.acceptance,
+    lifecycle: entry.lifecycle,
+    signalIds: record.signalIds,
+    completionConditions: record.completionConditions,
+    createdAt: record.createdAt,
+    createdBy: record.createdBy,
+    ...(record.acceptanceDecisionId === undefined
+      ? {}
+      : { acceptanceDecisionId: record.acceptanceDecisionId }),
+    runIds: [...entry.runIds],
+    decisionIds: [...entry.decisionIds],
+    completion: entry.completion
+      ? { at: entry.completion.at, verifiedBy: [...entry.completion.verifiedBy] }
+      : null,
+    attention: attention
+      ? {
+          runId: attention.runId,
+          at: attention.at,
+          reasonCode: attention.reasonCode,
+          summary: attention.summary,
+        }
+      : null,
+    publishGrant:
+      grant === null || authorizing === undefined
         ? null
         : {
-            decision_id: authorizing,
+            decisionId: authorizing,
             provider: grant.provider,
             container: grant.container,
-            scope_entry: grant.entry,
+            scopeEntry: grant.entry,
             permits:
               'A Run of this Case may publish a candidate branch and open a pull request; it may ' +
               'not merge.',
@@ -290,10 +345,10 @@ export async function inspectCase(session: ReadSession, caseId: string) {
                 : `It authorised ONE published candidate, and Run ${spent.runId} used it by ` +
                   `publishing ${spent.ref}. A further publish needs a new acceptance with ` +
                   '--may-publish.',
-            spent_by_run_id: spent?.runId ?? null,
+            spentByRunId: spent?.runId ?? null,
           },
     procedures,
-    agent_answers: agentAnswers,
+    agentAnswers,
   };
 }
 

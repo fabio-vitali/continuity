@@ -53,6 +53,11 @@ const RECORD_SCHEMAS = [
   // truth, and a hand-written parallel type is what drifts from it.
   'run-explanation',
   'run-explanation-through-0-2',
+  // The two inspection documents, born versioned at 0.1.0 (ADR-0055 D-B).
+  // Derived at read time exactly as the run explanation is; neither is ever
+  // decoded back, so neither has a `-through-` companion.
+  'signal-inspection',
+  'case-inspection',
 ];
 
 const typeNameOf = (slug) =>

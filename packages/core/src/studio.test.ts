@@ -454,3 +454,43 @@ describe('the composer is pure, and the query reads and nothing else', () => {
     expect(JSON.stringify(after)).toBe(JSON.stringify(before));
   });
 });
+
+// --------------------- increment 32: the two inspection documents are typed --
+
+/**
+ * **The silent-default proof** (ADR-0055 D-B; the shape is ADR-0050 D-A item
+ * 2's, applied to the two documents `C11` left untyped). A renamed field on a
+ * Signal or Case inspection document must be a **type error the composition
+ * refuses**, never a field access that silently reads as `''` or `[]`.
+ *
+ * Written the way `C10` established (ADR-0049): the `@ts-expect-error`
+ * directive **is** the assertion and `pnpm typecheck` executes it. Red at the
+ * baseline, where both documents are `Record<string, unknown>` and any name at
+ * all reads as `unknown` — the directives are unused there, which TypeScript
+ * reports as an error of its own. Every negative has a positive control beside
+ * it, so a renamed real field takes the control down rather than letting the
+ * negative error for a reason nobody meant.
+ */
+type InspectedSignalDocument = StudioSnapshotInputs['inspectedSignals'][number];
+type InspectedCaseDocument = StudioSnapshotInputs['inspectedCases'][number];
+
+// @ts-expect-error - increment 32: a renamed Signal-inspection field is refused by the type checker, never read as ''
+const renamedSignalFieldIsRefused = (document: InspectedSignalDocument) => document.sumary;
+
+/** The positive control: the real field is a field access the checker judges. */
+const signalFieldIsJudged = (document: InspectedSignalDocument) => document.summary;
+
+// @ts-expect-error - increment 32: a renamed Case-inspection field is refused by the type checker, never read as []
+const renamedCaseFieldIsRefused = (document: InspectedCaseDocument) => document.runsIds;
+
+/** The positive control: the real field is a field access the checker judges. */
+const caseFieldIsJudged = (document: InspectedCaseDocument) => document.runIds;
+
+describe('increment 32: the inspection documents are typed, executed by pnpm typecheck', () => {
+  it('keeps the four fixtures above referenced, so nothing deletes them as unused', () => {
+    expect(typeof renamedSignalFieldIsRefused).toBe('function');
+    expect(typeof signalFieldIsJudged).toBe('function');
+    expect(typeof renamedCaseFieldIsRefused).toBe('function');
+    expect(typeof caseFieldIsJudged).toBe('function');
+  });
+});

@@ -8,8 +8,10 @@ import { canonicalSchemas } from './generated/schemas.js';
 import { SEMCONV_VERSION } from './semconv.js';
 import type { DomainEvent } from './records.js';
 import {
+  CURRENT_CASE_INSPECTION_VERSION,
   CURRENT_EVENT_SCHEMA_VERSION,
   CURRENT_RUN_EXPLANATION_VERSION,
+  CURRENT_SIGNAL_INSPECTION_VERSION,
   DOMAIN_EVENT_TYPES,
 } from './records.js';
 import { assertRecord, SchemaValidationError, validateRecord } from './validators.js';
@@ -716,8 +718,15 @@ describe('additive versioning over immutable instances', () => {
    * object under `delegation_result`. The run explanation does **not** move —
    * the carrier appears on no surface in that session, and how it is explained
    * is `C11`'s — and neither does anything else here.
+   *
+   * Increment 32 moves **nothing that existed** and adds **two births**
+   * (ADR-0055 D-B): `signal-inspection` and `case-inspection`, each versioned
+   * from birth at `0.1.0`. Neither document had ever carried a
+   * `schema_version` and neither is ever decoded back, so each is a `const` —
+   * one version, the one this runtime writes — with no `-through-` companion
+   * and no decoder. The five that existed stay exactly where they were.
    */
-  it('states the five contract versions together', () => {
+  it('states the seven contract versions together', () => {
     expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.11.0');
     expect(
       (
@@ -735,6 +744,25 @@ describe('additive versioning over immutable instances', () => {
         }
       ).properties.schema_version.enum.at(-1),
     ).toBe('0.3.0');
+    // The two births, each a `const`: what the schema accepts and what the
+    // runtime writes are the same one version, because nothing ever re-reads
+    // these documents and there is no historical shape to accept.
+    expect(
+      (
+        canonicalSchemas['signal-inspection.schema.json'] as {
+          properties: { schema_version: { const: string } };
+        }
+      ).properties.schema_version.const,
+    ).toBe(CURRENT_SIGNAL_INSPECTION_VERSION);
+    expect(
+      (
+        canonicalSchemas['case-inspection.schema.json'] as {
+          properties: { schema_version: { const: string } };
+        }
+      ).properties.schema_version.const,
+    ).toBe(CURRENT_CASE_INSPECTION_VERSION);
+    expect(CURRENT_SIGNAL_INSPECTION_VERSION).toBe('0.1.0');
+    expect(CURRENT_CASE_INSPECTION_VERSION).toBe('0.1.0');
   });
 
   /**
