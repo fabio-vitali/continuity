@@ -78,7 +78,7 @@ export default function App({
 
       <p className="snapshot-note snapshot-note--authority">
         {served
-          ? `This page can record one thing: ${SERVED_SURFACE_CAN}. It ${SERVED_SURFACE_CANNOT}. ` +
+          ? `This page can record: ${SERVED_SURFACE_CAN}. It ${SERVED_SURFACE_CANNOT}. ` +
             'Where the record shows one of those awaiting you, the line you would type is ' +
             'printed for you to type at a terminal.'
           : 'This page reads the record and changes nothing: it records no Decision, starts no ' +
@@ -103,13 +103,20 @@ export default function App({
         <CasesView
           cases={snapshot.cases}
           runs={snapshot.runs}
+          proposals={snapshot.proposals}
           actorNote={snapshot.snapshot.actor_note}
           surface={surface}
           reasons={snapshot.snapshot.decision_reasons}
         />
         <RunsView runs={snapshot.runs} actorNote={snapshot.snapshot.actor_note} />
         <SignalsView signals={snapshot.signals} />
-        <ProjectView project={snapshot.project} actorNote={snapshot.snapshot.actor_note} />
+        <ProjectView
+          project={snapshot.project}
+          proposals={snapshot.proposals}
+          actorNote={snapshot.snapshot.actor_note}
+          surface={surface}
+          reasons={snapshot.snapshot.decision_reasons}
+        />
       </main>
 
       <footer className="page-foot">
@@ -134,9 +141,10 @@ export default function App({
           </p>
         )}
         <p>
-          A person who will not use a command line can give the judgment Continuity asks them for.
-          They still cannot start the work: a Run is begun at a terminal, and so is every acceptance
-          of a Procedure, a Brief or a Profile. That is an honest limit rather than an oversight.
+          A person who will not use a command line can accept every artefact and open every Case
+          from here. They still cannot start the work, and they cannot grant a publish: a Run is
+          begun at a terminal, and so is every permission to reach outside this machine. That is an
+          honest limit rather than an oversight.
         </p>
       </footer>
     </div>

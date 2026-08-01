@@ -434,13 +434,29 @@ export function composeStudioSnapshot(inputs: StudioSnapshotInputs): StudioSnaps
 // ------------------------------------------------ the proposal derivations --
 
 /**
+ * What the four proposal derivations read. {@link StudioSnapshotInputs}
+ * carries every field structurally, so the page's composer and the served
+ * endpoints' preflight ask one function.
+ */
+export interface StudioProposalInputs {
+  readonly signals: readonly ListedSignal[];
+  readonly inspectedCases: readonly CaseInspection[];
+  readonly committedProcedures: readonly CommittedProcedureArtifact[];
+  readonly committedBriefs: readonly CommittedBriefArtifact[];
+  readonly committedCaseProposals: readonly CommittedCaseProposalArtifact[];
+  readonly profileRescan: StudioProfileRescanInput | null;
+  readonly acceptedProcedureKeys: readonly string[];
+  readonly acceptedBriefKeys: readonly string[];
+}
+
+/**
  * The record proposes (ADR-0055 D-D clause 1): four derivations, each reading
  * a file a person committed or a record the runtime wrote, deterministically.
  * No derivation invents work. An artefact the ledger has already accepted is
  * not proposed again — a supersession is never a proposal — and a committed
  * Case proposal the ledger has already opened proposes nothing.
  */
-function composeProposals(inputs: StudioSnapshotInputs): StudioProposals {
+function composeProposals(inputs: StudioProposalInputs): StudioProposals {
   const acceptedProcedures = new Set(inputs.acceptedProcedureKeys);
   const acceptedBriefs = new Set(inputs.acceptedBriefKeys);
 
@@ -1328,6 +1344,36 @@ export type StudioCaseAct =
   | { readonly outcome: 'unknown-case' }
   | { readonly outcome: 'no-act' }
   | { readonly outcome: 'proposes'; readonly act: StudioActKind };
+
+/**
+ * What the record proposes, read freshly for the served endpoints' own
+ * preflight (ADR-0055 D-D clause 3). It is the same derivation the page's own
+ * printed lines and controls come from — one function, {@link composeProposals}
+ * — so a surface cannot offer an act this reading would not derive, and the
+ * endpoint cannot refuse one it derived. **It is a reading, and a reading is
+ * never authority**: the act itself re-derives its own bound under the writer
+ * lock, exactly as the Case acceptance does (ADR-0043 D-C).
+ */
+export async function readStudioProposals(
+  ports: QueryPorts & StudioProposalSources,
+): Promise<StudioProposals> {
+  return withReadSession(ports, async (session) => {
+    const signals = await listSignals(session);
+    const cases = await listCases(session);
+    const inspectedCases: CaseInspection[] = [];
+    for (const entry of cases) inspectedCases.push(await inspectCase(session, entry.caseId));
+    return composeProposals({
+      signals,
+      inspectedCases,
+      committedProcedures: await ports.artifacts.listProcedures(),
+      committedBriefs: await ports.artifacts.listBriefs(),
+      committedCaseProposals: await ports.artifacts.listCaseProposals(),
+      profileRescan: await deriveProfileRescan(session, ports.scanner),
+      acceptedProcedureKeys: [...session.state.acceptedProcedures.keys()],
+      acceptedBriefKeys: [...session.state.acceptedBriefs.keys()],
+    });
+  });
+}
 
 /**
  * Ask the record whether it proposes an act for **one** Case (ADR-0043 D-B).

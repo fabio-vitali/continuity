@@ -292,43 +292,58 @@ const STUDIO_FORBIDDEN_IMPORTS = [
 ];
 
 /**
- * The served surface reaches nothing that runs, publishes, or accepts an
- * artefact (ADR-0033 D-J). Modelled directly on guard 13 — the poll's forbidden
+ * The served surface reaches **nothing that runs or publishes** (ADR-0033
+ * D-J, narrowed deliberately by ADR-0055 D-H — the narrowing is increment
+ * 32's admission). Modelled directly on guard 13 — the poll's forbidden
  * imports — which is the pattern this repository has already proven.
  *
- * Increment 25 gives one surface a command, and this is what keeps that surface
- * from growing a second one by accident. Invariant 2's line is held
- * structurally: the module can send exactly one act, and it cannot import
- * anything that would let it send another.
+ * Increment 25 gave one surface a command; increment 32 gives it the four more
+ * the record may propose — the three artefact acceptances and Case opening,
+ * each the same application command the CLI calls. This is what keeps the
+ * surface from growing a sixth by accident. Invariant 2's line is held
+ * structurally: the module can send exactly the acts the record proposes, and
+ * it cannot import anything that would let it start a Run, publish, record a
+ * Signal, or submit an answer.
  */
 export const SERVED_MODULE = join('apps', 'continuity', 'src', 'studio-server.ts');
 
 /**
  * Everything it may name from the application layer, and nothing else. It may
- * not import anything that starts a Run, opens a Case, polls a tracker, accepts
- * a Procedure, a Brief or a Profile, or submits an answer — and the allowlist is
- * the whole of what it can reach, so a new capability cannot arrive unnoticed.
+ * not import anything that starts a Run, publishes, polls a tracker, records a
+ * Signal, or submits an answer — and the allowlist is the whole of what it can
+ * reach, so a new capability cannot arrive unnoticed.
  */
 const SERVED_ALLOWED_IMPORTS = {
   '@continuity/core': [
     'acceptCaseCommand',
+    // The three artefact acceptances and Case opening (ADR-0055 D-C): the
+    // cut-list item's trigger was fired by the owner's selection of
+    // 2026-08-01, and each entered as the same application command the CLI
+    // calls, under D-D's bounds. Case opening records no Decision — opening
+    // is authorship — and the opened Case awaits its own acceptance.
+    'acceptProjectProcedure',
+    'acceptProjectBrief',
+    'acceptProfileProposal',
+    'openCaseFromProposal',
     'assertDecisionReasonCode',
-    // The two composed reads this surface performs (ADR-0043 D-A, D-B): one
-    // whole document for a page, and one Case's proposed act for the endpoint's
-    // own preflight. Each opens its own read session, takes no lock and appends
-    // nothing; the surface no longer constructs a session of its own, so
-    // `buildStudioSnapshot` and `withReadSession` left this list in `C04`.
+    // The composed reads this surface performs (ADR-0043 D-A, D-B; ADR-0055
+    // D-D clause 3): one whole document for a page, one Case's proposed act,
+    // what the record proposes for the four new endpoints' own preflight, and
+    // the deterministic rescan preview the Profile acceptance re-runs. Each
+    // opens its own read session, takes no lock and appends nothing.
     'readStudioSnapshot',
     'readStudioCaseAct',
+    'readStudioProposals',
+    'previewProfile',
     'ContinuityError',
-    // `UsageError` and `PersistenceError` left this list in `C10`: the module
-    // imports neither, and an allowlist entry nothing uses permits a capability
-    // for no reason. `ContinuityError` stays because the handler catches it.
     // The ports one request's session is handed. It was `ApplicationPorts` until
     // `C10`; the type is now the whole of what this surface can do (ADR-0049).
     'StudioSurfacePorts',
     'CommandEnvelope',
     'StudioSnapshotOptions',
+    // The Procedure-acceptance rules, composed at the root and handed in as a
+    // value; the type is what the session interface names.
+    'ProjectProcedureValidator',
   ],
   // The infrastructure packages hold the live adapters, the publication port
   // and the scanner. The served surface reaches none of them: it is handed
@@ -1043,10 +1058,13 @@ export const GUARDS = [
     },
   },
   {
-    // 16. The served surface reaches nothing that runs, publishes, or accepts an
-    //     artefact. Three clauses since `C10`.
+    // 16. The served surface reaches nothing that runs or publishes. Three
+    //     clauses since `C10`; narrowed deliberately in increment 32, when the
+    //     artefact acceptances and Case opening entered on their fired trigger
+    //     (ADR-0055 D-C, D-H) — the never-names-a-publish clause and the
+    //     Run-start bound stay exactly where they were.
     number: 16,
-    description: 'the served surface reaches nothing that runs, publishes, or accepts an artefact',
+    description: 'the served surface reaches nothing that runs or publishes',
     problems: (world) => {
       const source = maybeText(world, SERVED_MODULE);
       if (source === null)

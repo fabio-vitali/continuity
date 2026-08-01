@@ -1,6 +1,7 @@
 import {
   FORBIDDEN_CONTROL_LABELS,
   findForbiddenClaims,
+  OPENING_CONTROL_LABEL,
   RECORDING_CONTROL_LABEL,
   STUDIO_WORDING_RULES,
   type StudioSurface,
@@ -19,6 +20,7 @@ import {
   delegatedRunSnapshot,
   failedVerificationSnapshot,
   interruptedRunSnapshot,
+  proposalsAwaitingSnapshot,
   resumableInterruptedRunSnapshot,
   resumedRunSnapshot,
   snapshotWithLedgerCounts,
@@ -616,5 +618,101 @@ describe('the four views', () => {
   it('says so plainly when no Brief has been accepted', async () => {
     const { text } = renderPage(await delegatedRunSnapshot());
     expect(text()).toContain('No Brief has been accepted in this project yet.');
+  });
+});
+
+describe('increment 32 — the four proposal controls, under rules 13 and 14', () => {
+  it('shows every proposed target whole, in both modes (D-E)', async () => {
+    const snapshot = await proposalsAwaitingSnapshot();
+    const { text } = renderPage(snapshot, FILE);
+
+    // The Procedure's steps, the Brief's text, the Profile's change and the
+    // proposal's conditions are on the screen — more than the terminal shows.
+    expect(text()).toContain('Committed Procedure awaiting acceptance');
+    expect(text()).toContain('Evaluate the declared-test Check');
+    expect(text()).toContain('Committed Brief awaiting acceptance');
+    expect(text()).toContain('Fix the failing outbox test without changing the declared suite.');
+    expect(text()).toContain('A rescan proposes changes to the Project Profile');
+    expect(text()).toContain('fact added');
+    expect(text()).toContain('Committed Case proposal awaiting opening');
+    expect(text()).toContain('Verify the declared outbox test end to end');
+  });
+
+  it('offers no control in file mode: every proposal keeps its printed line', async () => {
+    const snapshot = await proposalsAwaitingSnapshot();
+    const { view, text } = renderPage(snapshot, FILE);
+
+    expect(view.container.querySelectorAll('form')).toHaveLength(0);
+    expect(view.container.querySelectorAll('button')).toHaveLength(0);
+    expect(text()).toContain('continuity procedure accept');
+    expect(text()).toContain('continuity brief accept');
+    expect(text()).toContain('continuity init --accept');
+    expect(text()).toContain('continuity case open --from');
+  });
+
+  it('renders an acceptance control only after a reason is chosen, reading exactly the recording label', async () => {
+    const snapshot = await proposalsAwaitingSnapshot();
+    const { view } = renderPage(snapshot, SERVED);
+    const user = userEvent.setup();
+
+    // Four acceptance forms and one opening form exist; no control does yet.
+    expect(view.container.querySelectorAll('form').length).toBeGreaterThanOrEqual(4);
+    expect(view.container.querySelectorAll('button')).toHaveLength(0);
+
+    const procedureForm = view.container.querySelector(
+      'form[action="/decision/procedure-acceptance"]',
+    ) as HTMLFormElement;
+    expect(procedureForm).not.toBeNull();
+    const radios = within(procedureForm).getAllByRole('radio');
+    expect(radios).toHaveLength(4);
+    expect(radios.every((radio) => !(radio as HTMLInputElement).checked)).toBe(true);
+
+    await user.click(radios[0] as HTMLElement);
+    const control = within(procedureForm).getByRole('button');
+    expect(control.textContent).toBe(RECORDING_CONTROL_LABEL);
+    for (const forbidden of FORBIDDEN_CONTROL_LABELS) {
+      expect(control.textContent?.toLowerCase()).not.toBe(forbidden);
+    }
+  });
+
+  it('renders the opening control only after a Signal is chosen, reading exactly the opening label', async () => {
+    const snapshot = await proposalsAwaitingSnapshot();
+    const { view, text } = renderPage(snapshot, SERVED);
+    const user = userEvent.setup();
+
+    const openingForm = view.container.querySelector(
+      'form[action="/case/opening"]',
+    ) as HTMLFormElement;
+    expect(openingForm).not.toBeNull();
+    // The Signal is chosen from the record's own open Signals, never typed:
+    // radios, none pre-selected, and no text input anywhere on the form.
+    expect(openingForm.querySelectorAll('input[type="text"]')).toHaveLength(0);
+    const signals = within(openingForm).getAllByRole('radio');
+    expect(signals).toHaveLength(1);
+    expect((signals[0] as HTMLInputElement).checked).toBe(false);
+    expect(within(openingForm).queryByRole('button')).toBeNull();
+
+    await user.click(signals[0] as HTMLElement);
+    const control = within(openingForm).getByRole('button');
+    expect(control.textContent).toBe(OPENING_CONTROL_LABEL);
+    // Opening records no Decision, and the form says so in words.
+    expect(text()).toContain('No Decision is recorded');
+  });
+
+  it('posts natively from every proposal form: an action, a method, and no script call', async () => {
+    const snapshot = await proposalsAwaitingSnapshot();
+    const { view } = renderPage(snapshot, SERVED);
+
+    for (const form of view.container.querySelectorAll('form')) {
+      expect(form.getAttribute('method')).toBe('post');
+      expect(form.getAttribute('action')).toMatch(/^\/(decision|case)\//);
+    }
+  });
+
+  it('makes none of rule 11’s forbidden claims on the page that proposes', async () => {
+    const snapshot = await proposalsAwaitingSnapshot();
+    const { text } = renderPage(snapshot, SERVED);
+    expect(findForbiddenClaims(text())).toEqual([]);
+    expect(STUDIO_WORDING_RULES.length).toBe(18);
   });
 });

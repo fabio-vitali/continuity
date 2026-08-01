@@ -2,6 +2,7 @@ import type { Case, CaseProposal, CaseProposalJson, Decision } from '@continuity
 import {
   assertAgainstInlineSchema,
   assertRecord,
+  canonicalJson,
   SchemaValidationError,
   toDomain,
   toRecord,
@@ -36,6 +37,15 @@ export interface OpenCaseFromProposalInput {
   readonly document: unknown;
   /** How the file was named on the surface that read it, for messages. */
   readonly location: string;
+  /**
+   * Open only while the ledger holds **no Case with this proposal's content**
+   * (ADR-0055 D-D clause 3). A proposal is copied into the ledger verbatim at
+   * `case.opened`, so content equality is what "already opened" means. The
+   * served surface passes it, because a page is a snapshot; the CLI does not —
+   * deliberately opening a second Case from the same document at a terminal
+   * stays possible, and stays deliberate.
+   */
+  readonly onlyWhileUnopened?: boolean;
 }
 
 export interface OpenCaseResult {
@@ -70,6 +80,7 @@ async function resolveAndOpenCase(
     readonly title: string;
     readonly intendedOutcome: string;
     readonly conditions: readonly AuthoredCondition[];
+    readonly onlyWhileUnopened?: boolean;
   },
 ): Promise<OpenCaseResult> {
   await requireAcceptedProfile(ports);
@@ -90,6 +101,49 @@ async function resolveAndOpenCase(
       throw new UsageError(`Unknown Signal: ${input.fromSignalId}`, 'other', {
         signalId: input.fromSignalId,
       });
+    }
+
+    // Authority, re-derived from the writer's own replay (ADR-0055 D-D
+    // clause 3): a proposal already opened proposes nothing, whatever a page
+    // read before the lock. Opened means content equality, because that is the
+    // only identity a proposal has — it is copied into the ledger verbatim.
+    if (input.onlyWhileUnopened === true) {
+      const contentOf = (source: {
+        readonly title: string;
+        readonly intendedOutcome: string;
+        readonly completionConditions: Case['completionConditions'];
+      }) =>
+        canonicalJson(
+          toRecord({
+            title: source.title,
+            intendedOutcome: source.intendedOutcome,
+            completionConditions: source.completionConditions,
+          }),
+        );
+      const proposed = contentOf({
+        title: input.title,
+        intendedOutcome: input.intendedOutcome,
+        completionConditions: input.conditions.map((condition) => ({
+          conditionId: condition.conditionId,
+          statement: condition.statement,
+          checks: condition.checks.map((check) => ({
+            checkId: check.checkId,
+            version: check.version,
+            params: toRecord(check.params),
+          })),
+        })),
+      });
+      const opened = [...session.state.cases.values()].some(
+        (entry) => contentOf(entry.record) === proposed,
+      );
+      if (opened) {
+        throw new UsageError(
+          'This proposal is already open as a Case, so no Case was opened. A Case is opened ' +
+            'from a committed proposal only while the record holds none with its content, and ' +
+            'by the moment this was read under the lock, it held one.',
+          'other',
+        );
+      }
     }
 
     const caseId = ports.ids.next('case');
@@ -190,6 +244,9 @@ export async function openCaseFromProposal(
         params: check.params as Readonly<Record<string, unknown>>,
       })),
     })),
+    ...(input.onlyWhileUnopened === undefined
+      ? {}
+      : { onlyWhileUnopened: input.onlyWhileUnopened }),
   });
 }
 

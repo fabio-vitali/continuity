@@ -3,7 +3,7 @@ import type { Decision } from '@continuity/contracts/runtime';
 import { utf8ByteLength } from '../bytes.js';
 import { acceptBrief } from '../engine.js';
 import { UsageError } from '../errors.js';
-import type { ApplicationPorts } from '../ports.js';
+import type { BriefAcceptPorts } from '../capabilities.js';
 import {
   assertProjectNamespace,
   BRIEF_WORDS,
@@ -42,6 +42,12 @@ export interface AcceptBriefInput {
   readonly briefId: string;
   readonly version: string;
   readonly reasonCode: string;
+  /**
+   * Record the acceptance only while the ledger holds **none** for this
+   * version (ADR-0055 D-D clause 3). The served surface passes it; the CLI
+   * does not — see the same field on {@link AcceptProcedureInput}.
+   */
+  readonly onlyWhileUnaccepted?: boolean;
 }
 
 export interface AcceptBriefResult {
@@ -87,7 +93,7 @@ export function assertAcceptableBrief(text: string, location: string): void {
 }
 
 export async function acceptProjectBrief(
-  ports: ApplicationPorts,
+  ports: BriefAcceptPorts,
   envelope: CommandEnvelope,
   input: AcceptBriefInput,
 ): Promise<AcceptBriefResult> {
@@ -111,6 +117,17 @@ export async function acceptProjectBrief(
     async (session) => {
       const key = reviewedArtifactKey(input.briefId, input.version);
       const existing = session.state.acceptedBriefs.get(key);
+      // Authority, re-derived from the writer's own replay (ADR-0055 D-D
+      // clause 3): an artefact already accepted is not awaiting an acceptance,
+      // whatever a page read before the lock.
+      if (input.onlyWhileUnaccepted === true && existing) {
+        throw new UsageError(
+          `${key} is not awaiting an acceptance, so nothing was recorded. An acceptance is ` +
+            'recorded only where the record itself proposes one, and by the moment this was ' +
+            'read under the lock, the ledger already held one for this version.',
+          'other',
+        );
+      }
       const prior = priorAcceptance({
         key,
         existing,

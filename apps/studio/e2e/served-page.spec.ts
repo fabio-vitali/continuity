@@ -340,3 +340,147 @@ test('the server writes no file, and dies with the command', async ({ page }) =>
   const response = await page.goto(`${origin}/`).catch(() => null);
   expect(response).toBeNull();
 });
+
+/**
+ * **Increment 32's acts, in a real browser** (ADR-0055 D-C, D-D): a committed
+ * Brief accepted from the served page, and a committed Case proposal opened
+ * from it, pairing the proposal with a Signal chosen from the record's own
+ * open Signals — both driven with the keyboard, in a temporary project the
+ * runtime produced, never against this repository's `.continuity/`.
+ */
+test('a person accepts a committed Brief and opens a committed Case proposal, from a browser', async ({
+  page,
+}) => {
+  // The consumer commits a Brief and a Case proposal, and a second ask arrives
+  // that no Case answers — the record now proposes three acts.
+  const briefDir = join(project, '.continuity/briefs');
+  const casesDir = join(project, '.continuity/cases');
+  execFileSync('mkdir', ['-p', briefDir, casesDir]);
+  writeFileSync(
+    join(briefDir, 'project.fix-the-outbox.1.0.0.brief.md'),
+    'Fix the failing outbox test without changing the declared suite.\n',
+    'utf8',
+  );
+  writeFileSync(
+    join(casesDir, 'verify-outbox-again.case.json'),
+    JSON.stringify(
+      {
+        title: 'Verify the outbox dispatches once, again',
+        intended_outcome: 'The declared outbox assertion passes with Proof, again.',
+        completion_conditions: [
+          {
+            condition_id: 'declared-completion',
+            statement: `The declared test "${TEST_NAME}" passes.`,
+            checks: [
+              {
+                check_id: 'official.declared-test-passes',
+                version: '1.0.0',
+                params: { test_name: TEST_NAME },
+              },
+            ],
+          },
+        ],
+      },
+      null,
+      2,
+    ),
+    'utf8',
+  );
+  writeFileSync(
+    join(project, 'second-signal.json'),
+    JSON.stringify({
+      ...SIGNAL,
+      id: 'SIG-E2E-32',
+      data: { ...SIGNAL.data, fingerprint: 'served-e2e:test.regressed:again' },
+    }),
+    'utf8',
+  );
+  const openSignalId = (
+    JSON.parse(run(['signal', 'submit', 'second-signal.json', '--format', 'json'])) as {
+      signal: { signal_id: string };
+    }
+  ).signal.signal_id;
+
+  const { url, origin, console: printed } = await serve();
+  const before = ledger();
+  await page.goto(url);
+  const body = () => page.evaluate(() => document.body.textContent ?? '');
+
+  // The Brief's own bytes are on the screen when the choice is made (D-E).
+  expect(await body()).toContain(
+    'Fix the failing outbox test without changing the declared suite.',
+  );
+
+  // The Brief acceptance, with the keyboard: a reason chosen with none
+  // pre-selected, then a control that reads exactly the recording label.
+  const briefForm = page.locator('form[action="/decision/brief-acceptance"]');
+  await expect(briefForm).toHaveCount(1);
+  expect(await briefForm.locator('button').count()).toBe(0);
+  const reasons = briefForm.getByRole('radio');
+  await expect(reasons).toHaveCount(4);
+  await reasons.first().focus();
+  await page.keyboard.press('Space');
+  const briefControl = briefForm.getByRole('button');
+  await expect(briefControl).toHaveText('Record this Decision');
+  await briefControl.focus();
+  // The keyboard submits; the wait is for the POST itself, because the page is
+  // already at `/` and a URL wait would resolve before the act lands.
+  await Promise.all([
+    page.waitForResponse(
+      (response) => new URL(response.url()).pathname === '/decision/brief-acceptance',
+    ),
+    page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === '/' && response.request().method() === 'GET',
+    ),
+    page.keyboard.press('Enter'),
+  ]);
+  await page.waitForURL(`${origin}/`);
+  await page.waitForLoadState();
+
+  const afterBrief = ledger();
+  expect(afterBrief.startsWith(before)).toBe(true);
+  expect(afterBrief).toContain('"kind":"brief-acceptance"');
+  expect(afterBrief).toContain('"brief.accepted"');
+  expect(printed()).toContain('Brief project.fix-the-outbox@1.0.0 accepted');
+  // The record no longer proposes it, so the control is gone. A web-first
+  // assertion, because the redirected document may still be swapping in.
+  await expect(page.locator('form[action="/decision/brief-acceptance"]')).toHaveCount(0);
+
+  // The Case opening, with the keyboard: the Signal chosen from the record's
+  // own open Signals — never typed — and a control that names the write.
+  const openingForm = page.locator('form[action="/case/opening"]');
+  await expect(openingForm).toHaveCount(1);
+  const signals = openingForm.getByRole('radio');
+  await expect(signals).toHaveCount(1);
+  await expect(signals.first()).not.toBeChecked();
+  expect(await body()).toContain(openSignalId);
+  await signals.first().focus();
+  await page.keyboard.press('Space');
+  const openControl = openingForm.getByRole('button');
+  await expect(openControl).toHaveText('Open this Case');
+  await openControl.focus();
+  await Promise.all([
+    page.waitForResponse((response) => new URL(response.url()).pathname === '/case/opening'),
+    page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === '/' && response.request().method() === 'GET',
+    ),
+    page.keyboard.press('Enter'),
+  ]);
+  await page.waitForURL(`${origin}/`);
+  await page.waitForLoadState();
+
+  const afterOpen = ledger();
+  expect(afterOpen.startsWith(afterBrief)).toBe(true);
+  const openedTransition = afterOpen.slice(afterBrief.length);
+  expect(openedTransition).toContain('"case.opened"');
+  // Opening is authorship, not acceptance: no Decision entered the ledger.
+  expect(openedTransition).not.toContain('"decision.recorded"');
+  expect(printed()).toContain('Opened Case');
+  expect(printed()).toContain('No Decision was recorded');
+
+  // The opened Case immediately proposes its own acceptance, like every other.
+  await expect(page.locator('body')).toContainText('Verify the outbox dispatches once, again');
+  await expect(page.locator('form[action="/decision/case-acceptance"]').first()).toBeVisible();
+});

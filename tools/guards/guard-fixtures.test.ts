@@ -107,7 +107,15 @@ function cleanWorld(): World {
       POLL_MODULE as string,
       "import { observe } from './queries.js';\nexport const poll = observe;\n",
     ],
-    [SERVED_MODULE as string, 'export function serve() {\n  return null;\n}\n'],
+    [
+      // The clean world's served module imports one of the acts increment 32
+      // admitted, so this fixture set is also the positive control for guard
+      // 16's deliberate narrowing (ADR-0055 D-H): the allowlist admits the
+      // admission while the negative fixture below still refuses a Run start.
+      SERVED_MODULE as string,
+      "import { acceptProjectProcedure } from '@continuity/core';\n" +
+        'export { acceptProjectProcedure };\n',
+    ],
     [
       RESUME_PLAN_MODULE as string,
       "import { project } from '../projection.js';\nexport const plan = project;\n",

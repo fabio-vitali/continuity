@@ -1,6 +1,8 @@
 import type { CheckDefinition, Decision, ProcedureDefinition } from '@continuity/contracts/runtime';
 
 import { acceptProcedureDefinition } from '../engine.js';
+import { UsageError } from '../errors.js';
+import type { ProcedureAcceptPorts } from '../capabilities.js';
 import type { ApplicationPorts, ResolvedDefinition } from '../ports.js';
 import { priorAcceptance, reviewedArtifactKey } from '../reviewed-artifact.js';
 import {
@@ -32,6 +34,15 @@ export interface AcceptProcedureInput {
   /** How the file is named on the surface that reported it, for messages. */
   readonly location: string;
   readonly reasonCode: string;
+  /**
+   * Record the acceptance only while the ledger holds **none** for this
+   * version (ADR-0055 D-D clause 3). The served surface passes it, because a
+   * page is a snapshot: an acceptance that arrived between the reading that
+   * proposed this act and the writer lock makes the act a re-acceptance the
+   * page never proposed. The CLI does not pass it — re-accepting at a new
+   * digest from a terminal is the deliberate path a revised definition takes.
+   */
+  readonly onlyWhileUnaccepted?: boolean;
 }
 
 export interface AcceptProcedureResult {
@@ -70,7 +81,7 @@ export interface ProjectProcedureValidator {
  * have (ADR-0045 D-D).
  */
 export async function resolveProcedureChecks(
-  ports: ApplicationPorts,
+  ports: Pick<ApplicationPorts, 'definitions'>,
   definition: ProcedureDefinition,
 ): Promise<(checkId: string, version: string) => ResolvedDefinition<CheckDefinition> | undefined> {
   const resolved = new Map<string, ResolvedDefinition<CheckDefinition>>();
@@ -87,7 +98,7 @@ export async function resolveProcedureChecks(
 }
 
 export async function acceptProjectProcedure(
-  ports: ApplicationPorts,
+  ports: ProcedureAcceptPorts,
   envelope: CommandEnvelope,
   validate: ProjectProcedureValidator,
   input: AcceptProcedureInput,
@@ -113,6 +124,17 @@ export async function acceptProjectProcedure(
     async (session) => {
       const key = reviewedArtifactKey(definition.procedureId, definition.version);
       const existing = session.state.acceptedProcedures.get(key);
+      // Authority, re-derived from the writer's own replay (ADR-0055 D-D
+      // clause 3): an artefact already accepted is not awaiting an acceptance,
+      // whatever a page read before the lock.
+      if (input.onlyWhileUnaccepted === true && existing) {
+        throw new UsageError(
+          `${key} is not awaiting an acceptance, so nothing was recorded. An acceptance is ` +
+            'recorded only where the record itself proposes one, and by the moment this was ' +
+            'read under the lock, the ledger already held one for this version.',
+          'other',
+        );
+      }
       const prior = priorAcceptance({
         key,
         existing,

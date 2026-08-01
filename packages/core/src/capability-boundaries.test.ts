@@ -224,25 +224,22 @@ function pollCannotAcceptAProcedure(ports: PollSurface): void {
 }
 
 /**
- * **The fourth string, and the reason guard 13 keeps it.**
+ * **The fourth string became what `C10` predicted, and this is the state it
+ * was already written for.**
  *
- * This does not compile either — but not for a reason that is about capability.
- * `acceptProfileProposal` still declares `ApplicationPorts`, and what it
- * actually uses is `profiles`, `ids`, `digest` and one write session: **the poll
- * holds all four**, because it must read the accepted Profile and must open a
- * write session to record a Signal, and a write session's prologue repairs an
- * interrupted materialization (ADR-0042 D-C).
- *
- * So the refusal here is an artefact of a declaration that is wider than its
- * need, and it would evaporate the day somebody narrows that declaration for
- * tidiness. A boundary that survives only while a declaration stays too wide is
- * not a boundary, so **guard 13's `./onboarding.js` clause is the real defence
- * and stays**. If this directive ever reports itself unused, the declaration has
- * been narrowed and the guard has become the only thing holding the property —
- * which is the state it is already written for.
+ * Until increment 32 this was a negative fixture with a caveat: the refusal
+ * came from `acceptProfileProposal` declaring `ApplicationPorts` — a
+ * declaration wider than its need — and the fixture's own comment said that
+ * the day somebody narrowed it, the directive would report itself unused and
+ * **guard 13's `./onboarding.js` clause would become the only thing holding
+ * the property**. Increment 32 narrowed it (ADR-0055 gave the acceptance a
+ * second surface, and a command with two callers is typed by what it does):
+ * the poll structurally holds `profiles`, `ids`, `digest` and one write
+ * session, because it must read the accepted Profile and record a Signal — so
+ * this now **compiles, deliberately**, and guard 13 is the boundary, exactly
+ * as `C10` filed it (ADR-0049 D-H).
  */
-function pollCannotAcceptAProfile(ports: PollSurface): void {
-  // @ts-expect-error - C10: refused by a wide declaration, not by a missing capability
+function pollStructurallyHoldsProfileAcceptPorts(ports: PollSurface): void {
   const asProfileAccept: Parameters<typeof acceptProfileProposal>[0] = ports;
   void asProfileAccept;
 }
@@ -252,14 +249,11 @@ function pollCannotAcceptAProfile(ports: PollSurface): void {
 /**
  * **The served surface's allowlist, judged the same way** (ADR-0049 D-H).
  *
- * `StudioSurfacePorts` is one composed read and one act, so a Run, a poll and an
- * answer submission are refused by capability. What it does **not** refuse is a
- * command that needs only the ports a page legitimately holds — opening a Case
- * needs `definitions`, which a page needs to name a Run's executors, and
- * submitting a Signal needs a write session and nothing else. Those are guard
- * 16's allowlist's own work, and the two functions below are what say so:
- * `servedCouldOpenACase` compiles, deliberately, and its comment is the
- * instruction for the day it stops.
+ * `StudioSurfacePorts` is one composed read and the five acts the record may
+ * propose (ADR-0055 D-C), so a Run, a poll and a publication are refused by
+ * capability. What the type does **not** refuse is a command that needs only
+ * the ports the surface legitimately holds — recording a Signal needs a write
+ * session and nothing else — and that stays guard 16's allowlist's own work.
  */
 type ServedSurface = StudioSurfacePorts;
 
@@ -282,12 +276,14 @@ function servedCannotPublish(ports: ServedSurface): void {
 }
 
 /**
- * **This compiles, and that is the point.** Opening a Case needs a write session
- * and the Check definitions, and the served surface holds both — so nothing in
- * the type system keeps `studio-server.ts` from opening one, and guard 16's
- * import allowlist is the whole of what does. When this line stops compiling,
- * the capability has become the compiler's and the allowlist clause may be
- * struck; until then striking it would remove the only defence there is.
+ * **This compiles, and since increment 32 that is no longer a gap the
+ * allowlist defends — it is the capability the surface uses.** Until then this
+ * fixture said: nothing in the type system keeps `studio-server.ts` from
+ * opening a Case, and guard 16's import allowlist is the whole of what does.
+ * Case opening then entered on the owner's recorded decision (ADR-0055 D-C),
+ * `openCaseFromProposal` joined the allowlist deliberately, and the compiling
+ * line stopped being a warning and became the admission's own positive
+ * control.
  */
 function servedCouldOpenACase(ports: ServedSurface): Parameters<typeof openCaseCommand>[0] {
   return ports;
@@ -384,7 +380,7 @@ describe('C10: capability claims match type-level reachability', () => {
       pollCannotOpenACase,
       pollCannotStartARun,
       pollCannotAcceptAProcedure,
-      pollCannotAcceptAProfile,
+      pollStructurallyHoldsProfileAcceptPorts,
       servedCannotStartARun,
       servedCannotPoll,
       servedCannotPublish,

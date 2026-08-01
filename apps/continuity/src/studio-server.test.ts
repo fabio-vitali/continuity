@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { cp, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,8 +12,16 @@ import { compose } from './composition.js';
 import {
   ACCEPTANCE_FIELDS,
   ACCEPTANCE_ROUTE,
+  BRIEF_ACCEPTANCE_FIELDS,
+  BRIEF_ACCEPTANCE_ROUTE,
+  CASE_OPENING_FIELDS,
+  CASE_OPENING_ROUTE,
   constantTimeEqual,
   createStudioHandler,
+  PROCEDURE_ACCEPTANCE_FIELDS,
+  PROCEDURE_ACCEPTANCE_ROUTE,
+  PROFILE_ACCEPTANCE_FIELDS,
+  PROFILE_ACCEPTANCE_ROUTE,
   startStudioServer,
   STUDIO_ROUTES,
   STUDIO_SESSION_COOKIE,
@@ -130,6 +138,7 @@ function sessionFactory(): () => StudioServerSession {
         causationId: key,
         idempotencyKey: key,
       },
+      validateProjectProcedure: composition.validateProjectProcedure,
       shutdown: composition.shutdown,
     };
   };
@@ -354,6 +363,7 @@ describe('one application layer: the CLI and the served surface reach the same h
               causationId: 'a1',
               idempotencyKey: 'a1',
             },
+            validateProjectProcedure: composition.validateProjectProcedure,
             shutdown: composition.shutdown,
           };
         },
@@ -415,15 +425,19 @@ describe('the served surface: what it serves', () => {
     expect(JSON.stringify(snapshotOf(response))).not.toContain(CSRF);
   });
 
-  it('has exactly three routes, and everything else is 404', async () => {
+  it('has exactly seven routes, and everything else is 404', async () => {
     const handler = handlerFor();
 
-    expect(STUDIO_ROUTES).toHaveLength(3);
+    expect(STUDIO_ROUTES).toHaveLength(7);
     for (const path of ['/runs', '/index.html', '/assets/app.js', '/decision', '/favicon.ico']) {
       expect((await handler.handle(get(path))).status).toBe(404);
     }
     expect((await handler.handle(get(ACCEPTANCE_ROUTE))).status).toBe(404);
+    // A Run start has no route, and no route can grow one by accident: the act
+    // stays at a terminal, with its own trigger (ADR-0055 D-C).
     expect((await handler.handle(acceptance({ url: '/decision/run-start' }))).status).toBe(404);
+    expect((await handler.handle(acceptance({ url: '/decision/signal' }))).status).toBe(404);
+    expect((await handler.handle(acceptance({ url: '/case/run' }))).status).toBe(404);
   });
 
   it('joins no request value to a path: a traversal is an address, and there is nothing there', async () => {
@@ -655,8 +669,43 @@ describe('the one act: what it records', () => {
     expect(events).not.toContain('human:whoever-asked');
   });
 
-  it('accepts only the three fields the one form posts', () => {
+  it('accepts only the exact fields each form posts, and none could carry a grant', () => {
     expect([...ACCEPTANCE_FIELDS]).toEqual(['csrf_token', 'case_id', 'reason_code']);
+    expect([...PROCEDURE_ACCEPTANCE_FIELDS]).toEqual([
+      'csrf_token',
+      'procedure_id',
+      'version',
+      'digest',
+      'reason_code',
+    ]);
+    expect([...BRIEF_ACCEPTANCE_FIELDS]).toEqual([
+      'csrf_token',
+      'brief_id',
+      'version',
+      'digest',
+      'reason_code',
+    ]);
+    expect([...PROFILE_ACCEPTANCE_FIELDS]).toEqual([
+      'csrf_token',
+      'proposal_digest',
+      'reason_code',
+    ]);
+    expect([...CASE_OPENING_FIELDS]).toEqual(['csrf_token', 'proposal_digest', 'signal_id']);
+    // No endpoint has a parameter that could grant a publish, name an actor,
+    // or carry domain content: the allowlists are the whole write surface.
+    const every = [
+      ...ACCEPTANCE_FIELDS,
+      ...PROCEDURE_ACCEPTANCE_FIELDS,
+      ...BRIEF_ACCEPTANCE_FIELDS,
+      ...PROFILE_ACCEPTANCE_FIELDS,
+      ...CASE_OPENING_FIELDS,
+    ];
+    for (const field of every) {
+      expect(field).not.toContain('publish');
+      expect(field).not.toContain('actor');
+      expect(field).not.toContain('title');
+      expect(field).not.toContain('outcome');
+    }
   });
 });
 
@@ -917,6 +966,7 @@ describe('C04: one document, and a page that is never authority', () => {
             causationId: key,
             idempotencyKey: key,
           },
+          validateProjectProcedure: composition.validateProjectProcedure,
           shutdown: composition.shutdown,
         };
       },
@@ -968,5 +1018,1003 @@ describe('C04: one document, and a page that is never authority', () => {
     expect(transitions).toBeLessThan(events);
     expect(line).toContain(`from ${events} recorded events`);
     expect(line).not.toContain('recorded transitions');
+  });
+});
+
+/**
+ * **The four acts increment 32 admits** (ADR-0055 D-C, D-D): the three
+ * artefact acceptances and Case opening, each through the same application
+ * command the CLI calls, each under the rule the increment is built on — the
+ * record proposes, the page echoes, the server re-derives.
+ *
+ * Every committed artefact below is written the way a consumer writes one — a
+ * file in the project's own tree — and every digest a form echoes is read off
+ * the served page itself, because that is exactly what the real page does.
+ * Each refusal is the accepted request minus one thing, asserted twice: the
+ * response refused, and the ledger did not move by a byte.
+ */
+describe('the four acts increment 32 admits', () => {
+  const PROJECT_PROCEDURE_DOCUMENT = {
+    schema_version: '0.4.0',
+    procedure_id: 'project.verify-the-declared-test',
+    version: '1.0.0',
+    title: 'Verify the declared test',
+    provenance: 'project',
+    mutating: false,
+    steps: [
+      {
+        step_id: 'run-declared-test',
+        title: 'Run the declared test command',
+        executor: 'command',
+        command_ref: 'test',
+      },
+      {
+        step_id: 'evaluate-declared-test',
+        title: 'Evaluate the declared-test Check',
+        executor: 'check',
+        check_id: 'official.declared-test-passes',
+        check_version: '1.0.0',
+      },
+    ],
+  };
+  const PROCEDURE_FILE = 'project.verify-the-declared-test.1.0.0.procedure.json';
+  const BRIEF_FILE = 'project.fix-the-outbox.1.0.0.brief.md';
+  const BRIEF_TEXT = 'Fix the failing outbox test without changing the declared suite.\n';
+  const CASE_PROPOSAL_FILE = 'verify-outbox-again.case.json';
+  const CASE_PROPOSAL_DOCUMENT = {
+    title: 'Verify the outbox dispatches once, again',
+    intended_outcome: 'The declared outbox assertion passes with Proof, again.',
+    completion_conditions: [
+      {
+        condition_id: 'declared-completion',
+        statement: `The declared test "${TEST_NAME}" passes.`,
+        checks: [
+          {
+            check_id: 'official.declared-test-passes',
+            version: '1.0.0',
+            params: { test_name: TEST_NAME },
+          },
+        ],
+      },
+    ],
+  };
+  const SECOND_ENVELOPE = {
+    ...ENVELOPE,
+    id: 'SIG-2502',
+    subject: 'orders retry',
+    data: {
+      ...ENVELOPE.data,
+      summary: 'The retry behaviour needs a verified Case.',
+      fingerprint: 'tiny-orders:test.regressed:retry',
+    },
+  };
+
+  async function commitProcedure(at: string = root): Promise<void> {
+    await mkdir(join(at, '.continuity', 'procedures'), { recursive: true });
+    await writeFile(
+      join(at, '.continuity', 'procedures', PROCEDURE_FILE),
+      `${JSON.stringify(PROJECT_PROCEDURE_DOCUMENT, null, 2)}\n`,
+      'utf8',
+    );
+  }
+
+  async function commitBrief(at: string = root): Promise<void> {
+    await mkdir(join(at, '.continuity', 'briefs'), { recursive: true });
+    await writeFile(join(at, '.continuity', 'briefs', BRIEF_FILE), BRIEF_TEXT, 'utf8');
+  }
+
+  async function commitCaseProposal(at: string = root): Promise<void> {
+    await mkdir(join(at, '.continuity', 'cases'), { recursive: true });
+    await writeFile(
+      join(at, '.continuity', 'cases', CASE_PROPOSAL_FILE),
+      `${JSON.stringify(CASE_PROPOSAL_DOCUMENT, null, 2)}\n`,
+      'utf8',
+    );
+  }
+
+  /** A second ask no Case answers, so the record holds one open Signal. */
+  async function openSignal(key = 'k9'): Promise<string> {
+    out = [];
+    errors = [];
+    const code = await runCli(
+      ['signal', 'submit', '-', '--format', 'json', '--idempotency-key', key],
+      deps({ readStdin: async () => JSON.stringify(SECOND_ENVELOPE) }),
+    );
+    if (code !== 0) throw new Error(`signal submit exited ${code}: ${errors.join('')}`);
+    return JSON.parse(out.join('')).signal.signal_id as string;
+  }
+
+  interface ServedProposals {
+    readonly procedures: readonly Record<string, unknown>[];
+    readonly briefs: readonly Record<string, unknown>[];
+    readonly profile: Record<string, unknown> | null;
+    readonly cases: readonly Record<string, unknown>[];
+    readonly open_signals: readonly Record<string, unknown>[];
+  }
+
+  /** What the served page itself proposes — the source of every echoed digest. */
+  async function servedProposals(handler: StudioHandler): Promise<ServedProposals> {
+    return snapshotOf(await handler.handle(get('/')))['proposals'] as ServedProposals;
+  }
+
+  function post(
+    url: string,
+    fields: Readonly<Record<string, string>>,
+    overrides: Partial<StudioRequest> = {},
+  ): StudioRequest {
+    return {
+      method: 'POST',
+      url,
+      headers: {
+        host: AUTHORITY,
+        origin: ORIGIN,
+        'sec-fetch-site': 'same-origin',
+        'content-type': 'application/x-www-form-urlencoded',
+        cookie: `${STUDIO_SESSION_COOKIE}=${SESSION}`,
+      },
+      body: new URLSearchParams({ csrf_token: CSRF, ...fields }).toString(),
+      ...overrides,
+    };
+  }
+
+  it('accepts a committed Procedure the page proposed, records the Decision, and stops proposing it', async () => {
+    await commitProcedure();
+    const handler = handlerFor();
+
+    const before = await servedProposals(handler);
+    expect(before.procedures).toHaveLength(1);
+    const proposal = before.procedures[0] as {
+      id: string;
+      version: string;
+      digest: string;
+      next_command: { act: string; complete: boolean };
+    };
+    expect(proposal.next_command).toMatchObject({ act: 'procedure-acceptance', complete: true });
+
+    const ledgerBefore = await ledger();
+    const response = await handler.handle(
+      post(PROCEDURE_ACCEPTANCE_ROUTE, {
+        procedure_id: proposal.id,
+        version: proposal.version,
+        digest: proposal.digest,
+        reason_code: 'reviewed-and-accepted',
+      }),
+    );
+
+    expect(response.status).toBe(303);
+    const after = await ledger();
+    expect(after.startsWith(ledgerBefore)).toBe(true);
+    expect(after).toContain('"procedure.accepted"');
+    expect(after).toContain('"kind":"procedure-acceptance"');
+    expect(printed.join('\n')).toContain('Recorded Decision');
+    expect(printed.join('\n')).toContain(`Procedure ${proposal.id}@${proposal.version} accepted`);
+
+    // The receipt is the record: the page stops proposing what the ledger holds.
+    expect((await servedProposals(handler)).procedures).toEqual([]);
+  });
+
+  it('refuses to accept a Procedure twice: an artefact already accepted is never superseded from a browser', async () => {
+    await commitProcedure();
+    const handler = handlerFor();
+    const proposal = (await servedProposals(handler)).procedures[0] as {
+      id: string;
+      version: string;
+      digest: string;
+    };
+    const fields = {
+      procedure_id: proposal.id,
+      version: proposal.version,
+      digest: proposal.digest,
+      reason_code: 'reviewed-and-accepted',
+    };
+    expect((await handler.handle(post(PROCEDURE_ACCEPTANCE_ROUTE, fields))).status).toBe(303);
+    const before = await ledger();
+
+    const response = await handler.handle(post(PROCEDURE_ACCEPTANCE_ROUTE, fields));
+
+    expect(response.status).toBe(200);
+    const refusal = surfaceOf(response)['refusal'] as Record<string, unknown>;
+    expect(String(refusal['message'])).toContain('awaiting');
+    expect(refusal['proposal_ref']).toBe(`${proposal.id}@${proposal.version}`);
+    expect(await ledger()).toBe(before);
+  });
+
+  it('refuses a Procedure whose committed bytes moved after the page was served', async () => {
+    await commitProcedure();
+    const handler = handlerFor();
+    const proposal = (await servedProposals(handler)).procedures[0] as {
+      id: string;
+      version: string;
+      digest: string;
+    };
+    // The consumer edits the file between the page and the post.
+    await writeFile(
+      join(root, '.continuity', 'procedures', PROCEDURE_FILE),
+      `${JSON.stringify({ ...PROJECT_PROCEDURE_DOCUMENT, title: 'Verify the declared test, edited' }, null, 2)}\n`,
+      'utf8',
+    );
+    const before = await ledger();
+
+    const response = await handler.handle(
+      post(PROCEDURE_ACCEPTANCE_ROUTE, {
+        procedure_id: proposal.id,
+        version: proposal.version,
+        digest: proposal.digest,
+        reason_code: 'reviewed-and-accepted',
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(
+      String((surfaceOf(response)['refusal'] as Record<string, unknown>)['message']),
+    ).toContain('no longer match');
+    expect(await ledger()).toBe(before);
+  });
+
+  it('accepts a committed Brief the page proposed, with its bytes shown whole', async () => {
+    await commitBrief();
+    const handler = handlerFor();
+
+    const before = await servedProposals(handler);
+    expect(before.briefs).toHaveLength(1);
+    const proposal = before.briefs[0] as {
+      id: string;
+      version: string;
+      digest: string;
+      text: string;
+      next_command: { act: string };
+    };
+    expect(proposal.text).toBe(BRIEF_TEXT);
+    expect(proposal.next_command.act).toBe('brief-acceptance');
+
+    const response = await handler.handle(
+      post(BRIEF_ACCEPTANCE_ROUTE, {
+        brief_id: proposal.id,
+        version: proposal.version,
+        digest: proposal.digest,
+        reason_code: 'reviewed-and-accepted',
+      }),
+    );
+
+    expect(response.status).toBe(303);
+    const after = await ledger();
+    expect(after).toContain('"brief.accepted"');
+    expect(after).toContain('"kind":"brief-acceptance"');
+    expect(printed.join('\n')).toContain(`Brief ${proposal.id}@${proposal.version} accepted`);
+    expect((await servedProposals(handler)).briefs).toEqual([]);
+
+    // A second post is a refusal, and the ledger does not move by a byte.
+    const settled = await ledger();
+    const again = await handler.handle(
+      post(BRIEF_ACCEPTANCE_ROUTE, {
+        brief_id: proposal.id,
+        version: proposal.version,
+        digest: proposal.digest,
+        reason_code: 'reviewed-and-accepted',
+      }),
+    );
+    expect(again.status).toBe(200);
+    expect(await ledger()).toBe(settled);
+  });
+
+  it('accepts a pending Profile proposal as proposed, and refuses a digest the rescan no longer proposes', async () => {
+    // The project moves under the accepted Profile: the deterministic rescan
+    // now proposes a change.
+    const manifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8')) as Record<
+      string,
+      unknown
+    >;
+    await writeFile(
+      join(root, 'package.json'),
+      `${JSON.stringify({ ...manifest, name: 'tiny-orders-renamed' }, null, 2)}\n`,
+      'utf8',
+    );
+    const handler = handlerFor();
+
+    const before = await servedProposals(handler);
+    expect(before.profile).not.toBeNull();
+    const proposal = before.profile as {
+      proposal_digest: string;
+      change_summary: string;
+      next_command: { act: string };
+    };
+    expect(proposal.next_command.act).toBe('profile-acceptance');
+
+    // A digest the rescan does not propose is refused before anything else.
+    const ledgerBefore = await ledger();
+    const stale = await handler.handle(
+      post(PROFILE_ACCEPTANCE_ROUTE, {
+        proposal_digest: `sha256:${'0'.repeat(64)}`,
+        reason_code: 'reviewed-and-accepted',
+      }),
+    );
+    expect(stale.status).toBe(200);
+    expect(String((surfaceOf(stale)['refusal'] as Record<string, unknown>)['message'])).toContain(
+      'no longer proposes',
+    );
+    expect(await ledger()).toBe(ledgerBefore);
+
+    // The act, as proposed: no selection travels, and the acceptance
+    // supersedes by id exactly as the CLI's does.
+    const response = await handler.handle(
+      post(PROFILE_ACCEPTANCE_ROUTE, {
+        proposal_digest: proposal.proposal_digest,
+        reason_code: 'reviewed-and-accepted',
+      }),
+    );
+    expect(response.status).toBe(303);
+    const after = await ledger();
+    expect(after).toContain('"profile.accepted"');
+    expect(after).toContain('"supersedes_profile_id"');
+    expect(printed.join('\n')).toContain('accepted as proposed');
+    expect(printed.join('\n')).toContain('superseding');
+
+    // Accepted, so the rescan proposes nothing and the page says so.
+    expect((await servedProposals(handler)).profile).toBeNull();
+
+    // …and a repeat of the same post is a refusal over an unmoved ledger.
+    const settled = await ledger();
+    const again = await handler.handle(
+      post(PROFILE_ACCEPTANCE_ROUTE, {
+        proposal_digest: proposal.proposal_digest,
+        reason_code: 'reviewed-and-accepted',
+      }),
+    );
+    expect(again.status).toBe(200);
+    expect(await ledger()).toBe(settled);
+  });
+
+  it('opens a committed Case proposal from the record’s own open Signals, and records no Decision', async () => {
+    await commitCaseProposal();
+    const signalId = await openSignal();
+    const handler = handlerFor();
+
+    const before = await servedProposals(handler);
+    expect(before.cases).toHaveLength(1);
+    const proposal = before.cases[0] as {
+      digest: string;
+      next_command: { act: string; complete: boolean };
+    };
+    expect(proposal.next_command).toMatchObject({ act: 'case-opening', complete: true });
+    expect(before.open_signals.map((signal) => signal['signal_id'])).toEqual([signalId]);
+
+    const ledgerBefore = await ledger();
+    const response = await handler.handle(
+      post(CASE_OPENING_ROUTE, { proposal_digest: proposal.digest, signal_id: signalId }),
+    );
+
+    expect(response.status).toBe(303);
+    const after = await ledger();
+    expect(after.startsWith(ledgerBefore)).toBe(true);
+    const opened = after.slice(ledgerBefore.length);
+    expect(opened).toContain('"case.opened"');
+    // Opening is authorship, not acceptance: no Decision enters the ledger.
+    expect(opened).not.toContain('"decision.recorded"');
+    expect(printed.join('\n')).toContain('Opened Case');
+    expect(printed.join('\n')).toContain('No Decision was recorded');
+
+    // The opened Case immediately proposes its own acceptance, and the
+    // proposal and the Signal leave the derivations.
+    const now = await servedProposals(handler);
+    expect(now.cases).toEqual([]);
+    expect(now.open_signals).toEqual([]);
+    const snapshot = snapshotOf(await handler.handle(get('/')));
+    const cases = snapshot['cases'] as {
+      title: string;
+      next_command: { act: string } | null;
+    }[];
+    const openedCase = cases.find((entry) => entry.title === CASE_PROPOSAL_DOCUMENT.title);
+    expect(openedCase?.next_command?.act).toBe('case-acceptance');
+  });
+
+  it('refuses to open the same proposal twice, and refuses a Signal that is not open', async () => {
+    await commitCaseProposal();
+    const signalId = await openSignal();
+    const handler = handlerFor();
+    const proposal = (await servedProposals(handler)).cases[0] as { digest: string };
+
+    // A Signal the record holds but a Case already answers is not open, and
+    // is refused by name — never accepted as "recorded, close enough".
+    const answered = await ledger();
+    const notOpen = await handler.handle(
+      post(CASE_OPENING_ROUTE, {
+        proposal_digest: proposal.digest,
+        signal_id: (
+          JSON.parse(
+            (await handler.handle(get('/'))).body.match(
+              /id="continuity-snapshot">(.*?)<\/script>/s,
+            )?.[1] ?? '{}',
+          ) as { signals: { signal_id: string }[] }
+        ).signals
+          .map((signal) => signal.signal_id)
+          .find((id) => id !== signalId) as string,
+      }),
+    );
+    expect(notOpen.status).toBe(200);
+    expect(String((surfaceOf(notOpen)['refusal'] as Record<string, unknown>)['message'])).toContain(
+      'open Signals',
+    );
+    expect(await ledger()).toBe(answered);
+
+    expect(
+      (
+        await handler.handle(
+          post(CASE_OPENING_ROUTE, { proposal_digest: proposal.digest, signal_id: signalId }),
+        )
+      ).status,
+    ).toBe(303);
+    const settled = await ledger();
+
+    const again = await handler.handle(
+      post(CASE_OPENING_ROUTE, { proposal_digest: proposal.digest, signal_id: signalId }),
+    );
+    expect(again.status).toBe(200);
+    expect(String((surfaceOf(again)['refusal'] as Record<string, unknown>)['message'])).toContain(
+      'opened',
+    );
+    expect(await ledger()).toBe(settled);
+  });
+
+  it('refuses an unknown proposal digest, so a request can never name a path', async () => {
+    await commitCaseProposal();
+    await openSignal();
+    const handler = handlerFor();
+    const before = await ledger();
+
+    const response = await handler.handle(
+      post(CASE_OPENING_ROUTE, {
+        proposal_digest: '../../etc/passwd',
+        signal_id: 'sig-000000000000',
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(
+      String((surfaceOf(response)['refusal'] as Record<string, unknown>)['message']),
+    ).toContain('No committed Case proposal matches');
+    expect(await ledger()).toBe(before);
+  });
+
+  it('applies every transport refusal to every new endpoint unchanged', async () => {
+    await commitProcedure();
+    await commitBrief();
+    await commitCaseProposal();
+    const signalId = await openSignal();
+    const handler = handlerFor();
+    const proposals = await servedProposals(handler);
+    const procedure = proposals.procedures[0] as { id: string; version: string; digest: string };
+    const brief = proposals.briefs[0] as { id: string; version: string; digest: string };
+    const caseProposal = proposals.cases[0] as { digest: string };
+
+    const posts: readonly (readonly [string, Readonly<Record<string, string>>])[] = [
+      [
+        PROCEDURE_ACCEPTANCE_ROUTE,
+        {
+          procedure_id: procedure.id,
+          version: procedure.version,
+          digest: procedure.digest,
+          reason_code: 'reviewed-and-accepted',
+        },
+      ],
+      [
+        BRIEF_ACCEPTANCE_ROUTE,
+        {
+          brief_id: brief.id,
+          version: brief.version,
+          digest: brief.digest,
+          reason_code: 'reviewed-and-accepted',
+        },
+      ],
+      [
+        PROFILE_ACCEPTANCE_ROUTE,
+        { proposal_digest: `sha256:${'9'.repeat(64)}`, reason_code: 'reviewed-and-accepted' },
+      ],
+      [CASE_OPENING_ROUTE, { proposal_digest: caseProposal.digest, signal_id: signalId }],
+    ];
+
+    for (const [route, fields] of posts) {
+      const before = await ledger();
+      const accepted = post(route, fields);
+
+      // 1. No session cookie.
+      const noCookie = await handler.handle({
+        ...accepted,
+        headers: { ...accepted.headers, cookie: undefined },
+      });
+      expect(noCookie.status, `${route} without a session`).toBe(403);
+      // 2. A foreign Origin.
+      const foreign = await handler.handle({
+        ...accepted,
+        headers: { ...accepted.headers, origin: 'https://an-attacker.example' },
+      });
+      expect(foreign.status, `${route} with a foreign origin`).toBe(403);
+      // 3. A wrong Host.
+      const host = await handler.handle({
+        ...accepted,
+        headers: { ...accepted.headers, host: 'localhost:54321' },
+      });
+      expect(host.status, `${route} with localhost`).toBe(403);
+      // 4. A missing Sec-Fetch-Site.
+      const site = await handler.handle({
+        ...accepted,
+        headers: { ...accepted.headers, 'sec-fetch-site': undefined },
+      });
+      expect(site.status, `${route} without sec-fetch-site`).toBe(403);
+      // 5. A wrong CSRF field.
+      const csrf = await handler.handle({
+        ...accepted,
+        body: new URLSearchParams({ ...fields, csrf_token: 'q'.repeat(64) }).toString(),
+      });
+      expect(csrf.status, `${route} with a wrong csrf token`).toBe(403);
+      // 6. An unknown field — including the one that asks for a permission.
+      const asked = ['may', 'publish'].join('_');
+      const unknown = await handler.handle({
+        ...accepted,
+        body: `${accepted.body}&${asked}=true`,
+      });
+      expect(unknown.status, `${route} with ${asked}`).toBe(400);
+      expect(unknown.body).toContain(asked);
+      // 7. A repeated field.
+      const [firstField] = Object.keys(fields);
+      const repeated = await handler.handle({
+        ...accepted,
+        body: `${accepted.body}&${firstField}=${fields[firstField ?? '']}`,
+      });
+      expect(repeated.status, `${route} with a repeated field`).toBe(400);
+      // 8. A content type that is not the native form post.
+      const json = await handler.handle({
+        ...accepted,
+        headers: { ...accepted.headers, 'content-type': 'application/json' },
+        body: JSON.stringify(fields),
+      });
+      expect(json.status, `${route} as JSON`).toBe(400);
+
+      expect(await ledger(), `${route} moved the ledger`).toBe(before);
+    }
+  });
+
+  it('refuses an invalid reason code on each acceptance endpoint, through the product’s own validator', async () => {
+    await commitProcedure();
+    await commitBrief();
+    const handler = handlerFor();
+    const proposals = await servedProposals(handler);
+    const procedure = proposals.procedures[0] as { id: string; version: string; digest: string };
+    const brief = proposals.briefs[0] as { id: string; version: string; digest: string };
+
+    const posts: readonly (readonly [string, Readonly<Record<string, string>>])[] = [
+      [
+        PROCEDURE_ACCEPTANCE_ROUTE,
+        {
+          procedure_id: procedure.id,
+          version: procedure.version,
+          digest: procedure.digest,
+          reason_code: 'looks-good',
+        },
+      ],
+      [
+        BRIEF_ACCEPTANCE_ROUTE,
+        {
+          brief_id: brief.id,
+          version: brief.version,
+          digest: brief.digest,
+          reason_code: 'looks-good',
+        },
+      ],
+      [
+        PROFILE_ACCEPTANCE_ROUTE,
+        { proposal_digest: `sha256:${'9'.repeat(64)}`, reason_code: 'looks-good' },
+      ],
+    ];
+
+    for (const [route, fields] of posts) {
+      const before = await ledger();
+      const response = await handler.handle(post(route, fields));
+      expect(response.status, route).toBe(200);
+      const refusal = surfaceOf(response)['refusal'] as Record<string, unknown>;
+      expect(refusal['field'], route).toBe('reason_code');
+      expect(String(refusal['message'])).toContain('looks-good');
+      expect(await ledger(), route).toBe(before);
+    }
+  });
+
+  it('records byte-identical transitions for each artefact acceptance, CLI and served', async () => {
+    const other = await mkdtemp(join(tmpdir(), 'continuity-serve-acts-'));
+    try {
+      await cp(FIXTURE, other, {
+        recursive: true,
+        filter: (source) => !source.includes('scenarios') && !source.includes('node_modules'),
+      });
+      const clock = new FixedClock('2026-08-01T10:00:00.000Z');
+      const otherDeps = { ...deps({ cwd: other }), clock };
+      const run = async (argv: string[]) => {
+        out = [];
+        errors = [];
+        const code = await runCli(argv, otherDeps);
+        if (code !== 0) throw new Error(`${argv.join(' ')} exited ${code}: ${errors.join('')}`);
+      };
+      // The same walk the shared beforeEach performed on `root`, with the same
+      // keys, so both projects reach the same state at the same sequence.
+      await run([
+        'init',
+        '--accept',
+        '--reason',
+        'reviewed-and-accepted',
+        '--idempotency-key',
+        'k1',
+      ]);
+      await run(['signal', 'submit', '-', '--format', 'json', '--idempotency-key', 'k2']);
+      const twinSignalId = JSON.parse(out.join('')).signal.signal_id as string;
+      await run([
+        'case',
+        'open',
+        '--from-signal',
+        twinSignalId,
+        '--title',
+        'Verify the outbox dispatches once',
+        '--outcome',
+        'The declared outbox assertion passes with Proof.',
+        '--condition',
+        `The declared test "${TEST_NAME}" passes.`,
+        '--check',
+        'official.declared-test-passes@1.0.0',
+        '--param',
+        `test_name=${TEST_NAME}`,
+        '--format',
+        'json',
+        '--idempotency-key',
+        'k3',
+      ]);
+      await commitProcedure();
+      await commitProcedure(other);
+      await commitBrief();
+      await commitBrief(other);
+
+      // The CLI's act, in the twin project.
+      await run([
+        'procedure',
+        'accept',
+        `.continuity/procedures/${PROCEDURE_FILE}`,
+        '--reason',
+        'reviewed-and-accepted',
+        '--idempotency-key',
+        'pa1',
+      ]);
+      await run([
+        'brief',
+        'accept',
+        `.continuity/briefs/${BRIEF_FILE}`,
+        '--reason',
+        'reviewed-and-accepted',
+        '--idempotency-key',
+        'ba1',
+      ]);
+
+      // The served acts, in this project, with the same keys, clock and actor.
+      const served = (key: string) =>
+        createStudioHandler({
+          openSession: () => {
+            const composition = compose({
+              projectRoot: root,
+              capturePolicy: 'standard',
+              idempotencyKey: key,
+              env: process.env,
+              warn: () => {
+                /* a served read is silent */
+              },
+              clock,
+            });
+            return {
+              ports: composition.ports,
+              envelope: {
+                actor: 'human:test',
+                correlationId: key,
+                causationId: key,
+                idempotencyKey: key,
+              },
+              validateProjectProcedure: composition.validateProjectProcedure,
+              shutdown: composition.shutdown,
+            };
+          },
+          template: TEMPLATE,
+          projectRoot: root,
+          capturePolicy: 'standard',
+          continuityVersion: '0.1.0',
+          actor: 'human:test',
+          print: () => {
+            /* this test is about the record */
+          },
+          authority: AUTHORITY,
+          bootstrapToken: BOOTSTRAP,
+          sessionToken: SESSION,
+          csrfToken: CSRF,
+        });
+
+      const proposals = await servedProposals(served('read'));
+      const procedure = proposals.procedures[0] as { id: string; version: string; digest: string };
+      const brief = proposals.briefs[0] as { id: string; version: string; digest: string };
+      expect(
+        (
+          await served('pa1').handle(
+            post(PROCEDURE_ACCEPTANCE_ROUTE, {
+              procedure_id: procedure.id,
+              version: procedure.version,
+              digest: procedure.digest,
+              reason_code: 'reviewed-and-accepted',
+            }),
+          )
+        ).status,
+      ).toBe(303);
+      expect(
+        (
+          await served('ba1').handle(
+            post(BRIEF_ACCEPTANCE_ROUTE, {
+              brief_id: brief.id,
+              version: brief.version,
+              digest: brief.digest,
+              reason_code: 'reviewed-and-accepted',
+            }),
+          )
+        ).status,
+      ).toBe(303);
+
+      const transitionsOf = async (project: string) => {
+        const content = await readFile(
+          join(project, '.continuity', 'ledger', 'events.jsonl'),
+          'utf8',
+        );
+        return content.split('\n').filter(Boolean);
+      };
+      const ours = await transitionsOf(root);
+      const theirs = await transitionsOf(other);
+      // The two acceptance transitions, byte for byte: Decision id, scope,
+      // summary, digest, trace and sequence position included.
+      expect(ours.at(-2)).toBe(theirs.at(-2));
+      expect(ours.at(-1)).toBe(theirs.at(-1));
+      expect(ours.at(-2)).toContain('"kind":"procedure-acceptance"');
+      expect(ours.at(-1)).toContain('"kind":"brief-acceptance"');
+    } finally {
+      await rm(other, { recursive: true, force: true });
+    }
+  });
+});
+
+/**
+ * The under-lock half of ADR-0055 D-D clause 3, provable only by interleaving:
+ * the pre-lock reading is a reading, and an act that lands between it and the
+ * writer lock must turn the POST into a refusal — never into a repeat, a
+ * supersession, or a twin. The seam is the C04 matrix's, applied to the two
+ * new acts whose sequential repeats the preflight already refuses.
+ */
+describe('the four acts: a stale page is never authority under the lock either', () => {
+  const PROCEDURE_FILE = 'project.verify-the-declared-test.1.0.0.procedure.json';
+  const CASE_PROPOSAL_FILE = 'verify-outbox-again.case.json';
+
+  function seamedHandler(seam: () => Promise<void>): StudioHandler {
+    let interleaved = false;
+    return createStudioHandler({
+      openSession: () => {
+        const key = newIdempotencyKey();
+        const composition = compose({
+          projectRoot: root,
+          capturePolicy: 'standard',
+          idempotencyKey: key,
+          env: process.env,
+          warn: () => {
+            /* these tests read records */
+          },
+        });
+        const ledgerPort = composition.ports.ledger;
+        const fire = async () => {
+          if (interleaved) return;
+          interleaved = true;
+          await seam();
+        };
+        return {
+          ports: {
+            ...composition.ports,
+            ledger: {
+              read: async () => {
+                const events = await ledgerPort.read();
+                await fire();
+                return events;
+              },
+              replay: async () => {
+                const replayed = await ledgerPort.replay();
+                await fire();
+                return replayed;
+              },
+              append: (events) => ledgerPort.append(events),
+            },
+          },
+          envelope: {
+            actor: 'human:the-operator',
+            correlationId: key,
+            causationId: key,
+            idempotencyKey: key,
+          },
+          validateProjectProcedure: composition.validateProjectProcedure,
+          shutdown: composition.shutdown,
+        };
+      },
+      template: TEMPLATE,
+      projectRoot: root,
+      capturePolicy: 'standard',
+      continuityVersion: '0.1.0',
+      actor: 'human:the-operator',
+      print: (line) => printed.push(line),
+      authority: AUTHORITY,
+      bootstrapToken: BOOTSTRAP,
+      sessionToken: SESSION,
+      csrfToken: CSRF,
+    });
+  }
+
+  it('refuses when the Procedure is accepted between the preflight and the lock', async () => {
+    await mkdir(join(root, '.continuity', 'procedures'), { recursive: true });
+    await writeFile(
+      join(root, '.continuity', 'procedures', PROCEDURE_FILE),
+      `${JSON.stringify(
+        {
+          schema_version: '0.4.0',
+          procedure_id: 'project.verify-the-declared-test',
+          version: '1.0.0',
+          title: 'Verify the declared test',
+          provenance: 'project',
+          mutating: false,
+          steps: [
+            {
+              step_id: 'run-declared-test',
+              title: 'Run the declared test command',
+              executor: 'command',
+              command_ref: 'test',
+            },
+            {
+              step_id: 'evaluate-declared-test',
+              title: 'Evaluate the declared-test Check',
+              executor: 'check',
+              check_id: 'official.declared-test-passes',
+              check_version: '1.0.0',
+            },
+          ],
+        },
+        null,
+        2,
+      )}\n`,
+      'utf8',
+    );
+    const reader = handlerFor();
+    const snapshot = snapshotOf(await reader.handle(get('/')));
+    const proposal = (snapshot['proposals'] as { procedures: Record<string, unknown>[] })
+      .procedures[0] as { id: string; version: string; digest: string };
+
+    const handler = seamedHandler(async () => {
+      await cli([
+        'procedure',
+        'accept',
+        `.continuity/procedures/${PROCEDURE_FILE}`,
+        '--reason',
+        'reviewed-and-accepted',
+        '--idempotency-key',
+        'x2',
+      ]);
+    });
+
+    const response = await handler.handle({
+      method: 'POST',
+      url: PROCEDURE_ACCEPTANCE_ROUTE,
+      headers: {
+        host: AUTHORITY,
+        origin: ORIGIN,
+        'sec-fetch-site': 'same-origin',
+        'content-type': 'application/x-www-form-urlencoded',
+        cookie: `${STUDIO_SESSION_COOKIE}=${SESSION}`,
+      },
+      body: new URLSearchParams({
+        csrf_token: CSRF,
+        procedure_id: proposal.id,
+        version: proposal.version,
+        digest: proposal.digest,
+        reason_code: 'reviewed-and-accepted',
+      }).toString(),
+    });
+
+    const after = await ledger();
+    // The interleaved acceptance is on the record; the POST's is not. One
+    // Decision, and no repeat or supersession the page never proposed.
+    expect(response.status).toBe(200);
+    expect(after.match(/"kind":"procedure-acceptance"/g) ?? []).toHaveLength(1);
+    expect(
+      String((surfaceOf(response)['refusal'] as Record<string, unknown>)['message']),
+    ).toContain('awaiting');
+  });
+
+  it('refuses when the proposal is opened between the preflight and the lock', async () => {
+    await mkdir(join(root, '.continuity', 'cases'), { recursive: true });
+    await writeFile(
+      join(root, '.continuity', 'cases', CASE_PROPOSAL_FILE),
+      `${JSON.stringify(
+        {
+          title: 'Verify the outbox dispatches once, again',
+          intended_outcome: 'The declared outbox assertion passes with Proof, again.',
+          completion_conditions: [
+            {
+              condition_id: 'declared-completion',
+              statement: `The declared test "${TEST_NAME}" passes.`,
+              checks: [
+                {
+                  check_id: 'official.declared-test-passes',
+                  version: '1.0.0',
+                  params: { test_name: TEST_NAME },
+                },
+              ],
+            },
+          ],
+        },
+        null,
+        2,
+      )}\n`,
+      'utf8',
+    );
+    out = [];
+    errors = [];
+    const submitted = await runCli(
+      ['signal', 'submit', '-', '--format', 'json', '--idempotency-key', 'x8'],
+      deps({
+        readStdin: async () =>
+          JSON.stringify({
+            ...ENVELOPE,
+            id: 'SIG-2503',
+            data: { ...ENVELOPE.data, fingerprint: 'tiny-orders:test.regressed:seam' },
+          }),
+      }),
+    );
+    expect(submitted).toBe(0);
+    const signalId = JSON.parse(out.join('')).signal.signal_id as string;
+
+    const reader = handlerFor();
+    const snapshot = snapshotOf(await reader.handle(get('/')));
+    const proposal = (snapshot['proposals'] as { cases: Record<string, unknown>[] }).cases[0] as {
+      digest: string;
+    };
+
+    const handler = seamedHandler(async () => {
+      await cli([
+        'case',
+        'open',
+        '--from-signal',
+        signalId,
+        '--from',
+        `.continuity/cases/${CASE_PROPOSAL_FILE}`,
+        '--format',
+        'json',
+        '--idempotency-key',
+        'x3',
+      ]);
+    });
+
+    const response = await handler.handle({
+      method: 'POST',
+      url: CASE_OPENING_ROUTE,
+      headers: {
+        host: AUTHORITY,
+        origin: ORIGIN,
+        'sec-fetch-site': 'same-origin',
+        'content-type': 'application/x-www-form-urlencoded',
+        cookie: `${STUDIO_SESSION_COOKIE}=${SESSION}`,
+      },
+      body: new URLSearchParams({
+        csrf_token: CSRF,
+        proposal_digest: proposal.digest,
+        signal_id: signalId,
+      }).toString(),
+    });
+
+    const after = await ledger();
+    // The interleaved opening is on the record; the POST opened no twin.
+    expect(response.status).toBe(200);
+    expect(after.match(/"case.opened"/g) ?? []).toHaveLength(2);
+    expect(
+      String((surfaceOf(response)['refusal'] as Record<string, unknown>)['message']),
+    ).toContain('already open');
   });
 });

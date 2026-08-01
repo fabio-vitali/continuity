@@ -1,4 +1,5 @@
 import type { ProcedureDefinition, StudioSnapshot } from '@continuity/contracts/runtime';
+import { toRecord } from '@continuity/contracts/runtime';
 import {
   acceptCaseCommand,
   acceptProfileProposal,
@@ -19,6 +20,7 @@ import {
 import {
   AGENT_PROCEDURE,
   createTestPorts,
+  StubArtifacts,
   DELEGATION_PROCEDURE,
   GROUNDING_CHECK,
   PROPOSAL,
@@ -420,4 +422,111 @@ async function interruptedAgentRun() {
 
   const runs = await withReadSession(ports, listRuns);
   return { ports, caseId, priorRunId: runs[0]?.runId ?? '' };
+}
+
+/**
+ * The record proposes all four of increment 32's acts at once (ADR-0055 D-D):
+ * a committed project Procedure and Brief the ledger has not accepted, a Case
+ * proposal the ledger has not opened beside one open Signal, and a rescan the
+ * deterministic scanner derives a change for. The committed artefacts are
+ * consumer-authored in real life too; the snapshot is still produced by the
+ * real composition over a ledger the real engine wrote.
+ */
+export async function proposalsAwaitingSnapshot(): Promise<StudioSnapshot> {
+  const proposedProcedure: ProcedureDefinition = {
+    schemaVersion: '0.4.0',
+    procedureId: 'project.verify-the-declared-test',
+    version: '1.0.0',
+    title: 'Verify the declared test',
+    provenance: 'project',
+    mutating: false,
+    steps: [
+      {
+        stepId: 'run-declared-test',
+        title: 'Run the declared test command',
+        executor: 'command',
+        commandRef: 'test',
+      },
+      {
+        stepId: 'evaluate-declared-test',
+        title: 'Evaluate the declared-test Check',
+        executor: 'check',
+        checkId: CHECK_ID,
+        checkVersion: '1.0.0',
+      },
+    ],
+  };
+  const caseProposalDocument = {
+    title: 'Verify the declared outbox test end to end',
+    intended_outcome: 'The declared outbox test passes with Proof.',
+    completion_conditions: [
+      {
+        condition_id: 'declared-completion',
+        statement: `The declared test "${TEST_NAME}" passes.`,
+        checks: [{ check_id: CHECK_ID, version: '1.0.0', params: { test_name: TEST_NAME } }],
+      },
+    ],
+  };
+  const ports = await acceptedProject({
+    artifacts: new StubArtifacts({
+      procedures: [
+        {
+          definition: proposedProcedure,
+          document: toRecord(proposedProcedure),
+          digest: `sha256:${'d'.repeat(64)}`,
+          location: '.continuity/procedures/project.verify-the-declared-test.1.0.0.procedure.json',
+        },
+      ],
+      briefs: [
+        {
+          briefId: 'project.fix-the-outbox',
+          version: '1.0.0',
+          text: 'Fix the failing outbox test without changing the declared suite.\n',
+          digest: `sha256:${'b'.repeat(64)}`,
+          bytes: 64,
+          location: '.continuity/briefs/project.fix-the-outbox.1.0.0.brief.md',
+        },
+      ],
+      caseProposals: [
+        {
+          proposal: {
+            title: caseProposalDocument.title,
+            intendedOutcome: caseProposalDocument.intended_outcome,
+            completionConditions: [
+              {
+                conditionId: 'declared-completion',
+                statement: `The declared test "${TEST_NAME}" passes.`,
+                checks: [{ checkId: CHECK_ID, version: '1.0.0', params: { test_name: TEST_NAME } }],
+              },
+            ],
+          },
+          document: caseProposalDocument,
+          digest: `sha256:${'c'.repeat(64)}`,
+          location: '.continuity/cases/verify-outbox.case.json',
+        },
+      ],
+    }),
+  });
+  // One open Signal: recorded, and answered by no Case.
+  const submitted = await submitSignal(ports, TEST_ENVELOPE, { envelope: SIGNAL_ENVELOPE });
+  if (submitted.outcome !== 'accepted') throw new Error('expected an accepted Signal');
+  // The project moved under the accepted Profile, so the rescan proposes.
+  const moved: ApplicationPorts = {
+    ...ports,
+    scanner: new StubScanner({
+      ...PROPOSAL,
+      facts: [
+        ...PROPOSAL.facts,
+        {
+          factId: 'fact-000000000002',
+          kind: 'package-manager' as const,
+          value: 'pnpm',
+          source: 'pnpm-lock.yaml',
+          confidence: 1,
+          method: 'deterministic' as const,
+        },
+      ],
+    }),
+  };
+  return withReadSession(moved, (session) => buildStudioSnapshot(session, SNAPSHOT_OPTIONS, moved));
 }

@@ -97,9 +97,13 @@ export { startRunCommand, type StartRunInput, type StartRunResult } from './appl
 export {
   buildStudioSnapshot,
   composeStudioSnapshot,
+  deriveProfileRescan,
   readStudioCaseAct,
+  readStudioProposals,
   readStudioSnapshot,
   type StudioCaseAct,
+  type StudioProposalInputs,
+  type StudioProposalSources,
   type StudioSnapshotInputs,
   type StudioSnapshotOptions,
 } from './application/studio.js';
@@ -198,6 +202,7 @@ export {
   type LedgerHistoryVerdict,
 } from './ledger-history.js';
 export type {
+  BriefAcceptPorts,
   CaseAcceptPorts,
   CaseOpenPorts,
   CheckStepPorts,
@@ -206,6 +211,8 @@ export type {
   DelegationStepPorts,
   InferenceStepPorts,
   PollPorts,
+  ProcedureAcceptPorts,
+  ProfileAcceptPorts,
   ProfileReadPort,
   PublicationPorts,
   PublishStepPorts,

@@ -1,12 +1,14 @@
 import type {
   StudioCase,
   StudioDecisionReason,
+  StudioProposals,
   StudioRun,
   StudioSurface,
 } from '@continuity/contracts/runtime';
 
 import { CommandLine } from '../components/CommandLine';
 import { DecisionForm } from '../components/DecisionForm';
+import { CaseOpeningForm } from '../components/ProposalForms';
 import {
   Chip,
   Disclosure,
@@ -41,12 +43,14 @@ import { lifecycleTone, plural, when } from '../lib/format';
 export function CasesView({
   cases,
   runs,
+  proposals,
   actorNote,
   surface,
   reasons,
 }: {
   cases: readonly StudioCase[];
   runs: readonly StudioRun[];
+  proposals: StudioProposals;
   actorNote: string;
   surface: StudioSurface;
   reasons: readonly StudioDecisionReason[];
@@ -227,6 +231,64 @@ export function CasesView({
           </Panel>
         ))
       )}
+
+      {proposals.cases.map((proposal) => (
+        <Panel key={proposal.digest} as="article">
+          <div className="panel__head">
+            <h3>Committed Case proposal awaiting opening</h3>
+            <span className="chips">
+              <Chip tone="warning">awaits a person</Chip>
+              <Register of="derived" />
+            </span>
+          </div>
+          <KeyValues>
+            <KeyValue label="Title">{proposal.title}</KeyValue>
+            <KeyValue label="Intended outcome">{proposal.intended_outcome}</KeyValue>
+            <KeyValue label="Committed at" mono>
+              {proposal.location}
+            </KeyValue>
+          </KeyValues>
+          <table>
+            <caption>
+              The proposal’s completion conditions, whole — what opening copies into the ledger.
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Condition</th>
+                <th scope="col">Statement</th>
+                <th scope="col">Decided by</th>
+              </tr>
+            </thead>
+            <tbody>
+              {proposal.completion_conditions.map((condition) => (
+                <tr key={condition.id}>
+                  <td className="mono">{condition.id}</td>
+                  <td>{condition.statement}</td>
+                  <td className="mono">{condition.check_ids.join(', ')}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {surface.mode === 'served' &&
+          surface.csrf_token !== undefined &&
+          proposal.next_command.complete &&
+          proposal.next_command.act === 'case-opening' ? (
+            <CaseOpeningForm
+              action="/case/opening"
+              proposalDigest={proposal.digest}
+              openSignals={proposals.open_signals}
+              csrfToken={surface.csrf_token}
+              actor={surface.actor}
+              actorNote={actorNote}
+              refusal={
+                surface.refusal?.proposal_ref === proposal.digest ? surface.refusal : undefined
+              }
+            />
+          ) : (
+            <CommandLine next={proposal.next_command} />
+          )}
+        </Panel>
+      ))}
 
       {surface.refusal && surface.refusal.case_id === null ? (
         <Panel nested as="div">

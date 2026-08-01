@@ -92,6 +92,25 @@ export type PollPorts = SignalIngressPorts & Pick<ApplicationPorts, 'tracker'>;
 export type CaseOpenPorts = SignalIngressPorts & Pick<ApplicationPorts, 'definitions'>;
 
 /**
+ * Accepting a consumer-owned Procedure definition: one write session, the
+ * identifiers a Decision needs, and the Checks the definition's steps name.
+ * Narrowed in increment 32, when the acceptance gained a second surface
+ * (ADR-0055 D-C) — a command that had only the CLI could keep the aggregate;
+ * one with two callers is typed by what it does.
+ */
+export type ProcedureAcceptPorts = SignalIngressPorts & Pick<ApplicationPorts, 'definitions'>;
+
+/** Accepting a consumer-owned Brief: one write session and the identifiers a Decision needs. */
+export type BriefAcceptPorts = SignalIngressPorts;
+
+/**
+ * Accepting a Profile proposal: one write session, the identifiers a Decision
+ * needs, and the profile store's write — which `RecordReadPorts`' `profiles`
+ * member already declares, exactly as the ledger port declares `append`.
+ */
+export type ProfileAcceptPorts = SignalIngressPorts;
+
+/**
  * Accepting a Case — the one act the served surface may send (ADR-0033 D-J).
  *
  * The publication port is here, and it is narrowed to **one read**. A grant
@@ -109,7 +128,11 @@ export type CaseAcceptPorts = CaseOpenPorts & {
  * The whole of what the served Studio surface is handed: one composed read —
  * which since increment 32 includes the proposal derivations' two sources, the
  * committed-artefact listings and the deterministic scanner (ADR-0055 D-D
- * clause 1) — and the acts the record may propose.
+ * clause 1) — and the five acts the record may propose (ADR-0055 D-C): the
+ * Case acceptance increment 25 admitted, the three artefact acceptances, and
+ * Case opening. What is absent stays absent: no command runner, no workspace,
+ * no tracker, no model, no submission store, and a publication capability of
+ * exactly one read.
  *
  * It is deliberately a union of named surfaces rather than a list of its own,
  * so that what Studio reaches is a sentence a reader can check against the
@@ -117,6 +140,9 @@ export type CaseAcceptPorts = CaseOpenPorts & {
  */
 export type StudioSurfacePorts = QueryPorts &
   CaseAcceptPorts &
+  ProcedureAcceptPorts &
+  BriefAcceptPorts &
+  ProfileAcceptPorts &
   Pick<ApplicationPorts, 'artifacts' | 'scanner'>;
 
 /**

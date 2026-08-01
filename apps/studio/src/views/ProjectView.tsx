@@ -1,5 +1,12 @@
-import type { StudioProject } from '@continuity/contracts/runtime';
+import type {
+  StudioDecisionReason,
+  StudioProject,
+  StudioProposals,
+  StudioSurface,
+} from '@continuity/contracts/runtime';
 
+import { CommandLine } from '../components/CommandLine';
+import { ArtifactDecisionForm } from '../components/ProposalForms';
 import {
   Chip,
   Disclosure,
@@ -27,7 +34,29 @@ import { shortDigest, when } from '../lib/format';
  * accepted Briefs, on the same footing as the others, rather than this view
  * reaching past that list for them.
  */
-export function ProjectView({ project, actorNote }: { project: StudioProject; actorNote: string }) {
+export function ProjectView({
+  project,
+  proposals,
+  actorNote,
+  surface,
+  reasons,
+}: {
+  project: StudioProject;
+  proposals: StudioProposals;
+  actorNote: string;
+  surface: StudioSurface;
+  reasons: readonly StudioDecisionReason[];
+}) {
+  /**
+   * The write surface, in one expression, exactly as CasesView derives its
+   * own: an act this surface may perform, on a line the record already marked
+   * complete, in the mode that can send one. The server re-derives before
+   * recording anything, so this decides what is offered and never what is
+   * permitted (ADR-0055 D-D).
+   */
+  const served = surface.mode === 'served' && surface.csrf_token !== undefined;
+  const refusalFor = (ref: string) =>
+    surface.refusal?.proposal_ref === ref ? surface.refusal : undefined;
   return (
     <section className="view" id="project" aria-labelledby="project-heading">
       <header className="view__head">
@@ -216,6 +245,213 @@ export function ProjectView({ project, actorNote }: { project: StudioProject; ac
           </Note>
         ))}
       </Panel>
+
+      {proposals.procedures.map((proposal) => (
+        <Panel key={`${proposal.id}@${proposal.version}`} as="article">
+          <div className="panel__head">
+            <h3>Committed Procedure awaiting acceptance</h3>
+            <span className="chips">
+              <Chip tone="warning">awaits a person</Chip>
+              <Register of="derived" />
+            </span>
+          </div>
+          <KeyValues>
+            <KeyValue label="Procedure" mono>
+              {proposal.id}@{proposal.version}
+            </KeyValue>
+            <KeyValue label="Title">{proposal.title}</KeyValue>
+            <KeyValue label="Committed at" mono>
+              {proposal.location}
+            </KeyValue>
+            <KeyValue label="Digest an acceptance would pin" mono>
+              {shortDigest(proposal.digest)}
+            </KeyValue>
+            <KeyValue label="Mutating">{proposal.mutating ? 'yes' : 'no'}</KeyValue>
+          </KeyValues>
+          <table>
+            <caption>
+              The definition’s own steps, whole — what a person reads before deciding.
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Step</th>
+                <th scope="col">Title</th>
+                <th scope="col">Executor</th>
+                <th scope="col">Check</th>
+              </tr>
+            </thead>
+            <tbody>
+              {proposal.steps.map((step) => (
+                <tr key={step.step_id}>
+                  <td className="mono">{step.step_id}</td>
+                  <td>{step.title}</td>
+                  <td className="mono">{step.executor}</td>
+                  <td className="mono">{step.check_ref ?? '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {served && proposal.next_command.act === 'procedure-acceptance' ? (
+            <ArtifactDecisionForm
+              action="/decision/procedure-acceptance"
+              hidden={{
+                procedure_id: proposal.id,
+                version: proposal.version,
+                digest: proposal.digest,
+              }}
+              proposalRef={`${proposal.id}@${proposal.version}`}
+              recorded={
+                `the Decision that accepts Procedure ${proposal.id}@${proposal.version}, ` +
+                'pinning the digest of exactly the committed bytes shown above.'
+              }
+              reasons={reasons}
+              csrfToken={surface.csrf_token ?? ''}
+              actor={surface.actor}
+              actorNote={actorNote}
+              refusal={refusalFor(`${proposal.id}@${proposal.version}`)}
+            />
+          ) : (
+            <CommandLine next={proposal.next_command} />
+          )}
+        </Panel>
+      ))}
+
+      {proposals.briefs.map((proposal) => (
+        <Panel key={`${proposal.id}@${proposal.version}`} as="article">
+          <div className="panel__head">
+            <h3>Committed Brief awaiting acceptance</h3>
+            <span className="chips">
+              <Chip tone="warning">awaits a person</Chip>
+              <Register of="derived" />
+            </span>
+          </div>
+          <KeyValues>
+            <KeyValue label="Brief" mono>
+              {proposal.id}@{proposal.version}
+            </KeyValue>
+            <KeyValue label="Committed at" mono>
+              {proposal.location}
+            </KeyValue>
+            <KeyValue label="Digest an acceptance would pin" mono>
+              {shortDigest(proposal.digest)}
+            </KeyValue>
+            <KeyValue label="Size">{proposal.bytes} bytes</KeyValue>
+          </KeyValues>
+          <Note tight>
+            The Brief’s own text, verbatim — exactly what an acceptance pins, and the only free text
+            a delegated worker is ever given:
+          </Note>
+          <pre className="mono">{proposal.text}</pre>
+          {served && proposal.next_command.act === 'brief-acceptance' ? (
+            <ArtifactDecisionForm
+              action="/decision/brief-acceptance"
+              hidden={{
+                brief_id: proposal.id,
+                version: proposal.version,
+                digest: proposal.digest,
+              }}
+              proposalRef={`${proposal.id}@${proposal.version}`}
+              recorded={
+                `the Decision that accepts Brief ${proposal.id}@${proposal.version}, pinning ` +
+                'the digest of exactly the text shown above.'
+              }
+              reasons={reasons}
+              csrfToken={surface.csrf_token ?? ''}
+              actor={surface.actor}
+              actorNote={actorNote}
+              refusal={refusalFor(`${proposal.id}@${proposal.version}`)}
+            />
+          ) : (
+            <CommandLine next={proposal.next_command} />
+          )}
+        </Panel>
+      ))}
+
+      {proposals.profile ? (
+        <Panel as="article">
+          <div className="panel__head">
+            <h3>A rescan proposes changes to the Project Profile</h3>
+            <span className="chips">
+              <Chip tone="warning">awaits a person</Chip>
+              <Register of="derived" />
+            </span>
+          </div>
+          <KeyValues>
+            <KeyValue label="What moved">{proposals.profile.change_summary}</KeyValue>
+            <KeyValue label="Proposal digest" mono>
+              {shortDigest(proposals.profile.proposal_digest)}
+            </KeyValue>
+          </KeyValues>
+          <Note tight>{proposals.profile.register_note}</Note>
+          <Disclosure
+            summary={`The proposed facts (${proposals.profile.facts.length}) and bindings (${proposals.profile.commands.length}), whole`}
+            open={served}
+          >
+            <table>
+              <caption>
+                The facts the fresh scan sourced, exactly as accepting would record them.
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Kind</th>
+                  <th scope="col">Value</th>
+                  <th scope="col">Source</th>
+                </tr>
+              </thead>
+              <tbody>
+                {proposals.profile.facts.map((fact) => (
+                  <tr key={fact.fact_id}>
+                    <td className="mono">{fact.kind}</td>
+                    <td className="mono">{fact.value}</td>
+                    <td className="mono">{fact.source}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <table>
+              <caption>The proposed bindings, with the bounds accepting would record.</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Binding</th>
+                  <th scope="col">Runs</th>
+                  <th scope="col">Timeout</th>
+                  <th scope="col">Output bound</th>
+                </tr>
+              </thead>
+              <tbody>
+                {proposals.profile.commands.map((command) => (
+                  <tr key={command.name}>
+                    <td className="mono">{command.name}</td>
+                    <td className="mono">{command.argv.join(' ')}</td>
+                    <td>{command.timeout_ms} ms</td>
+                    <td>{command.max_output_bytes} bytes</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Disclosure>
+          {served && proposals.profile.next_command.act === 'profile-acceptance' ? (
+            <ArtifactDecisionForm
+              action="/decision/profile-acceptance"
+              hidden={{ proposal_digest: proposals.profile.proposal_digest }}
+              proposalRef="profile"
+              recorded={
+                'the Decision that accepts the proposed Project Profile as proposed, superseding ' +
+                'the accepted one by id — the earlier acceptance stays in the ledger. Choosing a ' +
+                'test script, binding a command and reviewing command bounds stay work at a ' +
+                'terminal.'
+              }
+              reasons={reasons}
+              csrfToken={surface.csrf_token ?? ''}
+              actor={surface.actor}
+              actorNote={actorNote}
+              refusal={refusalFor('profile')}
+            />
+          ) : (
+            <CommandLine next={proposals.profile.next_command} />
+          )}
+        </Panel>
+      ) : null}
 
       <Disclosure summary={`Deterministic facts the scan sourced (${project.facts.length})`}>
         <table>

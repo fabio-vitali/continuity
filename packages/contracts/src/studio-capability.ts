@@ -19,16 +19,21 @@
  */
 
 /**
- * The three acts the served surface cannot perform. It is a clause, not a
- * sentence: each surface writes its own opening and its own closing, because
- * one is read in a browser and the other in a terminal.
+ * The acts the served surface cannot perform. It is a clause, not a sentence:
+ * each surface writes its own opening and its own closing, because one is read
+ * in a browser and the other in a terminal. Until increment 32 it also named
+ * the three artefact acceptances; the owner's selection of 2026-08-01 fired
+ * their trigger, and they moved to the other half (ADR-0055 D-C).
  */
 export const SERVED_SURFACE_CANNOT =
-  'cannot start a Run, cannot authorise an effect outside this machine, and cannot accept a ' +
-  'Procedure, a Brief or a Profile';
+  'cannot start a Run, cannot authorise an effect outside this machine, and cannot record a ' +
+  'Signal';
 
 /**
- * The one thing it **can** record. Held beside the refusals so that a surface
- * cannot state one half without the other.
+ * What it **can** record. Held beside the refusals so that a surface cannot
+ * state one half without the other. Opening a Case records no Decision —
+ * opening is authorship, and the opened Case awaits its own acceptance.
  */
-export const SERVED_SURFACE_CAN = 'the Decision that accepts a Case you have read';
+export const SERVED_SURFACE_CAN =
+  'the Decision that accepts a Case, a Procedure, a Brief or a Profile you have read, and the ' +
+  'opening of a Case from a committed proposal';

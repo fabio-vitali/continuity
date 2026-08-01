@@ -394,8 +394,8 @@ function wrapped(sentence: string, width = BANNER_WIDTH): string {
 
 /**
  * What the operator's own console says while the page is being served. It names
- * the one thing the page can record and the things it cannot, because a surface
- * that acts is exactly where a reader might otherwise assume it acts on more.
+ * what the page can record and the things it cannot, because a surface that
+ * acts is exactly where a reader might otherwise assume it acts on more.
  */
 function servedBanner(url: string, actor: string, awaiting: number): string {
   return (
@@ -406,7 +406,7 @@ function servedBanner(url: string, actor: string, awaiting: number): string {
     'This is a foreground process. It writes no file, it listens on the loopback interface\n' +
     'only, and it ends when you stop it with Ctrl-C.\n\n' +
     `${wrapped(
-      `The page can record exactly one thing: ${SERVED_SURFACE_CAN}, as ${actor} — a display ` +
+      `The page can record: ${SERVED_SURFACE_CAN}, as ${actor} — a display ` +
         `claim, not an identity. It ${SERVED_SURFACE_CANNOT}. Those stay lines you type here, ` +
         'and the page prints them for you to type.',
     )}\n\n` +
@@ -1016,6 +1016,10 @@ async function dispatch(
                 causationId: key,
                 idempotencyKey: key,
               },
+              // The same rules the CLI's own acceptance applies (ADR-0055
+              // D-D): composed here, so the served module reaches no
+              // definition machinery of its own.
+              validateProjectProcedure: session.validateProjectProcedure,
               shutdown: session.shutdown,
             };
           },

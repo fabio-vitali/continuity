@@ -4,10 +4,17 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { CapturePolicy, StudioSnapshot, StudioSurface } from '@continuity/contracts/runtime';
 import {
   acceptCaseCommand,
+  acceptProfileProposal,
+  acceptProjectBrief,
+  acceptProjectProcedure,
   assertDecisionReasonCode,
   ContinuityError,
+  openCaseFromProposal,
+  previewProfile,
   readStudioCaseAct,
+  readStudioProposals,
   readStudioSnapshot,
+  type ProjectProcedureValidator,
   type StudioSurfacePorts,
   type CommandEnvelope,
   type StudioSnapshotOptions,
@@ -16,13 +23,14 @@ import {
 import { assembleStudioPage, SERVED_MODE_NOTE } from './studio-page.js';
 
 /**
- * The served surface (ADR-0033 D-C, D-D, D-G, D-H).
+ * The served surface (ADR-0033 D-C, D-D, D-G, D-H; ADR-0055 D-C, D-D).
  *
  * `continuity studio --serve` binds **127.0.0.1 on a random port**, serves the
- * page and **one** act, and writes no file at all. It is a foreground process:
- * it starts in a terminal, prints what it is doing to that terminal, and ends
- * when the person ends it. Nothing detaches, nothing is installed, nothing
- * survives it.
+ * page and the five acts the record may propose — the Case acceptance
+ * increment 25 admitted, the three artefact acceptances, and Case opening —
+ * and writes no file at all. It is a foreground process: it starts in a
+ * terminal, prints what it is doing to that terminal, and ends when the person
+ * ends it. Nothing detaches, nothing is installed, nothing survives it.
  *
  * **The claim this module may make, and may not exceed** (D-D): the machinery
  * below does not identify a person. The OS user boundary is still the security
@@ -33,9 +41,12 @@ import { assembleStudioPage, SERVED_MODE_NOTE } from './studio-page.js';
  *
  * This is the only file in the product that may open a socket to listen on, and
  * guard 9 says so with an allowlist of exactly one. Guard 16 says the rest: what
- * it may import from the application layer is a short allowlist, and it never
- * names a permission to publish — the endpoint below calls the same application
- * command `continuity case accept` calls, with that field simply **absent**.
+ * it may import from the application layer is a short allowlist — the served
+ * surface reaches **nothing that runs or publishes** — and it never names a
+ * permission to publish. Every endpoint below calls the same application
+ * command the CLI calls, and the record proposes, the page echoes, the server
+ * re-derives (ADR-0055 D-D): the page constructs no domain payload, and the
+ * bytes an acceptance pins come from the project's own tree behind ports.
  *
  * **No path from a request ever reaches the filesystem.** There is no static
  * file tree, no path routing, no directory served, and no request value is ever
@@ -47,21 +58,54 @@ import { assembleStudioPage, SERVED_MODE_NOTE } from './studio-page.js';
 export const STUDIO_SESSION_COOKIE = 'continuity_studio_session';
 
 /**
- * The three exact routes, and there are no others (D-C). No version prefix:
- * they have one client, shipping in the same binary, over a transport that dies
- * with the process. The trigger for versioning them is the same one the
- * snapshot DTO carries — a second client outside this repository.
+ * The seven exact routes, and there are no others (D-C, ADR-0055 D-D). No
+ * version prefix: they have one client, shipping in the same binary, over a
+ * transport that dies with the process. The trigger for versioning them is the
+ * same one the snapshot DTO carries — a second client outside this repository.
+ *
+ * Case opening lives under `/case/`, not `/decision/`, because opening records
+ * no Decision: it is authorship, and the opened Case awaits its own acceptance
+ * like every other (ADR-0055 D-D).
  */
 export const STUDIO_ROUTES = [
   'GET /?k=<token>',
   'GET /',
   'POST /decision/case-acceptance',
+  'POST /decision/procedure-acceptance',
+  'POST /decision/brief-acceptance',
+  'POST /decision/profile-acceptance',
+  'POST /case/opening',
 ] as const;
 
 export const ACCEPTANCE_ROUTE = '/decision/case-acceptance';
+export const PROCEDURE_ACCEPTANCE_ROUTE = '/decision/procedure-acceptance';
+export const BRIEF_ACCEPTANCE_ROUTE = '/decision/brief-acceptance';
+export const PROFILE_ACCEPTANCE_ROUTE = '/decision/profile-acceptance';
+export const CASE_OPENING_ROUTE = '/case/opening';
 
-/** The exact fields the one form posts. Anything else is a refusal, not an ignored value. */
+/**
+ * The exact fields each form posts — an allowlist per endpoint, never a list
+ * of things to ignore. No endpoint has a field through which a publish grant,
+ * an actor, or any domain content could be asked for: the page sends only the
+ * act's identity and the human's choices within it (ADR-0055 D-D clause 2).
+ */
 export const ACCEPTANCE_FIELDS = ['csrf_token', 'case_id', 'reason_code'] as const;
+export const PROCEDURE_ACCEPTANCE_FIELDS = [
+  'csrf_token',
+  'procedure_id',
+  'version',
+  'digest',
+  'reason_code',
+] as const;
+export const BRIEF_ACCEPTANCE_FIELDS = [
+  'csrf_token',
+  'brief_id',
+  'version',
+  'digest',
+  'reason_code',
+] as const;
+export const PROFILE_ACCEPTANCE_FIELDS = ['csrf_token', 'proposal_digest', 'reason_code'] as const;
+export const CASE_OPENING_FIELDS = ['csrf_token', 'proposal_digest', 'signal_id'] as const;
 
 const FORM_CONTENT_TYPE = 'application/x-www-form-urlencoded';
 
@@ -91,11 +135,17 @@ export interface StudioServerSession {
    * field was `ApplicationPorts`, so the handler below could push a candidate
    * branch, start a Run or poll a tracker without importing anything — guard 16
    * held the import allowlist and nothing held the capability. What is here now
-   * is one composed read and one act: the Case-accept command's ports, whose
-   * publication capability is `resolveTarget` alone.
+   * is one composed read and the five acts the record may propose (ADR-0055
+   * D-C); the publication capability is still `resolveTarget` alone.
    */
   readonly ports: StudioSurfacePorts;
   readonly envelope: CommandEnvelope;
+  /**
+   * The rules a consumer-owned Procedure definition must satisfy, exactly as
+   * the CLI's acceptance applies them — composed at the root and handed in, so
+   * this module reaches no definition machinery of its own.
+   */
+  readonly validateProjectProcedure: ProjectProcedureValidator;
   readonly shutdown: () => Promise<void>;
 }
 
@@ -252,17 +302,17 @@ type ParsedBody =
   | { readonly ok: false; readonly problem: string };
 
 /**
- * The body is read against an **allowlist, never an ignore list**: the three
- * fields the one form posts, each exactly once, and nothing else. A field this
+ * A body is read against an **allowlist, never an ignore list**: the exact
+ * fields one form posts, each exactly once, and nothing else. A field an
  * endpoint does not accept is refused loudly and by name — including any field
  * asking for a permission this surface does not have and cannot obtain, because
  * the refusal is structural rather than a special case someone remembered to
  * write.
  */
-function parseAcceptanceBody(body: string): ParsedBody {
+function parseActBody(body: string, fields: readonly string[]): ParsedBody {
   const seen = new Map<string, string>();
   for (const [name, value] of new URLSearchParams(body)) {
-    if (!(ACCEPTANCE_FIELDS as readonly string[]).includes(name)) {
+    if (!fields.includes(name)) {
       return {
         ok: false,
         problem: `it carries a field this endpoint does not accept: "${name}".`,
@@ -271,7 +321,7 @@ function parseAcceptanceBody(body: string): ParsedBody {
     if (seen.has(name)) return { ok: false, problem: `it names "${name}" twice.` };
     seen.set(name, value);
   }
-  for (const name of ACCEPTANCE_FIELDS) {
+  for (const name of fields) {
     if (!seen.has(name)) return { ok: false, problem: `it is missing "${name}".` };
   }
   return { ok: true, fields: Object.fromEntries(seen) };
@@ -317,76 +367,118 @@ export function createStudioHandler(options: StudioHandlerOptions): StudioHandle
   };
 
   /**
-   * The one act (D-F): `case accept <case-id> --reason <code>`, without a
-   * permission to publish, ever. Everything above it is a refusal; everything
-   * below it is the same application command the CLI calls.
+   * The transport refusals every act inherits unchanged (ADR-0033 D-D,
+   * ADR-0055 D-D): the session cookie, the exact `Origin`, `Sec-Fetch-Site`,
+   * the single content type, the per-endpoint field allowlist, and the CSRF
+   * echo. One implementation, five endpoints, so a new act cannot arrive with
+   * a weaker door.
    */
-  const act = async (request: StudioRequest): Promise<StudioResponse> => {
+  const actPreflight = (
+    request: StudioRequest,
+    fields: readonly string[],
+  ):
+    | { readonly ok: true; readonly fields: Readonly<Record<string, string>> }
+    | { readonly ok: false; readonly response: StudioResponse } => {
     // Refusal 2 — a session cookie the browser will not send cross-site. This
     // is the load-bearing one for a form post: a cross-site POST carries no
     // cookie at all and fails here, before anything else is examined.
     if (!hasSession(request)) {
-      return refuse(403, 'This browser has no session with this server', [
-        'A request to record a Decision must carry the session this server set when its ' +
-          'bootstrap link was opened. This one did not, so nothing was read and nothing was ' +
-          'recorded.',
-        'If you are the person running the command, open the link it printed. If you did not ' +
-          'expect this page, a site you were visiting tried to reach a program on your own ' +
-          'machine, and it was refused.',
-      ]);
+      return {
+        ok: false,
+        response: refuse(403, 'This browser has no session with this server', [
+          'A request to record an act must carry the session this server set when its ' +
+            'bootstrap link was opened. This one did not, so nothing was read and nothing was ' +
+            'recorded.',
+          'If you are the person running the command, open the link it printed. If you did not ' +
+            'expect this page, a site you were visiting tried to reach a program on your own ' +
+            'machine, and it was refused.',
+        ]),
+      };
     }
 
     // Refusal 3 — an exact Origin. `localhost` and every other name that
     // resolves to loopback is refused by the same rule, which is the
     // DNS-rebinding refusal stated once rather than as a special case.
     if (request.headers['origin'] !== origin) {
-      return refuse(403, 'That request came from somewhere else', [
-        `This server accepts an act only from a page it served itself, at ${origin} exactly. ` +
-          'Nothing was recorded.',
-      ]);
+      return {
+        ok: false,
+        response: refuse(403, 'That request came from somewhere else', [
+          `This server accepts an act only from a page it served itself, at ${origin} exactly. ` +
+            'Nothing was recorded.',
+        ]),
+      };
     }
 
     // Refusal 4 — `Sec-Fetch-Site: same-origin`, and absence is a refusal.
     // Every browser this product supports sends it, and the caller being
     // defended against is a browser.
     if (request.headers['sec-fetch-site'] !== 'same-origin') {
-      return refuse(403, 'That request did not come from this page', [
-        'A browser states where a request came from, and this one either said somewhere else or ' +
-          'said nothing at all. Nothing was recorded.',
-      ]);
+      return {
+        ok: false,
+        response: refuse(403, 'That request did not come from this page', [
+          'A browser states where a request came from, and this one either said somewhere else ' +
+            'or said nothing at all. Nothing was recorded.',
+        ]),
+      };
     }
 
     const contentType = request.headers['content-type'] ?? '';
     if (!contentType.split(';')[0]?.trim().toLowerCase().startsWith(FORM_CONTENT_TYPE)) {
-      return refuse(400, 'That is not the form this page posts', [
-        `This endpoint accepts one native HTML form post, sent as ${FORM_CONTENT_TYPE}. Nothing ` +
-          'was recorded.',
-      ]);
+      return {
+        ok: false,
+        response: refuse(400, 'That is not the form this page posts', [
+          `This endpoint accepts one native HTML form post, sent as ${FORM_CONTENT_TYPE}. ` +
+            'Nothing was recorded.',
+        ]),
+      };
     }
 
-    const parsed = parseAcceptanceBody(request.body);
+    const parsed = parseActBody(request.body, fields);
     if (!parsed.ok) {
-      return refuse(400, 'That request body is not the one form this page posts', [
-        `This endpoint accepts exactly three fields — ${ACCEPTANCE_FIELDS.join(', ')} — and ` +
-          `${parsed.problem}`,
-        'The fields are an allowlist rather than a list of things to ignore, so nothing was read ' +
-          'and nothing was recorded.',
-        'This surface records one judgment: it accepts a Case a person has read. It does not ' +
-          'start work, it does not authorise an effect outside this machine, and there is no ' +
-          'field here through which it could be asked to.',
-      ]);
+      return {
+        ok: false,
+        response: refuse(400, 'That request body is not the one form this page posts', [
+          `This endpoint accepts exactly these fields — ${fields.join(', ')} — and ` +
+            `${parsed.problem}`,
+          'The fields are an allowlist rather than a list of things to ignore, so nothing was ' +
+            'read and nothing was recorded.',
+          'This surface can only echo an act the record itself proposed. It does not start ' +
+            'work, it does not authorise an effect outside this machine, and there is no field ' +
+            'here through which it could be asked to.',
+        ]),
+      };
     }
 
     // Refusal 5 — a CSRF token in the page, echoed in a hidden field, bound to
     // the session and compared in constant time. A cross-origin page cannot
     // read the page that carries it.
     if (!constantTimeEqual(parsed.fields['csrf_token'] ?? '', options.csrfToken)) {
-      return refuse(403, 'That form did not come from this page', [
-        'The form this server serves carries a value only this page has. This request did not ' +
-          'echo it, so nothing was recorded.',
-      ]);
+      return {
+        ok: false,
+        response: refuse(403, 'That form did not come from this page', [
+          'The form this server serves carries a value only this page has. This request did ' +
+            'not echo it, so nothing was recorded.',
+        ]),
+      };
     }
 
+    return parsed;
+  };
+
+  /** Post/Redirect/Get: the receipt is the record, not a message. */
+  const redirect = (): StudioResponse => ({
+    status: 303,
+    headers: { Location: '/', ...SECURITY_HEADERS },
+    body: '',
+  });
+
+  /**
+   * The act increment 25 admitted (D-F): `case accept <case-id> --reason
+   * <code>`, without a permission to publish, ever.
+   */
+  const caseAcceptance = async (request: StudioRequest): Promise<StudioResponse> => {
+    const parsed = actPreflight(request, ACCEPTANCE_FIELDS);
+    if (!parsed.ok) return parsed.response;
     const caseId = parsed.fields['case_id'] ?? '';
     const reasonCode = parsed.fields['reason_code'] ?? '';
 
@@ -397,7 +489,7 @@ export function createStudioHandler(options: StudioHandlerOptions): StudioHandle
     try {
       assertDecisionReasonCode(reasonCode);
     } catch (error) {
-      return domainRefusal(error, caseId, 'reason_code');
+      return domainRefusal(error, { caseId, field: 'reason_code' });
     }
 
     const session = options.openSession();
@@ -410,16 +502,14 @@ export function createStudioHandler(options: StudioHandlerOptions): StudioHandle
       const proposal = await readStudioCaseAct(session.ports, caseId);
       if (proposal.outcome === 'unknown-case') {
         return refusalPage(
-          caseId,
-          null,
+          { caseId },
           `There is no Case ${caseId} in this project's record, so nothing was recorded. This ` +
             'surface can only act on what the record itself proposes.',
         );
       }
       if (proposal.outcome !== 'proposes') {
         return refusalPage(
-          caseId,
-          null,
+          { caseId },
           `Case ${caseId} is not awaiting an acceptance, so nothing was recorded. The only act ` +
             'this surface can send is one the record already shows as a person’s, and this Case ' +
             'shows none.',
@@ -439,44 +529,337 @@ export function createStudioHandler(options: StudioHandlerOptions): StudioHandle
           `${accepted.decision.reasonCode}, actor ${accepted.decision.actor}. ` +
           'No effect outside this machine was authorised, and none can be from here.',
       );
-      // Post/Redirect/Get: the receipt is the record, not a message. After the
-      // redirect the page is built from a fresh snapshot and the Case shows
-      // accepted, with its Decision id.
-      return { status: 303, headers: { Location: '/', ...SECURITY_HEADERS }, body: '' };
+      return redirect();
     } catch (error) {
-      return domainRefusal(error, caseId, null);
+      return domainRefusal(error, { caseId });
     } finally {
       await session.shutdown();
     }
   };
 
   /**
-   * The record refused. The page answers — 200, the whole record, the product's
-   * own sentence beside the Case it refused — because a refusal a person can
-   * act on belongs where the thing it refused is (D-G). HTTP status is a
-   * transport mapping here and never the exit contract; exit 3's own sentence
-   * arrives through this path unchanged.
+   * The three artefact acceptances (ADR-0055 D-C, D-D): each reuses the same
+   * application command the CLI calls, over bytes loaded from the project's own
+   * tree behind ports — never from the request, which carries only the act's
+   * identity, the digest the record proposed, and the reason a person chose.
    */
-  function domainRefusal(
-    error: unknown,
-    caseId: string,
-    field: string | null,
-  ): Promise<StudioResponse> {
-    const message = error instanceof ContinuityError ? error.message : String(error);
-    return refusalPage(caseId, field, message);
+  const procedureAcceptance = async (request: StudioRequest): Promise<StudioResponse> => {
+    const parsed = actPreflight(request, PROCEDURE_ACCEPTANCE_FIELDS);
+    if (!parsed.ok) return parsed.response;
+    const id = parsed.fields['procedure_id'] ?? '';
+    const version = parsed.fields['version'] ?? '';
+    const digest = parsed.fields['digest'] ?? '';
+    const reasonCode = parsed.fields['reason_code'] ?? '';
+    const ref = `${id}@${version}`;
+
+    try {
+      assertDecisionReasonCode(reasonCode);
+    } catch (error) {
+      return domainRefusal(error, { proposalRef: ref, field: 'reason_code' });
+    }
+
+    const session = options.openSession();
+    try {
+      // The freshly replayed ledger and the tree as it is now, before the lock
+      // (ADR-0055 D-D clause 3): the act must still be proposed, and the bytes
+      // must still be the bytes the page showed.
+      const proposals = await readStudioProposals(session.ports);
+      const proposal = proposals.procedures.find(
+        (entry) => entry.id === id && entry.version === version,
+      );
+      if (!proposal) {
+        return refusalPage(
+          { proposalRef: ref },
+          `There is no committed Procedure ${ref} awaiting an acceptance in this project, so ` +
+            'nothing was recorded. This surface can only act on what the record itself proposes.',
+        );
+      }
+      if (proposal.digest !== digest) {
+        return refusalPage(
+          { proposalRef: ref },
+          `The committed bytes of ${ref} no longer match what this page proposed, so nothing ` +
+            'was recorded. Re-open the page and read the definition as it is now.',
+        );
+      }
+      const artifact = (await session.ports.artifacts.listProcedures()).find(
+        (entry) =>
+          entry.definition.procedureId === id &&
+          entry.definition.version === version &&
+          entry.digest === digest,
+      );
+      if (!artifact) {
+        return refusalPage(
+          { proposalRef: ref },
+          `The committed bytes of ${ref} no longer match what this page proposed, so nothing ` +
+            'was recorded. Re-open the page and read the definition as it is now.',
+        );
+      }
+
+      const accepted = await acceptProjectProcedure(
+        session.ports,
+        session.envelope,
+        session.validateProjectProcedure,
+        {
+          document: artifact.document,
+          location: artifact.location,
+          reasonCode,
+          // The reading above is a reading. Under the writer lock the record
+          // is asked again, and an acceptance that arrived in between is
+          // refused rather than repeated or superseded (ADR-0055 D-D).
+          onlyWhileUnaccepted: true,
+        },
+      );
+      options.print(
+        `Recorded Decision ${accepted.decision.decisionId} — Procedure ${ref} accepted, reason ` +
+          `${accepted.decision.reasonCode}, actor ${accepted.decision.actor}. Its digest is ` +
+          'pinned: the definition loads only while the file still matches what was reviewed. ' +
+          'No effect outside this machine was authorised, and none can be from here.',
+      );
+      return redirect();
+    } catch (error) {
+      return domainRefusal(error, { proposalRef: ref });
+    } finally {
+      await session.shutdown();
+    }
+  };
+
+  const briefAcceptance = async (request: StudioRequest): Promise<StudioResponse> => {
+    const parsed = actPreflight(request, BRIEF_ACCEPTANCE_FIELDS);
+    if (!parsed.ok) return parsed.response;
+    const id = parsed.fields['brief_id'] ?? '';
+    const version = parsed.fields['version'] ?? '';
+    const digest = parsed.fields['digest'] ?? '';
+    const reasonCode = parsed.fields['reason_code'] ?? '';
+    const ref = `${id}@${version}`;
+
+    try {
+      assertDecisionReasonCode(reasonCode);
+    } catch (error) {
+      return domainRefusal(error, { proposalRef: ref, field: 'reason_code' });
+    }
+
+    const session = options.openSession();
+    try {
+      const proposals = await readStudioProposals(session.ports);
+      const proposal = proposals.briefs.find(
+        (entry) => entry.id === id && entry.version === version,
+      );
+      if (!proposal) {
+        return refusalPage(
+          { proposalRef: ref },
+          `There is no committed Brief ${ref} awaiting an acceptance in this project, so ` +
+            'nothing was recorded. This surface can only act on what the record itself proposes.',
+        );
+      }
+      if (proposal.digest !== digest) {
+        return refusalPage(
+          { proposalRef: ref },
+          `The committed bytes of ${ref} no longer match what this page proposed, so nothing ` +
+            'was recorded. Re-open the page and read the Brief as it is now.',
+        );
+      }
+      const artifact = (await session.ports.artifacts.listBriefs()).find(
+        (entry) => entry.briefId === id && entry.version === version && entry.digest === digest,
+      );
+      if (!artifact) {
+        return refusalPage(
+          { proposalRef: ref },
+          `The committed bytes of ${ref} no longer match what this page proposed, so nothing ` +
+            'was recorded. Re-open the page and read the Brief as it is now.',
+        );
+      }
+
+      const accepted = await acceptProjectBrief(session.ports, session.envelope, {
+        text: artifact.text,
+        location: artifact.location,
+        briefId: id,
+        version,
+        reasonCode,
+        onlyWhileUnaccepted: true,
+      });
+      options.print(
+        `Recorded Decision ${accepted.decision.decisionId} — Brief ${ref} accepted, reason ` +
+          `${accepted.decision.reasonCode}, actor ${accepted.decision.actor}. Its digest is ` +
+          'pinned: a delegation step loads it only while the file still matches what was ' +
+          'reviewed. No effect outside this machine was authorised, and none can be from here.',
+      );
+      return redirect();
+    } catch (error) {
+      return domainRefusal(error, { proposalRef: ref });
+    } finally {
+      await session.shutdown();
+    }
+  };
+
+  /**
+   * The Profile acceptance, **as proposed** (ADR-0055 D-D): the same
+   * deterministic rescan the CLI previews is run freshly, and it is accepted
+   * only while it still proposes exactly what the page showed — the digest the
+   * form echoes is the record's own identity for the proposal, never content.
+   * The selections the CLI offers stay terminal work.
+   */
+  const profileAcceptance = async (request: StudioRequest): Promise<StudioResponse> => {
+    const parsed = actPreflight(request, PROFILE_ACCEPTANCE_FIELDS);
+    if (!parsed.ok) return parsed.response;
+    const proposalDigest = parsed.fields['proposal_digest'] ?? '';
+    const reasonCode = parsed.fields['reason_code'] ?? '';
+
+    try {
+      assertDecisionReasonCode(reasonCode);
+    } catch (error) {
+      return domainRefusal(error, { proposalRef: 'profile', field: 'reason_code' });
+    }
+
+    const session = options.openSession();
+    try {
+      const proposals = await readStudioProposals(session.ports);
+      if (proposals.profile === null) {
+        return refusalPage(
+          { proposalRef: 'profile' },
+          'The rescan proposes no change against the accepted Project Profile, so nothing was ' +
+            'recorded. This surface can only act on what the record itself proposes.',
+        );
+      }
+      if (proposals.profile.proposal_digest !== proposalDigest) {
+        return refusalPage(
+          { proposalRef: 'profile' },
+          'The rescan no longer proposes what this page proposed, so nothing was recorded. ' +
+            'Re-open the page and read the proposal as it is now.',
+        );
+      }
+
+      const preview = await previewProfile(session.ports);
+      if (preview.proposal === null || preview.diff === null || !preview.diff.changed) {
+        return refusalPage(
+          { proposalRef: 'profile' },
+          'The rescan proposes no change against the accepted Project Profile, so nothing was ' +
+            'recorded. This surface can only act on what the record itself proposes.',
+        );
+      }
+
+      const accepted = await acceptProfileProposal(session.ports, session.envelope, {
+        proposal: preview.proposal,
+        reasonCode,
+      });
+      if (accepted.alreadyAccepted) {
+        return refusalPage(
+          { proposalRef: 'profile' },
+          'By the moment this was read under the lock, the rescan proposed no change against ' +
+            'the accepted Project Profile, so nothing was recorded.',
+        );
+      }
+      options.print(
+        `Recorded Decision ${accepted.decision.decisionId} — Project Profile ` +
+          `${accepted.profile.profileId} accepted as proposed, reason ` +
+          `${accepted.decision.reasonCode}, actor ${accepted.decision.actor}` +
+          (accepted.supersededProfileId === undefined
+            ? '. '
+            : `, superseding ${accepted.supersededProfileId}. The earlier acceptance stays in ` +
+              'the ledger exactly as it was. ') +
+          'No effect outside this machine was authorised, and none can be from here.',
+      );
+      return redirect();
+    } catch (error) {
+      return domainRefusal(error, { proposalRef: 'profile' });
+    } finally {
+      await session.shutdown();
+    }
+  };
+
+  /**
+   * Case opening (ADR-0055 D-D): no Decision is recorded, because opening is
+   * authorship and not acceptance — the opened Case immediately proposes its
+   * own acceptance like every other. The Signal the Case answers is chosen
+   * from the record's own open Signals and never typed.
+   */
+  const caseOpening = async (request: StudioRequest): Promise<StudioResponse> => {
+    const parsed = actPreflight(request, CASE_OPENING_FIELDS);
+    if (!parsed.ok) return parsed.response;
+    const proposalDigest = parsed.fields['proposal_digest'] ?? '';
+    const signalId = parsed.fields['signal_id'] ?? '';
+
+    const session = options.openSession();
+    try {
+      const proposals = await readStudioProposals(session.ports);
+      const proposal = proposals.cases.find((entry) => entry.digest === proposalDigest);
+      if (!proposal) {
+        return refusalPage(
+          { proposalRef: proposalDigest },
+          'No committed Case proposal matches what this page proposed — it may have been ' +
+            'edited, opened, or removed — so no Case was opened. This surface can only act on ' +
+            'what the record itself proposes.',
+        );
+      }
+      if (!proposals.open_signals.some((signal) => signal.signal_id === signalId)) {
+        return refusalPage(
+          { proposalRef: proposalDigest, field: 'signal_id' },
+          `Signal ${signalId} is not one of this record's open Signals, so no Case was opened. ` +
+            'The Signal a Case answers is chosen from the record’s own open Signals, and this ' +
+            'record proposes none by that id.',
+        );
+      }
+      const artifact = (await session.ports.artifacts.listCaseProposals()).find(
+        (entry) => entry.digest === proposalDigest,
+      );
+      if (!artifact) {
+        return refusalPage(
+          { proposalRef: proposalDigest },
+          'No committed Case proposal matches what this page proposed — it may have been ' +
+            'edited, opened, or removed — so no Case was opened. This surface can only act on ' +
+            'what the record itself proposes.',
+        );
+      }
+
+      const opened = await openCaseFromProposal(session.ports, session.envelope, {
+        fromSignalId: signalId,
+        document: artifact.document,
+        location: artifact.location,
+        // The reading above is a reading. Under the writer lock the record is
+        // asked again, and a proposal opened in between is refused rather than
+        // opened twice (ADR-0055 D-D).
+        onlyWhileUnopened: true,
+      });
+      const conditions = opened.case.completionConditions.length;
+      options.print(
+        `Opened Case ${opened.case.caseId} — “${opened.case.title}” — from Signal ${signalId}, ` +
+          `with ${conditions} completion ${conditions === 1 ? 'condition' : 'conditions'}. ` +
+          'No Decision was recorded: opening is authorship, and the Case awaits its own ' +
+          'acceptance. No effect outside this machine was authorised, and none can be from here.',
+      );
+      return redirect();
+    } catch (error) {
+      return domainRefusal(error, { proposalRef: proposalDigest });
+    } finally {
+      await session.shutdown();
+    }
+  };
+
+  /** Where a refusal belongs on the page: beside the Case or the proposal it refused. */
+  interface RefusalTarget {
+    readonly caseId?: string;
+    readonly proposalRef?: string;
+    readonly field?: string;
   }
 
-  function refusalPage(
-    caseId: string,
-    field: string | null,
-    message: string,
-  ): Promise<StudioResponse> {
+  /**
+   * The record refused. The page answers — 200, the whole record, the product's
+   * own sentence beside the Case or the proposal it refused — because a refusal
+   * a person can act on belongs where the thing it refused is (D-G). HTTP
+   * status is a transport mapping here and never the exit contract; exit 3's
+   * own sentence arrives through this path unchanged.
+   */
+  function domainRefusal(error: unknown, at: RefusalTarget): Promise<StudioResponse> {
+    const message = error instanceof ContinuityError ? error.message : String(error);
+    return refusalPage(at, message);
+  }
+
+  function refusalPage(at: RefusalTarget, message: string): Promise<StudioResponse> {
     options.print(`Refused — ${message.split('\n')[0] ?? message}`);
     return page(
       servedSurface({
-        case_id: caseId === '' ? null : caseId,
-        proposal_ref: null,
-        field,
+        case_id: at.caseId === undefined || at.caseId === '' ? null : at.caseId,
+        proposal_ref: at.proposalRef === undefined || at.proposalRef === '' ? null : at.proposalRef,
+        field: at.field ?? null,
         message,
       }),
     );
@@ -498,7 +881,7 @@ export function createStudioHandler(options: StudioHandlerOptions): StudioHandle
       // is never joined to anything, never resolved, and never opened.
       if (!request.url.startsWith('/') || request.url.startsWith('//')) {
         return refuse(404, 'There is nothing at that address', [
-          'This server has three addresses and no others.',
+          'This server has seven addresses and no others.',
         ]);
       }
       const url = new URL(request.url, origin);
@@ -546,11 +929,17 @@ export function createStudioHandler(options: StudioHandlerOptions): StudioHandle
         return page(servedSurface());
       }
 
-      if (request.method === 'POST' && url.pathname === ACCEPTANCE_ROUTE) return act(request);
+      if (request.method === 'POST') {
+        if (url.pathname === ACCEPTANCE_ROUTE) return caseAcceptance(request);
+        if (url.pathname === PROCEDURE_ACCEPTANCE_ROUTE) return procedureAcceptance(request);
+        if (url.pathname === BRIEF_ACCEPTANCE_ROUTE) return briefAcceptance(request);
+        if (url.pathname === PROFILE_ACCEPTANCE_ROUTE) return profileAcceptance(request);
+        if (url.pathname === CASE_OPENING_ROUTE) return caseOpening(request);
+      }
 
       return refuse(404, 'There is nothing at that address', [
-        'This server has three addresses and no others: the bootstrap link the command printed, ' +
-          'the page itself, and the one act it can record.',
+        'This server has seven addresses and no others: the bootstrap link the command printed, ' +
+          'the page itself, and the five acts it can record.',
         'It serves no files and no directories, and no part of a request is ever read as a path ' +
           'on this machine.',
       ]);

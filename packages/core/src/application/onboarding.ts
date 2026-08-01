@@ -9,7 +9,7 @@ import { canonicalJson, toRecord } from '@continuity/contracts/runtime';
 import { acceptProfile } from '../engine.js';
 import { UsageError } from '../errors.js';
 import { assertModeSupported } from '../policy.js';
-import type { RecordReadPorts } from '../capabilities.js';
+import type { ProfileAcceptPorts, RecordReadPorts } from '../capabilities.js';
 import type { ApplicationPorts, ProjectScanOptions, ReviewedCommandBounds } from '../ports.js';
 import { boundScriptName, diffProfile, summarizeProfileDiff } from '../profile-diff.js';
 import {
@@ -218,7 +218,7 @@ export interface AcceptProfileResult {
  * honest no-op, decided by content.
  */
 export async function acceptProfileProposal(
-  ports: ApplicationPorts,
+  ports: ProfileAcceptPorts,
   envelope: CommandEnvelope,
   input: {
     readonly proposal: ProjectProfileProposal;
