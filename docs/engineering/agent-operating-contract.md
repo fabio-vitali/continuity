@@ -197,10 +197,14 @@ advance within stated bounds** (revised 2026-07-28): on repositories Fabio owns,
 a session may push a branch under the `continuity/` namespace, open a pull
 request, and create an issue carrying an ask that is genuinely his. Pushing
 `main` or any default or protected branch, tagging, any provider write beyond
-those three, anything on a repository he does not own, and **publishing this
-repository** each still require his explicit request every time. The product's
-own human floor is untouched by any of it. (Adopted 2026-07-28 by product
-decision; publishing clause revised the same day.)
+those three, and anything on a repository he does not own each still require
+his explicit request every time. The product's own human floor is untouched by
+any of it. (Adopted 2026-07-28 by product decision; publishing clause revised
+the same day. Until 2026-08-01 this sentence also reserved **publishing this
+repository** as a whole; the owner extended the grant that day, and this
+repository is now covered by the same bounds as any repository he owns — the
+authority is `development-loop.md` §2, which carries the dated revision, and
+the record is ADR-0054 D-D.)
 
 **This paragraph is the only statement of that rule in this contract**, and the
 authority behind it is `development-loop.md` §2's "Publishing, revised
@@ -236,13 +240,15 @@ use destructive repository commands such as `git reset --hard`.
 
 Do not create a commit, tag, release, pull request, or push unless the standing
 publishing grant above covers it, the human explicitly requests it, or the
-current phase section authorizes it. **Tagging, releasing, pushing a default or
-protected branch, and publishing this repository are outside that grant and
-always require an explicit human request**, whatever the phase section says about
-local commits. (Until 2026-07-30 this paragraph made the same demand of every
-push and every pull request. That sentence predated the 2026-07-28 revision and
-had become dead text a literal-minded session could still obey; the grant is
-stated once, above.)
+current phase section authorizes it. **Tagging, releasing, and pushing a default
+or protected branch are outside that grant and always require an explicit human
+request**, whatever the phase section says about local commits. (Until
+2026-07-30 this paragraph made the same demand of every push and every pull
+request. That sentence predated the 2026-07-28 revision and had become dead
+text a literal-minded session could still obey; the grant is stated once,
+above. Until 2026-08-01 it also placed "publishing this repository" outside the
+grant; the owner's extension of that day — recorded in `development-loop.md`
+§2 and ADR-0054 D-D — brought this repository inside the same bounds.)
 
 ## Verification and reporting
 
@@ -259,96 +265,81 @@ recommended next operation.
 
 ---
 
-## Current phase: Runtime increment 31 — the consolidation program is complete and awaiting acceptance
+## Current phase: Runtime increment 31 — the loop moves onto the record
 
 **Replaced wholesale when a human opens the next phase.**
 
-**Phase decision record: ADR-0053.** That line is machine-read: the self-hosting
+**Phase decision record: ADR-0054.** That line is machine-read: the self-hosting
 facts resolve the ADR that records this phase from it, and require that ADR to be
 present, at status `Proposed`, to name the increment this heading names, to be the
 **newest** ADR in `docs/decisions/`, and to have a row in the active index. It
 replaced an arithmetic that had stopped failing (ADR-0053 D-B). A session that
 opens the next phase moves this line with the heading, or the lane goes red.
 
-### Where the work stands
+### What this increment is
 
-**The consolidation program `C00`–`C14` is complete on its branches**, and
-[`consolidation-program.md`](consolidation-program.md) §2 carries every session's
-state and accepted commit. `C14` audited the whole against the code:
-[`docs/review/2026-07-31-consolidation-closing-audit.md`](../review/2026-07-31-consolidation-closing-audit.md)
-is the evidence and **ADR-0053** is the decision. Eighteen of the nineteen audit
-gates hold against executed commands and their exit codes; the nineteenth failed
-on four false statements in maintained records, all corrected in `C14`'s own
-commits and two of them turned into checkable claims.
+**The self-hosted loop begins, on the owner's decision of 2026-08-01** — his own
+words: _"let's start with self-hosted loop, we'll complete the Studio with
+Continuity feature."_ The consolidation program is accepted, the agreed vision
+(Flow 1 end to end, a Studio that acts, the automation) has happened, and the
+loop's own Endgame says the two-session scaffolding retires piece by piece in
+favour of the product. Increment 31 is the first piece moving: the increment's
+ask enters as a **Signal** on this repository's record, its design brief becomes
+an accepted digest-pinned **Brief**, its **Case** opens from the ask, and its
+verification and closing claims are carried by an explicitly approved **Run**
+whose inference answer arrives through `agent submit` — after that command's
+named correctness gap (`submitAgentAnswer` outside `withWriteSession`, ADR-0053
+D-F) is closed fail-first. The acts go through the packed public artifact,
+which is ADR-0006 §2's own requirement for self-hosting. The full design record
+is **ADR-0054**; the implementation handoff is
+`~/continuity-handoffs/inc31-implement.md`.
 
-**It is accepted, and the queue is open** (2026-07-31). The owner **delegated
-the acceptance decision**, asking for it to be settled by verifying the
-whole-program diff `5920a27..17e811c` against the prompt that commissioned the
-refactoring rather than by his own reading. That verification is the audit
-document's §9 — the prompt's three requirements, the plan's seven closing
-promises, its nine preservation guarantees and its "does not claim" list, one at
-a time — and the decision, with four named residues it does not absorb, is
-ADR-0053 D-M. **ADR-0039 through ADR-0052 are `Accepted`.** ADR-0053 stays
-`Proposed` because it records **this** phase: a phase's own record is marked
-`Accepted` by the session that replaces the phase section, which is the next one.
-**ADR-0038 is untouched and stays `Proposed`** — increment 30 lies before this
-diff and its closing report was never accepted, which ADR-0053 D-C states.
+**What comes after is recorded, not started**: the Studio-completion arc is the
+self-hosted loop's first workload (increments 32 onward), toward the owner's
+selected target — every act except the publish grant. Nothing of it is admitted
+in this increment; each act enters through its own increment's design session
+with its recorded trigger quoted in full (ADR-0054 D-E). Delegated
+implementation work on this repository has a **landing path the product
+already owns** — a candidate branch and a pull request on `origin` — and the
+owner opened it on 2026-08-01, standing (ADR-0054 D-D): the two product
+writes, each behind a per-Case Decision, the merge his. **Increment 31 does
+not use it** — this increment performs no provider write — and the first
+delegated, publishing Run here is scoped by increment 32's design session.
 
-**So this heading names runtime increment 31, and the next thing that happens is
-its design session.** That session replaces this phase section wholesale, writes
-increment 31's own ADR at `Proposed`, marks ADR-0053 `Accepted`, and produces the
-implementation handoff. Its brief is `~/continuity-handoffs/inc31-design.md`,
-**regenerated on 2026-07-31 from the accepted consolidated commit**. The
-pre-consolidation brief of the same name is archived beside it as
-`inc31-design.pre-consolidation.md` and keeps its recorded digest, SHA-256
-`2cc7291a…a3c62bff`: it is evidence, and it is **never executed unchanged**.
-
-**The one-session consolidation cadence has expired**, as ADR-0039 D-B said it
-would. Runtime increment 31 returns to the two-session loop
-[`development-loop.md`](development-loop.md) defines — a design session that
-produces an implementation handoff, an implementation session that owns every
-repository mutation — unless the owner decides otherwise.
-
-### The drift controls are adopted (2026-08-01)
-
-The review's three process findings were **adopted on the owner's delegated
-decision**, superseding his first answer of 2026-07-31; the authoritative
-statement is [`development-loop.md`](development-loop.md) §"Standing decisions"
-5, and the record is ADR-0053's dated note. In one line each: a bounded
-whole-repository review opens the design session of **every tenth runtime
-increment** (increment 40 first), owner-fireable anytime in between; an
-implementation session may close a small finding **in its own increment** under
-four stated bounds; **guards and wording rules may retire** with a dated note
-and an equivalent-defence proof, while deferral entries stay owner-only; and
-every implementation closing report carries the **apparatus-cost line**. Nothing
-was retired on adoption day.
+**The drift controls of 2026-08-01 apply** (development-loop.md §"Standing
+decisions" 5): the correction slot under its four bounds, the apparatus-cost
+line in the closing report, the recorded retirement path, and the first
+scheduled wide look at increment 40's design session — not here.
 
 ### Authorized in this phase
 
-- **the increment-31 design session**, under the two-session loop: it reads
-  `~/continuity-handoffs/inc31-design.md`, replaces this phase section wholesale,
-  writes increment 31's ADR at `Proposed`, marks ADR-0053 `Accepted`, and produces
-  the implementation handoff. It selects the increment's subject with the owner
-  and implements nothing;
-- **reading, reviewing and reporting**: answering questions about the program,
-  reproducing any of the audit's measurements, and re-running any lane;
-- **local commits only**, on the branch the design session names.
-
-Until that session runs, **nothing that changes the product** is authorized: no
-feature, no contract move, no schema, no executor, no CLI verb, no reason code.
+- **the increment-31 implementation session**, under the two-session loop, per
+  `~/continuity-handoffs/inc31-implement.md`: the `submitAgentAnswer` fix with
+  its fail-first proof; the project Procedure's next version and the increment
+  Brief, accepted on the record; the increment-31 Signal, Case, and Run as
+  deliberate real acts through the packed artifact; the committed records those
+  acts produce;
+- **the correction slot** (development-loop.md §"Standing decisions" 5.2), under
+  its four bounds, reported under its own heading;
+- **reading, reviewing and reporting**: reproducing any measurement, re-running
+  any lane;
+- **local commits only**, on `runtime/increment-31-self-hosted-loop`.
 
 ### Not authorized in this phase
 
 - **no provider write of any kind** — no push, no pull request, no issue creation
   or mutation, no merge, no tag, no release, no comment, review, label or delete.
   The standing publishing grant in "Working method" is **not withdrawn**; this
-  phase does not exercise it, and a session that needs to must carry the owner's
-  explicit authorization in its own handoff;
-- **this repository is not published.** Its branch keeps no upstream and no tag at
+  increment needs no provider write, and a session that finds it needing one has
+  found a design conflict and stops;
+- **this repository is not pushed.** Its branch keeps no upstream and no tag at
   its head, and a self-hosting fact checks it;
 - **no unattended schedule.** None is armed; none is armed here;
+- **no contract version move.** None is expected; a needed one is a design-level
+  conflict and the session stops;
 - **nothing further admitted from the deferral ledger, nothing removed from it,
-  and no trigger's wording rewritten**;
+  and no trigger's wording rewritten** — the Studio-arc destination is recorded
+  in ADR-0054 D-E and stays recorded, not admitted;
 - **no ADR rewritten.** ADRs are appended to with dated notes; status lives in
   [`../decisions/README.md`](../decisions/README.md);
 - **no assertion deleted and no proof weakened.** Assertion counts are
@@ -412,31 +403,26 @@ outside `.continuity/` is uncommitted when the lane runs.
 
 State this plainly in every report.
 
-**This phase exercises none of them.** It changes no behaviour, so it
-demonstrates no invariant. Saying so is the honest report, not an omission.
+**This increment exercises invariants 1 through 6**, through real acts on this
+repository's own record: a Case opened from a Signal that gains no authority
+(1, 3), transitions only through the engine under write sessions (2), a human
+Decision before the Run (4), one Run bound to exact versions (5), and
+completion through declared Checks over recorded evidence (6). **Invariant 8**
+is exercised only if the Procedure's next version proves to need a Profile
+change; the closing report says which way it went.
 
-What the program left true, and what it did not:
-
-- **invariant 5 holds for the principal delegated-and-publishing flow** since
-  2026-07-31, closed by implementing rather than by weakening (`C07`, `C09`).
-  What still refuses, by name: a delegation step whose record names no candidate;
-- **invariant 8's change half** was exercised once, on this repository, when
-  `C13` re-accepted its own Project Profile as a rescan — the program's only
-  append to the committed ledger;
-- **invariant 7 is still never demonstrated.** No producer of feedback Signals
-  exists, deferral entry 19's trigger has not fired, and it is not
-  owner-fireable. **No report may present it as exercised.**
+**Invariant 7 is still never demonstrated.** No producer of feedback Signals
+exists, deferral entry 19's trigger has not fired, and it is not
+owner-fireable. **No report may present it as exercised.**
 
 ### Recommended next operation
 
-The program is accepted and the queue is open. The next operation is the
-increment-31 **design** session, under the restored two-session loop:
+The design is recorded and the implementation session owns every repository
+mutation from here:
 
 ```text
-Run ~/continuity-handoffs/inc31-design.md
+Run ~/continuity-handoffs/inc31-implement.md
 ```
 
-The named work waiting for it is in ADR-0053 D-F, and the correctness one is
-first: `submitAgentAnswer` takes the writer lock without `withWriteSession`, so
-it sweeps no abandoned Run and collects nothing — open since `C03`, declined by
-four sessions with reasons.
+The same line is safe to paste again if a session dies; the handoff carries the
+resume rule.

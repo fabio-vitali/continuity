@@ -119,11 +119,21 @@ for again inside them.** On repositories **Fabio owns**, a session may:
   provider write — these are not merely unauthorized, they are **absent from the
   product**, and guard 14 keeps them that way;
 - **anything at all on a repository Fabio does not own**;
-- **publishing this repository.** The `continuity` repository itself has never
-  been pushed, and one of its eleven self-hosting facts asserts that the
-  increment branch has no upstream and no tag at its head. Backing this
-  repository up is a separate decision he has not taken, and a session that took
-  it silently would break a fact the product checks about itself.
+- **this repository — revised 2026-08-01, and it is now covered by the grant
+  above.** On the owner's standing decision of that day, this repository is
+  covered exactly as any repository he owns: the product's own two writes — a
+  candidate branch under `continuity/` and a pull request — may land here, each
+  still behind a per-Case Decision, with the merge his. Pushing the increment
+  branch or `main`, tagging, and every other provider write stay forbidden by
+  the bullets above. One of the eleven self-hosting facts asserts the increment
+  branch has no upstream and no tag at its head, and a candidate branch touches
+  neither. (Until 2026-08-01 this bullet forbade "publishing this repository"
+  outright and said the repository "has never been pushed". The second half was
+  false from the day it was written — `origin` points at a repository Fabio
+  owns and has held a stale `main` and one increment-3 branch since 2026-07-22.
+  He corrected it live, and then answered the question the falsehood had
+  hidden: the product's own landing path may open here, within the grant
+  above. ADR-0054 D-D carries both the correction and the decision.)
 
 **The discipline survives the permission, and it is the whole of what was worth
 keeping.** A real act is still performed **deliberately, once**, after the
