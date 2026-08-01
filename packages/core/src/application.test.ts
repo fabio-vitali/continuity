@@ -3256,4 +3256,54 @@ describe('the inference surface: brief and submit', () => {
     const agentStep = explanation.steps.find((step) => step.executor === 'inference');
     expect(agentStep?.execution).toMatchObject({ catalogVersion: '1.2.0' });
   });
+
+  /**
+   * The one named correctness gap, closed (ADR-0053 D-F item 3, ADR-0054 D-C):
+   * the submission's locked section runs as a write session, so it performs the
+   * two recoveries every other holder of the writer lock performs. The honest
+   * post-fix sentence: a submission that finds an abandoned Run appends
+   * **nothing beyond the sweep it was owed** — and one that finds nothing owed
+   * appends nothing at all.
+   */
+  it('sweeps an abandoned Run before writing, and appends nothing beyond the sweep', async () => {
+    const runLock = new RecordingLock(4242);
+    const store = new InMemorySubmissionStore();
+    const { ports, caseId } = await externalAgentCase({
+      runLock,
+      commands: new ThrowingCommandRunner(),
+      submissions: store,
+    });
+    await expect(
+      startRunCommand(ports, TEST_ENVELOPE, { caseId, ...PROCEDURE_REF }),
+    ).rejects.toThrow(/the process died/);
+
+    // The staging every sweep test uses: a run.started with no terminal event,
+    // and a run-lock holder whose recorded pid is dead.
+    runLock.plant();
+    runLock.holderAlive = false;
+    const before = (await ports.ledger.read()).map((event) => event.type);
+
+    const result = await submitAgentAnswer(ports, TEST_ENVELOPE, submission(caseId));
+    expect(result.caseId).toBe(caseId);
+    expect(store.writes).toBe(1);
+
+    // The submission succeeded, the abandoned Run is interrupted, and the
+    // ledger gained exactly the sweep — the submission itself still appends
+    // no event, because it is consumer input rather than product truth.
+    const after = (await ports.ledger.read()).map((event) => event.type);
+    expect(after.slice(0, before.length)).toEqual(before);
+    expect(after.slice(before.length)).toEqual(['run.interrupted']);
+    expect(runLock.reclaimed).toHaveLength(1);
+    const state = project(await ports.ledger.read());
+    expect([...state.runs.values()][0]?.execution).toBe('interrupted');
+
+    // The quiet case: nothing owed, nothing appended at all.
+    const replaced = await submitAgentAnswer(
+      ports,
+      TEST_ENVELOPE,
+      submission(caseId, { overwrite: true }),
+    );
+    expect(replaced.overwrote).toBe(true);
+    expect((await ports.ledger.read()).map((event) => event.type)).toEqual(after);
+  });
 });

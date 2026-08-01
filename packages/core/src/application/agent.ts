@@ -14,7 +14,7 @@ import {
 
 import { UsageError } from '../errors.js';
 import type { ApplicationPorts } from '../ports.js';
-import { readState, type CommandEnvelope } from './context.js';
+import { withWriteSession, type CommandEnvelope } from './context.js';
 import { requireAcceptedProfile, type ReadSession } from './read-session.js';
 
 /**
@@ -24,8 +24,10 @@ import { requireAcceptedProfile, type ReadSession } from './read-session.js';
  * `inferenceBrief` is a read-only query, taken without the lock. `submitAgentAnswer`
  * validates everything it can at submission time — before any Run — stamps
  * provenance, and writes the Case-bound submission into the consumer answers
- * file. It appends no ledger event: a submission is consumer input, not
- * product truth, and the Run that consumes it records what was used.
+ * file. Its locked section is a write session (ADR-0054 D-C), so it performs
+ * the prologue's recoveries like every other holder of the writer lock; the
+ * submission itself still appends no ledger event: a submission is consumer
+ * input, not product truth, and the Run that consumes it records what was used.
  */
 
 export interface InferenceBriefInput {
@@ -235,99 +237,97 @@ export async function submitAgentAnswer(
     );
   }
 
-  const state = await readState(ports);
-  if (!state.cases.has(input.caseId)) {
-    throw new UsageError(`Unknown Case: ${input.caseId}`, 'other');
-  }
+  // The write happens under a write session: two submitters, or a submitter
+  // racing a Run, must not interleave on the file — and a holder of the writer
+  // lock owes the prologue's recoveries, whatever it came to write.
+  return withWriteSession(
+    ports,
+    envelope,
+    'continuity.agent.submit',
+    undefined,
+    async (session) => {
+      session.span.setAttributes({ 'continuity.case.id': input.caseId });
+      if (!session.state.cases.has(input.caseId)) {
+        throw new UsageError(`Unknown Case: ${input.caseId}`, 'other');
+      }
 
-  // The write happens under the single-writer lock: two submitters, or a
-  // submitter racing a Run, must not interleave on the file.
-  const handle = await ports.lock.acquire('continuity.agent.submit');
-  const span = ports.telemetry.startSpan('continuity.agent.submit', {
-    attributes: {
-      'continuity.case.id': input.caseId,
-      'continuity.correlation.id': envelope.correlationId,
-    },
-  });
-  try {
-    const raw = await ports.submissions.read();
-    let document: Record<string, unknown>;
-    if (raw === null) {
-      document = { schema_version: '0.2.0', answers: {} };
-    } else {
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(raw);
-      } catch (error) {
+      const raw = await ports.submissions.read();
+      let document: Record<string, unknown>;
+      if (raw === null) {
+        document = { schema_version: '0.2.0', answers: {} };
+      } else {
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(raw);
+        } catch (error) {
+          throw new UsageError(
+            'The consumer answers file is not valid JSON, so nothing was written over it. ' +
+              `Fix it first. ${(error as Error).message}`,
+          );
+        }
+        const documentValidation = validateRecord('recorded-answers.schema.json', parsed);
+        if (!documentValidation.valid) {
+          throw new UsageError(
+            'The consumer answers file does not satisfy its published schema, so nothing was ' +
+              'written over it. Fix it first. ' +
+              new SchemaValidationError('recorded-answers.schema.json', documentValidation.errors)
+                .message,
+          );
+        }
+        document = parsed as Record<string, unknown>;
+      }
+
+      const submissions = {
+        ...(document['submissions'] as
+          Record<string, Record<string, SubmissionEntryJson>> | undefined),
+      };
+      const forCase = { ...submissions[input.caseId] };
+      const existing = forCase[step.objective];
+      if (existing && !input.overwrite) {
         throw new UsageError(
-          'The consumer answers file is not valid JSON, so nothing was written over it. ' +
-            `Fix it first. ${(error as Error).message}`,
+          `A submission already exists for Case ${input.caseId} and this step's objective. ` +
+            'Overwriting consumer-owned input is never silent: pass --overwrite to replace it.',
         );
       }
-      const documentValidation = validateRecord('recorded-answers.schema.json', parsed);
-      if (!documentValidation.valid) {
+
+      const provenance: AnswerProvenance = {
+        submittedBy: envelope.actor,
+        reportedModelId: input.reportedModelId,
+        submittedAt: ports.clock.now(),
+      };
+      forCase[step.objective] = {
+        answer: answerRecord,
+        provenance: toRecord<SubmissionEntryJson['provenance']>(provenance),
+      };
+      submissions[input.caseId] = forCase;
+
+      const next = {
+        ...document,
+        // A document carrying submissions declares the version that defines
+        // them; a bare 0.1.0 file keeps its meaning, its entries, and its bytes
+        // until this explicit, consumer-invoked write.
+        schema_version: '0.2.0',
+        submissions,
+      };
+      // The one writer of this file never writes what its own schema refuses.
+      const nextValidation = validateRecord('recorded-answers.schema.json', next);
+      if (!nextValidation.valid) {
         throw new UsageError(
-          'The consumer answers file does not satisfy its published schema, so nothing was ' +
-            'written over it. Fix it first. ' +
-            new SchemaValidationError('recorded-answers.schema.json', documentValidation.errors)
+          'The updated answers document would not satisfy its published schema, so nothing was ' +
+            'written. This is a defect worth reporting. ' +
+            new SchemaValidationError('recorded-answers.schema.json', nextValidation.errors)
               .message,
         );
       }
-      document = parsed as Record<string, unknown>;
-    }
+      await ports.submissions.write(`${JSON.stringify(next, null, 2)}\n`);
 
-    const submissions = {
-      ...(document['submissions'] as
-        Record<string, Record<string, SubmissionEntryJson>> | undefined),
-    };
-    const forCase = { ...submissions[input.caseId] };
-    const existing = forCase[step.objective];
-    if (existing && !input.overwrite) {
-      throw new UsageError(
-        `A submission already exists for Case ${input.caseId} and this step's objective. ` +
-          'Overwriting consumer-owned input is never silent: pass --overwrite to replace it.',
-      );
-    }
-
-    const provenance: AnswerProvenance = {
-      submittedBy: envelope.actor,
-      reportedModelId: input.reportedModelId,
-      submittedAt: ports.clock.now(),
-    };
-    forCase[step.objective] = {
-      answer: answerRecord,
-      provenance: toRecord<SubmissionEntryJson['provenance']>(provenance),
-    };
-    submissions[input.caseId] = forCase;
-
-    const next = {
-      ...document,
-      // A document carrying submissions declares the version that defines
-      // them; a bare 0.1.0 file keeps its meaning, its entries, and its bytes
-      // until this explicit, consumer-invoked write.
-      schema_version: '0.2.0',
-      submissions,
-    };
-    // The one writer of this file never writes what its own schema refuses.
-    const nextValidation = validateRecord('recorded-answers.schema.json', next);
-    if (!nextValidation.valid) {
-      throw new UsageError(
-        'The updated answers document would not satisfy its published schema, so nothing was ' +
-          'written. This is a defect worth reporting. ' +
-          new SchemaValidationError('recorded-answers.schema.json', nextValidation.errors).message,
-      );
-    }
-    await ports.submissions.write(`${JSON.stringify(next, null, 2)}\n`);
-
-    return {
-      caseId: input.caseId,
-      stepId: step.stepId,
-      objective: step.objective,
-      provenance,
-      overwrote: Boolean(existing),
-    };
-  } finally {
-    span.end();
-    await handle.release();
-  }
+      return {
+        caseId: input.caseId,
+        stepId: step.stepId,
+        objective: step.objective,
+        provenance,
+        overwrote: Boolean(existing),
+      };
+    },
+  );
 }
