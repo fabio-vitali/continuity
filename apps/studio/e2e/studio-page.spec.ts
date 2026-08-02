@@ -210,13 +210,21 @@ test('completed objects are held back, said in a sentence, and the record reads 
   await expect(finished.locator('> summary')).toContainText(
     `Finished Runs (${snapshot.runs.length})`,
   );
-  const runIds = await finished.locator('article .mono').allTextContents();
-  const renderedRuns = runIds.filter((text) => /^run-[0-9a-f]+$/.test(text));
+  // One id per rendered Run, read from the `Run` row rather than from whichever
+  // `.mono` comes first: a continuation's panel also names the Run it continues,
+  // so "the first monospaced thing in the article" is two different facts.
+  const renderedRuns = await finished.locator('article').evaluateAll((articles) =>
+    articles.map((article) => {
+      const rows = [...article.querySelectorAll(':scope > dl > dt')];
+      const label = rows.find((row) => row.textContent === 'Run');
+      return label?.nextElementSibling?.textContent ?? '';
+    }),
+  );
   const runsNewestFirst = newestFirst(snapshot.runs, (run) => run.started_at).map(
     (run) => run.run_id,
   );
   expect(runsNewestFirst).not.toEqual(snapshot.runs.map((run) => run.run_id));
-  expect(renderedRuns.slice(0, runsNewestFirst.length)).toEqual(runsNewestFirst);
+  expect(renderedRuns).toEqual(runsNewestFirst);
 });
 
 test('every view is keyboard reachable, and every status carries a word', async ({ page }) => {
