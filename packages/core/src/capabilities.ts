@@ -128,11 +128,14 @@ export type CaseAcceptPorts = CaseOpenPorts & {
  * The whole of what the served Studio surface is handed: one composed read —
  * which since increment 32 includes the proposal derivations' two sources, the
  * committed-artefact listings and the deterministic scanner (ADR-0055 D-D
- * clause 1) — and the five acts the record may propose (ADR-0055 D-C): the
- * Case acceptance increment 25 admitted, the three artefact acceptances, and
- * Case opening. What is absent stays absent: no command runner, no workspace,
- * no tracker, no model, no submission store, and a publication capability of
- * exactly one read.
+ * clause 1) — and the six acts the record may propose (ADR-0055 D-C, ADR-0056
+ * D-B): the Case acceptance increment 25 admitted, the three artefact
+ * acceptances, Case opening, and Signal recording — whose ingress,
+ * `submitSignal`, needs only the write session and ids every acceptance
+ * already holds, so the type gains no member for it and guard 16's allowlist
+ * is the boundary (ADR-0049 D-H's own finding, applied). What is absent stays
+ * absent: no command runner, no workspace, no tracker, no model, no
+ * submission store, and a publication capability of exactly one read.
  *
  * It is deliberately a union of named surfaces rather than a list of its own,
  * so that what Studio reaches is a sentence a reader can check against the

@@ -31,6 +31,7 @@ import type {
   StudioPublishGrant,
   StudioRun,
   StudioSignal,
+  StudioSignalEnvelopeProposal,
   StudioSnapshot,
   StudioSourceRevision,
   StudioStep,
@@ -46,6 +47,7 @@ import type {
   CommittedBriefArtifact,
   CommittedCaseProposalArtifact,
   CommittedProcedureArtifact,
+  CommittedSignalEnvelopeArtifact,
 } from '../ports.js';
 import { renderDelegationDetails, renderPublicationRows } from '../explanation-text.js';
 import { summarizeProfileDiff } from '../profile-diff.js';
@@ -266,6 +268,17 @@ const CASE_PROPOSAL_NO_SIGNAL_NOTE =
   'recorded Signal is already named by a Case. Submit the ask as a Signal first; this line is ' +
   'a template, not a command to copy.';
 
+/**
+ * Recording a committed Signal envelope (ADR-0056 D-B): the one line whose act
+ * records no Decision and no acceptance — capture is not judgment. The
+ * sentence says so, and says what the Signal enters as.
+ */
+const SIGNAL_PROPOSAL_NOTE =
+  'Recording submits the committed envelope through the same validated ingress the CLI uses, ' +
+  'and records no Decision: capture is not judgment. The Signal enters validated, deduplicated ' +
+  'by fingerprint, and with no authority — it is an ask, it names no Case, and it authorises ' +
+  'nothing.';
+
 // ------------------------------------------------------------- the composer --
 
 export interface StudioSnapshotInputs {
@@ -305,11 +318,13 @@ export interface StudioSnapshotInputs {
   readonly resumeReadiness: ReadonlyMap<string, ResumeReadiness>;
   /**
    * The committed artefacts the record may propose acts over (ADR-0055 D-D
-   * clause 1), read from the project's own tree behind the artifacts port.
+   * clause 1; ADR-0056 D-B), read from the project's own tree behind the
+   * artifacts port.
    */
   readonly committedProcedures: readonly CommittedProcedureArtifact[];
   readonly committedBriefs: readonly CommittedBriefArtifact[];
   readonly committedCaseProposals: readonly CommittedCaseProposalArtifact[];
+  readonly committedSignalEnvelopes: readonly CommittedSignalEnvelopeArtifact[];
   /**
    * The pending Profile proposal the deterministic rescan derives, or `null`
    * when the rescan proposes no change — and `null` too when the accepted
@@ -396,7 +411,8 @@ export function composeStudioSnapshot(inputs: StudioSnapshotInputs): StudioSnaps
     proposals.procedures.length +
     proposals.briefs.length +
     (proposals.profile === null ? 0 : 1) +
-    proposals.cases.length;
+    proposals.cases.length +
+    proposals.signals.length;
 
   return {
     snapshot: {
@@ -444,6 +460,7 @@ export interface StudioProposalInputs {
   readonly committedProcedures: readonly CommittedProcedureArtifact[];
   readonly committedBriefs: readonly CommittedBriefArtifact[];
   readonly committedCaseProposals: readonly CommittedCaseProposalArtifact[];
+  readonly committedSignalEnvelopes: readonly CommittedSignalEnvelopeArtifact[];
   readonly profileRescan: StudioProfileRescanInput | null;
   readonly acceptedProcedureKeys: readonly string[];
   readonly acceptedBriefKeys: readonly string[];
@@ -535,6 +552,33 @@ function composeProposals(inputs: StudioProposalInputs): StudioProposals {
       }
     : null;
 
+  // A committed envelope whose fingerprint the replayed ledger has not
+  // captured proposes its own recording (ADR-0056 D-B). One whose fingerprint
+  // is already captured is the same ask, already recorded — deduplication is
+  // by fingerprint — and the derivation invents no work for it.
+  const capturedFingerprints = new Set(inputs.signals.map((signal) => signal.fingerprint));
+  const signalEnvelopes: StudioSignalEnvelopeProposal[] = inputs.committedSignalEnvelopes
+    .filter((artifact) => !capturedFingerprints.has(artifact.fingerprint))
+    .map((artifact) => ({
+      digest: artifact.digest,
+      location: artifact.location,
+      summary: artifact.summary,
+      source: artifact.source,
+      subject: artifact.subject,
+      type: artifact.type,
+      fingerprint: artifact.fingerprint,
+      next_command: {
+        what:
+          `This project commits a Signal envelope — “${artifact.summary}” — whose fingerprint ` +
+          'the ledger has not captured. An ask is recorded before any Case can answer it.',
+        command: `continuity signal submit ${artifact.location}`,
+        complete: true,
+        note: SIGNAL_PROPOSAL_NOTE,
+        act: 'signal-recording',
+        printed_only_note: null,
+      },
+    }));
+
   // The record's own open Signals: recorded, and not yet named by any Case.
   const answered = new Set(inputs.inspectedCases.flatMap((record) => [...record.signalIds]));
   const openSignals: StudioOpenSignal[] = inputs.signals
@@ -598,7 +642,14 @@ function composeProposals(inputs: StudioProposalInputs): StudioProposals {
       },
     }));
 
-  return { procedures, briefs, profile, cases, open_signals: openSignals };
+  return {
+    procedures,
+    briefs,
+    profile,
+    cases,
+    signals: signalEnvelopes,
+    open_signals: openSignals,
+  };
 }
 
 /** One rendering for a command set, shared by the Profile and its proposal. */
@@ -1284,6 +1335,7 @@ export async function buildStudioSnapshot(
   const committedProcedures = await sources.artifacts.listProcedures();
   const committedBriefs = await sources.artifacts.listBriefs();
   const committedCaseProposals = await sources.artifacts.listCaseProposals();
+  const committedSignalEnvelopes = await sources.artifacts.listSignalEnvelopes();
   const profileRescan = await deriveProfileRescan(session, sources.scanner);
 
   return composeStudioSnapshot({
@@ -1307,6 +1359,7 @@ export async function buildStudioSnapshot(
     committedProcedures,
     committedBriefs,
     committedCaseProposals,
+    committedSignalEnvelopes,
     profileRescan,
     acceptedProcedureKeys: [...session.state.acceptedProcedures.keys()],
     acceptedBriefKeys: [...session.state.acceptedBriefs.keys()],
@@ -1368,6 +1421,7 @@ export async function readStudioProposals(
       committedProcedures: await ports.artifacts.listProcedures(),
       committedBriefs: await ports.artifacts.listBriefs(),
       committedCaseProposals: await ports.artifacts.listCaseProposals(),
+      committedSignalEnvelopes: await ports.artifacts.listSignalEnvelopes(),
       profileRescan: await deriveProfileRescan(session, ports.scanner),
       acceptedProcedureKeys: [...session.state.acceptedProcedures.keys()],
       acceptedBriefKeys: [...session.state.acceptedBriefs.keys()],

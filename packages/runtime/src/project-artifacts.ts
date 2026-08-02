@@ -6,6 +6,7 @@ import {
   type CommittedBriefArtifact,
   type CommittedCaseProposalArtifact,
   type CommittedProcedureArtifact,
+  type CommittedSignalEnvelopeArtifact,
   type ProjectArtifactSourcePort,
 } from '@continuity/core';
 
@@ -39,10 +40,24 @@ export interface ProjectArtifactSourceOptions {
   readonly readBriefFile: (name: string) => Promise<string | null>;
   readonly listCaseProposalFiles: () => Promise<readonly string[]>;
   readonly readCaseProposalFile: (name: string) => Promise<string | null>;
+  readonly listSignalEnvelopeFiles: () => Promise<readonly string[]>;
+  readonly readSignalEnvelopeFile: (name: string) => Promise<string | null>;
 }
 
 const PROCEDURE_FILENAME = /^(?<id>.+)\.(?<version>\d+\.\d+\.\d+)\.procedure\.json$/;
 const CASE_PROPOSAL_FILENAME = /\.case\.json$/;
+const SIGNAL_ENVELOPE_FILENAME = /\.signal\.json$/;
+
+/** The CloudEvents fields a listing surfaces whole, after schema validation. */
+interface SignalEnvelopeShape {
+  readonly source: string;
+  readonly type: string;
+  readonly subject: string;
+  readonly data: {
+    readonly summary: string;
+    readonly fingerprint: string;
+  };
+}
 
 export class ProjectArtifactSource implements ProjectArtifactSourcePort {
   readonly #options: ProjectArtifactSourceOptions;
@@ -144,6 +159,48 @@ export class ProjectArtifactSource implements ProjectArtifactSourcePort {
         document,
         digest: this.#options.sha256(raw),
         location: `.continuity/cases/${name}`,
+      });
+    }
+    return artifacts;
+  }
+
+  /**
+   * The committed Signal envelopes under `.continuity/signals/` (ADR-0056
+   * D-B): person-authored asks in the exact shape `continuity signal submit
+   * <file>` reads. An envelope that fails schema validation is not listed —
+   * the ingress would refuse it, and a proposal to perform an act that must
+   * refuse is not a proposal. Whether its fingerprint is already captured is
+   * the record's question, answered by the derivation over a replayed ledger.
+   */
+  async listSignalEnvelopes(): Promise<readonly CommittedSignalEnvelopeArtifact[]> {
+    const names = (await this.#options.listSignalEnvelopeFiles()).filter((name) =>
+      SIGNAL_ENVELOPE_FILENAME.test(name),
+    );
+    const artifacts: CommittedSignalEnvelopeArtifact[] = [];
+    for (const name of names) {
+      const raw = await this.#options.readSignalEnvelopeFile(name);
+      if (raw === null) continue;
+      let document: unknown;
+      try {
+        document = JSON.parse(raw);
+      } catch {
+        continue;
+      }
+      let envelope: SignalEnvelopeShape;
+      try {
+        envelope = assertRecord<SignalEnvelopeShape>('signal.schema.json', document);
+      } catch {
+        continue;
+      }
+      artifacts.push({
+        document,
+        summary: envelope.data.summary,
+        source: envelope.source,
+        subject: envelope.subject,
+        type: envelope.type,
+        fingerprint: envelope.data.fingerprint,
+        digest: this.#options.sha256(raw),
+        location: `.continuity/signals/${name}`,
       });
     }
     return artifacts;

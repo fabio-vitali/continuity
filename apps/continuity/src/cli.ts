@@ -219,15 +219,16 @@ const HELP = `continuity ${CONTINUITY_VERSION} — observe mode
                                                    and nothing survives it.
                                                    The page can record the Decision that accepts a
                                                    Case, a Procedure, a Brief or a Profile the
-                                                   record proposes, and the opening of a Case from
-                                                   a committed proposal — each the same command
-                                                   this CLI runs, under whatever --actor you
-                                                   started this command with, and never with a
-                                                   publish grant. It cannot start a Run and cannot
-                                                   record a Signal; where the record shows one of
-                                                   those awaiting you, the page prints the line
-                                                   and says why it is a line rather than a
-                                                   control.
+                                                   record proposes, the opening of a Case from a
+                                                   committed proposal, and a committed Signal
+                                                   envelope under .continuity/signals/ whose
+                                                   fingerprint the ledger has not captured — each
+                                                   the same command this CLI runs, under whatever
+                                                   --actor you started this command with, and
+                                                   never with a publish grant. It cannot start a
+                                                   Run; where the record shows one awaiting you,
+                                                   the page prints the line and says why it is a
+                                                   line rather than a control.
                                                    The link carries a one-time key, the session
                                                    lives in memory and dies with this process, and
                                                    nothing here is a boundary against anything

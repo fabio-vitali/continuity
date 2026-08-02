@@ -40,6 +40,7 @@ import type {
   CommittedBriefArtifact,
   CommittedCaseProposalArtifact,
   CommittedProcedureArtifact,
+  CommittedSignalEnvelopeArtifact,
   CollectCandidatesRequest,
   DefinitionSourcePort,
   DelegatedWorkspace,
@@ -1094,17 +1095,20 @@ export class StubArtifacts implements ProjectArtifactSourcePort {
   readonly #procedures: readonly CommittedProcedureArtifact[];
   readonly #briefs: readonly CommittedBriefArtifact[];
   readonly #caseProposals: readonly CommittedCaseProposalArtifact[];
+  readonly #signalEnvelopes: readonly CommittedSignalEnvelopeArtifact[];
 
   constructor(
     options: {
       readonly procedures?: readonly CommittedProcedureArtifact[];
       readonly briefs?: readonly CommittedBriefArtifact[];
       readonly caseProposals?: readonly CommittedCaseProposalArtifact[];
+      readonly signalEnvelopes?: readonly CommittedSignalEnvelopeArtifact[];
     } = {},
   ) {
     this.#procedures = options.procedures ?? [];
     this.#briefs = options.briefs ?? [];
     this.#caseProposals = options.caseProposals ?? [];
+    this.#signalEnvelopes = options.signalEnvelopes ?? [];
   }
 
   async listProcedures(): Promise<readonly CommittedProcedureArtifact[]> {
@@ -1117,6 +1121,10 @@ export class StubArtifacts implements ProjectArtifactSourcePort {
 
   async listCaseProposals(): Promise<readonly CommittedCaseProposalArtifact[]> {
     return this.#caseProposals;
+  }
+
+  async listSignalEnvelopes(): Promise<readonly CommittedSignalEnvelopeArtifact[]> {
+    return this.#signalEnvelopes;
   }
 }
 

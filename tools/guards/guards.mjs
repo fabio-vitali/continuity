@@ -325,6 +325,12 @@ const SERVED_ALLOWED_IMPORTS = {
     'acceptProjectBrief',
     'acceptProfileProposal',
     'openCaseFromProposal',
+    // Signal recording, admitted structurally (ADR-0056 D-B): the ask lives
+    // in a committed envelope file the artifacts port lists, and the server
+    // submits its bytes through the same one ingress the CLI calls. The
+    // claim sentence does not move — recording a Signal neither runs nor
+    // publishes, and the Signal enters with no authority.
+    'submitSignal',
     'assertDecisionReasonCode',
     // The composed reads this surface performs (ADR-0043 D-A, D-B; ADR-0055
     // D-D clause 3): one whole document for a page, one Case's proposed act,
@@ -1061,8 +1067,10 @@ export const GUARDS = [
     // 16. The served surface reaches nothing that runs or publishes. Three
     //     clauses since `C10`; narrowed deliberately in increment 32, when the
     //     artefact acceptances and Case opening entered on their fired trigger
-    //     (ADR-0055 D-C, D-H) — the never-names-a-publish clause and the
-    //     Run-start bound stay exactly where they were.
+    //     (ADR-0055 D-C, D-H), and again in increment 33, when Signal
+    //     recording entered structurally (ADR-0056 D-B) — the
+    //     never-names-a-publish clause and the Run-start bound stay exactly
+    //     where they were, and the claim sentence does not move.
     number: 16,
     description: 'the served surface reaches nothing that runs or publishes',
     problems: (world) => {

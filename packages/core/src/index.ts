@@ -237,6 +237,7 @@ export type {
   CommandRunOptions,
   CommittedBriefArtifact,
   CommittedCaseProposalArtifact,
+  CommittedSignalEnvelopeArtifact,
   CommittedProcedureArtifact,
   ContextSlice,
   DefinitionSourcePort,

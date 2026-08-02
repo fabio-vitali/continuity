@@ -124,6 +124,7 @@ export function compose(options: CompositionOptions): Composition {
   // Names come from the directory listing and are joined only to the directory
   // they were listed from; nothing here ever joins a request value to a path.
   const casesDir = join(paths.continuityDir, 'cases');
+  const signalsDir = join(paths.continuityDir, 'signals');
   const artifacts = new ProjectArtifactSource({
     official,
     sha256: (input) => digest.sha256(input),
@@ -133,6 +134,8 @@ export function compose(options: CompositionOptions): Composition {
     readBriefFile: (name) => readConsumerFile(join(paths.briefsDir, name)),
     listCaseProposalFiles: () => listConsumerFiles(casesDir),
     readCaseProposalFile: (name) => readConsumerFile(join(casesDir, name)),
+    listSignalEnvelopeFiles: () => listConsumerFiles(signalsDir),
+    readSignalEnvelopeFile: (name) => readConsumerFile(join(signalsDir, name)),
   });
 
   const readAnswersDocument = () => readConsumerFile(paths.recordedAnswersFile);

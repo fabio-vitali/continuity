@@ -484,3 +484,87 @@ test('a person accepts a committed Brief and opens a committed Case proposal, fr
   await expect(page.locator('body')).toContainText('Verify the outbox dispatches once, again');
   await expect(page.locator('form[action="/decision/case-acceptance"]').first()).toBeVisible();
 });
+
+/**
+ * **Increment 33's act, in a real browser** (ADR-0056 D-B): a committed Signal
+ * envelope recorded from the served page, driven with the keyboard, in a
+ * temporary project the runtime produced — never against this repository's
+ * `.continuity/`. Recording a Signal records no Decision, and the assertion
+ * reads that off the ledger rather than off a message.
+ */
+test('a person records a committed Signal envelope, from a browser, with the keyboard', async ({
+  page,
+}) => {
+  // The consumer commits an ask as an envelope file, beside the Case
+  // proposals: the exact shape `continuity signal submit <file>` reads.
+  const signalsDir = join(project, '.continuity/signals');
+  execFileSync('mkdir', ['-p', signalsDir]);
+  writeFileSync(
+    join(signalsDir, 'retry-ask.signal.json'),
+    JSON.stringify(
+      {
+        ...SIGNAL,
+        id: 'SIG-E2E-33',
+        subject: 'orders retry',
+        data: {
+          ...SIGNAL.data,
+          summary: 'The retry behaviour needs a verified Case.',
+          fingerprint: 'served-e2e:test.regressed:retry',
+        },
+      },
+      null,
+      2,
+    ),
+    'utf8',
+  );
+
+  const { url, origin, console: printed } = await serve();
+  const before = ledger();
+  await page.goto(url);
+  const body = () => page.evaluate(() => document.body.textContent ?? '');
+
+  // The envelope is on the screen whole when the choice is made: summary,
+  // fingerprint, and where it is committed.
+  expect(await body()).toContain('Committed Signal envelope awaiting recording');
+  expect(await body()).toContain('The retry behaviour needs a verified Case.');
+  expect(await body()).toContain('served-e2e:test.regressed:retry');
+  expect(await body()).toContain('.continuity/signals/retry-ask.signal.json');
+
+  // The control exists plainly — the committed file is the act's whole input —
+  // and it reads exactly the write it performs (rule 13, amended).
+  const form = page.locator('form[action="/signal/recording"]');
+  await expect(form).toHaveCount(1);
+  const control = form.getByRole('button');
+  await expect(control).toHaveText('Record this Signal');
+
+  // Driven with the keyboard, because every control on this page is reachable
+  // with one.
+  await control.focus();
+  await Promise.all([
+    page.waitForResponse((response) => new URL(response.url()).pathname === '/signal/recording'),
+    page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === '/' && response.request().method() === 'GET',
+    ),
+    page.keyboard.press('Enter'),
+  ]);
+  await page.waitForURL(`${origin}/`);
+  await page.waitForLoadState();
+
+  // The receipt is the record: one signal.captured, no Decision, no authority.
+  const after = ledger();
+  expect(after.startsWith(before)).toBe(true);
+  const recorded = after.slice(before.length);
+  expect(recorded).toContain('"signal.captured"');
+  expect(recorded).toContain('served-e2e:test.regressed:retry');
+  expect(recorded).not.toContain('"decision.recorded"');
+  expect(recorded).toContain('"mutation_authority":false');
+  expect(printed()).toContain('Recorded Signal');
+  expect(printed()).toContain('No Decision was recorded');
+
+  // The recorded ask stops being proposed, and the Signal is on the page as
+  // an ask with no authority — one of the record's own open Signals now.
+  await expect(page.locator('form[action="/signal/recording"]')).toHaveCount(0);
+  expect(await body()).not.toContain('Committed Signal envelope awaiting recording');
+  expect(await body()).toContain('The retry behaviour needs a verified Case.');
+});

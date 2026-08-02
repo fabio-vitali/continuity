@@ -425,6 +425,43 @@ async function interruptedAgentRun() {
 }
 
 /**
+ * The record proposes recording a committed Signal envelope (ADR-0056 D-B):
+ * a person-authored ask in the project's own tree, in the exact shape
+ * `continuity signal submit <file>` reads, whose fingerprint the ledger has
+ * not captured. The snapshot is still produced by the real composition over a
+ * ledger the real engine wrote.
+ */
+export async function signalEnvelopeAwaitingSnapshot(): Promise<StudioSnapshot> {
+  const envelopeDocument = {
+    ...SIGNAL_ENVELOPE,
+    id: 'SIG-3301',
+    subject: 'orders retry',
+    data: {
+      ...SIGNAL_ENVELOPE.data,
+      summary: 'The retry behaviour needs a verified Case.',
+      fingerprint: 'tiny-orders:test.regressed:retry',
+    },
+  };
+  const ports = await acceptedProject({
+    artifacts: new StubArtifacts({
+      signalEnvelopes: [
+        {
+          document: envelopeDocument,
+          summary: envelopeDocument.data.summary,
+          source: envelopeDocument.source,
+          subject: envelopeDocument.subject,
+          type: envelopeDocument.type,
+          fingerprint: envelopeDocument.data.fingerprint,
+          digest: `sha256:${'e'.repeat(64)}`,
+          location: '.continuity/signals/orders-retry.signal.json',
+        },
+      ],
+    }),
+  });
+  return withReadSession(ports, (session) => buildStudioSnapshot(session, SNAPSHOT_OPTIONS, ports));
+}
+
+/**
  * The record proposes all four of increment 32's acts at once (ADR-0055 D-D):
  * a committed project Procedure and Brief the ledger has not accepted, a Case
  * proposal the ledger has not opened beside one open Signal, and a rescan the

@@ -173,6 +173,7 @@ async function gather(ports: ApplicationPorts): Promise<StudioSnapshotInputs> {
       committedProcedures: await ports.artifacts.listProcedures(),
       committedBriefs: await ports.artifacts.listBriefs(),
       committedCaseProposals: await ports.artifacts.listCaseProposals(),
+      committedSignalEnvelopes: await ports.artifacts.listSignalEnvelopes(),
       profileRescan: await deriveProfileRescan(session, ports.scanner),
       acceptedProcedureKeys: [...state.acceptedProcedures.keys()],
       acceptedBriefKeys: [...state.acceptedBriefs.keys()],

@@ -151,8 +151,9 @@ const PORT_READS: Readonly<Record<string, readonly string[]>> = {
   definitions: ['loadProcedure', 'loadCheck', 'loadModelCatalog'],
   // The proposal derivations' two sources, added in increment 32 (ADR-0055
   // D-D clause 1). Both are readings: the artifacts port declares no write at
-  // all, and a scan writes nothing.
-  artifacts: ['listProcedures', 'listBriefs', 'listCaseProposals'],
+  // all, and a scan writes nothing. Increment 33 added the committed-envelope
+  // listing (ADR-0056 D-B), deliberately — a fourth reading on the same port.
+  artifacts: ['listProcedures', 'listBriefs', 'listCaseProposals', 'listSignalEnvelopes'],
   scanner: ['scan'],
 };
 

@@ -128,6 +128,66 @@ export function ArtifactDecisionForm({
 }
 
 /**
+ * Signal recording (ADR-0056 D-B): **no Decision is recorded** — capture is
+ * not judgment. The committed envelope is the act's whole input, so there is
+ * no choice within it and the control is offered plainly; it reads "Record
+ * this Signal" — the write it performs, never a judgment (rule 13, amended).
+ * The Signal enters validated, deduplicated by fingerprint, and with no
+ * authority, exactly as from the CLI.
+ */
+export function SignalRecordingForm({
+  action,
+  envelopeDigest,
+  csrfToken,
+  actor,
+  actorNote,
+  refusal,
+}: {
+  action: string;
+  /** The act's identity: the digest of the committed file's exact bytes. */
+  envelopeDigest: string;
+  csrfToken: string;
+  actor: string | undefined;
+  actorNote: string;
+  refusal: StudioSurfaceRefusal | undefined;
+}) {
+  const errorRef = useRefusalFocus(refusal);
+  const errorId = `refusal-${envelopeDigest.replaceAll(/[^a-zA-Z0-9-]/g, '-')}`;
+
+  return (
+    <form className="decide" method="post" action={action}>
+      <input type="hidden" name="csrf_token" value={csrfToken} />
+      <input type="hidden" name="envelope_digest" value={envelopeDigest} />
+
+      <h4>Record this envelope as a Signal</h4>
+      <p className="decide__what">
+        Recording submits the committed envelope above through the same validated ingress the CLI
+        uses, and records no Decision: capture is not judgment. The Signal enters validated,
+        deduplicated by fingerprint, and with no authority — it is an ask, it names no Case, and it
+        authorises nothing. It starts nothing, and it grants no permission to reach anything outside
+        this machine.
+      </p>
+
+      {refusal ? (
+        <p className="decide__error" id={errorId} ref={errorRef} tabIndex={-1} role="alert">
+          {refusal.message}
+        </p>
+      ) : null}
+
+      <p className="decide__target">
+        What is recorded: the envelope above, as a Signal, submitted as{' '}
+        <span className="mono">{actor ?? 'the actor this command was started with'}</span>.{' '}
+        {actorNote}
+      </p>
+
+      <button type="submit" className="decide__submit">
+        Record this Signal
+      </button>
+    </form>
+  );
+}
+
+/**
  * Case opening (ADR-0055 D-D): **no Decision is recorded** — opening is
  * authorship, not acceptance, and the opened Case immediately awaits its own
  * acceptance like every other. The Signal the Case answers is chosen from the

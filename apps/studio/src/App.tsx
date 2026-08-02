@@ -9,17 +9,19 @@ import { SignalsView } from './views/SignalsView';
 import { when } from './lib/format';
 
 /**
- * The whole page: one document, four views, and — in served mode — exactly one
- * control.
+ * The whole page: one document, four views, and — in served mode — the
+ * controls for exactly the acts the record proposes.
  *
- * **What this surface can do, and what it may never do** (ADR-0033 D-F). It can
- * record the Decision that accepts a Case the record already shows as awaiting
- * one. It may never start a Run, grant a permission to publish, accept a
- * Procedure, a Brief or a Profile, or record a Signal; where the record shows
- * one of those awaiting a person, the page prints the line and says why it is a
- * line rather than a control (rule 14). Invariant 2's line is held
- * **structurally**: the surface cannot invent an act, because the only thing it
- * can send is one a query derived, and a boundary guard keeps it that way.
+ * **What this surface can do, and what it may never do** (ADR-0033 D-F,
+ * ADR-0055 D-C, ADR-0056 D-B). It can record the Decision that accepts a
+ * Case, a Procedure, a Brief or a Profile the record already shows as
+ * awaiting one; it can open a Case from a committed proposal; and it can
+ * record a committed Signal envelope the ledger has not captured. It may
+ * never start a Run or grant a permission to publish; where the record shows
+ * one of those awaiting a person, the page prints the line and says why it is
+ * a line rather than a control (rule 14). Invariant 2's line is held
+ * **structurally**: the surface cannot invent an act, because the only thing
+ * it can send is one a query derived, and a boundary guard keeps it that way.
  *
  * Rule 10, amended, lives in the masthead: the page says what it is — a
  * snapshot, generated at a moment, from a number of events — **and which mode**
@@ -109,7 +111,12 @@ export default function App({
           reasons={snapshot.snapshot.decision_reasons}
         />
         <RunsView runs={snapshot.runs} actorNote={snapshot.snapshot.actor_note} />
-        <SignalsView signals={snapshot.signals} />
+        <SignalsView
+          signals={snapshot.signals}
+          proposals={snapshot.proposals}
+          actorNote={snapshot.snapshot.actor_note}
+          surface={surface}
+        />
         <ProjectView
           project={snapshot.project}
           proposals={snapshot.proposals}
@@ -141,10 +148,11 @@ export default function App({
           </p>
         )}
         <p>
-          A person who will not use a command line can accept every artefact and open every Case
-          from here. They still cannot start the work, and they cannot grant a publish: a Run is
-          begun at a terminal, and so is every permission to reach outside this machine. That is an
-          honest limit rather than an oversight.
+          A person who will not use a command line can record a committed ask as a Signal, accept
+          every artefact, and open every Case from here. They still cannot start the work, they
+          cannot grant a publish, and they cannot select a binding: a Run is begun at a terminal,
+          and so is every permission to reach outside this machine. That is an honest limit rather
+          than an oversight.
         </p>
       </footer>
     </div>

@@ -3,6 +3,7 @@ import {
   findForbiddenClaims,
   OPENING_CONTROL_LABEL,
   RECORDING_CONTROL_LABEL,
+  SIGNAL_CONTROL_LABEL,
   STUDIO_WORDING_RULES,
   type StudioSurface,
 } from '@continuity/contracts/runtime';
@@ -23,6 +24,7 @@ import {
   proposalsAwaitingSnapshot,
   resumableInterruptedRunSnapshot,
   resumedRunSnapshot,
+  signalEnvelopeAwaitingSnapshot,
   snapshotWithLedgerCounts,
   unconfirmedPublishSnapshot,
 } from './runtime-snapshots';
@@ -714,5 +716,62 @@ describe('increment 32 — the four proposal controls, under rules 13 and 14', (
     const { text } = renderPage(snapshot, SERVED);
     expect(findForbiddenClaims(text())).toEqual([]);
     expect(STUDIO_WORDING_RULES.length).toBe(18);
+  });
+});
+
+describe('increment 33 — the Signal-recording control, under rules 13 and 14', () => {
+  it('shows the committed envelope whole, in both modes (ADR-0056 D-B)', async () => {
+    const snapshot = await signalEnvelopeAwaitingSnapshot();
+    for (const surface of [FILE, SERVED]) {
+      const { text } = renderPage(snapshot, surface);
+      expect(text()).toContain('Committed Signal envelope awaiting recording');
+      expect(text()).toContain('The retry behaviour needs a verified Case.');
+      expect(text()).toContain('tiny-orders:test.regressed:retry');
+      expect(text()).toContain('.continuity/signals/orders-retry.signal.json');
+    }
+  });
+
+  it('offers no control in file mode: the proposal keeps its printed line', async () => {
+    const snapshot = await signalEnvelopeAwaitingSnapshot();
+    const { view, text } = renderPage(snapshot, FILE);
+
+    expect(view.container.querySelectorAll('form')).toHaveLength(0);
+    expect(view.container.querySelectorAll('button')).toHaveLength(0);
+    expect(text()).toContain('continuity signal submit .continuity/signals/');
+  });
+
+  it('offers the control plainly in served mode, reading exactly the signal label', async () => {
+    const snapshot = await signalEnvelopeAwaitingSnapshot();
+    const { view, text } = renderPage(snapshot, SERVED);
+
+    // The committed file is the act's whole input: there is no choice within
+    // the act, so the control exists plainly (rule 13, amended) — and it
+    // names the write it performs, which records no Decision.
+    const form = view.container.querySelector(
+      'form[action="/signal/recording"]',
+    ) as HTMLFormElement;
+    expect(form).not.toBeNull();
+    expect(form.getAttribute('method')).toBe('post');
+    const control = within(form).getByRole('button');
+    expect(control.textContent).toBe(SIGNAL_CONTROL_LABEL);
+    for (const forbidden of FORBIDDEN_CONTROL_LABELS) {
+      expect(control.textContent?.toLowerCase()).not.toBe(forbidden);
+    }
+    expect(text()).toContain('records no Decision');
+
+    // The page sends only the act's identity: the CSRF echo and the digest of
+    // the committed bytes. No text input, and no field that could carry a
+    // summary, a fingerprint, or any domain content.
+    expect(form.querySelectorAll('input[type="text"], textarea, select')).toHaveLength(0);
+    const hidden = [...form.querySelectorAll('input[type="hidden"]')].map((input) =>
+      input.getAttribute('name'),
+    );
+    expect(hidden.sort()).toEqual(['csrf_token', 'envelope_digest']);
+  });
+
+  it('makes none of rule 11’s forbidden claims on the page that proposes the recording', async () => {
+    const snapshot = await signalEnvelopeAwaitingSnapshot();
+    const { text } = renderPage(snapshot, SERVED);
+    expect(findForbiddenClaims(text())).toEqual([]);
   });
 });

@@ -14,6 +14,7 @@ import {
   readStudioCaseAct,
   readStudioProposals,
   readStudioSnapshot,
+  submitSignal,
   type ProjectProcedureValidator,
   type StudioSurfacePorts,
   type CommandEnvelope,
@@ -23,14 +24,16 @@ import {
 import { assembleStudioPage, SERVED_MODE_NOTE } from './studio-page.js';
 
 /**
- * The served surface (ADR-0033 D-C, D-D, D-G, D-H; ADR-0055 D-C, D-D).
+ * The served surface (ADR-0033 D-C, D-D, D-G, D-H; ADR-0055 D-C, D-D;
+ * ADR-0056 D-B).
  *
  * `continuity studio --serve` binds **127.0.0.1 on a random port**, serves the
- * page and the five acts the record may propose — the Case acceptance
- * increment 25 admitted, the three artefact acceptances, and Case opening —
- * and writes no file at all. It is a foreground process: it starts in a
- * terminal, prints what it is doing to that terminal, and ends when the person
- * ends it. Nothing detaches, nothing is installed, nothing survives it.
+ * page and the six acts the record may propose — the Case acceptance
+ * increment 25 admitted, the three artefact acceptances, Case opening, and
+ * the recording of a committed Signal envelope — and writes no file at all.
+ * It is a foreground process: it starts in a terminal, prints what it is
+ * doing to that terminal, and ends when the person ends it. Nothing detaches,
+ * nothing is installed, nothing survives it.
  *
  * **The claim this module may make, and may not exceed** (D-D): the machinery
  * below does not identify a person. The OS user boundary is still the security
@@ -58,14 +61,16 @@ import { assembleStudioPage, SERVED_MODE_NOTE } from './studio-page.js';
 export const STUDIO_SESSION_COOKIE = 'continuity_studio_session';
 
 /**
- * The seven exact routes, and there are no others (D-C, ADR-0055 D-D). No
- * version prefix: they have one client, shipping in the same binary, over a
- * transport that dies with the process. The trigger for versioning them is the
- * same one the snapshot DTO carries — a second client outside this repository.
+ * The eight exact routes, and there are no others (D-C, ADR-0055 D-D,
+ * ADR-0056 D-B). No version prefix: they have one client, shipping in the
+ * same binary, over a transport that dies with the process. The trigger for
+ * versioning them is the same one the snapshot DTO carries — a second client
+ * outside this repository.
  *
  * Case opening lives under `/case/`, not `/decision/`, because opening records
  * no Decision: it is authorship, and the opened Case awaits its own acceptance
- * like every other (ADR-0055 D-D).
+ * like every other (ADR-0055 D-D). Signal recording lives under `/signal/`
+ * for the same reason: capture is not judgment, and no Decision is recorded.
  */
 export const STUDIO_ROUTES = [
   'GET /?k=<token>',
@@ -75,6 +80,7 @@ export const STUDIO_ROUTES = [
   'POST /decision/brief-acceptance',
   'POST /decision/profile-acceptance',
   'POST /case/opening',
+  'POST /signal/recording',
 ] as const;
 
 export const ACCEPTANCE_ROUTE = '/decision/case-acceptance';
@@ -82,6 +88,7 @@ export const PROCEDURE_ACCEPTANCE_ROUTE = '/decision/procedure-acceptance';
 export const BRIEF_ACCEPTANCE_ROUTE = '/decision/brief-acceptance';
 export const PROFILE_ACCEPTANCE_ROUTE = '/decision/profile-acceptance';
 export const CASE_OPENING_ROUTE = '/case/opening';
+export const SIGNAL_RECORDING_ROUTE = '/signal/recording';
 
 /**
  * The exact fields each form posts — an allowlist per endpoint, never a list
@@ -106,6 +113,7 @@ export const BRIEF_ACCEPTANCE_FIELDS = [
 ] as const;
 export const PROFILE_ACCEPTANCE_FIELDS = ['csrf_token', 'proposal_digest', 'reason_code'] as const;
 export const CASE_OPENING_FIELDS = ['csrf_token', 'proposal_digest', 'signal_id'] as const;
+export const SIGNAL_RECORDING_FIELDS = ['csrf_token', 'envelope_digest'] as const;
 
 const FORM_CONTENT_TYPE = 'application/x-www-form-urlencoded';
 
@@ -135,7 +143,7 @@ export interface StudioServerSession {
    * field was `ApplicationPorts`, so the handler below could push a candidate
    * branch, start a Run or poll a tracker without importing anything — guard 16
    * held the import allowlist and nothing held the capability. What is here now
-   * is one composed read and the five acts the record may propose (ADR-0055
+   * is one composed read and the six acts the record may propose (ADR-0055
    * D-C); the publication capability is still `resolveTarget` alone.
    */
   readonly ports: StudioSurfacePorts;
@@ -370,7 +378,7 @@ export function createStudioHandler(options: StudioHandlerOptions): StudioHandle
    * The transport refusals every act inherits unchanged (ADR-0033 D-D,
    * ADR-0055 D-D): the session cookie, the exact `Origin`, `Sec-Fetch-Site`,
    * the single content type, the per-endpoint field allowlist, and the CSRF
-   * echo. One implementation, five endpoints, so a new act cannot arrive with
+   * echo. One implementation, six endpoints, so a new act cannot arrive with
    * a weaker door.
    */
   const actPreflight = (
@@ -834,6 +842,76 @@ export function createStudioHandler(options: StudioHandlerOptions): StudioHandle
     }
   };
 
+  /**
+   * Signal recording (ADR-0056 D-B): the ask lives in a committed envelope
+   * file, the record proposes it while its fingerprint is uncaptured, and the
+   * server loads the bytes behind the artifacts port and submits them through
+   * `submitSignal` — the same one ingress the CLI calls. **No Decision is
+   * recorded**: capture is not judgment, and the Signal enters validated,
+   * deduplicated, and with no authority, exactly as from the CLI.
+   */
+  const signalRecording = async (request: StudioRequest): Promise<StudioResponse> => {
+    const parsed = actPreflight(request, SIGNAL_RECORDING_FIELDS);
+    if (!parsed.ok) return parsed.response;
+    const envelopeDigest = parsed.fields['envelope_digest'] ?? '';
+
+    const session = options.openSession();
+    try {
+      // The freshly replayed ledger and the tree as it is now, before the lock
+      // (ADR-0055 D-D clause 3): the envelope must still be committed with the
+      // bytes the page showed, and its fingerprint must still be uncaptured.
+      const proposals = await readStudioProposals(session.ports);
+      const proposal = proposals.signals.find((entry) => entry.digest === envelopeDigest);
+      const artifact = (await session.ports.artifacts.listSignalEnvelopes()).find(
+        (entry) => entry.digest === envelopeDigest,
+      );
+      if (!proposal || !artifact) {
+        // A committed envelope that no longer proposes is one whose ask the
+        // ledger already captured — the derivation invents no work for a
+        // recorded ask, and the refusal says so in the product's own terms.
+        if (artifact) {
+          return refusalPage(
+            { proposalRef: envelopeDigest },
+            'The ask this envelope carries is already recorded: deduplication is by ' +
+              'fingerprint, its fingerprint is already in the ledger, and the same ask ' +
+              'observed again is one ask. No new Signal was recorded.',
+          );
+        }
+        return refusalPage(
+          { proposalRef: envelopeDigest },
+          'No committed Signal envelope matches what this page proposed — it may have been ' +
+            'edited, recorded, or removed — so nothing was recorded. This surface can only ' +
+            'act on what the record itself proposes.',
+        );
+      }
+
+      const submitted = await submitSignal(session.ports, session.envelope, {
+        envelope: artifact.document,
+      });
+      if (submitted.outcome === 'deduplicated') {
+        // The race between the reading above and the writer lock, made benign
+        // by the ingress's own deduplication: the record noted the same ask
+        // observed again, and no second Signal exists.
+        return refusalPage(
+          { proposalRef: envelopeDigest },
+          `By the moment it was read under the writer lock, the same ask was already recorded ` +
+            `as ${submitted.duplicateOfSignalId}; no new Signal was added.`,
+        );
+      }
+      options.print(
+        `Recorded Signal ${submitted.signal.signalId} (${submitted.signal.type}) from ` +
+          `${artifact.location}. No Decision was recorded: a Signal is an ask, it carries no ` +
+          'mutation authority, and it names no Case. No effect outside this machine was ' +
+          'authorised, and none can be from here.',
+      );
+      return redirect();
+    } catch (error) {
+      return domainRefusal(error, { proposalRef: envelopeDigest });
+    } finally {
+      await session.shutdown();
+    }
+  };
+
   /** Where a refusal belongs on the page: beside the Case or the proposal it refused. */
   interface RefusalTarget {
     readonly caseId?: string;
@@ -881,7 +959,7 @@ export function createStudioHandler(options: StudioHandlerOptions): StudioHandle
       // is never joined to anything, never resolved, and never opened.
       if (!request.url.startsWith('/') || request.url.startsWith('//')) {
         return refuse(404, 'There is nothing at that address', [
-          'This server has seven addresses and no others.',
+          'This server has eight addresses and no others.',
         ]);
       }
       const url = new URL(request.url, origin);
@@ -935,11 +1013,12 @@ export function createStudioHandler(options: StudioHandlerOptions): StudioHandle
         if (url.pathname === BRIEF_ACCEPTANCE_ROUTE) return briefAcceptance(request);
         if (url.pathname === PROFILE_ACCEPTANCE_ROUTE) return profileAcceptance(request);
         if (url.pathname === CASE_OPENING_ROUTE) return caseOpening(request);
+        if (url.pathname === SIGNAL_RECORDING_ROUTE) return signalRecording(request);
       }
 
       return refuse(404, 'There is nothing at that address', [
-        'This server has seven addresses and no others: the bootstrap link the command printed, ' +
-          'the page itself, and the five acts it can record.',
+        'This server has eight addresses and no others: the bootstrap link the command printed, ' +
+          'the page itself, and the six acts it can record.',
         'It serves no files and no directories, and no part of a request is ever read as a path ' +
           'on this machine.',
       ]);

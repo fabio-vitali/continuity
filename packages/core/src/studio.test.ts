@@ -36,6 +36,7 @@ import type {
   CommittedBriefArtifact,
   CommittedCaseProposalArtifact,
   CommittedProcedureArtifact,
+  CommittedSignalEnvelopeArtifact,
 } from './ports.js';
 import {
   createTestPorts,
@@ -139,6 +140,7 @@ async function gather(ports: ApplicationPorts): Promise<StudioSnapshotInputs> {
       committedProcedures: await ports.artifacts.listProcedures(),
       committedBriefs: await ports.artifacts.listBriefs(),
       committedCaseProposals: await ports.artifacts.listCaseProposals(),
+      committedSignalEnvelopes: await ports.artifacts.listSignalEnvelopes(),
       profileRescan: await deriveProfileRescan(session, ports.scanner),
       acceptedProcedureKeys: [...state.acceptedProcedures.keys()],
       acceptedBriefKeys: [...state.acceptedBriefs.keys()],
@@ -611,6 +613,33 @@ const COMMITTED_CASE_PROPOSAL: CommittedCaseProposalArtifact = {
 const snapshotOf = (ports: ApplicationPorts) =>
   withReadSession(ports, (session) => buildStudioSnapshot(session, OPTIONS, ports));
 
+/**
+ * A committed Signal envelope (ADR-0056 D-B): the exact shape `continuity
+ * signal submit <file>` reads, under `.continuity/signals/`, with a
+ * fingerprint of its own so the walked project's Signal does not capture it.
+ */
+const SIGNAL_ENVELOPE_DOCUMENT = {
+  ...SIGNAL_ENVELOPE,
+  id: 'SIG-3301',
+  subject: 'orders retry',
+  data: {
+    ...SIGNAL_ENVELOPE.data,
+    summary: 'The retry behaviour needs a verified Case.',
+    fingerprint: 'tiny-orders:test.regressed:retry',
+  },
+};
+
+const COMMITTED_SIGNAL_ENVELOPE: CommittedSignalEnvelopeArtifact = {
+  document: SIGNAL_ENVELOPE_DOCUMENT,
+  summary: SIGNAL_ENVELOPE_DOCUMENT.data.summary,
+  source: SIGNAL_ENVELOPE_DOCUMENT.source,
+  subject: SIGNAL_ENVELOPE_DOCUMENT.subject,
+  type: SIGNAL_ENVELOPE_DOCUMENT.type,
+  fingerprint: SIGNAL_ENVELOPE_DOCUMENT.data.fingerprint,
+  digest: `sha256:${'e'.repeat(64)}`,
+  location: '.continuity/signals/orders-retry.signal.json',
+};
+
 describe('increment 32: the record proposes, and stops proposing what the ledger holds', () => {
   it('proposes accepting a committed Procedure the ledger has not accepted, and stops once it has', async () => {
     const { ports } = await walkedProject({
@@ -768,5 +797,66 @@ describe('increment 32: the record proposes, and stops proposing what the ledger
     });
     expect(snapshot.proposals.cases[0]?.next_command.command).toContain('<signal-id>');
     expect(snapshot.proposals.cases[0]?.next_command.note).toContain('template');
+  });
+});
+
+describe('increment 33: the record proposes recording a committed Signal envelope', () => {
+  it('proposes a committed envelope whose fingerprint is uncaptured, and stops once it is recorded', async () => {
+    const { ports } = await walkedProject({
+      artifacts: new StubArtifacts({ signalEnvelopes: [COMMITTED_SIGNAL_ENVELOPE] }),
+    });
+
+    const before = await snapshotOf(ports);
+    expect(before.proposals.signals).toHaveLength(1);
+    // The envelope travels whole: summary, source, subject, type and
+    // fingerprint are on the payload, so they are on the screen when the
+    // choice is made (ADR-0056 D-B).
+    expect(before.proposals.signals[0]).toMatchObject({
+      digest: COMMITTED_SIGNAL_ENVELOPE.digest,
+      location: COMMITTED_SIGNAL_ENVELOPE.location,
+      summary: COMMITTED_SIGNAL_ENVELOPE.summary,
+      source: COMMITTED_SIGNAL_ENVELOPE.source,
+      subject: COMMITTED_SIGNAL_ENVELOPE.subject,
+      type: COMMITTED_SIGNAL_ENVELOPE.type,
+      fingerprint: COMMITTED_SIGNAL_ENVELOPE.fingerprint,
+    });
+    expect(before.proposals.signals[0]?.next_command).toMatchObject({
+      act: 'signal-recording',
+      complete: true,
+      command: `continuity signal submit ${COMMITTED_SIGNAL_ENVELOPE.location}`,
+    });
+    // Recording a Signal records no Decision, and the note says so.
+    expect(before.proposals.signals[0]?.next_command.note).toContain('records no Decision');
+
+    const submitted = await submitSignal(ports, TEST_ENVELOPE, {
+      envelope: COMMITTED_SIGNAL_ENVELOPE.document,
+    });
+    expect(submitted.outcome).toBe('accepted');
+
+    const after = await snapshotOf(ports);
+    expect(after.proposals.signals).toEqual([]);
+    // The count moved with the derivation, because it is the same derivation —
+    // and the recorded Signal is now an open Signal, which proposes nothing by
+    // itself, so the count falls by exactly the envelope's own line.
+    expect(before.snapshot.awaiting_count).toBe(after.snapshot.awaiting_count + 1);
+  });
+
+  it('does not propose an envelope whose fingerprint the ledger already captured', async () => {
+    // The walked project's own Signal carries SIGNAL_ENVELOPE's fingerprint,
+    // so a committed envelope with the same fingerprint is the same ask,
+    // already recorded — deduplication is by fingerprint, and the derivation
+    // invents no work.
+    const alreadyCaptured: CommittedSignalEnvelopeArtifact = {
+      ...COMMITTED_SIGNAL_ENVELOPE,
+      document: SIGNAL_ENVELOPE,
+      fingerprint: SIGNAL_ENVELOPE.data.fingerprint,
+      digest: `sha256:${'f'.repeat(64)}`,
+      location: '.continuity/signals/orders-outbox.signal.json',
+    };
+    const { ports } = await walkedProject({
+      artifacts: new StubArtifacts({ signalEnvelopes: [alreadyCaptured] }),
+    });
+
+    expect((await snapshotOf(ports)).proposals.signals).toEqual([]);
   });
 });

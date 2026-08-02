@@ -427,6 +427,25 @@ export interface CommittedCaseProposalArtifact {
 }
 
 /**
+ * A committed Signal envelope, as `continuity signal submit <file>` would read
+ * it (ADR-0056 D-B): a person-authored ask in the project's own tree, in the
+ * exact shape `signal.schema.json` defines. `document` is the parsed file
+ * exactly as the ingress would receive it; the named fields are what a surface
+ * shows whole before the choice is made.
+ */
+export interface CommittedSignalEnvelopeArtifact {
+  readonly document: unknown;
+  readonly summary: string;
+  readonly source: string;
+  readonly subject: string;
+  readonly type: string;
+  readonly fingerprint: string;
+  /** Digest of the file's bytes: the identity a surface echoes, never a path. */
+  readonly digest: string;
+  readonly location: string;
+}
+
+/**
  * The reviewed artefacts a person has committed in the project's own tree
  * (ADR-0055 D-D clause 1). **Reading these grants nothing**: a committed file
  * has no authority by presence, and this port exists so the record can
@@ -444,6 +463,13 @@ export interface ProjectArtifactSourcePort {
   listProcedures(): Promise<readonly CommittedProcedureArtifact[]>;
   listBriefs(): Promise<readonly CommittedBriefArtifact[]>;
   listCaseProposals(): Promise<readonly CommittedCaseProposalArtifact[]>;
+  /**
+   * The committed Signal envelopes (ADR-0056 D-B). An envelope that fails
+   * schema validation is not listed — a proposal to perform an act that must
+   * refuse is not a proposal — and whether its fingerprint is already
+   * captured is the record's question, answered by the derivation, not here.
+   */
+  listSignalEnvelopes(): Promise<readonly CommittedSignalEnvelopeArtifact[]>;
 }
 
 /**

@@ -23,17 +23,22 @@
  * each surface writes its own opening and its own closing, because one is read
  * in a browser and the other in a terminal. Until increment 32 it also named
  * the three artefact acceptances; the owner's selection of 2026-08-01 fired
- * their trigger, and they moved to the other half (ADR-0055 D-C).
+ * their trigger, and they moved to the other half (ADR-0055 D-C). Until
+ * increment 33 it also said "cannot record a Signal"; the structural admission
+ * — the ask lives in a committed envelope file, and the page constructs no
+ * part of it — moved that act to the other half too (ADR-0056 D-B).
  */
 export const SERVED_SURFACE_CANNOT =
-  'cannot start a Run, cannot authorise an effect outside this machine, and cannot record a ' +
-  'Signal';
+  'cannot start a Run and cannot authorise an effect outside this machine';
 
 /**
  * What it **can** record. Held beside the refusals so that a surface cannot
  * state one half without the other. Opening a Case records no Decision —
- * opening is authorship, and the opened Case awaits its own acceptance.
+ * opening is authorship, and the opened Case awaits its own acceptance — and
+ * recording a committed Signal envelope records none either: capture is not
+ * judgment, and the Signal enters with no authority.
  */
 export const SERVED_SURFACE_CAN =
-  'the Decision that accepts a Case, a Procedure, a Brief or a Profile you have read, and the ' +
-  'opening of a Case from a committed proposal';
+  'the Decision that accepts a Case, a Procedure, a Brief or a Profile you have read, the ' +
+  'opening of a Case from a committed proposal, and the recording of a committed Signal ' +
+  'envelope the ledger has not captured';

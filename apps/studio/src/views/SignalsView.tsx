@@ -1,5 +1,7 @@
-import type { StudioSignal } from '@continuity/contracts/runtime';
+import type { StudioProposals, StudioSignal, StudioSurface } from '@continuity/contracts/runtime';
 
+import { CommandLine } from '../components/CommandLine';
+import { SignalRecordingForm } from '../components/ProposalForms';
 import {
   Chip,
   Empty,
@@ -20,8 +22,24 @@ import { plural, when } from '../lib/format';
  * accepted scope. A tracker item's identity is its immutable node id; its title
  * is what was **observed** at the moment it was read, and the tracker owns the
  * current text. What a person agreed to is on the Case, not here.
+ *
+ * Since increment 33 this view also shows the committed Signal envelopes the
+ * record proposes recording (ADR-0056 D-B): person-authored asks in the
+ * project's own tree, whose fingerprints the ledger has not captured. The
+ * envelope is shown whole, and in served mode the control reads "Record this
+ * Signal" — the write it performs, which records no Decision (rule 13).
  */
-export function SignalsView({ signals }: { signals: readonly StudioSignal[] }) {
+export function SignalsView({
+  signals,
+  proposals,
+  actorNote,
+  surface,
+}: {
+  signals: readonly StudioSignal[];
+  proposals: StudioProposals;
+  actorNote: string;
+  surface: StudioSurface;
+}) {
   return (
     <section className="view" id="signals" aria-labelledby="signals-heading">
       <header className="view__head">
@@ -91,6 +109,54 @@ export function SignalsView({ signals }: { signals: readonly StudioSignal[] }) {
           </Panel>
         ))
       )}
+
+      {proposals.signals.map((proposal) => (
+        <Panel key={proposal.digest} as="article">
+          <div className="panel__head">
+            <h3>Committed Signal envelope awaiting recording</h3>
+            <span className="chips">
+              <StateChip label="type" value={proposal.type} />
+              <Chip tone="warning">awaits a person</Chip>
+              <Register of="derived" />
+            </span>
+          </div>
+          <KeyValues>
+            <KeyValue label="Summary">{proposal.summary}</KeyValue>
+            <KeyValue label="Source" mono>
+              {proposal.source || '—'}
+            </KeyValue>
+            <KeyValue label="Subject">{proposal.subject || '—'}</KeyValue>
+            <KeyValue label="Fingerprint" mono>
+              {proposal.fingerprint}
+            </KeyValue>
+            <KeyValue label="Committed at" mono>
+              {proposal.location}
+            </KeyValue>
+          </KeyValues>
+          <Note>
+            A person committed this envelope in the project’s own tree, and its fingerprint is not
+            in the ledger. Recording it records no Decision: the Signal enters validated,
+            deduplicated, and with no authority.
+          </Note>
+          {surface.mode === 'served' &&
+          surface.csrf_token !== undefined &&
+          proposal.next_command.complete &&
+          proposal.next_command.act === 'signal-recording' ? (
+            <SignalRecordingForm
+              action="/signal/recording"
+              envelopeDigest={proposal.digest}
+              csrfToken={surface.csrf_token}
+              actor={surface.actor}
+              actorNote={actorNote}
+              refusal={
+                surface.refusal?.proposal_ref === proposal.digest ? surface.refusal : undefined
+              }
+            />
+          ) : (
+            <CommandLine next={proposal.next_command} />
+          )}
+        </Panel>
+      ))}
     </section>
   );
 }

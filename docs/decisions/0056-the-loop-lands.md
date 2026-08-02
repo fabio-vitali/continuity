@@ -227,6 +227,37 @@ demonstrated; no report may present it as exercised** — and when the owner
 merges this pull request, nothing in the product observes it; entry 19's
 trigger stays unfired.
 
+## Mechanical deviations (implementation session, 2026-08-02)
+
+Recorded per the operating contract. Each is mechanical; none is a
+design-level change.
+
+1. **Guard 16's allowlist gained `submitSignal` alone, not "and the
+   listing".** The committed-envelope listing reaches the served module
+   behind the artifacts port it already holds (`session.ports.artifacts`),
+   so there is no listing import for the allowlist to name. The guard was
+   shown biting on the real tree before the entry was trusted — with the
+   entry removed, `pnpm guards` reported
+   `studio-server.ts imports submitSignal from @continuity/core` — and the
+   guards file was restored byte-identical (sha256 `7ff60742…` before and
+   after).
+2. **The `C04` port-surface proof's read allowlist gained
+   `artifacts.listSignalEnvelopes`, deliberately** — a fourth reading on the
+   same port, the same amendment class as ADR-0055 deviation 7. The proof's
+   write clauses are untouched.
+3. **Rule 13 was amended in place**, exactly as D-H anticipated: its subject
+   was always the control labels, and it now names the second control that
+   records no Decision — "Record this Signal" — with the amendment's reason
+   inside the rule. It also states the consequence D-B implies: an act with
+   no choice within it offers its control plainly, because the committed
+   file is the act's whole input. Count stays eighteen.
+4. **The Signal-recording form carries no reason radio and no choice**, so
+   the component-test snapshot for it is its own
+   (`signalEnvelopeAwaitingSnapshot`) rather than an extension of the
+   four-act snapshot, whose assertions "no control exists until the choice
+   is made" are true of acts that carry a choice and would be false of one
+   that carries none.
+
 ## D-K. What this increment does not prove, said every time
 
 The carried ~394 commits are counted, never verified — the readout says so in

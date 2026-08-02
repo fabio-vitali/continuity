@@ -249,11 +249,14 @@ function pollStructurallyHoldsProfileAcceptPorts(ports: PollSurface): void {
 /**
  * **The served surface's allowlist, judged the same way** (ADR-0049 D-H).
  *
- * `StudioSurfacePorts` is one composed read and the five acts the record may
- * propose (ADR-0055 D-C), so a Run, a poll and a publication are refused by
- * capability. What the type does **not** refuse is a command that needs only
- * the ports the surface legitimately holds — recording a Signal needs a write
- * session and nothing else — and that stays guard 16's allowlist's own work.
+ * `StudioSurfacePorts` is one composed read and the six acts the record may
+ * propose (ADR-0055 D-C, ADR-0056 D-B), so a Run, a poll and a publication
+ * are refused by capability. What the type does **not** refuse is a command
+ * that needs only the ports the surface legitimately holds — recording a
+ * Signal needs a write session and nothing else, which is why its admission
+ * in increment 33 changed no type — and that stays guard 16's allowlist's
+ * own work: the allowlist is what admitted `submitSignal`, and it is what
+ * refuses the next command of that shape.
  */
 type ServedSurface = StudioSurfacePorts;
 

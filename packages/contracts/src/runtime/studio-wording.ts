@@ -149,18 +149,22 @@ export const STUDIO_WORDING_RULES: readonly StudioWordingRule[] = [
     id: 13,
     title: 'A control names the act it records, never the judgment it represents',
     rule:
-      'Every control that records a Decision reads "Record this Decision"; the one control that ' +
-      'records no Decision — Case opening, which is authorship and not acceptance — reads "Open ' +
-      'this Case", naming the write it performs. No control may read "Approve", "Accept", "OK", ' +
+      'Every control that records a Decision reads "Record this Decision"; the two controls ' +
+      'that record no Decision read the write each performs — Case opening, which is authorship ' +
+      'and not acceptance, reads "Open this Case", and Signal recording, which is capture and ' +
+      'not judgment, reads "Record this Signal". No control may read "Approve", "Accept", "OK", ' +
       '"Confirm", "Ship", "Looks good", "Done", or any other word that names a feeling rather ' +
       'than a write. The choice within the act — the reason code, or the Signal a Case answers — ' +
       'is made with no default and no pre-selection, the control does not exist until it is ' +
       'made, and the target is shown whole on the screen when it is: a Case’s conditions, a ' +
-      'Procedure’s steps, a Brief’s text, a Profile proposal’s facts and diff. A badge is a ' +
-      'claim compressed until its qualifications are gone; a control is compressed harder ' +
+      'Procedure’s steps, a Brief’s text, a Profile proposal’s facts and diff, a Signal ' +
+      'envelope’s summary, source and subject. An act with no choice within it — Signal ' +
+      'recording, whose whole input is the committed file — offers its control plainly. A badge ' +
+      'is a claim compressed until its qualifications are gone; a control is compressed harder ' +
       'still, because it is a claim a person is about to act on. (Amended in increment 32, when ' +
-      'the acts the record proposes grew from one to five: the rule’s subject was always the ' +
-      'labels, and the labels held.)',
+      'the acts the record proposes grew from one to five, and in increment 33, when Signal ' +
+      'recording entered as the second control that records no Decision: the rule’s subject was ' +
+      'always the labels, and the labels held.)',
   },
   {
     id: 14,
@@ -354,12 +358,20 @@ export const FORBIDDEN_CLAIMS: readonly ForbiddenClaim[] = [
 export const RECORDING_CONTROL_LABEL = 'Record this Decision';
 
 /**
- * The one control that records no Decision (ADR-0055 D-D): opening a Case is
+ * The first control that records no Decision (ADR-0055 D-D): opening a Case is
  * authorship, not acceptance, so a control reading "Record this Decision"
  * would claim a write that does not happen. It names the act it performs — a
  * write, not a feeling — and the opened Case awaits its own acceptance.
  */
 export const OPENING_CONTROL_LABEL = 'Open this Case';
+
+/**
+ * The second control that records no Decision (ADR-0056 D-B): recording a
+ * committed Signal envelope is capture, not judgment. The label names the
+ * write it performs, and the Signal enters validated, deduplicated, and with
+ * no authority.
+ */
+export const SIGNAL_CONTROL_LABEL = 'Record this Signal';
 
 export const FORBIDDEN_CONTROL_LABELS: readonly string[] = [
   'approve',

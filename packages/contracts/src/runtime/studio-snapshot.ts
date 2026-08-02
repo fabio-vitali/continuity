@@ -239,19 +239,22 @@ export interface StudioNextCommand {
 }
 
 /**
- * The acts a surface with controls may perform (ADR-0055 D-C). Increment 25
- * admitted one; increment 32 admits four more on the owner's recorded decision
- * of 2026-08-01 — the three artefact acceptances, whose cut trigger was fired
- * by that selection, and Case opening, which was never cut with one. What is
- * still not here keeps its own trigger: a Run start, a publish grant, a
- * Signal, and live updates of any kind.
+ * The acts a surface with controls may perform (ADR-0055 D-C, ADR-0056 D-B).
+ * Increment 25 admitted one; increment 32 admitted four more on the owner's
+ * recorded decision of 2026-08-01 — the three artefact acceptances, whose cut
+ * trigger was fired by that selection, and Case opening, which was never cut
+ * with one. Increment 33 admits Signal recording structurally: the ask lives
+ * in a committed envelope file, and the page sends only the act's identity.
+ * What is still not here keeps its own trigger: a Run start, a publish grant,
+ * and live updates of any kind.
  */
 export type StudioActKind =
   | 'case-acceptance'
   | 'procedure-acceptance'
   | 'brief-acceptance'
   | 'profile-acceptance'
-  | 'case-opening';
+  | 'case-opening'
+  | 'signal-recording';
 
 export interface StudioDecision {
   readonly decision_id: string;
@@ -496,6 +499,13 @@ export interface StudioProposals {
   readonly profile: StudioProfileProposal | null;
   readonly cases: readonly StudioCaseProposal[];
   /**
+   * Committed Signal envelopes whose fingerprint the replayed ledger has not
+   * captured (ADR-0056 D-B). Recording one records no Decision — capture is
+   * not judgment — and the Signal enters validated, deduplicated, and with no
+   * authority, exactly as from the CLI.
+   */
+  readonly signals: readonly StudioSignalEnvelopeProposal[];
+  /**
    * The record's own open Signals — recorded, and not yet named by any Case.
    * A Case opening chooses the Signal it answers from this list and never
    * types one (ADR-0055 D-D clause 2).
@@ -564,6 +574,24 @@ export interface StudioCaseProposal {
   readonly title: string;
   readonly intended_outcome: string;
   readonly completion_conditions: readonly StudioCompletionCondition[];
+  readonly next_command: StudioNextCommand;
+}
+
+/**
+ * A committed Signal envelope the ledger has not captured (ADR-0056 D-B), the
+ * envelope shown whole — summary, source, subject, type, fingerprint —
+ * because the target must be on the screen when the choice is made. The page
+ * sends only the act's identity: the digest of the file's exact bytes.
+ */
+export interface StudioSignalEnvelopeProposal {
+  /** Digest of the file's exact bytes: the identity an act echoes, never a path. */
+  readonly digest: string;
+  readonly location: string;
+  readonly summary: string;
+  readonly source: string;
+  readonly subject: string;
+  readonly type: string;
+  readonly fingerprint: string;
   readonly next_command: StudioNextCommand;
 }
 

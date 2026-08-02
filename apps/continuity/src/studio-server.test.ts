@@ -22,6 +22,8 @@ import {
   PROCEDURE_ACCEPTANCE_ROUTE,
   PROFILE_ACCEPTANCE_FIELDS,
   PROFILE_ACCEPTANCE_ROUTE,
+  SIGNAL_RECORDING_FIELDS,
+  SIGNAL_RECORDING_ROUTE,
   startStudioServer,
   STUDIO_ROUTES,
   STUDIO_SESSION_COOKIE,
@@ -425,18 +427,22 @@ describe('the served surface: what it serves', () => {
     expect(JSON.stringify(snapshotOf(response))).not.toContain(CSRF);
   });
 
-  it('has exactly seven routes, and everything else is 404', async () => {
+  it('has exactly eight routes, and everything else is 404', async () => {
     const handler = handlerFor();
 
-    expect(STUDIO_ROUTES).toHaveLength(7);
+    expect(STUDIO_ROUTES).toHaveLength(8);
     for (const path of ['/runs', '/index.html', '/assets/app.js', '/decision', '/favicon.ico']) {
       expect((await handler.handle(get(path))).status).toBe(404);
     }
     expect((await handler.handle(get(ACCEPTANCE_ROUTE))).status).toBe(404);
     // A Run start has no route, and no route can grow one by accident: the act
-    // stays at a terminal, with its own trigger (ADR-0055 D-C).
+    // stays at a terminal, with its own trigger (ADR-0055 D-C). Signal
+    // recording lives at its one route and nowhere under `/decision/`,
+    // because recording a Signal records no Decision (ADR-0056 D-B).
     expect((await handler.handle(acceptance({ url: '/decision/run-start' }))).status).toBe(404);
-    expect((await handler.handle(acceptance({ url: '/decision/signal' }))).status).toBe(404);
+    expect((await handler.handle(acceptance({ url: '/decision/signal-recording' }))).status).toBe(
+      404,
+    );
     expect((await handler.handle(acceptance({ url: '/case/run' }))).status).toBe(404);
   });
 
@@ -691,6 +697,7 @@ describe('the one act: what it records', () => {
       'reason_code',
     ]);
     expect([...CASE_OPENING_FIELDS]).toEqual(['csrf_token', 'proposal_digest', 'signal_id']);
+    expect([...SIGNAL_RECORDING_FIELDS]).toEqual(['csrf_token', 'envelope_digest']);
     // No endpoint has a parameter that could grant a publish, name an actor,
     // or carry domain content: the allowlists are the whole write surface.
     const every = [
@@ -699,12 +706,15 @@ describe('the one act: what it records', () => {
       ...BRIEF_ACCEPTANCE_FIELDS,
       ...PROFILE_ACCEPTANCE_FIELDS,
       ...CASE_OPENING_FIELDS,
+      ...SIGNAL_RECORDING_FIELDS,
     ];
     for (const field of every) {
       expect(field).not.toContain('publish');
       expect(field).not.toContain('actor');
       expect(field).not.toContain('title');
       expect(field).not.toContain('outcome');
+      expect(field).not.toContain('summary');
+      expect(field).not.toContain('fingerprint');
     }
   });
 });
@@ -1129,6 +1139,7 @@ describe('the four acts increment 32 admits', () => {
     readonly briefs: readonly Record<string, unknown>[];
     readonly profile: Record<string, unknown> | null;
     readonly cases: readonly Record<string, unknown>[];
+    readonly signals: readonly Record<string, unknown>[];
     readonly open_signals: readonly Record<string, unknown>[];
   }
 
@@ -1475,6 +1486,265 @@ describe('the four acts increment 32 admits', () => {
     expect(await ledger()).toBe(before);
   });
 
+  describe('the act increment 33 admits: Signal recording (ADR-0056 D-B)', () => {
+    const SIGNAL_FILE = 'orders-retry.signal.json';
+    const THIRD_ENVELOPE = {
+      ...ENVELOPE,
+      id: 'SIG-3301',
+      subject: 'orders retry timing',
+      data: {
+        ...ENVELOPE.data,
+        summary: 'The retry timing behaviour needs a verified Case.',
+        fingerprint: 'tiny-orders:test.regressed:retry-timing',
+      },
+    };
+
+    async function commitSignalEnvelope(
+      document: unknown = THIRD_ENVELOPE,
+      at: string = root,
+    ): Promise<void> {
+      await mkdir(join(at, '.continuity', 'signals'), { recursive: true });
+      await writeFile(
+        join(at, '.continuity', 'signals', SIGNAL_FILE),
+        `${JSON.stringify(document, null, 2)}\n`,
+        'utf8',
+      );
+    }
+
+    it('records a committed envelope the page proposed through the one ingress, and records no Decision', async () => {
+      await commitSignalEnvelope();
+      const handler = handlerFor();
+
+      const before = await servedProposals(handler);
+      expect(before.signals).toHaveLength(1);
+      const proposal = before.signals[0] as {
+        digest: string;
+        summary: string;
+        fingerprint: string;
+        next_command: { act: string; complete: boolean };
+      };
+      // The envelope travels whole, so it is on the screen when the choice is
+      // made — and the line is complete, because the file is the whole input.
+      expect(proposal.summary).toBe(THIRD_ENVELOPE.data.summary);
+      expect(proposal.fingerprint).toBe(THIRD_ENVELOPE.data.fingerprint);
+      expect(proposal.next_command).toMatchObject({ act: 'signal-recording', complete: true });
+
+      const ledgerBefore = await ledger();
+      const response = await handler.handle(
+        post(SIGNAL_RECORDING_ROUTE, { envelope_digest: proposal.digest }),
+      );
+
+      expect(response.status).toBe(303);
+      const after = await ledger();
+      expect(after.startsWith(ledgerBefore)).toBe(true);
+      const recorded = after.slice(ledgerBefore.length);
+      expect(recorded).toContain('"signal.captured"');
+      expect(recorded).toContain(THIRD_ENVELOPE.data.fingerprint);
+      // Recording a Signal records no Decision: capture is not judgment
+      // (invariant 3), and the Signal enters with no authority.
+      expect(recorded).not.toContain('"decision.recorded"');
+      expect(recorded).toContain('"mutation_authority":false');
+      expect(printed.join('\n')).toContain('Recorded Signal');
+      expect(printed.join('\n')).toContain('No Decision was recorded');
+
+      // The receipt is the record: the recorded ask stops being proposed, and
+      // the Signal is now one of the record's own open Signals.
+      const now = await servedProposals(handler);
+      expect(now.signals).toEqual([]);
+      expect(now.open_signals.map((signal) => signal['summary'])).toContain(
+        THIRD_ENVELOPE.data.summary,
+      );
+    });
+
+    it('refuses an ask that is already recorded, over a ledger unmoved by a byte', async () => {
+      await commitSignalEnvelope();
+      const handler = handlerFor();
+      const proposal = (await servedProposals(handler)).signals[0] as { digest: string };
+      expect(
+        (await handler.handle(post(SIGNAL_RECORDING_ROUTE, { envelope_digest: proposal.digest })))
+          .status,
+      ).toBe(303);
+      const before = await ledger();
+
+      const again = await handler.handle(
+        post(SIGNAL_RECORDING_ROUTE, { envelope_digest: proposal.digest }),
+      );
+
+      expect(again.status).toBe(200);
+      const refusal = surfaceOf(again)['refusal'] as Record<string, unknown>;
+      expect(String(refusal['message'])).toContain('already recorded');
+      expect(await ledger()).toBe(before);
+    });
+
+    it('refuses an envelope whose committed bytes moved after the page was served', async () => {
+      await commitSignalEnvelope();
+      const handler = handlerFor();
+      const proposal = (await servedProposals(handler)).signals[0] as { digest: string };
+      // The consumer edits the file between the page and the post.
+      await commitSignalEnvelope({
+        ...THIRD_ENVELOPE,
+        data: { ...THIRD_ENVELOPE.data, summary: 'The retry timing ask, reworded.' },
+      });
+      const before = await ledger();
+
+      const response = await handler.handle(
+        post(SIGNAL_RECORDING_ROUTE, { envelope_digest: proposal.digest }),
+      );
+
+      expect(response.status).toBe(200);
+      expect(
+        String((surfaceOf(response)['refusal'] as Record<string, unknown>)['message']),
+      ).toContain('No committed Signal envelope matches');
+      expect(await ledger()).toBe(before);
+    });
+
+    it('refuses an unknown envelope digest, so a request can never name a path', async () => {
+      await commitSignalEnvelope();
+      const handler = handlerFor();
+      const before = await ledger();
+
+      const response = await handler.handle(
+        post(SIGNAL_RECORDING_ROUTE, { envelope_digest: '../../etc/passwd' }),
+      );
+
+      expect(response.status).toBe(200);
+      expect(
+        String((surfaceOf(response)['refusal'] as Record<string, unknown>)['message']),
+      ).toContain('No committed Signal envelope matches');
+      expect(await ledger()).toBe(before);
+    });
+
+    it('proposes nothing for an envelope that fails schema validation', async () => {
+      await commitSignalEnvelope({ specversion: '1.0', id: 'SIG-BAD', data: {} });
+      const handler = handlerFor();
+
+      expect((await servedProposals(handler)).signals).toEqual([]);
+    });
+
+    it('records byte-identical transitions for the same envelope, CLI and served', async () => {
+      // The CLI records the same committed file in a twin project with the
+      // same key and clock; the transition each surface appends is compared
+      // byte for byte (ADR-0033 D-H, extended to the fifth act).
+      const other = await mkdtemp(join(tmpdir(), 'continuity-serve-signal-'));
+      try {
+        await cp(FIXTURE, other, {
+          recursive: true,
+          filter: (source) => !source.includes('scenarios') && !source.includes('node_modules'),
+        });
+        const clock = new FixedClock('2026-08-02T10:00:00.000Z');
+        const otherDeps = { ...deps({ cwd: other }), clock };
+        const run = async (argv: string[]) => {
+          out = [];
+          errors = [];
+          const code = await runCli(argv, otherDeps);
+          if (code !== 0) throw new Error(`${argv.join(' ')} exited ${code}: ${errors.join('')}`);
+        };
+        // The same walk the beforeEach performed here, with the same keys, so
+        // both projects reach the same state with the same sequence numbers.
+        await run([
+          'init',
+          '--accept',
+          '--reason',
+          'reviewed-and-accepted',
+          '--idempotency-key',
+          'k1',
+        ]);
+        out = [];
+        const submitted = await runCli(
+          ['signal', 'submit', '-', '--format', 'json', '--idempotency-key', 'k2'],
+          otherDeps,
+        );
+        expect(submitted).toBe(0);
+        const twinSignalId = JSON.parse(out.join('')).signal.signal_id as string;
+        await run([
+          'case',
+          'open',
+          '--from-signal',
+          twinSignalId,
+          '--title',
+          'Verify the outbox dispatches once',
+          '--outcome',
+          'The declared outbox assertion passes with Proof.',
+          '--condition',
+          `The declared test "${TEST_NAME}" passes.`,
+          '--check',
+          'official.declared-test-passes@1.0.0',
+          '--param',
+          `test_name=${TEST_NAME}`,
+          '--idempotency-key',
+          'k3',
+        ]);
+        await commitSignalEnvelope(THIRD_ENVELOPE, other);
+        await run([
+          'signal',
+          'submit',
+          join('.continuity', 'signals', SIGNAL_FILE),
+          '--actor',
+          'human:test',
+          '--idempotency-key',
+          's1',
+        ]);
+
+        await commitSignalEnvelope();
+        const served = createStudioHandler({
+          openSession: () => {
+            const composition = compose({
+              projectRoot: root,
+              capturePolicy: 'standard',
+              idempotencyKey: 's1',
+              env: process.env,
+              warn: () => {
+                /* a served read is silent */
+              },
+              clock,
+            });
+            return {
+              ports: composition.ports,
+              envelope: {
+                actor: 'human:test',
+                correlationId: 's1',
+                causationId: 's1',
+                idempotencyKey: 's1',
+              },
+              validateProjectProcedure: composition.validateProjectProcedure,
+              shutdown: composition.shutdown,
+            };
+          },
+          template: TEMPLATE,
+          projectRoot: root,
+          capturePolicy: 'standard',
+          continuityVersion: '0.1.0',
+          actor: 'human:test',
+          print: () => {
+            /* the printed line is asserted elsewhere; this test is about the record */
+          },
+          authority: AUTHORITY,
+          bootstrapToken: BOOTSTRAP,
+          sessionToken: SESSION,
+          csrfToken: CSRF,
+        });
+        const proposal = (snapshotOf(await served.handle(get('/')))['proposals'] as ServedProposals)
+          .signals[0] as { digest: string };
+        expect(
+          (await served.handle(post(SIGNAL_RECORDING_ROUTE, { envelope_digest: proposal.digest })))
+            .status,
+        ).toBe(303);
+
+        const lastTransition = async (project: string) => {
+          const content = await readFile(
+            join(project, '.continuity', 'ledger', 'events.jsonl'),
+            'utf8',
+          );
+          return content.split('\n').filter(Boolean).at(-1);
+        };
+        expect(await lastTransition(root)).toBe(await lastTransition(other));
+        expect(await lastTransition(root)).toContain('"signal.captured"');
+      } finally {
+        await rm(other, { recursive: true, force: true });
+      }
+    });
+  });
+
   it('applies every transport refusal to every new endpoint unchanged', async () => {
     await commitProcedure();
     await commitBrief();
@@ -1510,6 +1780,7 @@ describe('the four acts increment 32 admits', () => {
         { proposal_digest: `sha256:${'9'.repeat(64)}`, reason_code: 'reviewed-and-accepted' },
       ],
       [CASE_OPENING_ROUTE, { proposal_digest: caseProposal.digest, signal_id: signalId }],
+      [SIGNAL_RECORDING_ROUTE, { envelope_digest: `sha256:${'8'.repeat(64)}` }],
     ];
 
     for (const [route, fields] of posts) {
