@@ -439,7 +439,13 @@ code on a branch  +  inc<N+1>-design.md
   feature, or an architectural choice that changes what the product does — and
   at most two. Everything else is decided and recorded. **No questions is the
   normal outcome.**
-- Recommended model: the strongest available, at high or extra-high effort.
+- Recommended model and effort for the next session: one pair, chosen by
+  §"Choosing the model and effort" from the work the next handoff describes.
+  (Until 2026-08-02 this bullet was itself the class and the range
+  §"Closing a session" bans — its old words are quoted there and in
+  §"Choosing the model and effort", which narrates the replacement. The
+  claims check refuses those words everywhere in this file but those two
+  sections, this bullet included.)
 
 ## Implementation sessions
 
@@ -472,10 +478,60 @@ code on a branch  +  inc<N+1>-design.md
   `inc<N>-implement.md`.
 - Self-contained: repository path, toolchain, language rule (everything in
   English), authority of the document, stop-and-ask conditions, prohibitions
-  stated once, and a recommended model and effort in the header. A weaker
-  model follows the file more literally and stops to ask sooner.
+  stated once, and a recommended model and effort in the header — one pair,
+  with the one-clause reason §"Choosing the model and effort" requires beside
+  it. A weaker model follows the file more literally and stops to ask sooner.
 - Implementation handoffs additionally carry the checkpoint order and the
   "If you are resuming" section.
+
+## Choosing the model and effort
+
+> Adopted 2026-08-02 at Fabio's request, reviewed at the strongest tier before
+> it was written. From 2026-07-22 the only guidance was the design-session
+> bullet "the strongest available, at high or extra-high effort" — verbatim
+> the class and the range the closing protocol has banned since 2026-07-28.
+> Nothing mechanical read either sentence, a session cannot observe what is
+> available to Fabio — only what it is itself running on — and six consecutive
+> handoff headers recommended their own author. The claims check now reads the
+> banned forms out of this document; the mirror it cannot catch is refused by
+> the reason clause below.
+
+The recommendation describes the **next session's work**, never the model the
+writing session is running on. The rule is the product's own (ADR-0007,
+`concept-model.md`): **cheapest adequate, escalating only for a named
+reason**. The tier order is not this file's to invent either: it is the model
+catalog's (`packages/runtime/models/`, ordered by `cost_relative`; a catalog
+id names a tier, not a generation, per ADR-0017), and the header states the
+harness name Fabio acts on.
+
+The reasons, each naming its one pair:
+
+- **Bounded extraction** — quoting or naming things out of a bounded report,
+  with no judgment call anywhere: **Haiku 4.5, low effort**.
+- **Mechanical execution** — every checkpoint, edit and verification step is
+  enumerated in the handoff, and an ambiguity means stopping rather than
+  deciding: **Sonnet 5, high effort**.
+- **Novel decision** — something not yet decided gets decided: an invariant,
+  a contract shape, a refusal, an ADR, an adversarial review of the session's
+  own work: **Fable 5, xhigh effort**.
+- **Whole-record context** — the session must hold what a smaller window
+  cannot: the full ledger, a whole review diff, a wide look (§"Standing
+  decisions" 5): **Opus 5 (1M), xhigh effort**. When this reason applies
+  together with another, this one wins — strength a session cannot fit its
+  input into is not strength.
+
+The reason goes **beside the pair in the handoff header**, one clause, so
+that the person starting the next session can substitute intelligently when
+the named model has no budget — which is the loop's founding situation ("Why
+this loop exists", point 2). A bare pair answers that situation with nothing;
+a reason tells him what the substitute must be adequate **for**.
+
+The session kinds are not tiers. An implementation session that authors an
+ADR and rules on its own deviations is making novel decisions; a
+documentation sweep whose every edit is enumerated is mechanical work,
+whichever kind of session performs it. And a pair that comes out equal to the
+model the writing session is running on is permitted — pairs are named,
+sessions run on something — but its reason must stand without that fact.
 
 ## Closing a session
 
@@ -508,11 +564,17 @@ starts the next one. It must be the last thing he reads, not a clause inside a
 paragraph. **It is the item sessions drop most often**, and a closing message
 without it is incomplete even when the work is correct.
 
-Its two failure modes are equally wrong and equally common. A **range**
+Its failure modes are equally wrong and equally common. A **range**
 ("high or extra-high") and a **class** ("the strongest available") are not
-recommendations; neither is a **choice of two models**. Name the model and name
-the effort. The same single call goes in the next handoff's own "Recommended
-model" header, so the two never disagree.
+recommendations; neither is a **choice of two models**. The fourth is the
+**mirror**: naming whatever model the writing session happens to be running
+on. It is the hardest to see because its output is well-formed — one model,
+one effort, exactly as this item demands — and six consecutive handoffs did
+it before it was named. The reason clause §"Choosing the model and effort"
+requires is what refuses it: a mirror has no reason that stands without
+naming the session itself. Name the model and name the effort, from the work.
+The same single call goes in the next handoff's own "Recommended model"
+header, so the two never disagree.
 
 A dense or jargon-heavy closing is a defect even when the work is correct.
 
