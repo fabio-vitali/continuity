@@ -24,6 +24,8 @@
     "lane:7-compliance": "vitest run --project compliance && pnpm guards",
     "lane:8-demo": "pnpm demo",
     "test:tap": "vitest run --reporter=tap --project self-host",
+    "consumer-suite:tap": "node --test --test-reporter=tap tools/consumer-suite/usability.test.mjs",
+    "delegated-worker": "claude -p --permission-mode acceptEdits --model sonnet",
     "test:live": "vitest run --config tools/live-test/vitest.config.ts",
     "setup:browsers": "playwright install chromium",
     "test:e2e": "nx e2e studio",
