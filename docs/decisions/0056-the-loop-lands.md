@@ -401,3 +401,20 @@ owner's own act, and merging this pull request is it.
 `case-333322a11bc4` is therefore complete on the record: every declared Check
 passed with Proof, the three source-level readings and the scope Check among
 them.
+
+**The owner merged it, and the product does not know.** Pull request #1 was
+merged on 2026-08-02 at 16:31 UTC as merge commit `120c175`, whose tree is
+byte-identical to the candidate's (`b80b1821…`), so `origin/main` now contains
+`efea475` and the base branch is current for the first time since 2026-07-22.
+Measured, not predicted: the increment branch holds **11** commits `origin/main`
+does not, where it held 398 before the merge, and `origin/main` holds one the
+branch does not — the merge commit itself.
+
+**None of that is a fact this product holds.** No event was appended, no Check
+ran, no Case moved, and nothing observed the merge: it was learned by a human
+reading a provider, and it is written here in a decision record rather than in
+the ledger for exactly that reason. **Invariant 7 is still never demonstrated**,
+deferral entry 19's trigger is still unfired and still not owner-fireable, and
+the sentence D-J and D-K state stands unchanged and unqualified — the merge is
+unobserved. A later session that finds `origin/main` current must not read that
+as the product having noticed anything.
