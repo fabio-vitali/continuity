@@ -108,14 +108,16 @@ function cleanWorld(): World {
       "import { observe } from './queries.js';\nexport const poll = observe;\n",
     ],
     [
-      // The clean world's served module imports one act increment 32 admitted
-      // and the one increment 33 admitted, so this fixture set is the
-      // positive control for guard 16's deliberate narrowings (ADR-0055 D-H,
-      // ADR-0056 D-B): the allowlist admits each admission while the negative
-      // fixture below still refuses a Run start.
+      // The clean world's served module imports one act each of increments
+      // 32, 33 and 34 admitted, so this fixture set is the positive control
+      // for guard 16's deliberate narrowings (ADR-0055 D-H, ADR-0056 D-B,
+      // ADR-0057 D-E): the allowlist admits each admission — Run start
+      // included, its old negative fixture converted to this control when
+      // the trigger fired — while the negative fixture below refuses a
+      // publish-shaped act.
       SERVED_MODULE as string,
-      "import { acceptProjectProcedure, submitSignal } from '@continuity/core';\n" +
-        'export { acceptProjectProcedure, submitSignal };\n',
+      "import { acceptProjectProcedure, startRunCommand, submitSignal } from '@continuity/core';\n" +
+        'export { acceptProjectProcedure, startRunCommand, submitSignal };\n',
     ],
     [
       RESUME_PLAN_MODULE as string,
@@ -303,14 +305,14 @@ const FIXTURES: readonly {
   },
   {
     number: 16,
-    catches: 'the served surface importing something that starts a Run',
+    catches: 'the served surface importing something that publishes',
     violate: (world) =>
       withFile(
         world,
         SERVED_MODULE as string,
-        "import { startRunCommand } from '@continuity/core';\nexport { startRunCommand };\n",
+        "import { publishGrantSentence } from '@continuity/core';\nexport { publishGrantSentence };\n",
       ),
-    names: /imports startRunCommand from @continuity\/core/,
+    names: /imports publishGrantSentence from @continuity\/core/,
   },
   {
     number: 17,

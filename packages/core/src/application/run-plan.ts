@@ -7,18 +7,14 @@ import type {
   SourceRevision,
 } from '@continuity/contracts/runtime';
 
-import type { PublicationPorts } from '../capabilities.js';
+import type { PublicationPorts, RunStartPorts } from '../capabilities.js';
 import { UsageError } from '../errors.js';
-import type {
-  ApplicationPorts,
-  PublicationTarget,
-  ResolvedBrief,
-  ResolvedDefinition,
-} from '../ports.js';
+import type { PublicationTarget, ResolvedBrief, ResolvedDefinition } from '../ports.js';
 import type { ProjectionState, RunState } from '../projection.js';
 import {
   publishedCandidateUnder,
   readPublishGrant,
+  runFromPageRefusal,
   unreconciledCandidatesUnder,
   type PublishGrant,
 } from '../publication.js';
@@ -492,7 +488,7 @@ export function assertRunAuthorityUnmoved(
  * refusal that made somebody wait for nothing (ADR-0030 D-E).
  */
 export async function resolveRunPlan(
-  ports: ApplicationPorts,
+  ports: RunStartPorts,
   input: StartRunInput,
 ): Promise<RunStartPlan> {
   return withReadSession(ports, async (session) => {
@@ -578,6 +574,23 @@ export async function resolveRunPlan(
     const briefs = new Map<string, ResolvedBrief>();
     const delegates = compiled.steps.some((step) => step.executor === 'delegation');
     const publishes = compiled.steps.some((step) => step.executor === 'publish');
+    // **The served surface's bound, held where a type cannot hold it alone**
+    // (ADR-0057 D-C). A caller that passed no publication capability — the
+    // served page, whose run capability has no publication member — is
+    // refused a plan that publishes by name, before any lock, before a Brief
+    // resolves, and before anything is written. The sentence is composed in
+    // `publication.ts`, beside every other publish sentence. The refusal keys
+    // on the Procedure's own declaration rather than on the grant's standing:
+    // without a grant the engine would refuse the mutating Procedure anyway,
+    // and with one it would publish, so nothing a page could start is lost.
+    const providerCapability = ports.publication;
+    if (publishes && providerCapability === null) {
+      throw new UsageError(
+        runFromPageRefusal(`${procedure.definition.procedureId}@${procedure.definition.version}`),
+        'other',
+        { procedureId, procedureVersion },
+      );
+    }
     for (const step of compiled.steps) {
       if (step.executor !== 'delegation') continue;
       const key = `${step.step.briefRef.briefId}@${step.step.briefRef.version}`;
@@ -632,18 +645,19 @@ export async function resolveRunPlan(
     // Procedure that does not publish, which resolves no preflight at all.
     const inheritedCandidate = [...(resume?.restored.values() ?? [])].at(0)?.candidate ?? null;
 
-    const publish = publishes
-      ? await preflightPublish(
-          ports,
-          opening,
-          opening.decisions.get(authority.decisionId),
-          origin,
-          caseId,
-          inheritedCandidate === null
-            ? null
-            : { ref: inheritedCandidate.ref, commit: inheritedCandidate.commit },
-        )
-      : null;
+    const publish =
+      publishes && providerCapability !== null
+        ? await preflightPublish(
+            { publication: providerCapability },
+            opening,
+            opening.decisions.get(authority.decisionId),
+            origin,
+            caseId,
+            inheritedCandidate === null
+              ? null
+              : { ref: inheritedCandidate.ref, commit: inheritedCandidate.commit },
+          )
+        : null;
 
     return {
       kind: 'plan' as const,

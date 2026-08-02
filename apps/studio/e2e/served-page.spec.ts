@@ -254,21 +254,81 @@ test('the page fetches nothing: every request is a navigation a person caused', 
   expect(requests).toEqual([]);
 });
 
-test('rule 14: an act this surface cannot perform stays a printed line', async ({ page }) => {
+test('rule 14: a first Run stays a printed line, whose Procedure a person names', async ({
+  page,
+}) => {
   const { url, origin } = await serve();
   await page.goto(url);
 
-  // Accept the Case, so the record's next act becomes one this surface may not
-  // perform: starting a Run.
+  // Accept the Case. The record then proposes only a template for a first
+  // Run — it does not name which Procedure — so the line stays printed
+  // (amended in increment 34: until then every Run start stayed printed;
+  // Run start entered on its fired trigger, and this is what rule 14 keeps).
   await page.getByRole('radio').first().check();
   await page.getByRole('button', { name: 'Record this Decision' }).click();
   await page.waitForURL(`${origin}/`);
 
   const body = await page.evaluate(() => document.body.textContent ?? '');
   expect(body).toContain(`continuity run start --case ${caseId}`);
-  expect(body).toContain('records a judgment; it does not perform work');
-  expect(body).toContain('does not authorise an effect outside this machine');
+  expect(body).toContain('A Run is started from this page only where the record proposes');
+  expect(body).toContain('Starting a Run names a Procedure');
   expect(await page.locator('form').count()).toBe(0);
+});
+
+/**
+ * The seventh act, in a real browser (ADR-0057 D-C): the record proposes the
+ * complete fresh-attempt line, one control starts it in the serving process,
+ * the 303 lands when `run.started` is durable, and a later page load — a
+ * navigation the person causes — shows the record as it is.
+ */
+test('the fresh attempt the record proposes is started from the page, and the Run completes here', async ({
+  page,
+}) => {
+  // The first Run measures the declared test failing, so the Case stays open
+  // and the record proposes a fresh attempt; the project then fixes the test.
+  const testFile = join(project, 'src', 'outbox.test.ts');
+  const passing = readFileSync(testFile, 'utf8');
+  writeFileSync(
+    testFile,
+    readFileSync(
+      join(fixture, 'scenarios', 'skipped-declared-test', 'src', 'outbox.test.ts'),
+      'utf8',
+    ),
+  );
+  run(['case', 'accept', caseId, '--reason', 'outcome-agreed']);
+  try {
+    run(['run', 'start', '--case', caseId, '--procedure', 'official.verify-declared-test@1.0.0']);
+  } catch {
+    // Exit 1: the declared Check failed, which is the point — the Case is open.
+  }
+  writeFileSync(testFile, passing);
+
+  const { url, origin } = await serve();
+  await page.goto(url);
+
+  await page.getByRole('button', { name: 'Start this Run' }).first().click();
+  await page.waitForURL(`${origin}/`);
+
+  // The receipt is the record, and there are no live updates: the person
+  // refreshes, and each load is a fresh snapshot. Poll by navigation, bounded.
+  await expect
+    .poll(
+      async () => {
+        await page.goto(`${origin}/`);
+        return page.evaluate(() => document.body.textContent ?? '');
+      },
+      { timeout: 60_000, intervals: [1000] },
+    )
+    .toContain('attempt 2');
+  await expect
+    .poll(
+      async () => {
+        await page.goto(`${origin}/`);
+        return page.evaluate(() => document.body.textContent ?? '');
+      },
+      { timeout: 60_000, intervals: [1000] },
+    )
+    .toContain('lifecycle: completed');
 });
 
 /**

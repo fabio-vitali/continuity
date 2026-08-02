@@ -292,18 +292,22 @@ const STUDIO_FORBIDDEN_IMPORTS = [
 ];
 
 /**
- * The served surface reaches **nothing that runs or publishes** (ADR-0033
- * D-J, narrowed deliberately by ADR-0055 D-H — the narrowing is increment
- * 32's admission). Modelled directly on guard 13 — the poll's forbidden
+ * The served surface reaches **nothing that publishes** (ADR-0033 D-J,
+ * narrowed deliberately by ADR-0055 D-H and again by ADR-0057 D-E — each
+ * narrowing is its increment's admission: increment 32's acts, increment
+ * 33's Signal recording, and increment 34's Run start, which entered on its
+ * fired trigger). Modelled directly on guard 13 — the poll's forbidden
  * imports — which is the pattern this repository has already proven.
  *
- * Increment 25 gave one surface a command; increment 32 gives it the four more
- * the record may propose — the three artefact acceptances and Case opening,
- * each the same application command the CLI calls. This is what keeps the
- * surface from growing a sixth by accident. Invariant 2's line is held
- * structurally: the module can send exactly the acts the record proposes, and
- * it cannot import anything that would let it start a Run, publish, record a
- * Signal, or submit an answer.
+ * Increment 25 gave one surface a command; increments 32 through 34 give it
+ * the acts the record may propose — the acceptances, Case opening, Signal
+ * recording, and Run start, each the same application command the CLI calls.
+ * This is what keeps the surface from growing an eighth by accident.
+ * Invariant 2's line is held structurally: the module can send exactly the
+ * acts the record proposes, and it cannot import anything that would let it
+ * publish, poll a tracker, or submit an answer — and the run capability it
+ * was handed has no publication member (ADR-0057 D-C), so what a page-started
+ * Run can never do is publish.
  */
 export const SERVED_MODULE = join('apps', 'continuity', 'src', 'studio-server.ts');
 
@@ -331,6 +335,15 @@ const SERVED_ALLOWED_IMPORTS = {
     // claim sentence does not move — recording a Signal neither runs nor
     // publishes, and the Signal enters with no authority.
     'submitSignal',
+    // Run start (ADR-0057 D-C), on its fired trigger — "the increment in
+    // which a resident process exists". The same `startRunCommand` the CLI
+    // calls, invoked with `publication: null` beside the session's ports: a
+    // plan that publishes is refused by name in core, before any lock, and
+    // `readStudioRunStart` is the endpoint's own fresh preflight over the
+    // same derivation the page's lines come from.
+    'startRunCommand',
+    'readStudioRunStart',
+    'StudioRunStartRequest',
     'assertDecisionReasonCode',
     // The composed reads this surface performs (ADR-0043 D-A, D-B; ADR-0055
     // D-D clause 3): one whole document for a page, one Case's proposed act,
@@ -1064,15 +1077,15 @@ export const GUARDS = [
     },
   },
   {
-    // 16. The served surface reaches nothing that runs or publishes. Three
-    //     clauses since `C10`; narrowed deliberately in increment 32, when the
-    //     artefact acceptances and Case opening entered on their fired trigger
-    //     (ADR-0055 D-C, D-H), and again in increment 33, when Signal
-    //     recording entered structurally (ADR-0056 D-B) — the
-    //     never-names-a-publish clause and the Run-start bound stay exactly
-    //     where they were, and the claim sentence does not move.
+    // 16. The served surface reaches nothing that publishes. Three clauses
+    //     since `C10`; narrowed deliberately in increment 32 (the artefact
+    //     acceptances and Case opening), in increment 33 (Signal recording,
+    //     structurally), and in increment 34, when Run start entered on its
+    //     fired trigger and the claim sentence itself narrowed with the
+    //     admission (ADR-0057 D-E) — the never-names-a-publish clause stays
+    //     exactly where it was.
     number: 16,
-    description: 'the served surface reaches nothing that runs or publishes',
+    description: 'the served surface reaches nothing that publishes',
     problems: (world) => {
       const source = maybeText(world, SERVED_MODULE);
       if (source === null)

@@ -3439,11 +3439,15 @@ async function playScenarioT(tarball) {
     say();
     say(
       wrap(
-        'And the honest limit, said plainly and in the same breath: **somebody who will not use ' +
-          'a command line can now give Continuity the judgment it asks them for — and still ' +
-          'cannot start the work.** A run is begun at a terminal, and so is every acceptance of ' +
-          'a recipe, a brief or a profile. That is half of a door, and calling it a whole one ' +
-          'would be the kind of claim this product exists to refuse.',
+        'And the honest limit, as this scenario first told it: somebody who will not use a ' +
+          'command line could give Continuity the judgment it asks them for — and still could ' +
+          'not start the work. **That limit has since narrowed, act by act**: the acceptances, ' +
+          'Case opening, a committed ask, and — where the record proposes the complete line ' +
+          'and the plan reaches no provider — starting the work itself. What is still typed at ' +
+          'a terminal: a first run of a case, whose recipe a person names; any run that would ' +
+          'publish; every permission to reach outside this machine; and the selection of a ' +
+          'binding. Each edge that remains is named rather than smoothed, which is the kind of ' +
+          'claim this product exists to make.',
         '  ',
       ),
     );
@@ -3471,9 +3475,15 @@ async function playScenarioT(tarball) {
       decision.scope.length === 1 && decision.scope[0] === `case:${caseId}`,
     );
     expect(
-      'scenario T keeps a run a printed line rather than a control',
+      // Amended in increment 34 (ADR-0057 D-C): what stays printed is a
+      // FIRST run — the record proposes only a template, and naming the
+      // recipe is a person's — and the note says which run starts can be
+      // started from the page instead of "a Run is begun at a terminal".
+      'scenario T keeps a first run a printed line rather than a control',
       afterCase.next_command.act === null &&
-        afterCase.next_command.printed_only_note.includes('does not perform work'),
+        afterCase.next_command.printed_only_note.includes(
+          'only where the record proposes its complete line',
+        ),
     );
     expect('scenario T exits 0 when the person stops it', stopped.status === 0);
     expect(

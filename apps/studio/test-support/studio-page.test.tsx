@@ -318,14 +318,30 @@ describe('rule 13 — a control names the act it records, never the judgment it 
 });
 
 describe('rule 14 — an act this surface cannot perform is printed, not offered', () => {
-  it('keeps a Run start a printed line in served mode, and says why', async () => {
-    const { view, text } = renderPage(await interruptedRunSnapshot(), SERVED);
+  /**
+   * Amended in increment 34 (ADR-0057 D-C): until then this asserted that a
+   * Run start stays a printed line on every surface. Run start entered on its
+   * fired trigger, so the fresh attempt the record proposes whole — and whose
+   * plan performs no provider write — is now offered, by a control that reads
+   * the write it performs; what rule 14 keeps printed is the rest, asserted
+   * beside it.
+   */
+  it('offers the fresh attempt the record proposes, echoing only the act’s identity', async () => {
+    const snapshot = await interruptedRunSnapshot();
+    const { view, text } = renderPage(snapshot, SERVED);
 
-    expect(text()).toContain('continuity run start --case');
-    expect(text()).toContain('records a judgment; it does not perform work');
-    expect(text()).toContain('does not authorise an effect outside this machine');
-    // Nothing about a Run is a control, on either surface.
-    expect(view.container.querySelectorAll('form')).toHaveLength(0);
+    const forms = [...view.container.querySelectorAll('form')];
+    expect(forms.length).toBeGreaterThan(0);
+    for (const form of forms) {
+      expect(form.getAttribute('action')).toBe('/run/start');
+      // The allowlist, visible in the page's own fields: the identity, the
+      // CSRF echo, and nothing else — no actor, no Procedure choice, no
+      // reason code, no field that could grant or spend anything.
+      const names = [...form.querySelectorAll('input')].map((input) => input.getAttribute('name'));
+      expect(names.toSorted()).toEqual(['case_id', 'csrf_token', 'procedure_ref', 'resume_run_id']);
+      expect(form.querySelector('button')?.textContent).toBe('Start this Run');
+    }
+    expect(text()).toContain('nothing here grants anything');
   });
 
   it('never turns an incomplete line into a control, whatever else is true of it', async () => {
@@ -498,7 +514,13 @@ describe('rule 15 — a continuation says what it carried, and never reads as th
     expect(resumed?.checks.length).toBeGreaterThan(0);
   });
 
-  it('prints the resume line where it is possible, as a line and never a control', async () => {
+  /**
+   * Amended in increment 34 (ADR-0057 D-C): the continuation the record
+   * proposes — a non-publishing plan — is now offered, and the control reads
+   * "Start this Run", the write it performs: a continuation is a NEW Run that
+   * names the one it continues, and no control anywhere reads "resume".
+   */
+  it('offers the continuation the record proposes, and no control reads "resume"', async () => {
     const snapshot = await resumableInterruptedRunSnapshot();
     const { text } = renderPage(snapshot, SERVED);
     const interrupted = snapshot.runs.find((run) => run.execution === 'interrupted');
@@ -506,27 +528,30 @@ describe('rule 15 — a continuation says what it carried, and never reads as th
     expect(interrupted?.next_command?.command).toBe(
       `continuity run start --resume ${interrupted?.run_id}`,
     );
-    // Rule 14's discipline, unchanged: a Run is work, not a Decision.
-    expect(interrupted?.next_command?.act).toBeNull();
-    expect(text()).toContain('This surface records a judgment');
-    // And the fresh attempt stays available, said in words.
+    expect(interrupted?.next_command?.act).toBe('run-start');
+    expect(interrupted?.next_command?.run_start?.resume_run_id).toBe(interrupted?.run_id);
+    // What it carries is still said in words, and the fresh attempt beside it.
     expect(interrupted?.next_command?.note).toContain('A fresh attempt is still available');
-    // No control anywhere reads "resume".
+    expect(text()).toContain('carries 1 recorded answer');
+    // No control anywhere reads "resume": a continuation starts a Run.
     for (const control of screen.queryAllByRole('button')) {
       expect((control.textContent ?? '').toLowerCase()).not.toContain('resume');
     }
   });
 
-  it('prints the fresh-attempt line where a continuation is impossible, and says why', async () => {
+  it('prints the fresh-attempt line in file mode, which still has no form for any act', async () => {
     const snapshot = await interruptedRunSnapshot();
-    const { text } = renderPage(snapshot);
+    const { view, text } = renderPage(snapshot);
     const interrupted = snapshot.runs.find((run) => run.execution === 'interrupted');
 
     expect(interrupted?.next_command?.command).toContain('continuity run start --case');
     expect(interrupted?.next_command?.command).not.toContain('--resume');
     // Never silence: the page says why this Run cannot be continued.
     expect(text()).toContain('Nothing on its record can be carried forward');
-    expect(interrupted?.next_command?.act).toBeNull();
+    // The record proposes the act; the file-mode page still prints the line,
+    // because a file cannot post and pretends nothing else.
+    expect(interrupted?.next_command?.act).toBe('run-start');
+    expect(view.container.querySelectorAll('form')).toHaveLength(0);
   });
 
   it('says why a delegated Run cannot be continued, rather than offering one', async () => {

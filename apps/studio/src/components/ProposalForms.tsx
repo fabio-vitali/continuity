@@ -280,3 +280,96 @@ export function CaseOpeningForm({
     </form>
   );
 }
+
+/**
+ * Run start (ADR-0057 D-C): the third control that records no Decision —
+ * starting a Run records `run.started`, which is work under a Decision already
+ * recorded, and the control reads the write it performs (rule 13, amended).
+ *
+ * The form echoes only the act's identity, exactly as the record proposed it:
+ * the Case id and Procedure ref for a fresh attempt, or the Run id for a
+ * continuation. There is no field for an actor, a Procedure choice, a reason
+ * code, a path, or anything that could grant or spend a publish — and a Run
+ * whose plan would publish is never offered this form at all: its line stays
+ * printed, with the reason beside it (rule 14, amended).
+ */
+export function RunStartForm({
+  action,
+  identity,
+  note,
+  csrfToken,
+  actor,
+  actorNote,
+  refusal,
+}: {
+  action: string;
+  identity:
+    | { case_id: string; procedure_ref: string; resume_run_id: null }
+    | { case_id: null; procedure_ref: null; resume_run_id: string };
+  /**
+   * The derivation's own sentence for this line — what the act is, and, for a
+   * continuation, what it carries and what it re-runs (rule 15): the words
+   * travel with the payload, and the control renders them where the choice is
+   * made.
+   */
+  note: string;
+  csrfToken: string;
+  actor: string | undefined;
+  actorNote: string;
+  refusal: StudioSurfaceRefusal | undefined;
+}) {
+  const key = identity.resume_run_id ?? `${identity.case_id}-${identity.procedure_ref}`;
+  const errorRef = useRefusalFocus(refusal);
+  const errorId = `refusal-run-${key.replaceAll(/[^a-zA-Z0-9-]/g, '-')}`;
+
+  return (
+    <form className="decide" method="post" action={action}>
+      <input type="hidden" name="csrf_token" value={csrfToken} />
+      <input type="hidden" name="case_id" value={identity.case_id ?? ''} />
+      <input type="hidden" name="procedure_ref" value={identity.procedure_ref ?? ''} />
+      <input type="hidden" name="resume_run_id" value={identity.resume_run_id ?? ''} />
+
+      <h4>
+        {identity.resume_run_id
+          ? 'Start the continuation the record proposes'
+          : 'Start the fresh attempt the record proposes'}
+      </h4>
+      <p className="decide__what">
+        Starting records run.started — work, not judgment: the Run runs under the Decision already
+        recorded for its Case, and nothing here grants anything. It proceeds in the process serving
+        this page, exactly as it would in a terminal; this page does not update while it runs, and
+        reloading it shows the record as it is. Its plan performs no provider write — the server
+        re-derives that freshly before starting anything, and everything the command refuses, it
+        still refuses.
+      </p>
+      <p className="decide__what">{note}</p>
+
+      {refusal ? (
+        <p className="decide__error" id={errorId} ref={errorRef} tabIndex={-1} role="alert">
+          {refusal.message}
+        </p>
+      ) : null}
+
+      <p className="decide__target">
+        What is started:{' '}
+        {identity.resume_run_id ? (
+          <>
+            a NEW Run continuing <span className="mono">{identity.resume_run_id}</span>
+          </>
+        ) : (
+          <>
+            a fresh attempt of <span className="mono">{identity.case_id}</span> bound to{' '}
+            <span className="mono">{identity.procedure_ref}</span>
+          </>
+        )}
+        , started by{' '}
+        <span className="mono">{actor ?? 'the actor this command was started with'}</span>.{' '}
+        {actorNote}
+      </p>
+
+      <button type="submit" className="decide__submit">
+        Start this Run
+      </button>
+    </form>
+  );
+}

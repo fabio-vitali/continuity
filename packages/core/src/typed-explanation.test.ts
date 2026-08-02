@@ -175,6 +175,19 @@ async function gather(ports: ApplicationPorts): Promise<StudioSnapshotInputs> {
       committedCaseProposals: await ports.artifacts.listCaseProposals(),
       committedSignalEnvelopes: await ports.artifacts.listSignalEnvelopes(),
       profileRescan: await deriveProfileRescan(session, ports.scanner),
+      // Whether each Run's Procedure declares a publish step, derived from
+      // the definitions exactly as the query derives it (ADR-0057 D-C).
+      procedurePublishes: new Map(
+        await Promise.all(
+          [...new Set(runs.map((run) => run.procedure))].map(
+            async (ref): Promise<[string, boolean]> => {
+              const [id, version] = ref.split('@');
+              const resolved = await ports.definitions.loadProcedure(id ?? '', version ?? '');
+              return [ref, resolved.definition.steps.some((step) => step.executor === 'publish')];
+            },
+          ),
+        ),
+      ),
       acceptedProcedureKeys: [...state.acceptedProcedures.keys()],
       acceptedBriefKeys: [...state.acceptedBriefs.keys()],
       // What a continuation would carry for each Run, from the module the
@@ -296,6 +309,12 @@ describe('C11 proof 2: a page offers a continuation exactly when the command all
     const page = composeStudioSnapshot(await gather(ports));
     const failed = page.runs.find((run) => run.run_id === half.run.runId);
     expect(failed?.next_command?.command).toBe(`continuity run start --resume ${half.run.runId}`);
+    // …as a line, never a control (ADR-0057 D-C): a continuation of a
+    // publishing Run publishes, so it stays terminal under the served
+    // surface's bound, and the reason is on the page.
+    expect(failed?.next_command?.act).toBeNull();
+    expect(failed?.next_command?.printed_only_note).toContain('would publish');
+    expect(failed?.next_command?.printed_only_note).toContain('begun at a terminal');
 
     // And the command allows it — proof of that rather than an assumption about
     // it: the provider recovers, and the continuation settles the act.

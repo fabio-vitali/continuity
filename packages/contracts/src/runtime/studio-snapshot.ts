@@ -236,17 +236,31 @@ export interface StudioNextCommand {
   readonly act: StudioActKind | null;
   /** Why this line is printed rather than offered, when {@link act} is null. */
   readonly printed_only_note: string | null;
+  /**
+   * The act's identity when {@link act} is `run-start` (ADR-0057 D-C): exactly
+   * what the form echoes and nothing else. A fresh attempt names the Case and
+   * the Procedure ref the record proposed; a continuation names the Run it
+   * continues. The page constructs neither — both come from this derivation —
+   * and the server re-derives the same fact freshly before starting anything.
+   */
+  readonly run_start?:
+    | { readonly case_id: string; readonly procedure_ref: string; readonly resume_run_id: null }
+    | { readonly case_id: null; readonly procedure_ref: null; readonly resume_run_id: string };
 }
 
 /**
- * The acts a surface with controls may perform (ADR-0055 D-C, ADR-0056 D-B).
- * Increment 25 admitted one; increment 32 admitted four more on the owner's
- * recorded decision of 2026-08-01 — the three artefact acceptances, whose cut
- * trigger was fired by that selection, and Case opening, which was never cut
- * with one. Increment 33 admits Signal recording structurally: the ask lives
- * in a committed envelope file, and the page sends only the act's identity.
- * What is still not here keeps its own trigger: a Run start, a publish grant,
- * and live updates of any kind.
+ * The acts a surface with controls may perform (ADR-0055 D-C, ADR-0056 D-B,
+ * ADR-0057 D-C). Increment 25 admitted one; increment 32 admitted four more on
+ * the owner's recorded decision of 2026-08-01 — the three artefact
+ * acceptances, whose cut trigger was fired by that selection, and Case
+ * opening, which was never cut with one. Increment 33 admits Signal recording
+ * structurally: the ask lives in a committed envelope file, and the page sends
+ * only the act's identity. Increment 34 admits Run start on its fired trigger
+ * — "the increment in which a resident process exists" — for exactly the
+ * lines the record proposes whole and whose plan performs no provider write:
+ * a Run that would publish stays a printed line, and so does a first Run,
+ * whose Procedure a person names. What is still not here keeps its own
+ * trigger: the publish grant, binding selection, and live updates of any kind.
  */
 export type StudioActKind =
   | 'case-acceptance'
@@ -254,7 +268,8 @@ export type StudioActKind =
   | 'brief-acceptance'
   | 'profile-acceptance'
   | 'case-opening'
-  | 'signal-recording';
+  | 'signal-recording'
+  | 'run-start';
 
 export interface StudioDecision {
   readonly decision_id: string;

@@ -137,6 +137,31 @@ export const PUBLISH_GRANT_STANDING_NOTE =
   'recorded as a fact rather than as an edit.';
 
 /**
+ * The served surface's run-start bound (ADR-0057 D-C), composed here beside
+ * every other publish sentence so the served module never carries one and the
+ * never-names-a-publish clause survives verbatim.
+ *
+ * The reason, in full: starting a Run whose plan publishes from a browser
+ * would let a click initiate a provider write from a browser session, which
+ * sits inside the unfired publish-grant trigger's subject — the grant would
+ * be spent by a click on a surface whose authentication story is exactly what
+ * that trigger demands and the product honestly lacks. So a Procedure that
+ * declares a publish step is refused from that surface **by name, before any
+ * lock**, whatever the grant's standing: without a grant the engine would
+ * refuse it anyway, and with one it would publish.
+ */
+export function runFromPageRefusal(procedureRef: string): string {
+  return (
+    `${procedureRef} declares a publish step, and work that reaches a provider is begun at a ` +
+    'terminal. Starting this Run from the served page would let a click initiate a provider ' +
+    'write from a browser session, whose authentication story is exactly what the unfired ' +
+    'publish-grant trigger demands — so this surface refuses it by name, before any lock. ' +
+    'Nothing ran, and nothing was recorded. Start it where the grant was given:\n' +
+    `  continuity run start --case <case-id> --procedure ${procedureRef}`
+  );
+}
+
+/**
  * The Run that already spent a grant, or `null`. **Derived from the ledger, and
  * stored nowhere** (ADR-0030 D-H).
  *

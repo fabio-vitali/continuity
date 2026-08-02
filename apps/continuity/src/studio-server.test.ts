@@ -22,6 +22,8 @@ import {
   PROCEDURE_ACCEPTANCE_ROUTE,
   PROFILE_ACCEPTANCE_FIELDS,
   PROFILE_ACCEPTANCE_ROUTE,
+  RUN_START_FIELDS,
+  RUN_START_ROUTE,
   SIGNAL_RECORDING_FIELDS,
   SIGNAL_RECORDING_ROUTE,
   startStudioServer,
@@ -51,6 +53,9 @@ import {
  */
 
 const FIXTURE = new URL('../../../examples/tiny-orders/', import.meta.url);
+const SKIP_OVERLAY = fileURLToPath(
+  new URL('../../../examples/tiny-orders/scenarios/skipped-declared-test/', import.meta.url),
+);
 const TEST_NAME = 'orders outbox dispatches once';
 const AUTHORITY = '127.0.0.1:54321';
 const ORIGIN = `http://${AUTHORITY}`;
@@ -427,18 +432,21 @@ describe('the served surface: what it serves', () => {
     expect(JSON.stringify(snapshotOf(response))).not.toContain(CSRF);
   });
 
-  it('has exactly eight routes, and everything else is 404', async () => {
+  it('has exactly nine routes, and everything else is 404', async () => {
     const handler = handlerFor();
 
-    expect(STUDIO_ROUTES).toHaveLength(8);
+    // Eight until increment 34, when Run start entered on its fired trigger
+    // (ADR-0057 D-C); the literal moved with the admission and what this pins
+    // is unchanged — the route set is closed.
+    expect(STUDIO_ROUTES).toHaveLength(9);
     for (const path of ['/runs', '/index.html', '/assets/app.js', '/decision', '/favicon.ico']) {
       expect((await handler.handle(get(path))).status).toBe(404);
     }
     expect((await handler.handle(get(ACCEPTANCE_ROUTE))).status).toBe(404);
-    // A Run start has no route, and no route can grow one by accident: the act
-    // stays at a terminal, with its own trigger (ADR-0055 D-C). Signal
-    // recording lives at its one route and nowhere under `/decision/`,
-    // because recording a Signal records no Decision (ADR-0056 D-B).
+    // Run start lives at its one route under /run/ and nowhere under
+    // `/decision/`, because starting a Run records no Decision (ADR-0057
+    // D-C). Signal recording lives at its one route for the same reason
+    // (ADR-0056 D-B).
     expect((await handler.handle(acceptance({ url: '/decision/run-start' }))).status).toBe(404);
     expect((await handler.handle(acceptance({ url: '/decision/signal-recording' }))).status).toBe(
       404,
@@ -2287,5 +2295,207 @@ describe('the four acts: a stale page is never authority under the lock either',
     expect(
       String((surfaceOf(response)['refusal'] as Record<string, unknown>)['message']),
     ).toContain('already open');
+  });
+});
+
+/**
+ * The seventh act: Run start from the page (ADR-0057 D-C). The record
+ * proposes, the page echoes only the act's identity, the server re-derives —
+ * and the Run proceeds in the serving process: the 303 lands when
+ * `run.started` is durable, and the receipt is the record.
+ */
+describe('run start: the seventh act, and what a page-started Run may not carry', () => {
+  const RUN_START_ROUTE_PATH = '/run/start';
+
+  function runStartRequest(body: string): StudioRequest {
+    return acceptance({ url: RUN_START_ROUTE_PATH, body });
+  }
+
+  const freshBody = (target: string, ref: string) =>
+    `csrf_token=${CSRF}&case_id=${target}&procedure_ref=${encodeURIComponent(ref)}&resume_run_id=`;
+
+  /** Wait, bounded, for the run the handler started in this process to end. */
+  async function untilRunEnds(): Promise<void> {
+    const deadline = Date.now() + 60_000;
+    while (!printed.some((line) => line.includes('ended:'))) {
+      if (Date.now() > deadline)
+        throw new Error(`the page-started Run never ended:\n${printed.join('\n')}`);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  }
+
+  it('names the ninth route, under /run/ and never /decision/', () => {
+    expect(STUDIO_ROUTES).toHaveLength(9);
+    expect(STUDIO_ROUTES.join(' ')).toContain('POST /run/start');
+    expect(RUN_START_ROUTE).toBe(RUN_START_ROUTE_PATH);
+    // Starting a Run records run.started — work, not judgment — so the route
+    // lives beside Case opening and Signal recording, not under /decision/.
+    expect(RUN_START_ROUTE_PATH.startsWith('/decision/')).toBe(false);
+  });
+
+  it('has no field through which an actor, a Procedure choice, a reason code, a path, or a publish could arrive', () => {
+    expect([...RUN_START_FIELDS]).toEqual([
+      'csrf_token',
+      'case_id',
+      'procedure_ref',
+      'resume_run_id',
+    ]);
+  });
+
+  it('starts the fresh attempt the record proposes: 303 on run.started, and the Run proceeds here', async () => {
+    await cli(['case', 'accept', caseId, '--reason', 'outcome-agreed', '--idempotency-key', 'k4']);
+    // The first Run measures the declared conditions failing, so the Case
+    // stays open and the record proposes a fresh attempt; the project then
+    // fixes the test, and the attempt the page starts completes the Case.
+    const testFile = join(root, 'src', 'outbox.test.ts');
+    const passing = await readFile(testFile, 'utf8');
+    await writeFile(testFile, await readFile(join(SKIP_OVERLAY, 'src', 'outbox.test.ts'), 'utf8'));
+    out = [];
+    errors = [];
+    await runCli(
+      [
+        'run',
+        'start',
+        '--case',
+        caseId,
+        '--procedure',
+        'official.verify-declared-test@1.0.0',
+        '--idempotency-key',
+        'k5',
+      ],
+      deps(),
+    );
+    await writeFile(testFile, passing);
+    const before = await ledger();
+    const handler = handlerFor();
+
+    const response = await handler.handle(
+      runStartRequest(freshBody(caseId, 'official.verify-declared-test@1.0.0')),
+    );
+
+    // Post/Redirect/Get, and the receipt is the record: by the time the 303
+    // landed, run.started was durable.
+    expect(response.status).toBe(303);
+    expect(response.headers['Location']).toBe('/');
+    expect(await ledger()).not.toBe(before);
+    expect(printed.some((line) => line.includes('Started Run'))).toBe(true);
+
+    // The Run proceeds in the serving process — the residence the trigger
+    // anticipated: work outlives the request that started it.
+    await untilRunEnds();
+    const events = (await ledger())
+      .split('\n')
+      .filter(Boolean)
+      .slice(1)
+      .flatMap((line) => JSON.parse(line) as { type: string }[])
+      .map((event) => event.type);
+    expect(events.filter((type) => type === 'run.started')).toHaveLength(2);
+    expect(events.at(-1)).toBe('case.completed');
+  });
+
+  it('refuses a body naming both identities, or neither, and records nothing', async () => {
+    await cli(['case', 'accept', caseId, '--reason', 'outcome-agreed', '--idempotency-key', 'k4']);
+    const before = await ledger();
+    const handler = handlerFor();
+
+    const both = await handler.handle(
+      runStartRequest(
+        `csrf_token=${CSRF}&case_id=${caseId}&procedure_ref=x%401.0.0&resume_run_id=run-0123456789ab`,
+      ),
+    );
+    expect(both.status).toBe(400);
+    const neither = await handler.handle(
+      runStartRequest(`csrf_token=${CSRF}&case_id=&procedure_ref=&resume_run_id=`),
+    );
+    expect(neither.status).toBe(400);
+    const half = await handler.handle(
+      runStartRequest(`csrf_token=${CSRF}&case_id=${caseId}&procedure_ref=&resume_run_id=`),
+    );
+    expect(half.status).toBe(400);
+    expect(await ledger()).toBe(before);
+  });
+
+  it('refuses a first Run: the record proposes only a template, and naming the Procedure is a person’s', async () => {
+    await cli(['case', 'accept', caseId, '--reason', 'outcome-agreed', '--idempotency-key', 'k4']);
+    const before = await ledger();
+    const response = await handlerFor().handle(
+      runStartRequest(freshBody(caseId, 'official.verify-declared-test@1.0.0')),
+    );
+    expect(response.status).toBe(200);
+    expect(response.body).toContain('naming it is yours, at a terminal');
+    expect(await ledger()).toBe(before);
+  });
+
+  it('refuses a Procedure the record did not propose, naming what the latest Run used', async () => {
+    await cli(['case', 'accept', caseId, '--reason', 'outcome-agreed', '--idempotency-key', 'k4']);
+    const testFile = join(root, 'src', 'outbox.test.ts');
+    await writeFile(testFile, await readFile(join(SKIP_OVERLAY, 'src', 'outbox.test.ts'), 'utf8'));
+    out = [];
+    errors = [];
+    await runCli(
+      [
+        'run',
+        'start',
+        '--case',
+        caseId,
+        '--procedure',
+        'official.verify-declared-test@1.0.0',
+        '--idempotency-key',
+        'k5',
+      ],
+      deps(),
+    );
+    const before = await ledger();
+    const response = await handlerFor().handle(
+      runStartRequest(freshBody(caseId, 'official.name-verifying-tests@1.0.0')),
+    );
+    expect(response.status).toBe(200);
+    expect(response.body).toContain('official.verify-declared-test@1.0.0');
+    expect(response.body).toContain('Re-open the page');
+    expect(await ledger()).toBe(before);
+  });
+
+  it('refuses a continuation of a Run that finished, with the product’s own sentence', async () => {
+    await cli(['case', 'accept', caseId, '--reason', 'outcome-agreed', '--idempotency-key', 'k4']);
+    await cli([
+      'run',
+      'start',
+      '--case',
+      caseId,
+      '--procedure',
+      'official.verify-declared-test@1.0.0',
+      '--idempotency-key',
+      'k5',
+    ]);
+    out = [];
+    await cli(['list', 'runs', '--format', 'json']);
+    const runId = (JSON.parse(out.join('')) as { run_id: string }[])[0]?.run_id ?? '';
+    const before = await ledger();
+    const response = await handlerFor().handle(
+      runStartRequest(`csrf_token=${CSRF}&case_id=&procedure_ref=&resume_run_id=${runId}`),
+    );
+    expect(response.status).toBe(200);
+    expect(response.body).toContain('cannot be continued');
+    expect(await ledger()).toBe(before);
+  });
+
+  it('inherits every transport refusal through the one shared preflight', async () => {
+    const before = await ledger();
+    const response = await handlerFor().handle(
+      runStartRequest(freshBody(caseId, 'official.verify-declared-test@1.0.0')).headers.cookie ===
+        undefined
+        ? runStartRequest('')
+        : {
+            ...runStartRequest(freshBody(caseId, 'official.verify-declared-test@1.0.0')),
+            headers: {
+              host: AUTHORITY,
+              origin: ORIGIN,
+              'sec-fetch-site': 'same-origin',
+              'content-type': 'application/x-www-form-urlencoded',
+            },
+          },
+    );
+    expect(response.status).toBe(403);
+    expect(await ledger()).toBe(before);
   });
 });

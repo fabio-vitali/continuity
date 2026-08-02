@@ -1,6 +1,7 @@
-import type { StudioRun, StudioStep } from '@continuity/contracts/runtime';
+import type { StudioRun, StudioStep, StudioSurface } from '@continuity/contracts/runtime';
 
 import { CommandLine } from '../components/CommandLine';
+import { RunStartForm } from '../components/ProposalForms';
 import {
   Chip,
   Disclosure,
@@ -35,7 +36,15 @@ import {
  * human review recorded (rule 7), and a delegated step carries its isolation
  * sentence whole (rule 8).
  */
-export function RunsView({ runs, actorNote }: { runs: readonly StudioRun[]; actorNote: string }) {
+export function RunsView({
+  runs,
+  actorNote,
+  surface,
+}: {
+  runs: readonly StudioRun[];
+  actorNote: string;
+  surface: StudioSurface;
+}) {
   /**
    * Newest first (the owner's third ask, 2026-08-02): a rendering order over
    * the `started_at` every Run already carries, nothing re-derived.
@@ -259,7 +268,22 @@ export function RunsView({ runs, actorNote }: { runs: readonly StudioRun[]; acto
         recorded.
       </Note>
 
-      {run.next_command ? <CommandLine next={run.next_command} /> : null}
+      {surface.mode === 'served' &&
+      surface.csrf_token !== undefined &&
+      run.next_command?.act === 'run-start' &&
+      run.next_command.run_start ? (
+        <RunStartForm
+          action="/run/start"
+          identity={run.next_command.run_start}
+          note={run.next_command.note}
+          csrfToken={surface.csrf_token}
+          actor={surface.actor}
+          actorNote={actorNote}
+          refusal={surface.refusal?.proposal_ref === run.run_id ? surface.refusal : undefined}
+        />
+      ) : run.next_command ? (
+        <CommandLine next={run.next_command} />
+      ) : null}
     </Panel>
   );
 

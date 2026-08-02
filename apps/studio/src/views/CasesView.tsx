@@ -8,7 +8,7 @@ import type {
 
 import { CommandLine } from '../components/CommandLine';
 import { DecisionForm } from '../components/DecisionForm';
-import { CaseOpeningForm } from '../components/ProposalForms';
+import { CaseOpeningForm, RunStartForm } from '../components/ProposalForms';
 import {
   Chip,
   Disclosure,
@@ -223,6 +223,19 @@ export function CasesView({
           entry={entry}
           reasons={reasons}
           csrfToken={surface.csrf_token ?? ''}
+          actor={surface.actor}
+          actorNote={actorNote}
+          refusal={surface.refusal?.case_id === entry.case_id ? surface.refusal : undefined}
+        />
+      ) : surface.mode === 'served' &&
+        surface.csrf_token !== undefined &&
+        entry.next_command?.act === 'run-start' &&
+        entry.next_command.run_start ? (
+        <RunStartForm
+          action="/run/start"
+          identity={entry.next_command.run_start}
+          note={entry.next_command.note}
+          csrfToken={surface.csrf_token}
           actor={surface.actor}
           actorNote={actorNote}
           refusal={surface.refusal?.case_id === entry.case_id ? surface.refusal : undefined}

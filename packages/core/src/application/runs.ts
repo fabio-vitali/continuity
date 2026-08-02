@@ -46,9 +46,9 @@ import type {
   DelegationStepPorts,
   InferenceStepPorts,
   PublishStepPorts,
+  RunStartPorts,
 } from '../capabilities.js';
 import type {
-  ApplicationPorts,
   CommandOutcome,
   ContextSlice,
   DelegatedWorkspace,
@@ -125,6 +125,21 @@ export interface StartRunResult {
    * step's own event, which is the authoritative copy.
    */
   readonly publication?: PublicationResult;
+}
+
+/**
+ * What a caller may observe of a Run it started, without owning its loop
+ * (ADR-0057 D-C).
+ */
+export interface StartRunHooks {
+  /**
+   * Invoked once, after `run.started` is durable and before any step
+   * executes. The served endpoint answers its 303 on it — the receipt is the
+   * record, and the Run proceeds in the serving process — while the CLI
+   * passes nothing and waits for the whole attempt exactly as it always has.
+   * It observes; nothing it does can alter the Run.
+   */
+  readonly onStarted?: (run: Run) => void;
 }
 
 const NO_EFFECT_SUMMARY = 'No effect: the Procedure declares no mutation.';
@@ -457,11 +472,19 @@ function landedRunResult(
  * asked**. Every command is re-run and every Check is re-evaluated, because an
  * observation cannot cross a process boundary without becoming a claim about a
  * moment that has passed.
+ *
+ * **Its ports narrowed in increment 34** (ADR-0057 D-C, `C10`'s recipe): a
+ * Pick of what the plan resolution and the arms reach, with `publication` a
+ * capability **or its stated absence** — the served page passes `null`, and a
+ * plan that publishes is then refused by name before any lock, in
+ * `resolveRunPlan`, with the sentence composed beside every other publish
+ * sentence.
  */
 export async function startRunCommand(
-  ports: ApplicationPorts,
+  ports: RunStartPorts,
   envelope: CommandEnvelope,
   input: StartRunInput,
+  hooks: StartRunHooks = {},
 ): Promise<StartRunResult> {
   // **One reading, one plan** (ADR-0044 D-A). Everything a Run start is allowed
   // to start from is resolved here, before any lock is taken, from one look at
@@ -584,6 +607,9 @@ export async function startRunCommand(
       return { kind: 'started' as const, run, caseRecord: caseState.record };
     });
     if (started.kind === 'already') return started.result;
+    // The one observation point a caller gets: `run.started` is durable, and
+    // nothing has executed yet. The hook cannot reach into the Run.
+    hooks.onStarted?.(started.run);
 
     const run = started.run;
     // The Case record this Run started against. A Run may read its own facts and
@@ -703,7 +729,24 @@ export async function startRunCommand(
               : compiled.executor === 'delegation'
                 ? await runDelegationStep(ports, scope, frame, compiled)
                 : compiled.executor === 'publish'
-                  ? await runPublishStep(ports, scope, frame, compiled)
+                  ? // Unreachable with a `null` capability: a plan that
+                    // publishes was refused before any lock (ADR-0057 D-C).
+                    // It fails the Run closed all the same, because a started
+                    // Run says how it ended (ADR-0045 D-F).
+                    ports.publication === null
+                    ? await failClosed(
+                        'other',
+                        `Step "${compiledStepId}" publishes, and this surface holds no ` +
+                          'publication capability. The Run is failed rather than left without ' +
+                          'an outcome.',
+                        compiledStepId,
+                      )
+                    : await runPublishStep(
+                        { ...ports, publication: ports.publication },
+                        scope,
+                        frame,
+                        compiled,
+                      )
                   : compiled.executor === 'inference'
                     ? await runInferenceStep(ports, scope, frame, compiled)
                     : compiled.executor === 'check'

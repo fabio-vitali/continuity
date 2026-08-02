@@ -110,7 +110,7 @@ export default function App({
           surface={surface}
           reasons={snapshot.snapshot.decision_reasons}
         />
-        <RunsView runs={snapshot.runs} actorNote={snapshot.snapshot.actor_note} />
+        <RunsView runs={snapshot.runs} actorNote={snapshot.snapshot.actor_note} surface={surface} />
         <SignalsView
           signals={snapshot.signals}
           proposals={snapshot.proposals}
@@ -149,10 +149,12 @@ export default function App({
         )}
         <p>
           A person who will not use a command line can record a committed ask as a Signal, accept
-          every artefact, and open every Case from here. They still cannot start the work, they
-          cannot grant a publish, and they cannot select a binding: a Run is begun at a terminal,
-          and so is every permission to reach outside this machine. That is an honest limit rather
-          than an oversight.
+          every artefact, open and accept every Case, and start and continue the work from here —
+          any Run whose complete line the record proposes and whose plan performs no provider write.
+          They still cannot grant a publish, start or continue a Run that would publish, or select a
+          binding: every permission to reach outside this machine is begun at a terminal, and so is
+          a first Run, whose Procedure a person names. That is an honest limit rather than an
+          oversight.
         </p>
       </footer>
     </div>

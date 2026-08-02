@@ -4758,9 +4758,14 @@ async function runSecondWriterScenario(tarball) {
       JSON.stringify({ acceptance: afterEntry.acceptance, decisions: afterEntry.decision_ids }),
     );
     check(
-      'and rule 14 holds on the act it may not perform: the Run start is a printed line',
+      // Amended in increment 34 (ADR-0057 D-C): a first Run stays printed —
+      // the record proposes only a template, and naming the Procedure is a
+      // person's — and the note now says which Run starts can be started
+      // here instead of "a Run is begun at a terminal", which stopped being
+      // true when Run start entered on its fired trigger.
+      'and rule 14 holds on the act it may not perform: a first Run is a printed line',
       afterEntry.next_command.act === null &&
-        /records a judgment; it does not perform work/.test(
+        /A Run is started from this page only where the record proposes its complete line/.test(
           afterEntry.next_command.printed_only_note,
         ),
       JSON.stringify(afterEntry.next_command),
