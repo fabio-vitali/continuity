@@ -316,11 +316,28 @@ The scope Check passed on the runner's own list of four paths.
 from the provider — and then: `THE PULL REQUEST WAS NOT OPENED (HTTP 403:
 Resource not accessible by personal access token)`. The provider's own response
 header names what is missing: `x-accepted-github-permissions:
-pull_requests=write`. The credential can write contents on this repository and
-cannot open a pull request on it.
+pull_requests=write`.
 
-Three things are worth recording about that, because none of them was designed
-for this increment and all three held:
+**The two credentials stayed apart, and that is why only half the effect
+landed.** `github-publication.ts` states the design as a fact about the code:
+the push carries **no Continuity credential at all** — git authenticates the way
+the operator already pushes, and `git.ts` strips every credential Continuity
+reads from the git child's environment — while the pull request reads
+`CONTINUITY_GITHUB_PUBLISH_TOKEN` and nothing else. So the push succeeded on the
+operator's own git credential, and the pull request failed on the reviewed
+publish token, which is scoped to a repository list that does not include this
+one. The token's **permissions** were never the problem: it holds Pull requests:
+read and write. Its **repository access** does. Measured after the fact, by the
+one probe that discriminates on a public repository — an empty-body `POST
+/pulls`, which creates nothing under any outcome: `403` on
+`fabio-vitali/continuity`, `422` on the repository the token does list. The
+product's own refusal sentence had already said what such a token needs, and
+said it exactly: _"a fine-grained token scoped to that repository, with Pull
+requests: read and write, and nothing else. It never needs write access to
+contents."_
+
+Four things are worth recording about that, because none of them was designed
+for this increment and all four held:
 
 1. **The product refused to guess.** Nothing was retried, nothing was rolled
    back, and it does not delete a branch it published. It recorded the
@@ -339,7 +356,17 @@ for this increment and all three held:
    increment ran — repository readable, pull-request list readable, `ls-remote`
    authenticating — is satisfied by a credential that cannot open a pull
    request, because on a public repository those reads need no permission at
-   all. The honest preflight is the act.
+   all. Worse: `GET /repos/{owner}/{repo}` returns a `permissions` block, and on
+   a repository its owner administers that block reads `push: true` **whatever
+   the token's own grants are** — it describes the account's role, not the
+   credential's. This session read it as evidence and it was not. The honest
+   preflight is the act.
+4. **The two-credential design is what made the failure legible.** Because the
+   push and the pull request use different credentials by construction, the
+   403 named exactly one power on exactly one repository. Had one credential
+   carried both, the same misconfiguration would have failed the push instead —
+   earlier, with nothing published, and with no way to tell which permission
+   was missing.
 
 The candidate is adopted into the increment branch and the eight lanes judge it;
 the published tree is untouched and nothing was re-pushed.
