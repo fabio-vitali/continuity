@@ -30,8 +30,10 @@ import {
   nestfolioFixtureRoot,
   porcelain,
   prepareConsumer,
+  startAndDoNotWait,
   writeCaseProposal,
 } from './consumer-harness.mjs';
+import { fixtureIssue, startFixtureTracker } from './fixture-tracker.mjs';
 
 /** The two output modes a scenario may be driven in. */
 export const MODES = ['assert', 'narrate'];
@@ -63,6 +65,7 @@ export const SCENARIO_STEP_KINDS = [
   'drop-evidence',
   'commit',
   'copy-fixture-file',
+  'poll-resident',
 ];
 
 /** What one CLI invocation is remembered as. Raw: no field here is a verdict. */
@@ -83,7 +86,7 @@ const signalIdFrom = (observation, name) => observation.steps[name].json.signal.
 /** The Case a step names, taken from the step that opened it. */
 const caseIdFrom = (observation, name) => observation.steps[name].json.case.case_id;
 
-function executeStep(step, observation) {
+async function executeStep(step, observation) {
   const { consumer, continuityDir } = observation;
 
   switch (step.kind) {
@@ -194,6 +197,61 @@ function executeStep(step, observation) {
       cpSync(join(observation.fixtureSource, step.path), join(consumer, step.path));
       return undefined;
 
+    // The resident poll (ADR-0057 D-A), driven for real: the packed binary is
+    // started in the foreground with `--every`, watched until it has printed
+    // the declared number of firings, and stopped by the same signal a
+    // person's Ctrl-C sends its process group. What is returned is raw — the
+    // exit, the streams, the count — and the ladder judges it.
+    case 'poll-resident': {
+      if (!observation.tracker) {
+        throw new Error('a poll-resident step needs the scenario setup to declare a tracker');
+      }
+      const bin = join(consumer, 'node_modules', '.bin', 'continuity');
+      const child = startAndDoNotWait(
+        bin,
+        ['poll', step.container, '--every', String(step.everySeconds)],
+        {
+          cwd: consumer,
+          env: {
+            CONTINUITY_GITHUB_TOKEN: observation.trackerToken,
+            GITHUB_TOKEN: '',
+            CONTINUITY_GITHUB_API_BASE: observation.tracker.apiBase,
+          },
+        },
+      );
+      // Bounded, and failing loudly rather than hanging: every wait in a
+      // scenario carries a deadline (ADR-0030 D-L). No sleeps stand in for
+      // the interval — the count of printed firing lines is the rendezvous.
+      const firingsPrinted = () =>
+        (child.text().match(/— firing \d+ ended with exit code/g) ?? []).length;
+      const deadline = Date.now() + (step.timeoutMs ?? 120_000);
+      while (firingsPrinted() < step.firings) {
+        if (Date.now() > deadline) {
+          child.kill();
+          throw new Error(
+            `timed out waiting for ${step.firings} resident-poll firings:\n${child.text()}`,
+          );
+        }
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      child.kill('SIGINT');
+      const ended = await Promise.race([
+        child.settled,
+        new Promise((resolve) => setTimeout(() => resolve(null), 30_000)),
+      ]);
+      if (ended === null) {
+        child.kill();
+        throw new Error('the resident poll did not stop on SIGINT');
+      }
+      return {
+        status: ended.status,
+        signal: ended.signal,
+        stdout: ended.stdout,
+        stderr: ended.stderr,
+        firingsObserved: firingsPrinted(),
+      };
+    }
+
     default:
       throw new Error(
         `unknown scenario step kind "${step.kind}" — the vocabulary is closed (ADR-0040 D-B)`,
@@ -206,9 +264,10 @@ function executeStep(step, observation) {
  *
  * The fixture is **not** disposed of here: a ladder reads produced files while
  * it judges, and only the ladder knows when it has finished looking. Call
- * `observation.dispose()`.
+ * `observation.dispose()` — it also stops the fixture tracker, when the
+ * scenario's setup declared one.
  */
-export function driveScenario(scenario, { tarball, mode }) {
+export async function driveScenario(scenario, { tarball, mode }) {
   if (!MODES.includes(mode)) throw new Error(`unknown scenario output mode "${mode}"`);
 
   const fixtureName = scenario.setup.fixture ?? 'tiny-orders';
@@ -225,6 +284,28 @@ export function driveScenario(scenario, { tarball, mode }) {
   const cli = installPackedArtifact(consumer, tarball);
   const installedRoot = join(consumer, 'node_modules', 'continuity');
 
+  // The loopback fixture tracker a polling scenario declares. The credential is
+  // assembled here so no tracked file carries a token-shaped literal, and it is
+  // token-shaped so the redaction layer sees exactly what it would see live.
+  const tracker = scenario.setup.tracker
+    ? await startFixtureTracker({
+        container: scenario.setup.tracker.container,
+        page: [
+          ...scenario.setup.tracker.issues.map((issue) =>
+            fixtureIssue({ ...issue, container: scenario.setup.tracker.container }),
+          ),
+          ...(scenario.setup.tracker.pullRequest
+            ? [
+                fixtureIssue({
+                  ...scenario.setup.tracker.pullRequest,
+                  container: scenario.setup.tracker.container,
+                }),
+              ]
+            : []),
+        ],
+      })
+    : null;
+
   const observation = {
     scenarioId: scenario.id,
     mode,
@@ -235,13 +316,18 @@ export function driveScenario(scenario, { tarball, mode }) {
     cli,
     installedManifest: JSON.parse(readFileSync(join(installedRoot, 'package.json'), 'utf8')),
     schemasDir: join(installedRoot, 'schemas'),
+    tracker,
+    trackerToken: `${['github', 'pat', '11FIXTURE'].join('_')}${'0123456789'.repeat(4)}`,
     steps: {},
-    dispose: () => disposeConsumer(consumer),
+    dispose: () => {
+      if (tracker) tracker.stop();
+      disposeConsumer(consumer);
+    },
   };
 
   for (const step of scenario.drive) {
     if (step.modes && !step.modes.includes(mode)) continue;
-    const outcome = executeStep(step, observation);
+    const outcome = await executeStep(step, observation);
     if (step.as) observation.steps[step.as] = outcome;
   }
 

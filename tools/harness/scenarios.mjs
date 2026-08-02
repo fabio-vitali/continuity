@@ -22,6 +22,9 @@ import {
   MULTI_CASE_PROPOSAL,
   SIGNAL_ENVELOPE,
   TEST_NAME,
+  TRACKER_CONTAINER,
+  TRACKER_ISSUES,
+  TRACKER_PULL_REQUEST,
 } from './consumer-harness.mjs';
 
 /**
@@ -242,6 +245,56 @@ export const ENGINE_SCENARIOS = [
       trueConditions: ['rejects', 'sums'],
       secondExit: 0,
       secondVerification: 'passed',
+    },
+  },
+
+  /**
+   * The resident poll (ADR-0057 D-A): §6 step 4's second half, packaging. One
+   * short command, fired on an interval in the foreground, against a real
+   * loopback tracker, until the drive stops it the way a person's Ctrl-C
+   * would. The first firing records both asks; every later firing observes
+   * the same asks again and records nothing new — which is the whole of what
+   * a schedule may do unattended, and why this is the one command that got
+   * one.
+   *
+   * Driven in assert mode only. The demo's timer story is scenario R's — the
+   * crontab line, the exit codes, the bound — and the resident form is that
+   * story with the timer packaged; a second telling would narrate the same
+   * facts, so no demo ending is added for it (ADR-0057 D-E).
+   */
+  {
+    id: 'x',
+    consumerTitle: 'the resident poll: one short command on an interval, until a person stops it',
+    demoId: null,
+    demoHeadline: null,
+    setup: {
+      overlay: null,
+      commitMessage: 'tiny-orders fixture',
+      tracker: {
+        container: TRACKER_CONTAINER,
+        issues: TRACKER_ISSUES,
+        pullRequest: TRACKER_PULL_REQUEST,
+      },
+    },
+    drive: [
+      { kind: 'accept-profile', as: 'accepted', reason: 'reviewed-and-accepted' },
+      { kind: 'read-ledger', as: 'ledgerBefore' },
+      {
+        kind: 'poll-resident',
+        as: 'resident',
+        container: TRACKER_CONTAINER,
+        everySeconds: 5,
+        firings: 2,
+      },
+      { kind: 'read-ledger', as: 'ledgerAfter' },
+      { kind: 'porcelain', as: 'touched' },
+    ],
+    narration: { difference: null, tellTheSetup: false, tellTheCase: false },
+    expected: {
+      exit: 0,
+      firings: 2,
+      firstFiringEvents: ['signal.captured', 'signal.captured'],
+      laterFiringEvents: ['signal.deduplicated', 'signal.deduplicated'],
     },
   },
 ];

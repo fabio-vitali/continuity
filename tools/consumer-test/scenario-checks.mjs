@@ -424,3 +424,76 @@ export function assertVerdictIndependence(scenario, observation, check, narrateS
     `demo ${reasonVerdicts.demo}, consumer ${reasonVerdicts.consumer}`,
   );
 }
+
+/**
+ * The resident poll (ADR-0057 D-A): the ladder's own verdicts over what the
+ * engine observed of a foreground `poll --every` against a real loopback
+ * tracker — the exit when a person stops it, the per-firing outcome lines, and
+ * a ledger whose whole resident footprint is signal events: recorded once,
+ * deduplicated on every later firing.
+ */
+export function assertResidentPollScenario(scenario, observation, check) {
+  const expected = scenario.expected;
+  const resident = observation.steps.resident;
+
+  check(
+    'the resident poll exits 0 when the person stops it — stopping a schedule is not a failure',
+    resident.status === expected.exit,
+    `status ${resident.status}, signal ${resident.signal}\n${resident.stderr}`,
+  );
+  check(
+    'it fired at least the declared number of times before it was stopped',
+    resident.firingsObserved >= expected.firings,
+    resident.stdout,
+  );
+  check(
+    'each firing printed its own outcome line naming exit code 0 — the same exit contract, read off a line',
+    (resident.stdout.match(/ended with exit code 0/g) ?? []).length >= expected.firings,
+    resident.stdout,
+  );
+  check(
+    'the banner says nothing detaches and nothing is installed',
+    resident.stdout.includes('Nothing detaches, nothing is installed'),
+    resident.stdout,
+  );
+  check(
+    'each firing rendered the poll readout a single poll prints',
+    (resident.stdout.match(/Nothing was opened, accepted, or authorized/g) ?? []).length >=
+      expected.firings,
+    resident.stdout,
+  );
+  check(
+    'stopping says what a stopped schedule leaves behind: nothing scheduled anywhere',
+    resident.stdout.includes('Nothing is scheduled anywhere'),
+    resident.stdout,
+  );
+
+  // The ledger. The first firing recorded both asks as Signals; every later
+  // firing observed the same asks and appended one deduplication note per open
+  // ask (increment 30's finding, now driven rather than discovered) — and
+  // nothing else at all entered the record while the process was resident.
+  const delta = observation.steps.ledgerAfter
+    .slice(observation.steps.ledgerBefore.length)
+    .map((event) => event.type);
+  const expectedDelta = [
+    ...expected.firstFiringEvents,
+    ...Array.from(
+      { length: resident.firingsObserved - 1 },
+      () => expected.laterFiringEvents,
+    ).flat(),
+  ];
+  check(
+    'the whole resident footprint is signal events: recorded once, observed-again after',
+    JSON.stringify(delta) === JSON.stringify(expectedDelta),
+    delta.join(', '),
+  );
+
+  // Nothing was installed anywhere, by the process or by the scenario: the
+  // consumer's tree gained `.continuity/` paths and nothing else.
+  const touched = observation.steps.touched;
+  check(
+    'git status in the consumer lists only .continuity/ paths after the resident run',
+    touched.length > 0 && touched.every((path) => path.startsWith('.continuity')),
+    touched.join(', '),
+  );
+}

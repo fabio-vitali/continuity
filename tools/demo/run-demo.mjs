@@ -167,17 +167,17 @@ function wrap(text, indent) {
  * in `tools/harness/scenarios.mjs` and executed by the engine, and the story and
  * the verdicts below it are this ladder's own.
  */
-function playScenarioViaEngine(scenarioId, tarball) {
+async function playScenarioViaEngine(scenarioId, tarball) {
   const declared = engineScenario(scenarioId);
-  const observation = driveScenario(declared, { tarball, mode: 'narrate' });
+  const observation = await driveScenario(declared, { tarball, mode: 'narrate' });
   narrateWalkScenario(declared, observation, { say, expect, wrap });
   observation.dispose();
 }
 
 /** The engine driver for the multi-condition scenario (ADR-0040 D-E). */
-function playMultiConditionViaEngine(tarball) {
+async function playMultiConditionViaEngine(tarball) {
   const declared = engineScenario('f');
-  const observation = driveScenario(declared, { tarball, mode: 'narrate' });
+  const observation = await driveScenario(declared, { tarball, mode: 'narrate' });
   narrateMultiConditionScenario(declared, observation, { say, expect, wrap });
   observation.dispose();
 }
@@ -4794,10 +4794,10 @@ try {
 
   // Scenarios A–D and G are declared, not written: one row each in
   // `tools/harness/scenarios.mjs`, driven by the engine, told here.
-  for (const id of ['a', 'b', 'c', 'd']) playScenarioViaEngine(id, tarball);
+  for (const id of ['a', 'b', 'c', 'd']) await playScenarioViaEngine(id, tarball);
   playScenarioE(tarball);
   playScenarioF(tarball);
-  playMultiConditionViaEngine(tarball);
+  await playMultiConditionViaEngine(tarball);
   playScenarioH(tarball);
   playScenarioI(tarball);
   playScenarioJ(tarball);

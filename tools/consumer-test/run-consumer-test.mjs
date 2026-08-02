@@ -139,6 +139,7 @@ import { engineScenario } from '../harness/scenarios.mjs';
 // module the demo can reach (ADR-0040 D-C).
 import {
   assertMultiConditionScenario,
+  assertResidentPollScenario,
   assertVerdictIndependence,
   assertWalkScenario,
 } from './scenario-checks.mjs';
@@ -192,10 +193,10 @@ function check(description, condition, detail = '') {
  * below the drive is this ladder's own judgment. The engine is handed no `check`
  * and returns no verdict.
  */
-function runScenarioViaEngine(scenarioId, tarball) {
+async function runScenarioViaEngine(scenarioId, tarball) {
   const declared = engineScenario(scenarioId);
   console.log(`\n── Scenario ${declared.id}: ${declared.consumerTitle}`);
-  const observation = driveScenario(declared, { tarball, mode: 'assert', keepFixture: KEEP });
+  const observation = await driveScenario(declared, { tarball, mode: 'assert', keepFixture: KEEP });
   assertWalkScenario(declared, observation, check);
   console.log(`  fixture revision ${observation.fixtureRevision.slice(0, 12)}`);
   // A section of its own, because it is not part of any scenario: the proof
@@ -211,11 +212,21 @@ function runScenarioViaEngine(scenarioId, tarball) {
   return observation.fixtureRevision;
 }
 
+/** The engine driver for the resident poll (ADR-0057 D-A). */
+async function runResidentPollViaEngine(tarball) {
+  const declared = engineScenario('x');
+  console.log(`\n── Scenario ${declared.id}: ${declared.consumerTitle}`);
+  const observation = await driveScenario(declared, { tarball, mode: 'assert', keepFixture: KEEP });
+  assertResidentPollScenario(declared, observation, check);
+  if (KEEP) console.log(`  CONTINUITY_KEEP_FIXTURE=1 — preserved at ${observation.consumer}`);
+  else observation.dispose();
+}
+
 /** The engine driver for the multi-condition rung (ADR-0040 D-E). */
-function runMultiConditionViaEngine(tarball) {
+async function runMultiConditionViaEngine(tarball) {
   const declared = engineScenario('f');
   console.log(`\n── Scenario ${declared.id}: ${declared.consumerTitle}`);
-  const observation = driveScenario(declared, { tarball, mode: 'assert', keepFixture: KEEP });
+  const observation = await driveScenario(declared, { tarball, mode: 'assert', keepFixture: KEEP });
   assertMultiConditionScenario(declared, observation, check);
   if (KEEP) console.log(`  CONTINUITY_KEEP_FIXTURE=1 — preserved at ${observation.consumer}`);
   else observation.dispose();
@@ -6839,10 +6850,11 @@ async function main() {
     // Scenarios a–d and f are declared, not written: one row each in
     // `tools/harness/scenarios.mjs`, driven by the engine, judged here.
     for (const id of ['a', 'b', 'c', 'd']) {
-      fixtureRevision = runScenarioViaEngine(id, tarball);
+      fixtureRevision = await runScenarioViaEngine(id, tarball);
     }
     runProjectProcedureScenario(tarball);
-    runMultiConditionViaEngine(tarball);
+    await runMultiConditionViaEngine(tarball);
+    await runResidentPollViaEngine(tarball);
     runNestfolioOnboardingScenario(tarball);
     runGrownConsumerScenario(tarball);
     runSpecTwinScenario(tarball);
