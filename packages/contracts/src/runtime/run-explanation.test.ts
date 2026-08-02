@@ -184,6 +184,45 @@ const AT_0_6_0 = {
   ],
 };
 
+/**
+ * `0.7.0` added exactly one optional object: the candidate identity on a
+ * delegation step's details (ADR-0057 D-D). The facts were on the **envelope**
+ * since `0.10.0`; this is the version at which the explanation started
+ * carrying them, so this fixture is a delegation step where the earlier
+ * versions' fixtures are not.
+ */
+const AT_0_7_0 = {
+  ...AT_0_3_0,
+  schema_version: '0.7.0',
+  steps: [
+    {
+      step_id: 'delegate-work',
+      title: 'Delegate to the reviewed bound worker',
+      executor: 'delegation',
+      status: 'passed',
+      action: 'Delegate to the reviewed bound command "worker" in a standalone clone',
+      effect_ids: [],
+      details: {
+        kind: 'delegation',
+        worker_ref: 'worker',
+        brief: { brief_id: 'project.brief', version: '1.0.0', digest: `sha256:${'a'.repeat(64)}` },
+        exit_code: 0,
+        timed_out: false,
+        patch_retained: true,
+        workspace: { base_revision: 'b'.repeat(40), isolation: 'workspace-not-security' },
+        diff: { files_changed: 1, insertions: 3, deletions: 1, paths_truncated: false },
+        boundary: { unchanged: true, excludes: 1 },
+        candidate: {
+          origin_run_id: 'run-0123456789ab',
+          commit: 'd'.repeat(40),
+          ref: 'refs/heads/continuity/candidate/run-0123456789ab',
+          artifact_digest: `sha256:${'e'.repeat(64)}`,
+        },
+      },
+    },
+  ],
+};
+
 const FIXTURES = [
   ['0.1.0', AT_0_1_0],
   ['0.2.0', AT_0_2_0],
@@ -191,6 +230,7 @@ const FIXTURES = [
   ['0.4.0', AT_0_4_0],
   ['0.5.0', AT_0_5_0],
   ['0.6.0', AT_0_6_0],
+  ['0.7.0', AT_0_7_0],
 ] as const;
 
 describe('C11 proof 3: every shipped run-explanation version still decodes', () => {
@@ -202,8 +242,9 @@ describe('C11 proof 3: every shipped run-explanation version still decodes', () 
       '0.4.0',
       '0.5.0',
       '0.6.0',
+      '0.7.0',
     ]);
-    expect(CURRENT_RUN_EXPLANATION_VERSION).toBe('0.6.0');
+    expect(CURRENT_RUN_EXPLANATION_VERSION).toBe('0.7.0');
     expect(FIXTURES.map(([version]) => version)).toEqual([...RUN_EXPLANATION_VERSIONS]);
   });
 
@@ -264,12 +305,47 @@ describe('C11 proof 3: every shipped run-explanation version still decodes', () 
     for (const [version, document] of FIXTURES) {
       const decoded = decodeRunExplanation(document);
       if (version === '0.6.0') expect(decoded.steps[0]?.details?.kind).toBe('command');
+      else if (version === '0.7.0') expect(decoded.steps[0]?.details?.kind).toBe('delegation');
       else expect(decoded.steps[0]?.details, version).toBeUndefined();
     }
   });
 
+  /**
+   * The one thing `0.7.0` added, and the honest answer for every version
+   * before it (ADR-0057 D-D): the candidate identity is decoded where the
+   * document carries it, its absence is the answer where the document
+   * predates it, and no decoder invents the fact — the `C11` discipline.
+   */
+  it('carries the candidate identity at 0.7.0, and its absence stays absent everywhere earlier', () => {
+    const decoded = decodeRunExplanation(AT_0_7_0);
+    const details = decoded.steps[0]?.details;
+    expect(details?.kind).toBe('delegation');
+    if (details?.kind !== 'delegation') throw new Error('expected delegation details');
+    expect(details.candidate).toEqual({
+      originRunId: 'run-0123456789ab',
+      commit: 'd'.repeat(40),
+      ref: 'refs/heads/continuity/candidate/run-0123456789ab',
+      artifactDigest: `sha256:${'e'.repeat(64)}`,
+    });
+    // Additive means additive: a 0.7.0 delegation step that recorded no
+    // candidate — no publish step, or a worker that changed nothing — is
+    // valid without the object, exactly as every earlier version's documents
+    // stay valid without it.
+    const withoutCandidate = JSON.parse(JSON.stringify(AT_0_7_0)) as {
+      steps: { details: Record<string, unknown> }[];
+    };
+    delete withoutCandidate.steps[0]?.details['candidate'];
+    expect(validateRecord('run-explanation.schema.json', withoutCandidate)).toEqual({
+      valid: true,
+    });
+    const decodedWithout = decodeRunExplanation(withoutCandidate);
+    const detailsWithout = decodedWithout.steps[0]?.details;
+    if (detailsWithout?.kind !== 'delegation') throw new Error('expected delegation details');
+    expect(detailsWithout.candidate).toBeUndefined();
+  });
+
   it('refuses a version it does not know, rather than guessing at its shape', () => {
-    expect(() => decodeRunExplanation({ ...AT_0_6_0, schema_version: '0.7.0' })).toThrow(/0\.7\.0/);
+    expect(() => decodeRunExplanation({ ...AT_0_6_0, schema_version: '0.8.0' })).toThrow(/0\.8\.0/);
     expect(() => decodeRunExplanation({ ...AT_0_6_0, schema_version: undefined })).toThrow(
       /schema_version/,
     );

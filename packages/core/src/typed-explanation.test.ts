@@ -336,6 +336,92 @@ describe('C11 proof 2: a page offers a continuation exactly when the command all
 });
 
 /**
+ * **The candidate identity travels on the delegation details** (ADR-0057 D-D).
+ *
+ * The fact has been on the envelope since `0.10.0` — recorded at the moment
+ * the commit is made — and on no surface since `C07`. The explanation now
+ * carries it, purely additively, and the renderer states it in the recorded
+ * register. What it never becomes is a second place a page derives an offer
+ * from: resumability stays `resume-plan.ts`'s alone (ADR-0050 D-H).
+ */
+describe('the candidate identity on the delegation details (ADR-0057 D-D)', () => {
+  it('carries the recorded identity, verbatim, and renders it in the recorded register', async () => {
+    const provider = new StubPublication();
+    const ports = await publishingProject({ publication: provider });
+    const caseId = await grantedCase(ports);
+    const finished = await runPublishing(ports, caseId);
+    const recorded = finished.steps.find((step) => step.executor === 'delegation')?.delegationResult
+      ?.candidate;
+    expect(recorded).toBeDefined();
+    if (!recorded) throw new Error('expected a recorded candidate');
+
+    const explanation = await withReadSession(ports, (session) =>
+      explainRun(session, finished.run.runId, OPTIONS),
+    );
+    const details = explanation.steps.find((step) => step.executor === 'delegation')?.details;
+    expect(details?.kind).toBe('delegation');
+    if (details?.kind !== 'delegation') throw new Error('expected delegation details');
+    expect(details.candidate).toEqual({
+      originRunId: recorded.originRunId,
+      commit: recorded.commit,
+      ref: recorded.ref,
+      artifactDigest: recorded.artifact.digest,
+    });
+
+    // The surface is one sentence, composed where every explanation sentence
+    // is: the identity in the recorded register — the ref, the commit, the
+    // artifact digest — never a verdict and never an offer.
+    const lines = renderStepDetails(details).join(' ');
+    expect(lines).toContain(recorded.ref);
+    expect(lines).toContain(recorded.commit);
+    expect(lines).toContain(recorded.artifact.digest);
+    expect(lines).toContain('recorded candidate');
+  });
+
+  it('carries no candidate on a delegation that made none, and the sentence says so by absence', async () => {
+    // A non-publishing delegation records no candidate (ADR-0046 D-I), so the
+    // explanation has none to carry and invents nothing.
+    const ports = createTestPorts({
+      definitions: new StubDefinitions(DELEGATION_PROCEDURE),
+      scanner: new StubScanner(WORKER_PROFILE),
+      workspace: new StubWorkspace(CHANGED),
+    });
+    const proposal = await proposeProfile(ports);
+    await acceptProfileProposal(ports, TEST_ENVELOPE, {
+      proposal,
+      reasonCode: 'matches-observed-facts',
+    });
+    const submitted = await submitSignal(ports, TEST_ENVELOPE, { envelope: SIGNAL_ENVELOPE });
+    if (submitted.outcome !== 'accepted') throw new Error('expected an accepted Signal');
+    const opened = await openCaseCommand(ports, TEST_ENVELOPE, {
+      fromSignalId: submitted.signal.signalId,
+      title: 'Verify the declared outbox test',
+      intendedOutcome: 'The declared outbox test passes with Proof.',
+      conditionStatement: `The declared test "${TEST_NAME}" passes.`,
+      checkId: CHECK_ID,
+      checkVersion: '1.0.0',
+      params: { test_name: TEST_NAME },
+    });
+    await acceptCaseCommand(ports, TEST_ENVELOPE, {
+      caseId: opened.case.caseId,
+      reasonCode: 'outcome-agreed',
+    });
+    const finished = await startRunCommand(ports, TEST_ENVELOPE, {
+      caseId: opened.case.caseId,
+      procedureId: DELEGATION_PROCEDURE.procedureId,
+      procedureVersion: DELEGATION_PROCEDURE.version,
+    });
+    const explanation = await withReadSession(ports, (session) =>
+      explainRun(session, finished.run.runId, OPTIONS),
+    );
+    const details = explanation.steps.find((step) => step.executor === 'delegation')?.details;
+    if (details?.kind !== 'delegation') throw new Error('expected delegation details');
+    expect(details.candidate).toBeUndefined();
+    expect(renderStepDetails(details).join(' ')).not.toContain('recorded candidate');
+  });
+});
+
+/**
  * The kill point, in the shape `C07` established and `C09` reuses: a ledger
  * whose append throws once the chosen number of transitions have landed. A
  * thrown append and `kill -9` leave byte-identical durable state.

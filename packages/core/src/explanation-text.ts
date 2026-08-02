@@ -67,6 +67,18 @@ export function renderDelegationDetails(
       ? 'the observed diff is retained, and is shown below.'
       : 'the observed diff is no longer retained here, which is a fact about this machine and ' +
         'not about what was observed.',
+    // The candidate's identity, in the recorded register (ADR-0057 D-D): the
+    // record's own name for the tree this delegation left, on the screen at
+    // last. A fact and never an offer — what a continuation may do with it is
+    // decided by `resume-plan.ts` alone (ADR-0050 D-H), and this sentence
+    // neither invites nor promises one.
+    ...(details.candidate === undefined
+      ? []
+      : [
+          `recorded candidate: commit ${details.candidate.commit} under ` +
+            `${details.candidate.ref}, durable as artifact ${details.candidate.artifactDigest} ` +
+            `(origin Run ${details.candidate.originRunId}).`,
+        ]),
   ];
 }
 

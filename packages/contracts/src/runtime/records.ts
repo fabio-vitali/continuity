@@ -239,7 +239,7 @@ export type RunExplanationVersion =
  * Until 2026-07-31 the two were one `const`, and every version this product had
  * ever emitted stopped being readable the moment the next one shipped.
  */
-export const CURRENT_RUN_EXPLANATION_VERSION = '0.6.0' satisfies RunExplanationVersion;
+export const CURRENT_RUN_EXPLANATION_VERSION = '0.7.0' satisfies RunExplanationVersion;
 
 /** Every version that has ever shipped, oldest first. Nothing else is accepted. */
 export const RUN_EXPLANATION_VERSIONS: readonly RunExplanationVersion[] = [
@@ -249,6 +249,7 @@ export const RUN_EXPLANATION_VERSIONS: readonly RunExplanationVersion[] = [
   '0.4.0',
   '0.5.0',
   '0.6.0',
+  '0.7.0',
 ];
 /** The retired fused enum, readable only on first-epoch records. */
 export type RunStatusThrough03 = RunThrough03['status'];

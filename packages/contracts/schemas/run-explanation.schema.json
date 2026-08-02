@@ -29,7 +29,7 @@
   ],
   "properties": {
     "schema_version": {
-      "enum": ["0.3.0", "0.4.0", "0.5.0", "0.6.0"]
+      "enum": ["0.3.0", "0.4.0", "0.5.0", "0.6.0", "0.7.0"]
     },
     "signal_id": {
       "type": "string",
@@ -838,6 +838,32 @@
           "properties": {
             "unchanged": { "type": "boolean" },
             "excludes": { "type": "integer", "minimum": 0 }
+          },
+          "additionalProperties": false
+        },
+        "candidate": {
+          "description": "The candidate identity this delegation recorded, when it made one (ADR-0057 D-D). It mirrors `delegation_result.candidate`, on the envelope since 0.10.0 and the authoritative copy; this is the explanation's reading of it, added at 0.7.0 and derived from nothing else. OPTIONAL, and the absence travels: a delegation that made no candidate carries none, and a document written before 0.7.0 carries none — absence is the honest answer, never a gap a decoder fills. The identity is shown as a FACT in the recorded register; it is never a second place a surface derives a continuation offer from, because resumability is decided by one module (ADR-0050 D-H). The artifact's bytes never appear anywhere; the digest is what names them.",
+          "type": "object",
+          "required": ["origin_run_id", "commit", "ref", "artifact_digest"],
+          "properties": {
+            "origin_run_id": {
+              "$ref": "./common.schema.json#/$defs/entity_id",
+              "description": "The first Run of this attempt's continuation chain, whose identity the candidate ref is a pure function of (ADR-0039 D-G)."
+            },
+            "commit": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{40,64}$",
+              "description": "The candidate commit: the observed tree, with the clone's base revision as its only parent."
+            },
+            "ref": {
+              "type": "string",
+              "pattern": "^refs/heads/continuity/candidate/[a-z][a-z0-9-]*-[0-9a-f]{12}$",
+              "description": "The reserved ref this candidate is published under, a pure function of `origin_run_id`."
+            },
+            "artifact_digest": {
+              "$ref": "./common.schema.json#/$defs/sha256_digest",
+              "description": "SHA-256 of the durable artifact's bytes, which is also its file name under `.continuity/candidates/`."
+            }
           },
           "additionalProperties": false
         }

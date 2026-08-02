@@ -1765,7 +1765,7 @@ export interface AnswerProvenance1 {
  * WHY `schema_version` IS AN ENUM. From 0.6.0 this schema states what it ACCEPTS, and `CURRENT_RUN_EXPLANATION_VERSION` states what this runtime WRITES — the same separation `event-envelope.schema.json` has always had. Those two sentences were one until 2026-07-31, expressed as a `const`, which meant every version this product had ever emitted became unreadable the moment the next one shipped. The retired shape — one fused `status`, before ADR-0024 D-C split it into two facts — is `run-explanation-through-0-2.schema.json`: decoded, never written.
  */
 export interface RunExplanation {
-  schema_version: '0.3.0' | '0.4.0' | '0.5.0' | '0.6.0';
+  schema_version: '0.3.0' | '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0';
   signal_id: string;
   case_id: string;
   run_id: string;
@@ -2042,6 +2042,27 @@ export interface RunExplanationDelegationDetails {
   boundary: {
     unchanged: boolean;
     excludes: number;
+  };
+  /**
+   * The candidate identity this delegation recorded, when it made one (ADR-0057 D-D). It mirrors `delegation_result.candidate`, on the envelope since 0.10.0 and the authoritative copy; this is the explanation's reading of it, added at 0.7.0 and derived from nothing else. OPTIONAL, and the absence travels: a delegation that made no candidate carries none, and a document written before 0.7.0 carries none — absence is the honest answer, never a gap a decoder fills. The identity is shown as a FACT in the recorded register; it is never a second place a surface derives a continuation offer from, because resumability is decided by one module (ADR-0050 D-H). The artifact's bytes never appear anywhere; the digest is what names them.
+   */
+  candidate?: {
+    /**
+     * The first Run of this attempt's continuation chain, whose identity the candidate ref is a pure function of (ADR-0039 D-G).
+     */
+    origin_run_id: string;
+    /**
+     * The candidate commit: the observed tree, with the clone's base revision as its only parent.
+     */
+    commit: string;
+    /**
+     * The reserved ref this candidate is published under, a pure function of `origin_run_id`.
+     */
+    ref: string;
+    /**
+     * SHA-256 of the durable artifact's bytes, which is also its file name under `.continuity/candidates/`.
+     */
+    artifact_digest: string;
   };
 }
 /**

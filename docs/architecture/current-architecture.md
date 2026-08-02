@@ -380,7 +380,7 @@ still decode.
 | Contract             | Version                    |
 | -------------------- | -------------------------- |
 | Event envelope       | 0.11.0                     |
-| Run explanation      | 0.6.0                      |
+| Run explanation      | 0.7.0                      |
 | Signal inspection    | 0.1.0                      |
 | Case inspection      | 0.1.0                      |
 | Procedure definition | 0.4.0                      |

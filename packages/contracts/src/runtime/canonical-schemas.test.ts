@@ -725,6 +725,13 @@ describe('additive versioning over immutable instances', () => {
    * `schema_version` and neither is ever decoded back, so each is a `const` —
    * one version, the one this runtime writes — with no `-through-` companion
    * and no decoder. The five that existed stay exactly where they were.
+   *
+   * Increment 34 moves **one**, purely additively, and it is the increment's
+   * only move (ADR-0057 D-D): the run explanation to 0.7.0, for one optional
+   * object on a delegation step's details — the candidate identity the
+   * envelope has carried since 0.10.0. The envelope does **not** move: the
+   * fact was already recorded, and what moves is what the explanation says
+   * about the record.
    */
   it('states the seven contract versions together', () => {
     expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.11.0');
