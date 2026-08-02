@@ -83,6 +83,24 @@
           "submitted_at": "2026-08-01T21:58:44.817Z"
         }
       }
+    },
+    "case-0f08b638455c": {
+      "Name the assertions in the declared test report that stand behind this increment's closing claims.": {
+        "answer": {
+          "cited_assertions": [
+            "every committed project Procedure is valid, declares mutating exactly when it publishes, and still matches its acceptance",
+            "a fresh deterministic scan proposes no change to the accepted Project Profile",
+            "the increment branch has no upstream and no tag at its head",
+            "the boundary guards pass over the committed repository",
+            "every committed Case proposal matches the Case the ledger opened from it"
+          ]
+        },
+        "provenance": {
+          "submitted_by": "human:fabiovitali",
+          "reported_model_id": "anthropic.claude-fable",
+          "submitted_at": "2026-08-02T13:45:51.606Z"
+        }
+      }
     }
   }
 }
