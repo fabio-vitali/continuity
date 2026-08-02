@@ -475,10 +475,15 @@ branch it published.
 
 ## Run it on a timer
 
-Continuity has no scheduler, no background process, and nothing in it that decides what to work on.
-**The timer is yours.** You write one line in your own `cron` or `launchd`, and Continuity does not
-install it, does not read it, and does not know it exists — exactly as `cron` running your test
-suite is not a permission `npm` holds.
+Continuity installs no timer, arms no unattended schedule, and has nothing in it that decides what
+to work on. The one resident form it ships is `continuity poll --every <seconds>` (ADR-0057 D-A):
+the same poll, fired in the foreground once per interval — at least five seconds — each firing
+printing its own outcome under the same exit codes, until you stop it with Ctrl-C. It is a
+schedule you watch: nothing detaches, nothing survives the process, a firing that fails is printed
+and the next fires anyway. For everything else — `continuity run start` above all — **the timer is
+yours.** You write one line in your own `cron` or `launchd`, and Continuity does not install it,
+does not read it, and does not know it exists — exactly as `cron` running your test suite is not a
+permission `npm` holds.
 
 ```cron
 # crontab -e — every half hour, read the tracker and write down what it says
@@ -676,29 +681,34 @@ with `--out` or `--format json`: those are different acts, and asking for two at
 error that says so.
 
 **The served page can record the Decision that accepts a Case, a Procedure, a Brief or a Profile
-you have read, the opening of a Case from a committed proposal, and a committed Signal envelope
-under `.continuity/signals/` whose fingerprint the ledger has not captured** — each the same act
-the corresponding CLI command performs, through the same application command. The floor did not
-move: you still name the target and still name why. What changed is the input device. The target
-is on the screen whole when you choose — a Case's conditions, a Procedure's steps, a Brief's text,
-a Profile proposal's facts and diff, an envelope's summary, source, subject and fingerprint; the
-choice within the act (the reason code, or the Signal a Case answers) is made from the record's
-own offerings with none selected in advance; the control does not exist until you have chosen; and
-it names the write it performs — **"Record this Decision"**, or, for the two acts that record no
-Decision, **"Open this Case"** because opening is authorship, and **"Record this Signal"** because
-capture is not judgment. The record proposes, the page echoes, the server re-derives: an artefact
-already accepted, a proposal already opened, an ask already recorded, or committed bytes that no
-longer match what the page showed are refusals with the product's own sentence, and no request
-value is ever joined to a path.
+you have read, the opening of a Case from a committed proposal, a committed Signal envelope
+under `.continuity/signals/` whose fingerprint the ledger has not captured, and the start of a
+Run whose complete line the record proposes and whose plan performs no provider write** — each the
+same act the corresponding CLI command performs, through the same application command. The floor
+did not move: you still name the target and still name why. What changed is the input device. The
+target is on the screen whole when you choose — a Case's conditions, a Procedure's steps, a
+Brief's text, a Profile proposal's facts and diff, an envelope's summary, source, subject and
+fingerprint; the choice within the act (the reason code, or the Signal a Case answers) is made
+from the record's own offerings with none selected in advance; the control does not exist until
+you have chosen; and it names the write it performs — **"Record this Decision"**, or, for the
+three acts that record no Decision, **"Open this Case"** because opening is authorship, **"Record
+this Signal"** because capture is not judgment, and **"Start this Run"** because starting a Run is
+work under a Decision already recorded. A Run started here proceeds in the process serving the
+page — the redirect lands when `run.started` is durable, the page never updates by itself, and
+reloading it shows the record as it is. The record proposes, the page echoes, the server
+re-derives: an artefact already accepted, a proposal already opened, an ask already recorded, a
+Case that completed, or committed bytes that no longer match what the page showed are refusals
+with the product's own sentence, and no request value is ever joined to a path.
 
 An envelope is the same file `continuity signal submit <file>` reads, committed in your own tree,
 so recording one from a browser constructs nothing: the page sends the act's identity, and the
 server loads the bytes, re-validates them against the published schema, re-derives that the
 fingerprint is still uncaptured, and submits through the one ingress the CLI uses.
 
-**What it may never do:** start a Run, grant a permission to publish, select a binding, or reach a
-provider. Where the record shows one of those awaiting you, the page prints the line and says why
-it is a line rather than a control.
+**What it may never do:** grant a permission to publish, start or continue any Run whose plan
+would publish, name the Procedure of a first Run, select a binding, or reach a provider. Where the
+record shows one of those awaiting you, the page prints the line and says why it is a line rather
+than a control.
 
 **And what the machinery does not claim.** A port on your own machine is reachable by every other
 page your browser has open, so before recording anything the server asks five separate questions,
@@ -711,9 +721,13 @@ becoming a confused deputy; the operating-system user boundary is still the secu
 anything already running as you can still read the record.
 
 The honest limit, said plainly: **somebody who will not use a command line can record a committed
-ask, accept every artefact, open every Case, and accept every Case that grants no publish — and
-still cannot start the work, grant a publish, or select a binding.** A Run is begun at a terminal,
-and so is every permission to reach outside this machine.
+ask, accept every artefact, open and accept every Case, and start and continue the work — any Run
+whose complete line the record proposes and whose plan performs no provider write. They still
+cannot grant a publish, start or continue a publishing Run, or select a binding.** A page-started
+Run may still run commands, invoke a model, or pay a worker, because a reviewed Procedure and a
+recorded acceptance authorized exactly that work before the click — what it can never do is
+publish. Every permission to reach outside this machine is begun at a terminal, and so is a first
+Run, whose Procedure a person names.
 
 To work on Studio itself, `pnpm dev` serves it with Vite — over this repository's own real records,
 because no Studio input is hand-authored anywhere, development included.

@@ -64,7 +64,7 @@ becomes the first.
 | State and evidence              | `packages/storage` (the ledger, the profile store, evidence, diagnostics, the lock)                                     |
 
 **No local HTTP/OpenAPI surface and no MCP surface exist**; the fifth row is a
-CLI, a written page, and a loopback server with eight exact routes. **No SQLite
+CLI, a written page, and a loopback server with nine exact routes. **No SQLite
 projection exists**; the sixth row's read model is replay. When the package
 layout changes, a row here changes with it — that is this document's standing
 maintenance obligation, so the mapping costs no new rule.
@@ -113,8 +113,14 @@ chain, and says so.
 
 ## 3. Process model
 
-Short-lived foreground commands. No daemon, no resident process, no detached
-execution, no queue, no scheduler.
+Short-lived foreground commands, and two foreground residents a person watches
+and stops: `continuity studio --serve`, and `continuity poll --every` — the
+same poll fired once per interval, each firing its own outcome under the same
+exit codes (ADR-0057 D-A). A Run started from the served page proceeds in the
+serving process — the first work that outlives the request that started it.
+No detached execution, no queue, no chooser, no unattended schedule of the
+product's own: scheduling `run start` stays the operator's crontab, and the
+human names the Case and the Procedure.
 
 **Two locks, the same mechanism in two instances.**
 
@@ -302,7 +308,7 @@ nothing, checks out nothing, and changes no record (ADR-0052 D-G).
 
 - **file mode** writes one self-contained page — read-only, no server;
 - **served mode** (`--serve`) is a foreground loopback server on a random port
-  with eight exact routes, a one-time in-memory bootstrap, a `HttpOnly;
+  with nine exact routes, a one-time in-memory bootstrap, a `HttpOnly;
 SameSite=Strict` session, exact `Origin`/`Host` and `Sec-Fetch-Site` checks, a
   CSRF field, a per-endpoint field allowlist, a hash-based CSP, and no CORS
   header.
@@ -327,19 +333,26 @@ committed Signal envelope under `.continuity/signals/` whose fingerprint the
 ledger has not captured, each carried whole so the target is on the screen
 when the choice is made.
 
-Served Studio performs **six acts** (ADR-0055 D-C, D-D; ADR-0056 D-B): the
-Decision that accepts a Case, a Procedure, a Brief, or a Profile, the opening
-of a Case from a committed proposal, and the recording of a committed Signal
-envelope — each through the same application command the CLI calls, each
-deliberately narrower. No endpoint has a parameter that could carry a publish
-grant, an actor, or domain content; the artefact's bytes come from the
-project's own tree behind ports, never from a request; the Profile is
-accepted **as proposed**, with the CLI's selections staying terminal work;
-Case opening records **no Decision**, because opening is authorship and the
-opened Case awaits its own acceptance like every other; and Signal recording
-records none either — capture is not judgment, and the Signal enters
-validated, deduplicated, and with no authority, through the same one ingress
-the CLI uses. Every act's authority is judged twice: locklessly before the
+Served Studio performs **seven acts** (ADR-0055 D-C, D-D; ADR-0056 D-B;
+ADR-0057 D-C): the Decision that accepts a Case, a Procedure, a Brief, or a
+Profile, the opening of a Case from a committed proposal, the recording of a
+committed Signal envelope, and the start of a Run whose complete line the
+record proposes and whose plan performs no provider write — each through the
+same application command the CLI calls, each deliberately narrower. No
+endpoint has a parameter that could carry a publish grant, an actor, or
+domain content; the artefact's bytes come from the project's own tree behind
+ports, never from a request; the Profile is accepted **as proposed**, with
+the CLI's selections staying terminal work; Case opening records **no
+Decision**, because opening is authorship and the opened Case awaits its own
+acceptance like every other; Signal recording records none either — capture
+is not judgment, and the Signal enters validated, deduplicated, and with no
+authority, through the same one ingress the CLI uses; and Run start records
+none — starting a Run records `run.started`, which is work under a Decision
+already recorded, its 303 lands when that event is durable, and the Run
+proceeds in the serving process. The served run capability has **no
+publication member**, and a plan that publishes is refused by name before
+any lock, in core, with the sentence composed beside every other publish
+sentence. Every act's authority is judged twice: locklessly before the
 lock is taken, from a fresh derivation of what the record proposes, and again
 **under the writer lock** from the writer's own replay — so an acceptance, an
 opening or a recording that arrived in between is refused rather than
