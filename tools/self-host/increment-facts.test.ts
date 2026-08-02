@@ -7,7 +7,12 @@ import { fileURLToPath } from 'node:url';
 
 import type { ProfileDiff, ProjectProfile } from '@continuity/contracts/runtime';
 import { canonicalJson, toDomain } from '@continuity/contracts/runtime';
-import { boundScriptName, diffProfile, summarizeProfileDiff } from '@continuity/core';
+import {
+  boundScriptName,
+  carryAcceptedBounds,
+  diffProfile,
+  summarizeProfileDiff,
+} from '@continuity/core';
 import { DeterministicProjectScanner } from '@continuity/project';
 import { describe, expect, it } from 'vitest';
 
@@ -392,7 +397,11 @@ describe('self-hosting: the increment decides its own facts', () => {
 
   // The scanner runs in-process against this repository — it reads and never
   // writes, and no `continuity` command is spawned. The accepted selections
-  // are derived from the accepted profile, the way the rescan derives them.
+  // AND the accepted bounds are derived from the accepted profile, through the
+  // product's own `carryAcceptedBounds`, which is exactly what a rescan
+  // re-applies. Deriving the selections alone made this fact report a diff on
+  // any binding a human reviewed at anything but the defaults — a difference
+  // between the fact and the command it claims to speak for (ADR-0056).
   it('a fresh deterministic scan proposes no change to the accepted Project Profile', async () => {
     const { profile } = await readAcceptedProfile();
     const scanner = new DeterministicProjectScanner({ root: repositoryRoot });
@@ -400,6 +409,7 @@ describe('self-hosting: the increment decides its own facts', () => {
     const proposal = await scanner.scan({
       testScript: boundScriptName(profile.commands.test),
       ...(bindCommands.length === 0 ? {} : { bindCommands }),
+      commandBounds: carryAcceptedBounds(profile, undefined),
     });
     const verdict = rescanProposesNoChange(diffProfile({ accepted: profile, proposal }));
     expect(verdict.ok, verdict.detail).toBe(true);

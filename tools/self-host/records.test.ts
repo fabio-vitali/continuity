@@ -261,7 +261,7 @@ describe('self-hosting records', () => {
    * gives it authority in the first place — the ledger recorded the digest of
    * the bytes a human read, and the file must still hash to it.
    */
-  it('every committed project Procedure is valid, non-mutating, and still matches its acceptance', async () => {
+  it('every committed project Procedure is valid, declares mutating exactly when it publishes, and still matches its acceptance', async () => {
     const proceduresDir = join(continuityDir, 'procedures');
     const names = (await readdir(proceduresDir)).filter((name) => name.endsWith('.procedure.json'));
     expect(names.length).toBeGreaterThan(0);
@@ -301,10 +301,22 @@ describe('self-hosting records', () => {
       expect(definition.mutating, `${name} declares mutating without a publish step`).toBe(
         publishes,
       );
-      // And this repository's own statement: it publishes nothing. It holds no
-      // publish Procedure and grants no Decision a publish scope, which is why
-      // increment 21 earned no twelfth self-hosting fact.
-      expect(publishes, `${name} publishes, and this repository publishes nothing`).toBe(false);
+      // The biconditional is the whole of what this fact decides about a
+      // publish step, and it is enough: a Procedure that publishes says so, and
+      // one that says so publishes. Where the effect may reach is decided
+      // elsewhere and by a person — a publish step needs a delegation step
+      // before it and must be last (refused at `procedure accept`), the
+      // Procedure needs a human acceptance, and every Run of it needs a
+      // per-Case Decision carrying `--may-publish`, which is a terminal act.
+      //
+      // Until increment 33 this assertion also required `publishes` to be
+      // `false` on every committed Procedure, under the sentence "this
+      // repository publishes nothing". The owner ended that on 2026-08-01 by
+      // extending the standing publishing grant to this repository
+      // (`development-loop.md` §2, ADR-0054 D-D), and increment 33 exercised
+      // it: this repository commits a delegating, publishing Procedure of its
+      // own. The property was falsified by a product decision rather than
+      // defended elsewhere, and it goes with the sentence (ADR-0056).
 
       const record = accepted.get(`${definition.procedure_id}@${definition.version}`);
       expect(record, `${name} has no acceptance in the ledger`).toBeDefined();

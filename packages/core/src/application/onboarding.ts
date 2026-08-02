@@ -49,8 +49,16 @@ export async function proposeProfile(
  * A binding the fresh scan no longer produces simply has no entry to apply —
  * the scanner refuses an unknown name, so the entry is dropped here rather
  * than turned into a refusal about a binding the human never mentioned.
+ *
+ * Exported because the self-hosting fact "a fresh deterministic scan proposes
+ * no change to the accepted Project Profile" has to derive a rescan's inputs
+ * the way a rescan derives them. It carried the accepted selections and not
+ * the accepted bounds, so a binding reviewed at anything but the defaults made
+ * the fact report a diff the real rescan does not propose (ADR-0056). One
+ * derivation, applied by both, is the same rule ADR-0041 D-D applies to every
+ * other authority this repository states once.
  */
-function carryAcceptedBounds(
+export function carryAcceptedBounds(
   accepted: ProjectProfile,
   explicit: Readonly<Record<string, ReviewedCommandBounds>> | undefined,
 ): Record<string, ReviewedCommandBounds> {

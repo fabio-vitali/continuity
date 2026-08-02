@@ -1,9 +1,25 @@
 {
   "schema_version": "0.1.0",
-  "profile_id": "prof-4598f4147bbe",
+  "profile_id": "prof-4022810c02b8",
   "project_name": "continuity",
   "mode": "observe",
   "facts": [
+    {
+      "fact_id": "fact-5ed318867e77",
+      "kind": "bound-command",
+      "value": "node --test --test-reporter=tap tools/consumer-suite/usability.test.mjs",
+      "source": "package.json#scripts.consumer-suite:tap",
+      "confidence": 1,
+      "method": "deterministic"
+    },
+    {
+      "fact_id": "fact-3ef1b5a5f22f",
+      "kind": "bound-command",
+      "value": "claude -p --permission-mode acceptEdits --model sonnet",
+      "source": "package.json#scripts.delegated-worker",
+      "confidence": 1,
+      "method": "deterministic"
+    },
     {
       "fact_id": "fact-d10b2b37514e",
       "kind": "module-system",
@@ -76,9 +92,40 @@
         "HOME",
         "LANG"
       ]
+    },
+    "consumer-suite:tap": {
+      "argv": [
+        "pnpm",
+        "run",
+        "--silent",
+        "consumer-suite:tap"
+      ],
+      "timeout_ms": 120000,
+      "max_output_bytes": 1048576,
+      "env_allowlist": [
+        "PATH",
+        "HOME",
+        "LANG"
+      ]
+    },
+    "delegated-worker": {
+      "argv": [
+        "pnpm",
+        "run",
+        "--silent",
+        "delegated-worker"
+      ],
+      "timeout_ms": 1800000,
+      "max_output_bytes": 1048576,
+      "env_allowlist": [
+        "PATH",
+        "HOME",
+        "LANG",
+        "USER"
+      ]
     }
   },
-  "accepted_at": "2026-07-31T16:39:06.410Z",
+  "accepted_at": "2026-08-02T12:51:01.805Z",
   "accepted_by": "human:fabiovitali",
-  "decision_id": "dec-db3ccd0121fa"
+  "decision_id": "dec-bed06afae40f"
 }

@@ -50,6 +50,7 @@ export {
 } from './application/agent.js';
 export {
   acceptProfileProposal,
+  carryAcceptedBounds,
   previewProfile,
   proposeProfile,
   type AcceptProfileResult,

@@ -1,0 +1,18 @@
+{
+  "specversion": "1.0",
+  "id": "SIG-STUDIO-USABILITY",
+  "source": "/continuity/owner",
+  "type": "usability.requested",
+  "time": "2026-08-02T00:00:00.000Z",
+  "subject": "the Studio page: navigation, filters, sorting",
+  "datacontenttype": "application/json",
+  "correlationid": "corr-studio-usability",
+  "causationid": "corr-studio-usability",
+  "traceparent": "00-9c4e1f70a5d8236b4408e7135ac9de62-b7c81d29e0f34a56-01",
+  "data": {
+    "summary": "navigazione: ora si sviluppano top-down e costringono a scrollare tutta la pagina; filtri: ora sono presenti anche oggetti completati e fanno perdere il focus su oggetti 'hot'; ordinamento: tendenzialmente è preferibile un ordine cronologico inverso, dai più nuovi ai più vecchi. Senza occuparsi a fondo di UX/UI, solo interventi minimi funzionali.",
+    "fingerprint": "continuity:studio:usability-2026-08-02",
+    "mutation_authority": false,
+    "evidence_refs": []
+  }
+}

@@ -1,0 +1,59 @@
+{
+  "title": "The Studio page carries the owner's three usability interventions",
+  "intended_outcome": "This Case answers the Signal recorded from the owner's own ask of 2026-08-02 — envelope SIG-STUDIO-USABILITY, fingerprint continuity:studio:usability-2026-08-02, his words verbatim. Three minimal functional interventions on the page Continuity renders from its own record: a navigation that stays where a reader can use it, so reaching a view does not mean scrolling past everything above it; a default rendering that holds completed objects back from the ones still in play, says how many it is holding back, and offers the whole record from the same place; and a newest-first order over each view's own recorded time. His own bound governs all three: minimal functional interventions, and no deep UX or UI work.\n\nThe work is delegated. A coding agent this repository declares runs in a standalone clone Continuity makes and destroys, reads the accepted Brief project.studio-usability@1.0.0, and writes only there. Its exit code is an observation and decides nothing; the four conditions below decide.\n\nWhat the three substance conditions are, said plainly so nobody reads more into a green than it carries: each is a source-level reading of apps/studio/src/, published by this repository's own declared consumer suite, and each says so in its own name. They read what the source declares — a stylesheet rule, a pair of filtered groups, a comparator's operands — and none of them reads a rendered page. They were all three failing at the revision this Case was opened against, which is how a consumer's tree honestly looks while its ask is unanswered. The behavioural verdict is a different instrument on a different day: the producer's own eight verification lanes judge the rendering after the candidate is adopted into the increment branch, with unit and browser assertions authored for it there.\n\nThe fourth condition says where the change landed and nothing about whether it is well written. The declared suite that judges this work is outside the declared scope by construction: the worker may read it and may not change it, because a worker that can edit the suite can make the suite pass without doing the work.\n\nThis Case's Runs may publish, and that permission is a separate human act recorded against this Case at a terminal, in words, before any Run starts. What it permits is what the product can do and no more: one candidate branch under the continuity/ namespace on this repository's own remote, and one pull request against the branch the runner observed checked out. It cannot merge, and nothing here observes a merge. The base branch this repository's remote holds is hundreds of commits behind the revision the candidate is built on; the runner counts those commits and says so in its own readout, and says in the same breath that no Check judged any of them. Continuity never rebases, retargets or rebuilds a candidate, and the commits it counts it does not verify.",
+  "completion_conditions": [
+    {
+      "condition_id": "navigation-stays-reachable",
+      "statement": "The declared assertion \"a source-level reading: the view navigation is declared sticky, so no view is reached by scrolling the whole page\" passes. It is a reading of what apps/studio/src/styles.css declares, not of how a browser paints it, and it fails at the revision this Case was opened against.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "a source-level reading: the view navigation is declared sticky, so no view is reached by scrolling the whole page"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "completed-objects-held-back",
+      "statement": "The declared assertion \"a source-level reading: the Cases and Runs views hold completed objects back, say how many, and offer them whole\" passes. It is a reading of what the two view sources declare — two derived groups, and a disclosure label naming the held-back count — not of what a reader sees, and it fails at the revision this Case was opened against.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "a source-level reading: the Cases and Runs views hold completed objects back, say how many, and offer them whole"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "newest-first-order",
+      "statement": "The declared assertion \"a source-level reading: the Cases, Runs and Signals views are ordered newest-first, later operand named first\" passes. It is a reading of each view's comparator over its own recorded time — created_at, started_at, received_at — not of a rendered order, and it fails at the revision this Case was opened against.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "a source-level reading: the Cases, Runs and Signals views are ordered newest-first, later operand named first"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "declared-scope",
+      "statement": "The delegated change landed under apps/studio/src/ and nowhere else — in particular not in the declared suite that judges it, which the worker may read and may not change, and not in this repository's own verification lanes, documentation or package manifest.",
+      "checks": [
+        {
+          "check_id": "official.change-matches-declared-scope",
+          "version": "1.0.0",
+          "params": {
+            "must_change": ["apps/studio/src/"],
+            "may_change": []
+          }
+        }
+      ]
+    }
+  ]
+}
