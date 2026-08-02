@@ -1,0 +1,426 @@
+// The consumer ladder's own verdicts over an engine Observation (ADR-0040 D-C).
+//
+// The engine drives and observes; **this file judges, and only this ladder
+// imports it.** The demo has its own verdicts in `tools/demo/scenario-story.mjs`
+// and the two share no comparison, no helper that decides anything, and no
+// oracle. They share observations and expectation values, which is what lets
+// them disagree — and a proof in the ladder demonstrates that they do.
+import { readdirSync } from 'node:fs';
+
+import { AGENT_OBJECTIVE, createValidator, workspaceRoot } from '../harness/consumer-harness.mjs';
+
+/** The scenario-specific assertions the rung-1 walk carries, keyed by scenario. */
+const ASSERT_RUN = {
+  a(result, assert) {
+    assert('the declared Check passed', result.checks[0].status === 'passed');
+    assert('the Check attached Proof', result.checks[0].proof.length > 0);
+    assert(
+      'the Proof is content-addressed',
+      /^sha256:[0-9a-f]{64}$/.test(result.checks[0].proof[0].digest),
+    );
+  },
+  b(result, assert) {
+    assert(
+      'the declared Check failed with test-skipped',
+      result.checks[0].reason_code === 'test-skipped',
+    );
+    // The sharpest form of invariant 6: the command succeeded and the Case
+    // still did not complete.
+    const commandStep = result.steps.find((step) => step.executor === 'command');
+    assert('the command step passed', commandStep?.status === 'passed');
+    assert('the declared command exited 0', commandStep?.command_result.exit_code === 0);
+  },
+  c(result, assert) {
+    assert('the grounding Check passed', result.checks[0].reason_code === 'check-passed');
+    assert(
+      'the Run executed a command, an agent step, and a Check, in that order',
+      JSON.stringify(result.steps.map((step) => step.executor)) ===
+        JSON.stringify(['command', 'inference', 'check']),
+    );
+  },
+  d(result, assert) {
+    assert(
+      'the grounding Check failed with citation-ungrounded',
+      result.checks[0].reason_code === 'citation-ungrounded',
+    );
+    // The sharpest form of the increment: everything mechanical succeeded and
+    // the Case still did not complete.
+    const commandStep = result.steps.find((step) => step.executor === 'command');
+    const agentStep = result.steps.find((step) => step.executor === 'inference');
+    assert('the declared command exited 0', commandStep?.command_result.exit_code === 0);
+    assert('the agent step itself passed', agentStep?.status === 'passed');
+    assert(
+      'the failure names the invented assertion',
+      result.checks[0].detail.includes('orders outbox retries a failed dispatch'),
+    );
+  },
+};
+
+/**
+ * Everything the consumer ladder asserts about a rung-1 walk. The order is the
+ * order it has always been in, because that order is part of what ADR-0040 D-A
+ * calls the contract.
+ */
+export function assertWalkScenario(scenario, observation, check) {
+  const { steps } = observation;
+  const validate = createValidator(observation.schemasDir);
+
+  const manifestText = JSON.stringify(observation.installedManifest);
+  check(
+    'the installed manifest contains no `workspace:` specifier',
+    !manifestText.includes('workspace:'),
+  );
+  check(
+    'the installed manifest depends on no private package',
+    !manifestText.includes('@continuity/'),
+    manifestText.includes('@continuity/') ? manifestText : '',
+  );
+  check(
+    'the installed package ships the canonical schemas as a public contract',
+    readdirSync(observation.schemasDir).length > 20,
+  );
+
+  check('`continuity init` succeeds', steps.proposal.status === 0, steps.proposal.stderr);
+  check(
+    '`continuity init` proposes a schema-valid Project Profile',
+    validate('profile-proposal.schema.json', JSON.parse(steps.proposal.stdout)) === null,
+  );
+  check('`continuity init` writes nothing', steps.statusAfterInit.length === 0);
+  check('`continuity init --accept` succeeds', steps.accepted.status === 0, steps.accepted.stderr);
+  check(
+    '`continuity signal submit` accepts the envelope',
+    steps.submitted.status === 0,
+    steps.submitted.stderr,
+  );
+  check('`continuity case open` succeeds', steps.opened.status === 0, steps.opened.stderr);
+  check(
+    '`continuity case accept` records the human-floor Decision',
+    steps.acceptedCase.status === 0,
+  );
+  check(
+    `\`continuity run start\` exits ${scenario.expected.exit}`,
+    steps.started.status === scenario.expected.exit,
+    `exited ${steps.started.status}: ${steps.started.stderr}`,
+  );
+  const runResult = steps.started.json;
+  check(
+    `the Run's verification is "${scenario.expected.verification}"`,
+    runResult.verification === scenario.expected.verification,
+  );
+  ASSERT_RUN[scenario.id](runResult, check);
+
+  // 5. The Observe boundary, asserted from outside the product.
+  const touched = steps.touched;
+  check(
+    'git status in the consumer lists only .continuity/ paths',
+    touched.length > 0 && touched.every((path) => path.startsWith('.continuity')),
+    touched.join(', '),
+  );
+  check(
+    "the fixture's own working tree is otherwise unchanged after its test command ran",
+    touched.every((path) => path.startsWith('.continuity')),
+  );
+
+  // 6. Portable state is schema-valid and free of any monorepo path.
+  const profile = steps.profile;
+  check(
+    '.continuity/profile.json satisfies the published schema',
+    validate('project-profile.schema.json', profile) === null,
+    String(validate('project-profile.schema.json', profile)),
+  );
+
+  const ledgerLines = steps.ledger;
+  const invalidEvent = ledgerLines
+    .map((event) => validate('event-envelope.schema.json', event))
+    .find((error) => error !== null);
+  check(
+    'every ledger event satisfies the published envelope schema',
+    !invalidEvent,
+    String(invalidEvent),
+  );
+  check(
+    'the ledger records the expected accepted transitions',
+    scenario.expected.events.every((type) => ledgerLines.some((event) => event.type === type)),
+    ledgerLines.map((event) => event.type).join(', '),
+  );
+  check(
+    'the ledger never records a transition this scenario forbids',
+    scenario.expected.forbiddenEvents.every(
+      (type) => !ledgerLines.some((event) => event.type === type),
+    ),
+  );
+
+  // 6b. What an `agent` step recorded, asserted from outside the product.
+  if (scenario.expected.citations) {
+    const agentStep = runResult.steps.find((step) => step.executor === 'inference');
+    check('the Run contains an agent step', Boolean(agentStep));
+    check(
+      'the agent step names the recorded catalogue entry, so no reader can mistake it for a call',
+      agentStep?.execution.model_id === 'recorded.no-model-invoked',
+    );
+    check(
+      'the agent step records the effort and states that policy chose it',
+      agentStep?.execution.effort === 'low' && agentStep?.execution.selected_by === 'policy',
+    );
+    check(
+      'the composed context records slices by label and byte count, and no Context Pack',
+      agentStep?.execution.composed_context.packs.length === 0 &&
+        agentStep?.execution.composed_context.included.every(
+          (slice) => typeof slice.label === 'string' && Number.isInteger(slice.bytes),
+        ),
+    );
+    check(
+      'the answer is exactly what the committed file recorded',
+      JSON.stringify(agentStep?.agent_result.answer.cited_assertions) ===
+        JSON.stringify(scenario.expected.citations),
+    );
+    check(
+      'the stored answer is content-addressed evidence',
+      agentStep?.agent_result.answer_evidence.kind === 'agent-answer' &&
+        /^sha256:[0-9a-f]{64}$/.test(agentStep.agent_result.answer_evidence.digest),
+    );
+    check(
+      'the Check proved itself over both the report and the answer',
+      runResult.checks[0].proof.length === 2,
+    );
+    const recorded = JSON.stringify(agentStep);
+    check(
+      'the agent step records no prompt, response, or reasoning',
+      !/"(prompt|response|raw|raw_response|messages|completion|reasoning|thinking|chain_of_thought)"/.test(
+        recorded,
+      ),
+    );
+    const composed = JSON.stringify(agentStep?.execution.composed_context);
+    check(
+      'the composed context records what was given, never the bytes it contained',
+      scenario.expected.citations.every((citation) => !composed.includes(citation)),
+    );
+    check(
+      'the composed context states why no Context Pack was used',
+      agentStep?.execution.composed_context.rationale.includes('No Context Pack'),
+    );
+    check(
+      'the recorded objective is the one the versioned Procedure declares',
+      agentStep?.execution.composed_context.objective === AGENT_OBJECTIVE,
+    );
+  }
+
+  const leakingFile = steps.producedFiles.find((file) => file.text.includes(workspaceRoot))?.path;
+  check('no produced file contains a monorepo path', !leakingFile, leakingFile ?? '');
+
+  // 7. The structured explanation, through the public surface.
+  const inspected = steps.inspected;
+  check('`continuity inspect run` succeeds', inspected.status === 0, inspected.stderr);
+  const explanation = JSON.parse(inspected.stdout);
+  check(
+    'the explanation validates against the published run-explanation schema',
+    validate('run-explanation.schema.json', explanation) === null,
+    String(validate('run-explanation.schema.json', explanation)),
+  );
+  check('the explanation is at schema_version 0.6.0', explanation.schema_version === '0.6.0');
+  check(
+    'the explanation omits feedback_safety, because no FeedbackGuard exists',
+    !('feedback_safety' in explanation),
+  );
+  check(
+    'the explanation reports no diagnostic bundle',
+    explanation.diagnostics.bundle_available === false,
+  );
+  check(
+    'the explanation states that verbosity does not change truth',
+    explanation.diagnostics.verbosity_changes_truth === false,
+  );
+  check('the explanation contains no monorepo path', !inspected.stdout.includes(workspaceRoot));
+
+  // 8. A second, fresh process reproduces identical state from the ledger alone.
+  check(
+    'a second, fresh process reproduces identical state by replay',
+    steps.firstList.stdout === steps.secondList.stdout && steps.firstList.status === 0,
+  );
+
+  // 9. A fresh clone has no evidence payloads: that is visible, and it never
+  //    rewrites the historical Check result.
+  const afterClone = steps.afterClone;
+  check('inspection still works without retained evidence payloads', afterClone.status === 0);
+  const clonedExplanation = JSON.parse(afterClone.stdout);
+  const proofs = clonedExplanation.checks.flatMap((entry) => entry.proof);
+  check(
+    'a missing payload reads as not-retained rather than disappearing',
+    proofs.length > 0 && proofs.every((proof) => proof.availability === 'not-retained'),
+  );
+  check(
+    'the recorded Check result is unchanged by the missing payload',
+    JSON.stringify(clonedExplanation.checks.map((entry) => entry.status)) ===
+      JSON.stringify(explanation.checks.map((entry) => entry.status)),
+  );
+}
+
+/**
+ * The multi-condition rung's verdicts. It proves the fix of increment 6's
+ * checkpoint 1 where it matters — that a second condition is genuinely
+ * evaluated on its own parameters and not handed the first condition's verdict.
+ */
+export function assertMultiConditionScenario(scenario, observation, check) {
+  const { steps } = observation;
+  const proposal = scenario.narration.conditions;
+
+  const opened = steps.opened;
+  check(
+    '`continuity case open --from` opens a Case from a reviewed file',
+    opened.status === 0,
+    opened.stderr,
+  );
+  const openedCase = opened.status === 0 ? opened.json.case : { completion_conditions: [] };
+  check(
+    'the opened Case carries every completion condition the file declared',
+    openedCase.completion_conditions.length === scenario.expected.conditionCount,
+  );
+
+  const started = steps.started;
+  check(
+    'the multi-condition Run blocks, because one condition is false',
+    started.status === scenario.expected.exit,
+    started.stderr,
+  );
+  const result = started.stdout ? started.json : { checks: [] };
+  check(
+    'the Run executed and its verification did not pass',
+    result.verification === scenario.expected.verification,
+  );
+
+  // The heart of it: one evaluation per condition, each on its own parameters.
+  check(
+    'each completion condition is evaluated once, never deduplicated to a single Check',
+    result.checks.length === scenario.expected.conditionCount,
+    `${result.checks.length} check results`,
+  );
+  check(
+    'each Check result is attributed to exactly one completion condition',
+    result.checks.every((entry) => entry.completion_condition_ids.length === 1),
+  );
+  check(
+    "each Check read its own condition's parameters, not the first condition's",
+    result.checks.every((entry) => {
+      const declared = proposal.find(
+        (condition) => condition.condition_id === entry.completion_condition_ids[0],
+      );
+      return entry.params.test_name === declared?.checks[0].params.test_name;
+    }),
+    JSON.stringify(result.checks.map((entry) => [entry.completion_condition_ids[0], entry.params])),
+  );
+  const byCondition = Object.fromEntries(
+    result.checks.map((entry) => [entry.completion_condition_ids[0], entry]),
+  );
+  check(
+    'the false condition failed on its own skipped test, and the two true ones passed',
+    byCondition[scenario.expected.falseCondition]?.status === 'failed' &&
+      byCondition[scenario.expected.falseCondition]?.reason_code ===
+        scenario.expected.falseConditionReasonCode &&
+      scenario.expected.trueConditions.every((id) => byCondition[id]?.status === 'passed'),
+    JSON.stringify(
+      Object.fromEntries(
+        result.checks.map((entry) => [entry.completion_condition_ids[0], entry.status]),
+      ),
+    ),
+  );
+
+  check(
+    'the ledger records one check.evaluated per condition',
+    steps.ledger.filter((event) => event.type === 'check.evaluated').length ===
+      scenario.expected.conditionCount,
+  );
+  check(
+    'the reason names the one false condition, not merely "a check failed"',
+    result.summary.includes(scenario.expected.falseCondition),
+    result.summary,
+  );
+
+  const touched = steps.touched;
+  check(
+    'git status in the consumer lists only .continuity/ paths',
+    touched.length > 0 && touched.every((path) => path.startsWith('.continuity')),
+    touched.join(', '),
+  );
+}
+
+/**
+ * The proof that the two ladders' verdicts are **not** one oracle (ADR-0040
+ * D-C), run over the real Observation scenario `a` just produced rather than
+ * over anything hand-authored.
+ *
+ * A shared oracle cannot disagree with itself. So the proof corrupts one field
+ * of a **copy** of the Observation and requires the two ladders to reach
+ * different conclusions about it — once in each direction. If either direction
+ * stops disagreeing, the ladders have converged and this goes red.
+ */
+export function assertVerdictIndependence(scenario, observation, check, narrateScenario) {
+  /** Run one ladder's verdict block over an Observation and count its failures. */
+  const consumerVerdictFailures = (candidate) => {
+    let failures = 0;
+    assertWalkScenario(scenario, candidate, (_description, condition) => {
+      if (!condition) failures += 1;
+    });
+    return failures;
+  };
+  const demoVerdictFailures = (candidate) => {
+    const deviations = [];
+    narrateScenario(scenario, candidate, {
+      say: () => {},
+      expect: (description, condition) => {
+        if (!condition) deviations.push(description);
+      },
+      wrap: (text) => text,
+    });
+    return deviations.length;
+  };
+
+  /** A shallow copy deep enough to corrupt one observation without touching the original. */
+  const copyOf = (source) => ({
+    ...source,
+    steps: Object.fromEntries(
+      Object.entries(source.steps).map(([name, value]) => [
+        name,
+        Array.isArray(value)
+          ? [...value]
+          : value && typeof value === 'object'
+            ? { ...value }
+            : value,
+      ]),
+    ),
+  });
+
+  check(
+    'both ladders agree on the untouched observation, so the disagreements below are the mutations',
+    consumerVerdictFailures(observation) === 0 && demoVerdictFailures(observation) === 0,
+  );
+
+  // Mutation 1 — a fact only the consumer test judges.
+  const withoutLedger = copyOf(observation);
+  withoutLedger.steps.ledger = withoutLedger.steps.ledger.filter(
+    (event) => event.type !== 'run.started',
+  );
+  const ledgerVerdicts = {
+    consumer: consumerVerdictFailures(withoutLedger),
+    demo: demoVerdictFailures(withoutLedger),
+  };
+  check(
+    'corrupting the observed ledger fails the consumer verdict and leaves the demo verdict green',
+    ledgerVerdicts.consumer > 0 && ledgerVerdicts.demo === 0,
+    `consumer ${ledgerVerdicts.consumer}, demo ${ledgerVerdicts.demo}`,
+  );
+
+  // Mutation 2 — a fact only the demo judges.
+  const withWrongReason = copyOf(observation);
+  const restated = JSON.parse(JSON.stringify(withWrongReason.steps.started.json));
+  restated.checks[0].reason_code = 'a-reason-code-no-Check-ever-returns';
+  withWrongReason.steps.started = { ...withWrongReason.steps.started, json: restated };
+  const reasonVerdicts = {
+    demo: demoVerdictFailures(withWrongReason),
+    consumer: consumerVerdictFailures(withWrongReason),
+  };
+  check(
+    'corrupting the observed reason code fails the demo verdict and leaves the consumer verdict green',
+    reasonVerdicts.demo > 0 && reasonVerdicts.consumer === 0,
+    `demo ${reasonVerdicts.demo}, consumer ${reasonVerdicts.consumer}`,
+  );
+}

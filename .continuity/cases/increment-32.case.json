@@ -1,0 +1,154 @@
+{
+  "title": "Increment 32 is complete: the arc opens — typed inspection, then the acceptance surface",
+  "intended_outcome": "Every fact increment 32 can decide about itself holds, recorded with Proof in the immutable ledger. This Case answers the Signal recorded from the owner's own ask of 2026-08-01 — envelope SIG-INCREMENT-32, fingerprint continuity:increment:32, his words verbatim: \"let's start with self-hosted loop, we'll complete the Studio with Continuity feature.\" — whose second half is the Studio-completion arc this increment opens.\n\nWhat this increment changes is what the served page can honestly carry. It is the arc's first increment, toward the owner's recorded target: Studio gains every act except the publish grant (ADR-0054 D-A, D-E). Two halves landed in a bound order. First the typing job: the two inspection documents the Studio snapshot composes from — the Signal inspection and the Case inspection — became public contracts, born versioned at 0.1.0 by C11's recipe, and the 44 defaulting accessor reads over them became field accesses the type checker judges, with zero remaining. Then the acceptance surface: accepting a Procedure, a Brief or a Profile, and opening a Case, from the served page, each through the same application command the CLI calls, under one rule — the record proposes, the page echoes, the server re-derives. The page constructs no domain payload; the bytes an acceptance pins come from the project's own tree behind ports; a digest that no longer matches, an artefact already accepted and a proposal already opened are refusals with the product's own sentence; the Profile is accepted as proposed; and Case opening records no Decision, because opening is authorship and the opened Case awaits its own acceptance like every other.\n\nThe floor did not move, on any of the five acts a browser can now send: a person still names the target and still names why, and what changed is the input device. The honest limit after this increment: a person who will not operate a CLI can accept every artefact and open every Case, and still cannot start the work or grant a publish — a Run is begun at a terminal, and so is every permission to reach outside the machine. This increment's own paperwork travels through Continuity via the packed artifact, and the Brief's acceptance, this Case's opening and this Case's acceptance were each performed from the served page — the arc's first real artefact acceptance from a browser. Where the record proposed no Procedure or Profile acceptance, none was performed, and those two acts are demonstrated hermetically only.\n\nAnd the honest boundary, stated in the same breath: this increment performs no provider write. The delegated landing path the owner opened on this repository stays open and deliberately unused here (ADR-0055 D-F); the first delegated, publishing Run on this repository is scoped by the increment-33 design session, with the base-branch gap named for it. Not admitted, each trigger unmoved: Run start, the publish grant, Signal recording, live updates, and entry 11's machinery half. The only contract moves are the two births; guard 16 narrowed deliberately and the guards stay nineteen.",
+  "completion_conditions": [
+    {
+      "condition_id": "records-validate",
+      "statement": "The committed self-hosting records validate against the published schemas, and every closing assertion this increment's Run cites appears verbatim in the declared command's own report.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the committed self-hosting records validate against the published schemas"
+          }
+        },
+        {
+          "check_id": "official.citations-are-grounded",
+          "version": "1.0.0",
+          "params": {}
+        }
+      ]
+    },
+    {
+      "condition_id": "procedures-match-acceptance",
+      "statement": "Every committed project Procedure still hashes to the digest its acceptance recorded — the completion Procedure increment 31 accepted, which this increment serves unchanged, included.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "every committed project Procedure is valid, non-mutating, and still matches its acceptance"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "cases-match-ledger",
+      "statement": "Every committed Case proposal matches the Case the ledger opened from it.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "every committed Case proposal matches the Case the ledger opened from it"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "adr-present",
+      "statement": "The increment ADR — ADR-0055, the arc opens — is present and at the status this increment expects.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the increment ADR is present and at the status this increment expects"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "adr-phase-agree",
+      "statement": "The operating contract phase and the increment ADR name the same increment.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the operating contract phase and the increment ADR name the same increment"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "guards-pass",
+      "statement": "The boundary guards pass over the committed repository — nineteen of them, and guard 1 still at zero exceptions. This increment adds no twentieth guard: the fix it ships is behavioural, proven fail-first by a test rather than pinned by a scanner.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the boundary guards pass over the committed repository"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "nothing-uncommitted-outside-continuity",
+      "statement": "Nothing outside .continuity is uncommitted in the working tree.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "nothing outside .continuity is uncommitted in the working tree"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "branch-not-published",
+      "statement": "The increment branch has no upstream and no tag at its head. The owner's standing grant of 2026-08-01 opened the product's own landing path on this repository, and this increment performs no provider write, so the grant stands unexercised here.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the increment branch has no upstream and no tag at its head"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "profile-matches-acceptance",
+      "statement": "The committed Project Profile still matches its acceptance.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the committed Project Profile still matches its acceptance"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "rescan-proposes-no-change",
+      "statement": "A fresh deterministic scan proposes no change to the accepted Project Profile.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "a fresh deterministic scan proposes no change to the accepted Project Profile"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "ledger-history-append-only",
+      "statement": "Every committed ledger revision is a byte-prefix of its successor within its format epoch, across exactly one digest-linked seam. This increment moves no schema at all, so the seam count stays at one.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "every committed ledger revision is a byte-prefix of its successor within its format epoch, across exactly one digest-linked seam"
+          }
+        }
+      ]
+    }
+  ]
+}

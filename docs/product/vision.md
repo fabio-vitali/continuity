@@ -126,6 +126,17 @@ Observability crosses all six components. It is not a seventh service. Product
 truth, operational telemetry, and human/agent explanation remain distinct so
 that display or export settings can never alter domain outcomes.
 
+**These six are logical responsibilities, not packages and not nouns** (`C02`,
+ADR-0041 D-C). Three lists in this repository count different things, and each is
+correct within its kind: the **eight nouns** of
+[`continuity-core-spec.md`](continuity-core-spec.md) §3 are the public
+vocabulary, and the only one of the three that is a product contract; the **six
+components** here are what the product must do, independent of how the code is
+arranged; the **package layout** is where the code lives, and it is coarse on
+purpose. None supersedes another, and
+[`../architecture/current-architecture.md`](../architecture/current-architecture.md)
+§1 maps each component to the packages that implement it today.
+
 ## Progressive validation
 
 The product will earn confidence through three increasingly demanding targets:
@@ -152,6 +163,17 @@ instrumentation, export, MCP server, hooks, adapters, or an actual consumer.
 Prototype interactions and diagnostics are fixture data, not claims of working
 runtime behavior.
 
+**Status note added at increment 23 (ADR-0031), revised at increment 25
+(ADR-0033).** The Stage-0 Studio prototype named above no longer exists: it and
+its whole fixture domain model were deleted, and Studio was rebuilt over the
+runtime as a page `continuity studio` writes from the project's real records.
+Since increment 25 `continuity studio --serve` also serves that page from a
+foreground command, and the page has **one** control: it records the Decision
+that accepts a Case, through the same application command the CLI calls. It
+starts no Run, grants no permission to publish, and accepts no artefact. The
+paragraph above is kept as the historical record of what Stage 0 delivered, not
+as a description of the repository today.
+
 ## Review standard
 
 This foundation is successful when a reviewer can:
@@ -164,6 +186,12 @@ This foundation is successful when a reviewer can:
 - inspect one Run sufficiently as either a human or coding agent; and
 - change presentation verbosity without changing the Run or its durable truth.
 
-The next product operation after Stage 0 is review of the diagrams and Studio
-prototype. Runtime foundation work should not begin until that feedback has
-been incorporated.
+The next product operation after Stage 0 was review of the diagrams and the
+Studio prototype; the runtime foundation began after it and has run ever since.
+**The count of increments that have shipped is deliberately not stated here**: a
+running total in prose is a claim nobody keeps true, and this sentence carried a
+number that was seven increments stale. What has shipped, in order and with the
+decision each one recorded, is
+[`../decisions/README.md`](../decisions/README.md), which is maintained.
+Reviewing Studio now means reviewing real records — see
+[`review-guide.md`](review-guide.md).

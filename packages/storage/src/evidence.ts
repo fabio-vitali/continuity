@@ -53,6 +53,9 @@ export class ContentAddressedEvidenceStore implements EvidenceStorePort {
       sanitized: false,
       availability: 'retained',
       retentionReason: request.retentionReason,
+      // Absent means `runner`, which is what it always meant; a delegated run
+      // states it on every observation it records (ADR-0025 D-E).
+      ...(request.producer ? { producer: request.producer } : {}),
     };
   }
 

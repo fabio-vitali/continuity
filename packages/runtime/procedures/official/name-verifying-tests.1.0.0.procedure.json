@@ -1,0 +1,36 @@
+{
+  "schema_version": "0.2.0",
+  "procedure_id": "official.name-verifying-tests",
+  "version": "1.0.0",
+  "title": "Name the declared tests that stand behind the intended outcome",
+  "provenance": "product",
+  "mutating": false,
+  "steps": [
+    {
+      "step_id": "run-declared-test",
+      "title": "Run the declared test command",
+      "executor": "command",
+      "command_ref": "test"
+    },
+    {
+      "step_id": "name-verifying-tests",
+      "title": "Name the assertions that bear on the intended outcome",
+      "executor": "inference",
+      "objective": "Name the assertions in the declared test report that bear on this Case's intended outcome.",
+      "model": {
+        "catalog_id": "recorded.no-model-invoked",
+        "effort": "low"
+      },
+      "justification": "Quoting names out of a bounded report needs no more than the cheapest model at low effort.",
+      "answer_ref": "cited-assertions",
+      "evidence_ref": "preceding-command-stdout"
+    },
+    {
+      "step_id": "evaluate-citations",
+      "title": "Evaluate the grounding Check",
+      "executor": "check",
+      "check_id": "official.citations-are-grounded",
+      "check_version": "1.0.0"
+    }
+  ]
+}

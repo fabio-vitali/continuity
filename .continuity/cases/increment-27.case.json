@@ -1,0 +1,149 @@
+{
+  "title": "Increment 27 is complete: verifying that the change was made",
+  "intended_outcome": "Every fact increment 27 can decide about itself holds, recorded with Proof in the immutable ledger. The claim is one sentence and it starts by admitting something: Continuity had never verified that anything was done. Every Case it completed was already satisfied before its Run started, and the one real change it published was judged by a suite the Brief required the change not to affect — a suite the worker could have edited, in a clone it can write anywhere in, with nothing reading the answer. This increment adds official.change-matches-declared-scope@1.0.0, the first Check that judges a delegated worker: it reads the changed_paths the nearest preceding delegation step recorded, which the runner computed itself with bounded read-only git commands after the worker exited, and it cites the observed patch as Proof without ever reading it — deciding from an evidence payload would be the dependency ADR-0034 refused permanently. Its params are path prefixes and nothing more, must_change and may_change, an allow-list because a deny-list admits by omission, and a glob is refused by name rather than silently matching nothing. Two reason codes, because they are two facts: change-missing when the worker did not do part of the work, change-out-of-scope when it did more than the work — the code that fires when a worker edits the suite that judges it. A Procedure declaring the Check with no delegation step before it is refused when the Procedure is accepted. An eighteenth boundary guard holds, in two clauses shown biting and then reverted byte-identical, that this Check never reads what the worker said about its own work. A sixteenth wording rule keeps every surface saying where a change landed and never that the ask was answered. The Check-definition schema moved to 0.3.0 and the semantic convention to 0.4.0; the event envelope did NOT move, decided by applying the documented rule as a check rather than arguing it. And the honest half is said in the same breath as the headline, everywhere: this Check reads WHERE a change landed and never WHAT it says, it cannot see a change to a path the repository ignores, and a change list it could not read whole is a failure rather than a pass. The headline capability cannot be exercised on this repository at all — its own recipe has no delegation step — and the product says so instead of inventing a Procedure to make it look otherwise.",
+  "completion_conditions": [
+    {
+      "condition_id": "records-validate",
+      "statement": "The committed self-hosting records validate against the published schemas.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the committed self-hosting records validate against the published schemas"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "procedures-match-acceptance",
+      "statement": "Every committed project Procedure still hashes to the digest its acceptance recorded.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "every committed project Procedure is valid, non-mutating, and still matches its acceptance"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "cases-match-ledger",
+      "statement": "Every committed Case proposal matches the Case the ledger opened from it.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "every committed Case proposal matches the Case the ledger opened from it"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "adr-present",
+      "statement": "The increment ADR is present and at the status this increment expects.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the increment ADR is present and at the status this increment expects"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "adr-phase-agree",
+      "statement": "The operating contract phase and the increment ADR name the same increment.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the operating contract phase and the increment ADR name the same increment"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "guards-pass",
+      "statement": "The boundary guards pass over the committed repository — eighteen of them now, and guard 1 still at zero exceptions.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the boundary guards pass over the committed repository"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "nothing-uncommitted-outside-continuity",
+      "statement": "Nothing outside .continuity is uncommitted in the working tree.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "nothing outside .continuity is uncommitted in the working tree"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "branch-not-published",
+      "statement": "The increment branch has no upstream and no tag at its head. This repository publishes nothing, and the one real act this increment performed was on a consumer's repository and not on this one.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the increment branch has no upstream and no tag at its head"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "profile-matches-acceptance",
+      "statement": "The committed Project Profile still matches its acceptance.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the committed Project Profile still matches its acceptance"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "rescan-proposes-no-change",
+      "statement": "A fresh deterministic scan proposes no change to the accepted Project Profile.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "a fresh deterministic scan proposes no change to the accepted Project Profile"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "ledger-history-append-only",
+      "statement": "Every committed ledger revision is a byte-prefix of its successor within its format epoch, across exactly one digest-linked seam. This increment's schema moves were additive and touched no envelope shape, so the seam count stays at one.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "every committed ledger revision is a byte-prefix of its successor within its format epoch, across exactly one digest-linked seam"
+          }
+        }
+      ]
+    }
+  ]
+}

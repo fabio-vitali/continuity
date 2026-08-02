@@ -17,7 +17,8 @@
         "module-system",
         "language",
         "node-version",
-        "version-control"
+        "version-control",
+        "bound-command"
       ]
     },
     "value": {

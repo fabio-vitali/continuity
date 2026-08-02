@@ -1,0 +1,23 @@
+{
+  "schema_version": "0.3.0",
+  "procedure_id": "project.increment-is-complete",
+  "version": "1.0.0",
+  "title": "The increment is complete: its declared facts hold (continuity's own)",
+  "provenance": "project",
+  "mutating": false,
+  "steps": [
+    {
+      "step_id": "run-declared-facts",
+      "title": "Run the declared command that publishes the increment's facts",
+      "executor": "command",
+      "command_ref": "test"
+    },
+    {
+      "step_id": "evaluate-declared-facts",
+      "title": "Evaluate the declared-test Check for each fact the Case names",
+      "executor": "check",
+      "check_id": "official.declared-test-passes",
+      "check_version": "1.0.0"
+    }
+  ]
+}

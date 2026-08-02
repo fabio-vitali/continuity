@@ -22,5 +22,6 @@
       "minLength": 1
     }
   },
-  "additionalProperties": false
+  "additionalProperties": false,
+  "description": "A Case was blocked, under the vocabulary the first epoch used. Frozen. The first three envelope versions wrote this shape and their events keep it forever: historical events are never rewritten (ADR-0024 D-A). Referenced only by the envelope branches that validate events at schema_version 0.1.0-0.3.0. The engine no longer emits it: a Run whose verification failed leaves its Case open, and attention is derived in projection (ADR-0024 D-C)."
 }

@@ -1,0 +1,214 @@
+/**
+ * Continuity's own declared suite, as a consumer of Continuity.
+ *
+ * **What this is, and what it is deliberately not.** This repository wears two
+ * hats. As the producer it owns eight verification lanes, and every
+ * `.test.ts`/`.test.tsx` file belongs to exactly one of them. As a *consumer*
+ * it declares one command that a Run may execute, and that command is this
+ * file. The two are separate on purpose (ADR-0056 D-C):
+ *
+ * 1. a delegated Run's declared command runs in a **bare standalone clone** —
+ *    no `node_modules`, no build — so the producer's own binding (`test:tap`,
+ *    which is vitest) can never serve one. This suite is dependency-free
+ *    `node --test`, so it runs in a clone with nothing installed;
+ * 2. a Case that opens honestly declares at least one condition that is
+ *    **failing at the revision it opened against** (ADR-0035 D-G). No producer
+ *    lane may be red at a commit, so a red-first substance condition cannot
+ *    live in one. This suite is red while its ask is unanswered, which is
+ *    exactly how a consumer's tree honestly looks mid-ask.
+ *
+ * It is **not** a lane, and no lane runs it. It sits outside the lane walker's
+ * subject by the walker's own stated rule — its subject is
+ * `.test.ts`/`.test.tsx`/`.spec.ts`/`.spec.tsx`, one file at a time — and not
+ * by any exception written for it.
+ *
+ * **Every assertion here is a source-level reading**, and each one says so in
+ * its own name. It reads what `apps/studio/src/` *declares* — a stylesheet
+ * rule, a binding, a comparator — and never that a rendered page behaves. The
+ * behavioural verdict belongs to the producer's own lanes, which judge the
+ * change after it is adopted (ADR-0056 D-F). A reading that passes here is
+ * evidence that the work was done in the tree, not that it works on screen.
+ *
+ * Run it with `pnpm consumer-suite` (or `pnpm consumer-suite:tap`, which is
+ * the form the reviewed binding executes).
+ */
+
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+
+/** Resolve against this file, so a clone's own working directory is irrelevant. */
+function read(relative) {
+  return readFileSync(new URL(`../../${relative}`, import.meta.url), 'utf8');
+}
+
+/**
+ * The body of one CSS rule, by selector. Returns `null` when the selector has
+ * no rule at all, which is a different failure from a rule that omits a
+ * declaration — and the assertion says which.
+ */
+function cssRule(source, selector) {
+  const start = source.indexOf(`${selector} {`);
+  if (start === -1) return null;
+  const end = source.indexOf('}', start);
+  if (end === -1) return null;
+  return source.slice(start + selector.length + 2, end);
+}
+
+/**
+ * Every `const <name> = <something>.filter(` binding in a source, by name. The
+ * reading this suite makes of a "split" is exactly this: a rendering that holds
+ * some entries back derives the two groups by filtering, and names each.
+ */
+function filterBindings(source) {
+  const names = [];
+  const pattern = /\bconst\s+([A-Za-z_$][\w$]*)\s*=\s*[^;]*?\.filter\(/g;
+  for (const match of source.matchAll(pattern)) names.push(match[1]);
+  return names;
+}
+
+/** The text of every `<Disclosure …>` opening tag in a source. */
+function disclosureTags(source) {
+  return [...source.matchAll(/<Disclosure[^>]*>/g)].map((match) => match[0]);
+}
+
+/**
+ * The argument text of every `.sort(` / `.toSorted(` call, by balanced parens,
+ * so a comparator can be read whole rather than by a line-shaped guess.
+ */
+function sortCalls(source) {
+  const calls = [];
+  const pattern = /\.(?:sort|toSorted)\(/g;
+  for (const match of source.matchAll(pattern)) {
+    let depth = 1;
+    let index = match.index + match[0].length;
+    while (index < source.length && depth > 0) {
+      if (source[index] === '(') depth += 1;
+      else if (source[index] === ')') depth -= 1;
+      index += 1;
+    }
+    calls.push(source.slice(match.index + match[0].length, index - 1));
+  }
+  return calls;
+}
+
+/**
+ * The owner's first ask, of 2026-08-02: _"ora si sviluppano top-down e
+ * costringono a scrollare tutta la pagina"_ — the views run top-down and force
+ * a reader to scroll the whole page to reach one. The navigation that names
+ * every view already exists; what it does not do is stay on screen. This reads
+ * the stylesheet for the declaration that makes it stay.
+ */
+test('a source-level reading: the view navigation is declared sticky, so no view is reached by scrolling the whole page', () => {
+  const source = read('apps/studio/src/styles.css');
+  const rule = cssRule(source, '.viewnav');
+
+  assert.ok(rule !== null, 'apps/studio/src/styles.css declares no `.viewnav` rule at all.');
+  assert.match(
+    rule,
+    /position:\s*(sticky|fixed)\b/,
+    'the `.viewnav` rule declares no `position: sticky` (or `fixed`), so the navigation scrolls ' +
+      'away with the page and every view is still reached by scrolling to it.',
+  );
+  assert.match(
+    rule,
+    /\btop:\s*[^;]+;/,
+    'the `.viewnav` rule declares a sticky position and no `top` offset, and a sticky element ' +
+      'with no offset never sticks.',
+  );
+  assert.match(
+    rule,
+    /z-index:\s*[^;]+;/,
+    'the `.viewnav` rule declares no `z-index`, so a navigation that stays on screen is painted ' +
+      'under the content that scrolls beneath it.',
+  );
+});
+
+/**
+ * The owner's second ask: _"ora sono presenti anche oggetti completati e fanno
+ * perdere il focus su oggetti 'hot'"_ — completed objects sit among the live
+ * ones and take the attention away from them. The reading: each view that
+ * carries completed objects derives two groups by filtering, names both, and
+ * puts the completed group inside a disclosure whose own label carries the
+ * count — so the page says what it is holding back and offers all of it.
+ */
+test('a source-level reading: the Cases and Runs views hold completed objects back, say how many, and offer them whole', () => {
+  for (const [file, completedPattern] of [
+    ['apps/studio/src/views/CasesView.tsx', /completed/i],
+    ['apps/studio/src/views/RunsView.tsx', /completed|finished/i],
+  ]) {
+    const source = read(file);
+    const bindings = filterBindings(source);
+
+    assert.ok(
+      bindings.length >= 2,
+      `${file} derives ${bindings.length} filtered group(s). A rendering that holds completed ` +
+        'objects back derives two: the ones still in play, and the completed ones it holds back.',
+    );
+
+    const held = bindings.filter((name) => completedPattern.test(name));
+    const shown = bindings.filter((name) => !completedPattern.test(name));
+    assert.ok(
+      held.length >= 1,
+      `${file} names no filtered group for the completed objects; its filtered bindings are ` +
+        `${bindings.join(', ')}.`,
+    );
+    assert.ok(
+      shown.length >= 1,
+      `${file} names only completed groups; the objects still in play are not derived as their ` +
+        'own group, so nothing is actually held back from them.',
+    );
+
+    const tags = disclosureTags(source);
+    const naming = tags.filter((tag) => held.some((name) => tag.includes(`${name}.length`)));
+    assert.ok(
+      naming.length >= 1,
+      `${file} holds ${held.join(', ')} back and no <Disclosure> label names how many: a view ` +
+        'that hides something must say what it is hiding and offer the whole record. ' +
+        `Its <Disclosure> labels are: ${tags.join(' | ') || '(none)'}.`,
+    );
+  }
+});
+
+/**
+ * The owner's third ask: _"tendenzialmente è preferibile un ordine cronologico
+ * inverso, dai più nuovi ai più vecchi"_. Newest-first is a rendering order and
+ * needs no new field: every view already carries its own recorded time. The
+ * reading is of the comparator's shape — a newest-first comparator names the
+ * later operand first, `b` before `a` — which is what this suite can honestly
+ * read from source without executing the page.
+ */
+test('a source-level reading: the Cases, Runs and Signals views are ordered newest-first, later operand named first', () => {
+  for (const [file, field] of [
+    ['apps/studio/src/views/CasesView.tsx', 'created_at'],
+    ['apps/studio/src/views/RunsView.tsx', 'started_at'],
+    ['apps/studio/src/views/SignalsView.tsx', 'received_at'],
+  ]) {
+    const source = read(file);
+    const calls = sortCalls(source);
+    assert.ok(
+      calls.length >= 1,
+      `${file} sorts nothing: it renders its entries in the order the record composed them, ` +
+        'which is oldest-first.',
+    );
+
+    const overField = calls.filter((call) => call.includes(field));
+    assert.ok(
+      overField.length >= 1,
+      `${file} sorts, and no comparator names \`${field}\` — the recorded time this view's own ` +
+        `entries carry. Its comparators are: ${calls.map((call) => call.trim()).join(' | ')}.`,
+    );
+
+    const descending = overField.filter((call) => {
+      const later = call.indexOf(`b.${field}`);
+      const earlier = call.indexOf(`a.${field}`);
+      return later !== -1 && earlier !== -1 && later < earlier;
+    });
+    assert.ok(
+      descending.length >= 1,
+      `${file} sorts over \`${field}\` and names \`a.${field}\` before \`b.${field}\`, which is ` +
+        'the shape of an oldest-first comparator. A newest-first comparator names the later ' +
+        `operand first: \`b.${field}\` before \`a.${field}\`.`,
+    );
+  }
+});

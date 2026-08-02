@@ -1,0 +1,136 @@
+{
+  "title": "Increment 13 is complete: real adoption — the acceptance half, the consumer's committed profile and ledger",
+  "intended_outcome": "Every fact increment 13 can decide about itself holds, recorded with Proof in the immutable ledger. That the consumer's committed acceptance was read with no acceptance act anywhere on the real path, that the run's entire visible footprint was one appended file continuing the committed prefix, that the corrupt-ledger refusal and its remedy behaved as scenario k pins them, that the acceptance commit and the fourth recorded run were honest (recorded in ADR-0021), and that this closing summary is honest remain the session's word and Fabio's go.",
+  "completion_conditions": [
+    {
+      "condition_id": "records-validate",
+      "statement": "The committed self-hosting records validate against the published schemas.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the committed self-hosting records validate against the published schemas"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "procedures-match-acceptance",
+      "statement": "Every committed project Procedure still hashes to the digest its acceptance recorded.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "every committed project Procedure is valid, non-mutating, and still matches its acceptance"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "cases-match-ledger",
+      "statement": "Every committed Case proposal matches the Case the ledger opened from it.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "every committed Case proposal matches the Case the ledger opened from it"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "adr-present",
+      "statement": "The increment's ADR is present and at the status this increment expects.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the increment ADR is present and at the status this increment expects"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "adr-phase-agree",
+      "statement": "The operating contract's current phase and the increment ADR name the same increment.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the operating contract phase and the increment ADR name the same increment"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "guards-pass",
+      "statement": "The boundary guards pass over the committed repository.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the boundary guards pass over the committed repository"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "nothing-uncommitted-outside-continuity",
+      "statement": "Nothing outside .continuity is uncommitted in the working tree (the decidable, weakened form of a clean tree).",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "nothing outside .continuity is uncommitted in the working tree"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "branch-not-published",
+      "statement": "The increment branch has no upstream and no tag points at its head.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the increment branch has no upstream and no tag at its head"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "profile-matches-acceptance",
+      "statement": "The committed Project Profile still hashes to the digest its latest acceptance recorded.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the committed Project Profile still matches its acceptance"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "rescan-proposes-no-change",
+      "statement": "A fresh deterministic scan proposes no change to the accepted Project Profile.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "a fresh deterministic scan proposes no change to the accepted Project Profile"
+          }
+        }
+      ]
+    }
+  ]
+}

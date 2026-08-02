@@ -11,8 +11,33 @@ export {
 } from './diagnostics.js';
 export { ContentAddressedEvidenceStore, Sha256Digest } from './evidence.js';
 export { createIdGenerator, FixedClock, newIdempotencyKey, SystemClock } from './identity.js';
-export { JsonlLedger, type JsonlLedgerOptions } from './ledger.js';
-export { FileLock, type FileLockOptions } from './lock.js';
-export { CONTINUITY_GITIGNORE, continuityPaths, type ContinuityPaths } from './paths.js';
+export {
+  JsonlLedger,
+  LEDGER_FORMAT,
+  ledgerHeaderLine,
+  ledgerTransitionLine,
+  parseLedgerHeader,
+  type JsonlLedgerOptions,
+  type LedgerConversionProvenance,
+} from './ledger.js';
+export {
+  FileLock,
+  runLockHeldMessage,
+  writerLockHeldMessage,
+  type FileLockOptions,
+} from './lock.js';
+export {
+  CONTINUITY_GITIGNORE,
+  continuityPaths,
+  projectBriefFile,
+  projectProcedureFile,
+  type ContinuityPaths,
+} from './paths.js';
 export { JsonProfileStore } from './profile.js';
-export { initializeWorkspace } from './workspace.js';
+export {
+  initializeWorkspace,
+  listConsumerFiles,
+  readConsumerFile,
+  writeConsumerFile,
+  type WorkspaceInitialization,
+} from './workspace.js';

@@ -1,102 +1,174 @@
-# Stage 0 Product Review Guide
+# Product Review Guide — reading the record
 
-> Status: **Review Draft**. This guide is for evaluating the diagrams and
-> fixture-driven Studio prototype before any runtime foundation is implemented.
+> Status: **current**, from increment 23 (ADR-0031), revised at increment 25
+> (ADR-0033) and again at increment 26 (ADR-0034). It replaces the Stage-0 guide, which walked a **fixture** prototype
+> through a scenario library. That prototype and its whole fixture domain model
+> were retired: they simulated transitions the runtime cannot produce, so nothing
+> seen in them was evidence about the product. There is one Studio now, it renders
+> real records, and since increment 25 it can record **one** thing.
 
-## What to review
+> **Currency trigger** (`C02`, `doc-currency-inventory.md` row 14): any
+> increment that changes a Studio surface, or changes what a person is asked to
+> review, opens this document in the same commit.
 
-View each of the four rendered diagrams at its normal reading size, then walk
-through the Tiny Orders fixture scenario in Studio from the incoming test
-failure to the verified or feedback outcome. Open the Run Inspector, change
-presentation verbosity, preview the diagnostic bundle, and inspect a proposed
-Project Profile diff. Also open a Run's per-step Execution panel (model, effort,
-and composed context), read the derived cost shown before a mutation Decision, and
-see the Model Catalog and reusable Context Packs in Automations and the consumer's
-Areas and project-layer packs in Project.
+## What to review, and how to get it
 
-Prototype behavior is illustrative fixture state. Review the mental model and
-interaction contract, not backend completeness or performance.
+Everything below is a reading of one project's own `.continuity/`. Nothing here
+is a fixture, a mock, or a scenario library.
 
-## Exact questions for Fabio
+```
+continuity studio                # writes .continuity/diagnostics/studio.html
+continuity studio --out ~/x.html # or anywhere else
+continuity studio --format json  # the same snapshot, printed, writing no file
+continuity studio --serve        # serves the same page, and ONE act, until you stop it
+```
 
-Please answer each question by number. A short **yes/no + correction** is enough
-where appropriate.
+The first three are **file mode**. Open the file in a browser: nothing is
+listening, nothing is being served, and the page opens over `file://`. It is a
+**snapshot** — running the command again is the only refresh there is, and the
+page says so at the top.
 
-1. After the one-minute overview, how would you describe Continuity in one
-   sentence? Is any essential idea missing from the diagram?
-2. Do the six conceptual components feel like one coherent local product, or
-   does any component look like an independent service or competing workflow?
-3. Is **Case** clearly the primary work object? Are Backlog and Audit
-   understandable as views/uses of the same lifecycle rather than separate
-   systems?
-4. At every point from Signal to Run, is it obvious who has authority and where
-   a human Decision is required? Does any interaction imply that a trigger or
-   feedback Signal can mutate the project automatically?
-5. Can you follow the complete path from an integration/E2E failure through
-   deduplication, Case acceptance, Procedure execution, Checks and Proof, then
-   completion or feedback? Where does the path become ambiguous?
-6. Does the Case view expose enough scope, completion conditions,
-   relationships, Decisions, attempts, and feedback to let you decide what to
-   do next without reconstructing context elsewhere?
-7. Does onboarding make the difference clear between sourced facts, semantic
-   suggestions, human review, the accepted Project Profile, and a later rescan
-   diff? What additional provenance or confidence information would you need?
-8. In the Run Inspector, can a human determine what input was considered, which
-   Procedure and policy versions applied, why each Decision occurred, what
-   actions and effects happened, what failed or retried, and what Proof supports
-   the outcome? What is missing?
-9. Would the same sanitized structured Run explanation be sufficient for a
-   coding agent to diagnose or resume the work without transcript scraping? If
-   not, which structured field or relationship is missing?
-10. Do `quiet`, `normal`, `detailed`, and `diagnostic` presentation levels behave
-    predictably? Is it clear that switching verbosity does not alter the Run,
-    execution, capture policy, or durable product truth?
-11. Does the diagnostic preview make redactions, excluded content, retention,
-    expiry, and optional export clear enough to trust? Is any sensitive or
-    internal material shown without a clear reason?
-12. Is it clear how a failed Check becomes a correlated feedback Signal while
-    deduplication, feedback-depth limits, rate limits, and a circuit breaker
-    prevent recursive self-trigger storms?
-13. Does the ownership/packaging view clearly separate product-owned runtime,
-    the thin consumer `.continuity/` surface, native consumer assets, and
-    model-specific generated shims? Does any boundary crossing look unsafe or
-    unexplained?
-14. Does any internal noun leak into the primary experience or compete with the
-    public vocabulary: Signal, Case, Run, Procedure, Check, Decision, and
-    Project Profile? Name each term that should be removed, renamed, or hidden.
-15. Does the Tiny Orders -> self-hosting -> Nestfolio ladder feel like a credible
-    progression of maturity without implying universal portability? What proof
-    would you require before moving to the next target?
-16. Which single diagram or Studio interaction should change first before the
-    runtime foundation begins, and what decision should that change clarify?
+`--serve` is **served mode**, and it is a different act rather than a different
+encoding, so it is not combined with the other two. It binds `127.0.0.1` on a
+port the operating system chooses, prints one link carrying a one-time key, and
+runs in the foreground until you stop it with Ctrl-C. It **writes no file at
+all**, it serves that one browser, and it prints a line for every act it records
+and every request it refuses. The page it serves is the same page, from the same
+snapshot, and it is still not live: the only thing that produces a newer one is a
+navigation you cause.
 
-## Additional prompts — per-step execution and composable context
+The page has four views, each answering one question a person who is also the
+operator actually asks:
 
-These supporting records are new in this revision. They do not replace any
-question above; answer any that apply.
+1. **Cases** — what did I accept, and where has it got to?
+2. **Runs** — what happened, and why is it (or is it not) verified?
+3. **Signals** — what was observed, and what is an ask rather than a permission?
+4. **Project** — what is accepted, and what is it pinned to?
 
-- Is it clear that each `agent` step records the model, effort, and context it
-  used, that this recorded choice is product truth, and that the cost shown is a
-  relative estimate rather than a real charge?
-- Does the cheapest-adequate rule read correctly across the two linked Runs — a
-  cheap first attempt, then a new escalated Run once a judgment boundary is hit?
-- Does the derived cost shown before a mutation Decision give enough visibility to
-  weigh model power against spend?
-- Are the layered Context Packs (`core`, `extension`, `project`) and the
-  consumer's Areas legible, and is it clear that project packs and Areas are the
-  consumer's own — reviewed like Facts, not product-fixed?
-- Does the composed context make scoping obvious: what was included, what was
-  excluded and why, and that an unreviewed project pack is left out?
-- Is model neutrality preserved — does anything imply the product depends on a
-  specific model rather than treating the catalog as replaceable?
+## What the page can do, and what it will never do
+
+In **file mode** it records nothing: there is no button, no form, and no control
+of any kind.
+
+In **served mode** it has exactly one control, and it records exactly one thing:
+the **Decision that accepts a Case** the record already shows as awaiting one.
+That is the same act `continuity case accept <case-id> --reason <code>` performs,
+through the same application command, and the floor did not move — you still name
+the target and still name why. What changed is the input device:
+
+- the **target is shown, not typed**, and the page shows more of it than a
+  terminal does: the Case's id, its title, its intended outcome, and every
+  completion condition with the Checks that decide it, all on the screen when you
+  choose;
+- the **reason is chosen from four, with none selected in advance**, and the
+  control does not exist at all until you have chosen one;
+- the **control names the act it records** — _"Record this Decision"_ — and never
+  the judgment it represents.
+
+**What it may never do, on any surface, in any mode:** start a Run, grant a
+permission to publish, accept a Procedure, a Brief or a Profile, record a Signal,
+or reach a provider. Where the record shows one of those awaiting a person, the
+page prints the CLI line and says **why** it is a line rather than a control.
+
+**Continuing an interrupted Run is one of those, and it is worth being precise
+about why** (increment 26). Since ADR-0034 a Run whose process died can be
+continued — that mechanism is real, and the page will now print
+`continuity run start --resume <run-id>` where the record holds something a
+continuation can carry. That includes a Run whose Procedure delegates or
+publishes: the delegation is restored from the durable candidate artifact its
+record names, and the publication is reconciled under the origin Run's own
+identity (ADR-0048). It is still a **printed line and never a control**, and
+the reason is not that the semantics are missing: it is that **a continuation is
+a Run, and a Run is work rather than a Decision.** Where a Run cannot be
+continued — its record holds nothing a continuation could carry, or its
+delegation step names no candidate — the page prints the fresh-attempt line
+instead and says **why**. Never a disabled control, and never silence.
+
+That is the honest limit of this surface, and it is worth stating before
+reviewing it: **somebody who will not use a command line can now give Continuity
+the judgment it asks them for — and still cannot start the work.** A Run is begun
+at a terminal, and so is every acceptance of a Procedure, a Brief or a Profile.
+
+**And one thing the served mode does not claim.** The machinery that lets your
+browser reach it — a one-time key, a session cookie the browser will not send
+cross-site, an exact address check, and a value only that page has — does not
+identify a person. It stops a web page you happened to visit from sending the
+server a request. The operating-system user boundary is still the security model,
+and anything already running as you can still read the record.
+
+## What to look for — the wording, not the layout
+
+The rules the page is built to are in
+`packages/contracts/src/runtime/studio-wording.ts`, and they are asserted over
+rendered output rather than over source. When reviewing, read for the places a
+dashboard usually lies:
+
+- a Run carries **two** outcomes — did it run, and did its Checks pass — and
+  nothing on the page merges them into one word, one badge, or one colour;
+- the word **"verified"** belongs to a Check result, cites the Check definition
+  it evaluated and the Proof it read, and never attaches to a Case, a Run, a
+  branch, or a change;
+- a Case that is **open** with a Run that failed verification is an **open**
+  Case; "failed" belongs to the Run and to a named Check;
+- an **exit code is an observation**, never a verdict, and never gets a success
+  colour or a checkmark;
+- a **published candidate is three facts** — what was authorized, what was
+  attempted, and what the provider actually said back — and a push that exits
+  zero is a claim rather than a confirmation. What the provider said back now
+  includes **what the base branch held**, and beside the three facts (never as a
+  fourth) a note saying how many commits travelled with the candidate that no
+  Check judged — and never a word about what the provider's own page will show;
+- a **delegated step** carries its isolation sentence whole: a standalone clone,
+  workspace isolation and **not** a security boundary;
+- a **tracker item's title is observed**, its immutable node id is its identity,
+  and neither is ever the Case's accepted scope;
+- every **state carries a word** beside its colour, and every **actor** carries
+  the sentence that Continuity does not authenticate it;
+- the page **says which mode it is** — a file the product wrote at a moment, or a
+  page a server produced at a moment from a record it read then — and nothing on
+  it reads as live in either;
+- the one **control names the act it records**, never the judgment it represents,
+  and no act the surface cannot perform is ever offered as one;
+- a **continued Run reads as a new Run** that names the one it continues, never
+  as the same Run and never as one "still running"; a step it **carried** says so
+  and names where it came from; a step it **ran** is its own; and a carried
+  answer is never rendered as re-verified, because the Check that read it is this
+  Run's own.
+
+## Questions worth answering
+
+Answer by number; a short **yes/no + correction** is enough.
+
+1. Reading only the page, can you tell what this project has accepted, what has
+   run, and what is waiting for you — without going to a terminal to find out?
+2. Is there anywhere the page reads as more certain than the record is? Name the
+   sentence.
+3. In the Runs view, can you determine which Procedure version ran, under which
+   Decision, against which revision, what each step did, and what Proof each
+   Check read? What is missing?
+4. Do the printed command lines look like something you would actually type? Is
+   any of them missing an input it needs?
+5. In served mode, is it clear at every point what the page can record — the
+   Decision that accepts a Case, a Procedure, a Brief or a Profile you have
+   read, and the opening of a Case from a committed proposal — and that
+   everything else is still a line you type at a terminal?
+6. Is anything on the page a fact the product does not actually hold?
+7. Which view would you want first if you could only have one, and what would you
+   cut from the other three?
 
 ## Decision requested
 
-After answering, choose one outcome:
+Choose one outcome:
 
-- **Revise Stage 0**: the mental model or control boundaries require another
-  diagram/prototype iteration.
-- **Approve the foundation direction**: incorporate the review notes and create
-  a separate handoff for the first runtime increment.
-
-Do not begin runtime implementation as part of this review.
+- **Revise the surface**: a wording rule is wrong, or a view answers the wrong
+  question.
+- **Approve it as it is**, and decide separately whether any further act should
+  ever reach this surface. Each one still cut has its own trigger on the
+  record: starting a Run waits for a resident process to exist; granting a
+  publish waits for an authentication story with a factor the operating-system
+  user boundary does not already provide; recording a Signal is cut
+  structurally, because the page would be constructing a domain payload. (The
+  artefact acceptances waited for the first operator who must do it without a
+  terminal; the owner's selection of 2026-08-01 fired that trigger, and they
+  landed on this surface in increment 32 — beside Case opening, which was never
+  cut with one, ADR-0055.)

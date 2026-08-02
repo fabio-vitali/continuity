@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://continuity.local/schemas/event-signal-captured.schema.json",
+  "title": "SignalCapturedData",
+  "type": "object",
+  "required": ["signal"],
+  "properties": {
+    "signal": {
+      "$ref": "./signal-record.schema.json"
+    }
+  },
+  "additionalProperties": false,
+  "description": "A Signal was captured. Capture is what actually happens: observation, never permission (invariant 2). It replaces `signal.accepted`, whose name contradicted the vocabulary it belonged to \u2014 nothing about a Signal is accepted (ADR-0024 D-E). The payload is unchanged."
+}

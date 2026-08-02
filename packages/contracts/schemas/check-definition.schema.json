@@ -15,7 +15,7 @@
   ],
   "properties": {
     "schema_version": {
-      "const": "0.1.0"
+      "enum": ["0.1.0", "0.2.0", "0.3.0"]
     },
     "check_id": {
       "$ref": "./common.schema.json#/$defs/definition_id"
@@ -31,10 +31,16 @@
       "enum": ["product", "project"]
     },
     "evidence_source": {
-      "enum": ["preceding-command-stdout"]
+      "description": "What the Check reads. `preceding-command-stdout` is a bounded report a declared command printed; `preceding-agent-answer` is a validated answer an inference step recorded; `preceding-delegation-diff` is the change list the nearest preceding delegation step recorded, computed by the runner with bounded read-only git commands after the worker exited — never anything the worker said about its own work. 0.3.0 adds the third value and nothing else (ADR-0035 D-D).",
+      "enum": ["preceding-command-stdout", "preceding-agent-answer", "preceding-delegation-diff"]
     },
     "params_schema": {
       "type": "object"
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1,
+      "description": "What the Check reads and what it does not \u2014 the honest limit, carried by the definition itself so every surface that shows the Check can quote it."
     }
   },
   "additionalProperties": false

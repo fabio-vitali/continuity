@@ -2,10 +2,16 @@
 
 This package owns the public data contracts. It has two entry points that must not be confused.
 
-| Entry point                     | What it is                                                                                                                |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `@continuity/contracts`         | The Stage 0 **fixture** model used by the Studio prototype. Hand-maintained, illustrative, not a runtime authority.       |
-| `@continuity/contracts/runtime` | The **canonical** runtime contracts: schemas, generated types, Ajv validators, the case-conversion boundary, and semconv. |
+| Entry point                     | What it is                                                                                                                                    |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@continuity/contracts`         | The **Studio entry point**, and it exports **types only**. They erase at compile time, so the browser bundle carries no byte of this package. |
+| `@continuity/contracts/runtime` | The **canonical** runtime contracts: schemas, generated types, Ajv validators, the case-conversion boundary, and semconv.                     |
+
+The Stage 0 fixture model that `@continuity/contracts` used to export was
+**retired in increment 23** (ADR-0031 D-I): it was a hand-authored scenario
+library that simulated transitions the runtime cannot produce, it was imported by
+nothing but `apps/studio`, and `apps/studio` now renders this project's real
+records.
 
 ## JSON Schema is the source of truth
 
@@ -49,20 +55,18 @@ ingress is a usage error; a violation before an append is a fail-closed transiti
 
 ## Semantic convention
 
-`continuity.semconv/0.1.0` is a typed allowlist derived from the table in
-`docs/architecture/target-architecture.md`. `continuityAttributes()` throws on a non-allowlisted
-key, on an out-of-enum value, and on any attempt to use an identifier as a metric dimension. A
-contract test compares the allowlist against the document itself.
+`continuity.semconv/0.4.0` is a typed allowlist derived from the table in
+`docs/architecture/target-architecture.md`. The version is declared once, in `SEMCONV_VERSION`, and
+a self-host assertion fails any document that states a different one.
+`continuityAttributes()` throws on a non-allowlisted key, on an out-of-enum value, and on any
+attempt to use an identifier as a metric dimension. A contract test compares the allowlist against
+the document itself. Actual token usage of a live model invocation is carried under OpenTelemetry's
+own `gen_ai.usage.*` names — Continuity creates no aliases for attributes OpenTelemetry already
+describes.
 
-## Stage 0 fixture
+## What the Studio entry point exports
 
-The fixture demonstrates:
-
-- stable Signal, Case, Run, Procedure, Check, Decision, and evidence identities;
-- W3C-compatible trace identifiers plus correlation and causation;
-- required product truth that is invariant across presentation verbosity;
-- optional diagnostic capture with explicit expiry and sanitization;
-- feedback depth, deduplication, rate limits, and circuit breaking;
-- Signals that never carry mutation authority.
-
-It is a prototype model, not a second authority: runtime work uses the canonical schemas above.
+`@continuity/contracts` carries the Studio snapshot **types**, and nothing else. That is what makes
+the browser bundle unable to become a client of anything, and it is why the wording rules a test
+asserts over rendered output are not themselves shipped inside the thing being asserted — a page
+that carried the forbidden-claim vocabulary would match it.

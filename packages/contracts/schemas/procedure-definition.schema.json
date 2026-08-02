@@ -15,7 +15,7 @@
   ],
   "properties": {
     "schema_version": {
-      "const": "0.1.0"
+      "enum": ["0.1.0", "0.2.0", "0.3.0", "0.4.0"]
     },
     "procedure_id": {
       "$ref": "./common.schema.json#/$defs/definition_id"
@@ -42,6 +42,15 @@
           },
           {
             "$ref": "#/$defs/check_step"
+          },
+          {
+            "$ref": "#/$defs/agent_step"
+          },
+          {
+            "$ref": "#/$defs/delegation_step"
+          },
+          {
+            "$ref": "#/$defs/publish_step"
           }
         ]
       },
@@ -50,6 +59,26 @@
   },
   "additionalProperties": false,
   "$defs": {
+    "publish_step": {
+      "title": "ProcedurePublishStep",
+      "description": "The minimal external effect, §6 step 3 (ADR-0029). After verification the RUNNER — never the agent — pushes the candidate branch and opens the pull request, under the same per-run Decision that authorized the Run and named the effect in words before it started. It MAY NOT MERGE, and cannot: the publication port declares exactly two operations that change anything at the provider, and a boundary guard refuses a third in any tracked source.\n\nThe step carries `step_id`, `title`, `executor` and NOTHING ELSE, and that is the decision rather than an omission: every input the effect needs is computed from the Run, the Case, the Decision and the repository. There is no remote, no ref, no branch, no base, no title, no body, no force and no draft, here or anywhere else, so the effect is not configurable by the recipe, by a flag, or by a Profile field.\n\nThree rules, enforced at `procedure accept` and again at Run time: a publish step requires a DELEGATION step earlier in the same Procedure (there is nothing else a candidate could be made of); it must be the LAST step (a step after it would run with an effect already applied); and there is AT MOST ONE (two would be two effects under one grant). A Procedure declares `mutating: true` if and only if it has one.\n\nTwo independent human acts are required and neither is sufficient: a human accepted a Procedure that publishes, and a human granted this Case's Decision the permission with `continuity case accept --may-publish`.",
+      "type": "object",
+      "required": ["step_id", "title", "executor"],
+      "properties": {
+        "step_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "executor": {
+          "const": "publish"
+        }
+      },
+      "additionalProperties": false
+    },
     "command_step": {
       "title": "ProcedureCommandStep",
       "type": "object",
@@ -67,7 +96,9 @@
           "const": "command"
         },
         "command_ref": {
-          "enum": ["test"]
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9:._-]*$",
+          "description": "The name of a reviewed bound command in the Project Profile, verbatim. Resolution against the profile happens at `procedure accept` and again at Run time; a name the current profile does not bind refuses by name."
         }
       },
       "additionalProperties": false
@@ -93,6 +124,109 @@
         },
         "check_version": {
           "$ref": "./common.schema.json#/$defs/semantic_version"
+        }
+      },
+      "additionalProperties": false
+    },
+    "delegation_step": {
+      "title": "ProcedureDelegationStep",
+      "description": "A step performed by a coding agent the CONSUMER declared \u2014 the delegated-run loop, \u00a76 step 1 (ADR-0025). It names two things and nothing else: a `worker_ref`, the name of a reviewed bound command in the accepted Project Profile, exactly as a `command` step names a `command_ref`; and a `brief_ref`, an accepted Brief pinned by digest. There is no worker catalog, no worker profile, no model selection, and no per-run choice of agent: Continuity never names a coding agent, a vendor, or a model for delegated work. The worker runs in a standalone clone Continuity makes and destroys, reads the Brief on stdin, and writes only there \u2014 that is **workspace isolation, not a security boundary**: the agent runs under the owner's OS user, and the product claims no containment it does not enforce. Its exit code is an observation and decides nothing; the declared Checks decide.",
+      "type": "object",
+      "required": ["step_id", "title", "executor", "worker_ref", "brief_ref"],
+      "properties": {
+        "step_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "executor": {
+          "const": "delegation"
+        },
+        "worker_ref": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9:._-]*$",
+          "description": "The name of a reviewed bound command in the Project Profile, verbatim. Resolution happens at `procedure accept` and again at Run time; a name the current profile does not bind refuses by name. It may never be the role-named `test` binding, and a `command` step may never reference a name a delegation step uses as its worker \u2014 the two executors keep their own reviewed bounds."
+        },
+        "brief_ref": {
+          "description": "The accepted Brief the worker is given, by id and version. At Run time it loads only while its bytes still hash to the digest its acceptance recorded; an edit refuses by name, exactly as a drifted Procedure does.",
+          "type": "object",
+          "required": ["brief_id", "version"],
+          "properties": {
+            "brief_id": {
+              "$ref": "./common.schema.json#/$defs/definition_id"
+            },
+            "version": {
+              "$ref": "./common.schema.json#/$defs/semantic_version"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "agent_step": {
+      "title": "ProcedureAgentStep",
+      "description": "A step answered from outside the product. Everything it may be given and everything it may return is declared here and nowhere else: the objective is system-authored and versioned with the Procedure, the model and effort come from this definition rather than from any per-run flag, and the answer shape is closed. The executor is named `inference`: one bounded, structured model answer. `agent` is a frozen deprecated alias for exactly the same executor, dispatched identically, and it exists for one reason only \u2014 so a Procedure whose digest a committed ledger already pins keeps loading byte-identical (ADR-0024 D-E). No newly authored definition uses it. `delegation` is now defined \u2014 the delegated-run loop arrived in increment 17 \u2014 and the two executors can never be silently conflated, which is what the rename was for.",
+      "type": "object",
+      "required": [
+        "step_id",
+        "title",
+        "executor",
+        "objective",
+        "model",
+        "justification",
+        "answer_ref",
+        "evidence_ref"
+      ],
+      "properties": {
+        "step_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "executor": {
+          "enum": ["inference", "agent"]
+        },
+        "objective": {
+          "description": "One system-authored sentence. It is the only free text the step contributes to any record.",
+          "type": "string",
+          "minLength": 1
+        },
+        "model": {
+          "description": "Who answers this step: a catalog entry id and an effort. When the entry names an answer channel rather than a model, the effort is nominal and the optional `requested` field may carry the advisory request.",
+          "type": "object",
+          "required": ["catalog_id", "effort"],
+          "properties": {
+            "catalog_id": {
+              "$ref": "./common.schema.json#/$defs/definition_id"
+            },
+            "effort": {
+              "$ref": "./common.schema.json#/$defs/effort"
+            }
+          },
+          "additionalProperties": false
+        },
+        "requested": {
+          "description": "An advisory model request for an externally answered step: a catalog model id and effort the answering agent sees and may honor. It is recorded and shown, never enforced \u2014 enforcing a per-step model and billing to the answering agent's own subscription are mutually exclusive \u2014 and it is labeled advisory on every surface.",
+          "$ref": "./common.schema.json#/$defs/model_selection"
+        },
+        "justification": {
+          "description": "One system-authored line satisfying ADR-0007's cheapest-adequate rule.",
+          "type": "string",
+          "minLength": 1
+        },
+        "answer_ref": {
+          "const": "cited-assertions"
+        },
+        "evidence_ref": {
+          "description": "What the step reads, mirroring the Check's `evidence_source` so that the step declares its own input.",
+          "const": "preceding-command-stdout"
         }
       },
       "additionalProperties": false

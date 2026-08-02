@@ -9,5 +9,6 @@
       "$ref": "./run.schema.json"
     }
   },
-  "additionalProperties": false
+  "additionalProperties": false,
+  "description": "A Run began. Every Run started at envelope 0.4.0 names the source revision it ran against (ADR-0024 D-D); the field is optional on the record only because the in-memory Run spans both epochs and the first epoch recorded none, and the Case Engine refuses to start a Run without it."
 }

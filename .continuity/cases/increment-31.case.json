@@ -1,0 +1,154 @@
+{
+  "title": "Increment 31 is complete: the loop moves onto the record",
+  "intended_outcome": "Every fact increment 31 can decide about itself holds, recorded with Proof in the immutable ledger. This Case answers the Signal recorded from the owner's own ask of 2026-08-01 — envelope SIG-INCREMENT-31, fingerprint continuity:increment:31, his words verbatim: \"let's start with self-hosted loop, we'll complete the Studio with Continuity feature.\" What this increment changes is whose record carries the development loop itself.\n\nUntil now the loop lived beside the product: the ask that starts an increment arrived in chat, the design brief lived in a handoff file, and the closing claims a session makes were sentences in a summary nobody could check later. The product underneath had carried real Cases for twenty-five increments and had run a whole delegated pass unattended. This increment puts the loop's own artifacts on the record, using only mechanisms the product already has: the ask is a Signal that gains no authority by arriving; the design outcomes are an accepted, digest-pinned Brief; this Case opens from the ask; and the increment's verification and closing claims are carried by an explicitly approved Run — the declared command, an inference step answered through the agent-submission channel, and the Checks that judge both. The session that built the increment becomes, for the first time on this repository, also a caller Continuity records: it submits the closing assertions, the product stamps the provenance as reported and not verified, and the grounding Check decides whether every cited assertion is in the declared command's own report. Every act goes through the packed public artifact, which is what self-hosting has meant since ADR-0006.\n\nOne correctness gap is closed inside this increment, fail-first, as named scope: submitAgentAnswer took the writer lock without the write session, so it swept no abandoned Run and performed no candidate collection. The staged proof went red first — a run.started with no terminal event, a dead recorded pid, a submission that appended nothing where the sweep was owed — and the fix routes the submission's locked section through the write session. A submission that finds an abandoned Run now appends nothing beyond the sweep it was owed; one that finds nothing owed appends nothing at all; and the submission itself still appends no ledger event, because consumer input is not product truth.\n\nAnd the honest boundary, stated in the same breath: this increment performs no provider write. The owner's standing decision of 2026-08-01 opened the product's own landing path on this repository — a candidate branch and a pull request, each behind a per-Case Decision, the merge his — and this increment does not use it; the first delegated, publishing Run here is scoped by the next design session. The Studio-completion arc — the owner's target: every act except the publish grant — is recorded as the self-hosted loop's first workload, and nothing of it is admitted here. No new noun, no contract move, no schedule, and nothing retired: the record becomes able to carry what the loop's paperwork would retire, and each piece retires only when a later session proves the record already carries it.",
+  "completion_conditions": [
+    {
+      "condition_id": "records-validate",
+      "statement": "The committed self-hosting records validate against the published schemas, and every closing assertion this increment's Run cites appears verbatim in the declared command's own report.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the committed self-hosting records validate against the published schemas"
+          }
+        },
+        {
+          "check_id": "official.citations-are-grounded",
+          "version": "1.0.0",
+          "params": {}
+        }
+      ]
+    },
+    {
+      "condition_id": "procedures-match-acceptance",
+      "statement": "Every committed project Procedure still hashes to the digest its acceptance recorded — the completion Procedure's next version, accepted by this increment, included.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "every committed project Procedure is valid, non-mutating, and still matches its acceptance"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "cases-match-ledger",
+      "statement": "Every committed Case proposal matches the Case the ledger opened from it.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "every committed Case proposal matches the Case the ledger opened from it"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "adr-present",
+      "statement": "The increment ADR is present and at the status this increment expects.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the increment ADR is present and at the status this increment expects"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "adr-phase-agree",
+      "statement": "The operating contract phase and the increment ADR name the same increment.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the operating contract phase and the increment ADR name the same increment"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "guards-pass",
+      "statement": "The boundary guards pass over the committed repository — nineteen of them, and guard 1 still at zero exceptions. This increment adds no twentieth guard: the fix it ships is behavioural, proven fail-first by a test rather than pinned by a scanner.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the boundary guards pass over the committed repository"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "nothing-uncommitted-outside-continuity",
+      "statement": "Nothing outside .continuity is uncommitted in the working tree.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "nothing outside .continuity is uncommitted in the working tree"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "branch-not-published",
+      "statement": "The increment branch has no upstream and no tag at its head. The owner's standing grant of 2026-08-01 opened the product's own landing path on this repository, and this increment performs no provider write, so the grant stands unexercised here.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the increment branch has no upstream and no tag at its head"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "profile-matches-acceptance",
+      "statement": "The committed Project Profile still matches its acceptance.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the committed Project Profile still matches its acceptance"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "rescan-proposes-no-change",
+      "statement": "A fresh deterministic scan proposes no change to the accepted Project Profile.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "a fresh deterministic scan proposes no change to the accepted Project Profile"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "ledger-history-append-only",
+      "statement": "Every committed ledger revision is a byte-prefix of its successor within its format epoch, across exactly one digest-linked seam. This increment moves no schema at all, so the seam count stays at one.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "every committed ledger revision is a byte-prefix of its successor within its format epoch, across exactly one digest-linked seam"
+          }
+        }
+      ]
+    }
+  ]
+}

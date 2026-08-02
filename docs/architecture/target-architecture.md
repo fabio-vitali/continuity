@@ -4,13 +4,36 @@
 > direction and scope boundaries; it is not an implementation claim or
 > immutable governance. The decision records in `docs/decisions/` remain
 > proposed until product review is incorporated.
+>
+> Status note added at increment 15 (ADR-0023 D-E): this document is the Stage 0
+> read of the target. `docs/product/continuity-core-spec.md` is the **later read
+> of the same target**, written after fourteen increments, and entered as a
+> Review Draft alongside it. Neither supersedes the other; both are proposals.
+> Where they differ — chiefly on what is deferred behind a named trigger rather
+> than on what is authoritative — the difference is filed in ADR-0023 rather than
+> resolved, and nothing below is rewritten to match.
+>
+> **Jurisdiction, decided at increment 17 (ADR-0025 D-N).** Neither document is
+> retired or merged, and each owns a part of the target. This document owns the
+> **structural read**: runtime topology, the application boundary, target source
+> organization, telemetry conventions, the consumer boundary, and the
+> safety/privacy boundaries. The core spec owns **product direction**, the
+> deferral ledger, and the destination. Where the two overlap, **the core spec
+> governs and this document stops restating it.**
+>
+> **The consolidation landed at increment 18 (ADR-0026 D-K).** Four passages
+> whose ground the core spec now owns were removed and replaced with pointers:
+> the two primary-flow step lists, the "Stage 0 versus later increments" section
+> with its "Runtime increment 1 (implemented)" subsection, the "Open review
+> points" list, and this section's own Stage-0 status sentence. Every removal is
+> enumerated in ADR-0026. Nothing an ADR cites this document for was touched.
 
 ## Scope of this document
 
 This document describes the smallest coherent architecture capable of growing
-into the accepted Continuity product. Stage 0 implements only contracts and
-fixture-driven UX needed to review that direction. Runtime behavior begins in a
-later increment.
+into the accepted Continuity product. What is implemented and what is deferred
+is not this document's answer to give — see the core spec's §6 and §7, and
+`docs/decisions/` for what each increment landed.
 
 Continuity is a **local-first modular monolith**, not a collection of
 microservices. One local runtime can host application commands, the `continuity`
@@ -40,6 +63,16 @@ commands sit behind every surface.
 
 The six components below are logical responsibilities inside one product. They
 do not imply six deployables or six independently owned data stores.
+
+**How this list relates to the other two** (`C02`, ADR-0041 D-C). Three lists in
+this repository count different things, and each is correct within its kind: the
+**eight nouns** of [`continuity-core-spec.md`](../product/continuity-core-spec.md)
+§3 are the public vocabulary, and the only one of the three that is a product
+contract; the **six components** here are logical responsibilities — what the
+product must do, independent of how the code is arranged; the **package layout**
+is where the code lives, and it is coarse on purpose. None supersedes another.
+[`current-architecture.md`](current-architecture.md) §1 maps each component to
+the packages that implement it today.
 
 | Component                       | Responsibilities                                                                                                                                                                                 | Explicit boundary                                                                                                                            |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -91,25 +124,36 @@ limits, and handling classes; it must be accepted before runtime
 instrumentation is added. Local structured storage and inspection work without
 a Collector. OTLP export is optional, disabled by default, and sanitized.
 
-#### Continuity semantic convention 0.1 review draft
+#### The Continuity semantic convention
 
-The initial custom namespace is `continuity.*`, identified as
-`continuity.semconv/0.1.0`. OpenTelemetry semantic-convention attributes take
+The custom namespace is `continuity.*`, and the version that **ships** is the one
+`packages/contracts/src/runtime/semconv.ts` declares in `SEMCONV_VERSION`:
+`continuity.semconv/0.4.0`. It is stated here once, and a self-host assertion
+fails this document when it stops matching the constant — the heading and the
+body of this section disagreed by two revisions until `C02` (ADR-0041 D-B).
+
+The table below is this convention's **source**: `semconv.test.ts` compares the
+shipped allowlist against these rows in both directions, so an attribute enters
+by being written here. OpenTelemetry semantic-convention attributes take
 precedence whenever they already describe a value; Continuity does not create
-aliases for standard trace, HTTP, process, or exception attributes.
+aliases for standard trace, HTTP, process, or exception attributes — which is
+why actual token usage is recorded under OpenTelemetry's own `gen_ai.*` names
+rather than a `continuity.*` synonym.
 
-| Attribute                                           | Type        | Allowed surfaces                          | Cardinality and handling                                                      |
-| --------------------------------------------------- | ----------- | ----------------------------------------- | ----------------------------------------------------------------------------- |
-| `continuity.signal.id`                              | string      | events, spans, structured logs            | Opaque identifier; never a metric label                                       |
-| `continuity.case.id`                                | string      | events, spans, structured logs            | Opaque identifier; never a metric label                                       |
-| `continuity.run.id`                                 | string      | events, spans, structured logs            | Opaque identifier; never a metric label                                       |
-| `continuity.step.id`                                | string      | step spans/events/logs                    | Omit when not applicable; never a metric label                                |
-| `continuity.procedure.id` / `.version`              | string      | procedure spans/events/logs               | Allowlisted identifier and semantic version; not source content               |
-| `continuity.check.id` / `.version` / `.result.id`   | string      | Check spans/events/logs                   | Definition and result identities remain distinct; never metric labels         |
-| `continuity.decision.id`                            | string      | decision events and correlated spans/logs | Opaque identifier; Decision scope stays in product truth, not span attributes |
-| `continuity.correlation.id` / `.causation.id`       | string      | events, spans, structured logs            | Opaque identifiers; W3C trace context remains the trace propagation mechanism |
-| `continuity.reason_code`                            | string enum | events, spans, logs; selected metrics     | Versioned, bounded allowlist; unknown codes map to `other` in metrics         |
-| `continuity.run.status` / `continuity.check.status` | string enum | events, spans, logs, metrics              | Low-cardinality allowlists only                                               |
+| Attribute                                                                              | Type        | Allowed surfaces                          | Cardinality and handling                                                      |
+| -------------------------------------------------------------------------------------- | ----------- | ----------------------------------------- | ----------------------------------------------------------------------------- |
+| `continuity.signal.id`                                                                 | string      | events, spans, structured logs            | Opaque identifier; never a metric label                                       |
+| `continuity.case.id`                                                                   | string      | events, spans, structured logs            | Opaque identifier; never a metric label                                       |
+| `continuity.run.id`                                                                    | string      | events, spans, structured logs            | Opaque identifier; never a metric label                                       |
+| `continuity.step.id`                                                                   | string      | step spans/events/logs                    | Omit when not applicable; never a metric label                                |
+| `continuity.procedure.id` / `.version`                                                 | string      | procedure spans/events/logs               | Allowlisted identifier and semantic version; not source content               |
+| `continuity.check.id` / `.version` / `.result.id`                                      | string      | Check spans/events/logs                   | Definition and result identities remain distinct; never metric labels         |
+| `continuity.decision.id`                                                               | string      | decision events and correlated spans/logs | Opaque identifier; Decision scope stays in product truth, not span attributes |
+| `continuity.correlation.id` / `.causation.id`                                          | string      | events, spans, structured logs            | Opaque identifiers; W3C trace context remains the trace propagation mechanism |
+| `continuity.reason_code`                                                               | string enum | events, spans, logs; selected metrics     | Versioned, bounded allowlist; unknown codes map to `other` in metrics         |
+| `continuity.run.execution` / `continuity.run.verification` / `continuity.check.status` | string enum | events, spans, logs, metrics              | Low-cardinality allowlists only                                               |
+| `gen_ai.usage.input_tokens`                                                            | string      | spans                                     | Actual usage of one live invocation; telemetry only, never ledger truth       |
+| `gen_ai.usage.output_tokens`                                                           | string      | spans                                     | Actual usage of one live invocation; telemetry only, never ledger truth       |
 
 Identifiers are diagnostic-safe only after local-path, user-data, and secret
 review; they remain excluded from metric dimensions. Free text, prompts,
@@ -164,8 +208,10 @@ persists required truth before acknowledging an accepted transition.
 - Ajv performs runtime schema validation.
 - Contract versions and compatibility rules are explicit; adapters never infer
   compatibility from TypeScript assignability.
-- `continuity inspect run <run-id> --format json`, the Studio Run Inspector, and
-  read-only MCP resources/tools expose equivalent structured explanation.
+- `continuity inspect run <run-id> --format json`, the Studio Runs view, and
+  read-only MCP resources/tools expose equivalent structured explanation. The
+  first two shipped: the Studio snapshot is a pure function of that same run
+  explanation and of the other read queries (ADR-0031 D-E).
 - Diagnostic bundle export is explicit, previewable, sanitized, bounded, and
   includes retention/expiry metadata and a redaction manifest.
 
@@ -201,28 +247,14 @@ completion rule must be durably available under that rule's retention contract.
 
 ## Primary flows
 
-### Onboarding and maintenance
-
-1. The mapper performs deterministic scans.
-2. It emits sourced facts with confidence and detects uncertainty.
-3. Optional semantic suggestions remain distinguishable from observed facts.
-4. The wizard asks the human to confirm or correct the proposed binding.
-5. Acceptance writes the reviewed Project Profile.
-6. A later rescan computes a proposed diff against that accepted profile.
-7. Only an applicable Decision accepts the diff.
-
-### Universal Case
-
-1. A source submits a typed Signal to the gateway or atomic offline spool.
-2. Validation, deduplication, and correlation populate the Inbox.
-3. The engine proposes or relates a Case.
-4. A human or permitted policy records a Decision.
-5. An authorized Run binds to a Procedure version and executes typed steps.
-6. Checks evaluate declared completion conditions and attach Proof.
-7. The engine completes the Case or records a retry, pause, sub-case, or
-   feedback transition.
-8. A learning Signal preserves origin and causation and returns through the same
-   Inbox boundary.
+The two flows this document used to enumerate step by step — onboarding and
+maintenance, and the universal Case — are **product direction**, and the core
+spec owns them: `docs/product/continuity-core-spec.md` §4 for how the core
+works today and §6 for where it is going. Their restatement here was removed at
+increment 18 (ADR-0026 D-K) rather than kept in sync, because a second answer
+that drifts is worse than no second answer. What stays below is the structural
+read this document owns: the boundaries a flow crosses, and the records it
+writes.
 
 Self-observation and Check feedback are constrained by origin tracking,
 deduplication, rate limits, maximum feedback depth, and a circuit breaker. A
@@ -232,14 +264,21 @@ Each `agent` step of a Run additionally records an **Execution** — the model a
 effort chosen under a cheapest-adequate rule — and a **Composed Context** assembled
 from layered, versioned **Context Packs** (`core`, `extension`, `project`) scoped
 to the intervention's Area. The **Model Catalog** is an environment-resolved,
-replaceable resource; the core treats model ids as opaque, preserving vendor
-neutrality (a Procedure's `modelDefault` is a replaceable default beside a neutral
-capability requirement). The recorded choice is product truth; a derived relative
-cost is diagnostics; actual token cost is telemetry. Context composition, a
-per-instance context digest with authorization-by-digest, and actual-vs-planned
-accounting are runtime-deferred. Stage 0 models only the typed fixtures and Studio
-surfaces for these concepts (see ADR-0007); it composes, resolves, and costs
-nothing for real.
+replaceable resource whose entry id names a capability **tier** (the vendor's own
+product line — Opus, Sonnet, Fable, Haiku), never a model generation; the concrete
+generation lives only in the entry's `label` and its `answered_via.wire_model_id`,
+so a generation bump moves those two fields, not the id a Procedure binds. The
+core treats model ids as opaque, preserving vendor neutrality. A Procedure's
+`agent` step names one exact catalog id: **binding** when the entry routes to a
+live call Continuity itself makes, **advisory** (a `requested` catalog id/effort)
+when it routes to an external agent's own submission — never a replaceable
+default (ADR-0012 D2, ADR-0007 amended). The recorded choice, including the
+`catalog_version` snapshot captured at the routed invoke, is product truth; a
+derived relative cost is diagnostics; actual token cost is telemetry. Context
+composition, a per-instance context digest with authorization-by-digest, and
+actual-vs-planned accounting are runtime-deferred. Stage 0 models only the typed
+fixtures and Studio surfaces for context composition (see ADR-0007); it composes
+and costs nothing for real.
 
 ## Target source organization
 
@@ -335,54 +374,93 @@ language-neutral claim.
 - Effects are idempotent where feasible and carry idempotency context; stale
   preconditions fail safely and visibly.
 
-## Stage 0 versus later increments
+## What is adopted, and what is deferred
 
-Stage 0 may implement the Studio shell, typed fixture contracts, fixture
-diagnostics, diagrams, documentation, and tests of the prototype path. Fixture
-state must be labeled clearly.
+**This document does not answer that**, and its attempt to was removed at
+increment 18 (ADR-0026 D-K). It carried a "Stage 0 versus later increments"
+section, with a "Runtime increment 1 (implemented)" subsection and a list of
+things "still not implemented, and not to be claimed", that had gone sixteen
+increments stale: it listed rescan and Project Profile diffs (shipped in
+increment 8) and any `agent` step (shipped in increments 3–4) as unimplemented.
+A stale second answer is worse than none.
 
-Stage 0 must not implement runtime transitions, SQLite persistence, actual
-OpenTelemetry instrumentation or export, MCP servers, hooks, scanners, semantic
-inference, CI adapters, or Tiny Orders itself. It also excludes microservices,
-queues, distributed consensus, cloud sync, authentication, multi-user
-collaboration, arbitrary plugins, and IDE extensions.
+The authority is `docs/product/continuity-core-spec.md`: §6 for the destination
+and its build order, §7 for the deferral ledger and the trigger that re-admits
+each deferred mechanism. What has actually landed, increment by increment, is in
+`docs/decisions/`; ADR-0009 still holds the two Stage-0 deviations this document
+recorded (the in-memory projection instead of SQLite, and `run-explanation` at
+`0.2.0`), and they are read there rather than restated here.
 
-### Runtime increment 1 (implemented)
+The one rule from that section that was not a status claim survives, because it
+is a boundary and this document owns boundaries: **fixture state is labelled
+clearly, everywhere it appears.** Increment 23 discharged it the strongest way
+available: there is no fixture state left to label. The Stage-0 fixture Studio
+and its whole domain model were deleted, and Studio renders real records
+(ADR-0031 D-I).
 
-The first runtime increment is implemented in Observe mode. It adds the
-deterministic project mapper, the Case Engine over an append-only JSONL ledger,
-two typed executors (`command` and `check`), one product-owned Procedure and one
-product-owned Check, the `continuity` CLI, and the ADR-0006 isolated consumer
-ladder against Tiny Orders. Studio is untouched and remains a Stage 0 fixture
-prototype.
+**Status note added at increment 23 (ADR-0031), revised at increment 25
+(ADR-0033).** The topology above is still the target and is not rewritten here.
+What shipped is narrower and deliberately so.
 
-Two deviations from this document are recorded, with their rationale, in
-**ADR-0009**:
+Increment 23 shipped a Studio that was **not served**: `continuity studio` writes
+one self-contained HTML file and a person opens it over `file://`. That mode is
+unchanged and is still what the default command does. The application boundary
+below is what the surface actually rests on, and that increment was the first time
+the claim was testable: Studio consumes one snapshot assembled from the same
+application queries the CLI uses, and a fifteenth guard refuses a domain import in
+its bundle.
 
-- the local read model is an **in-memory projection rebuilt by replaying the
-  ledger**, not SQLite. SQLite and snapshots are deferred;
-- `run-explanation` moves to `schema_version` `0.2.0`, where `feedback_safety`
-  is optional, because this increment implements no FeedbackGuard and will not
-  report limits nothing enforces.
+**Increment 25 opened a socket, so the parts of this section that were dormant are
+now partly live — and only partly.** `continuity studio --serve` binds **loopback
+on a random port** and serves the page and **one** act. Read the differences from
+the topology above as deliberate rather than pending:
 
-Still not implemented, and not to be claimed: any `agent` step and therefore
-anything in ADR-0007's runtime; promotion or learning at completion (ADR-0008);
-feedback emission and its guards; Run resume; rescan and Project Profile diffs;
-semantic scan suggestions; HTTP, SSE, MCP, or Studio-on-runtime; any Signal
-adapter beyond CLI ingress; OTLP export; multi-writer concurrency.
+- **there is no OpenAPI application API and no versioned query/command surface.**
+  There are **three exact routes** with one client shipping in the same binary,
+  and no version prefix on any of them. Their trigger for earning a schema and a
+  version is the same one the snapshot DTO carries: a second client outside this
+  repository;
+- **there are no SSE updates and no live updates of any kind.** The write path is
+  a native HTML form post answered with a redirect, so the browser bundle gains no
+  `fetch`, no `XMLHttpRequest`, no `EventSource` and no socket. The only thing
+  that produces a newer page is a navigation a person caused;
+- **no prebuilt assets are served.** The page is assembled in memory from a
+  template and a freshly built snapshot; there is no static file tree and **no
+  request value is ever joined to a path**;
+- **the process is a foreground command, not a runtime the CLI connects to.** It
+  starts in a terminal, prints what it is doing there, writes no file, and dies
+  with that terminal. Nothing detaches;
+- **the guard boundary moved exactly one notch.** Guard 9 still refuses
+  `node:https`, `node:net` and `fetch(` under `packages/` and `apps/` with the
+  same allowlists it had; `node:http` gains an allowlist of **one** file, under
+  `apps/continuity/src/`, so no library can open a socket. A **sixteenth** guard
+  holds the served surface's own boundary: its imports from the application layer
+  are an allowlist, and it never names a permission to publish.
 
-## Open review points
+**§7 entry 11 has therefore fired and landed in its minimal form; its machinery
+half — MCP surfaces, run-scoped MCP, capability envelopes, a server-derived
+principal record — keeps its own trigger.** And the security model is unchanged
+in substance: the OS user boundary is still it. What the socket adds is one path
+that did not exist, and what answers that path is five independent refusals and
+two absences (core spec §4.8, §9).
 
-The following remain review decisions rather than implementation tasks:
+## Review questions, and where they were answered
 
-- whether the six components and public vocabulary match the user's mental
-  model;
-- whether authority gates are visible at the right moments;
-- whether the Project Profile review/diff experience exposes enough provenance;
-- whether the Run explanation is sufficient and equivalent for a human and a
-  coding agent; and
+This document used to close with five open review points and an instruction to
+"resolve these through the four diagrams and Studio prototype before beginning
+the first runtime increment". Eighteen runtime increments have begun since. The
+questions were not dropped; they were answered elsewhere, and the pointer
+replaces the restatement (ADR-0026 D-K):
+
+- whether the components and public vocabulary match the user's mental model —
+  answered differently: the sixteen-term glossary was displaced by the eight
+  nouns (core spec §3, §8);
+- whether authority gates are visible at the right moments — the human floor,
+  now across four accepted artifacts per delegated run (ADR-0025);
+- whether the Project Profile review/diff experience exposes enough provenance —
+  answered "not yet" and then fixed: rescan diffs (ADR-0016) and the reviewed
+  bounds every binding always carried (ADR-0026 D-D);
+- whether the Run explanation serves a human and a coding agent equally — the
+  shared `run-explanation` contract (ADR-0005, ADR-0009, ADR-0024 D-C);
 - whether diagnostic controls communicate invariance, privacy, and expiry
-  clearly.
-
-Resolve these through the four diagrams and Studio prototype before beginning
-the first runtime increment.
+  clearly — the three planes, verbosity and capture independence (ADR-0005).

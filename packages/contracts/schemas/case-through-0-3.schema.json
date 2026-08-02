@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://continuity.local/schemas/case-through-0-3.schema.json",
+  "title": "CaseThrough03",
+  "description": "The Case as the first epoch recorded it: one fused `stage` enum. Frozen. The first three envelope versions wrote this shape and their events keep it forever: historical events are never rewritten (ADR-0024 D-A). Referenced only by the envelope branches that validate events at schema_version 0.1.0-0.3.0.",
+  "type": "object",
+  "required": [
+    "case_id",
+    "title",
+    "intended_outcome",
+    "stage",
+    "signal_ids",
+    "completion_conditions",
+    "created_at",
+    "created_by"
+  ],
+  "properties": {
+    "case_id": {
+      "$ref": "./common.schema.json#/$defs/entity_id"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "intended_outcome": {
+      "type": "string",
+      "minLength": 1
+    },
+    "stage": {
+      "enum": ["proposed", "ready", "running", "complete", "blocked"]
+    },
+    "signal_ids": {
+      "type": "array",
+      "items": {
+        "$ref": "./common.schema.json#/$defs/entity_id"
+      },
+      "minItems": 1
+    },
+    "completion_conditions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["condition_id", "statement", "checks"],
+        "properties": {
+          "condition_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$"
+          },
+          "statement": {
+            "type": "string",
+            "minLength": 1
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["check_id", "version", "params"],
+              "properties": {
+                "check_id": {
+                  "$ref": "./common.schema.json#/$defs/definition_id"
+                },
+                "version": {
+                  "$ref": "./common.schema.json#/$defs/semantic_version"
+                },
+                "params": {
+                  "type": "object",
+                  "description": "Opaque Check parameters, validated against the Check definition."
+                }
+              },
+              "additionalProperties": false
+            },
+            "minItems": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "minItems": 1
+    },
+    "created_at": {
+      "$ref": "./common.schema.json#/$defs/iso_date_time"
+    },
+    "created_by": {
+      "$ref": "./common.schema.json#/$defs/actor"
+    },
+    "acceptance_decision_id": {
+      "$ref": "./common.schema.json#/$defs/entity_id"
+    }
+  },
+  "additionalProperties": false
+}

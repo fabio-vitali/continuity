@@ -1,6 +1,11 @@
 # ADR-0007: Per-Step Execution and Composable Context
 
-- Status: **Review Draft (Proposed)**
+- Status: **Accepted, amended by ADR-0012 and ADR-0017** (status corrected
+  2026-07-25: five increments implemented this record in reduced form —
+  increment 3 opened the `agent` executor, increment 4 shipped the live path
+  — and leaving it a Stage 0 draft that whole time is one of the defects the
+  2026-07-25 process-findings review found. See the **Amendment** section for
+  what changed since Stage 0.)
 - Date: 2026-07-20
 - Scope: Run-step model/effort selection, layered Context Packs, and the context
   composed for an agent step
@@ -128,6 +133,73 @@ All additive; adding them later does not break the Stage 0 shape:
   composed-context, model-catalog, context-pack), which arrives with the runtime.
   The shared Run-explanation schema is extended now only so the existing explanation
   contract stays valid.
+
+## Amendment (2026-07-25, by ADR-0012 and ADR-0017)
+
+The 2026-07-25 process-findings review found that this record kept describing
+its Stage 0 shape after the runtime superseded parts of it in reduced form,
+without ever saying so. This section records what changed, where, and why —
+written into ADR-0007 itself rather than left implicit, per that review.
+
+**`modelDefault` was superseded by ADR-0012 D2's binding `model:
+{catalog_id, effort}` shape.** This record's §1 gave a Procedure template step
+"a replaceable `modelDefault` (a concrete default beside a neutral capability
+requirement)". The runtime never built a template/instance split for this
+field: `procedure-definition.schema.json`'s `agent` step ships one `model`
+field, naming who answers, and ADR-0012 D2 gave it two meanings depending on
+the channel the named catalog entry declares — **binding** when the entry
+routes to a live call Continuity itself makes (Path A: the Procedure's
+model/effort are enforced, because enforcement requires being the caller),
+**advisory** when it routes to an external agent's own submission (Path B: a
+`requested` catalog id/effort the agent sees and may honor, never enforced).
+Neither meaning is a "default" a later layer can override — a Procedure names
+one exact catalog id, full stop. `docs/architecture/target-architecture.md:241`
+described the stale `modelDefault`-plus-neutral-capability-requirement shape
+and is corrected by ADR-0017 to describe this binding/advisory split instead.
+
+**The "coarse capabilities" line is retired by ADR-0017.** This record's §1
+gave every `AvailableModel` "coarse capabilities" answering the rejected
+"abstract tiers only" alternative below — "a neutral capability requirement
+travels beside a concrete default". The shipped `capabilities` array was
+required on every catalog entry, `[]` on all of them, and read by no code
+anywhere in the runtime (2026-07-25 process-findings review, finding #1).
+ADR-0017 removes the property entirely. What the field was meant to answer is
+now answered by the **tier id itself**: a Procedure names a tier
+(`anthropic.claude-opus`, not a bare capability list), and the tier's
+`supported_efforts` and channel are the capability signal real code (the
+router, the adapter) actually reads.
+
+**The "abstract tiers only" alternative-considered entry needs a narrow
+clarification, not a reversal.** This record rejected that alternative because
+"a design-time default needs to name a concrete, replaceable model to be
+actionable... Tiers alone under-specify the choice." ADR-0017 introduces tier
+ids (`anthropic.claude-opus` etc.) for the Model Catalog — this does **not**
+reverse that rejection. The objection was to a tier with no concrete
+resolvable referent; every ADR-0017 tier id still resolves, through
+`answered_via.wire_model_id`, to exactly one concrete wire model, the same
+structure a generation-named id always had. What moved is narrower than it
+looks: _where_ the generation detail lives (`label` and `wire_model_id`
+instead of the id itself), not whether a concrete referent exists.
+
+**A `catalogVersion` / resolved-model snapshot, deferred above, shipped in
+ADR-0017.** It is an optional field on `StepExecution`, captured at the actual
+routed invoke, surfacing on the Run explanation and on `inspect run`/`inspect
+case` — exactly the form this record's "Deferred to the runtime" list
+predicted, arriving in the same increment that first refreshed the catalog
+across a model generation, as ADR-0016 D9 anticipated.
+
+**The `selectedBy` dead-value judgment note.** This record's §3 gives
+`selectedBy` three meanings — human, policy, agent-proposed — but every
+execution recorded through increment 9 writes `'policy'`: model and effort
+selection is always made by publishing a reviewed Procedure, never by a
+per-run flag or agent autonomy. `'human'` and `'agent-proposed'` are not dead
+code to remove; they are reserved values with real, distinct, currently-unmet
+entry conditions: `'human'` awaits a per-run override flag (not planned
+anywhere on this repository's roadmap); `'agent-proposed'` awaits rung 3 —
+agent-step output crossing out of the Run record — which the standing
+tripwire (ADR-0013 D7.1, ADR-0014 D10) keeps shut. A schema enum costs nothing
+idle; this note exists so a future reader does not mistake "unwritten" for
+"dead."
 
 ## Consequences
 

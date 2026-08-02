@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -8,59 +6,25 @@ import {
   continuityAttributeAllowlist,
   continuityAttributes,
   REASON_CODE_VALUES,
-  RUN_STATUS_VALUES,
+  RUN_EXECUTION_VALUES,
+  RUN_VERIFICATION_VALUES,
   SemanticConventionError,
   SEMCONV_VERSION,
 } from './semconv.js';
 
-const architecture = readFileSync(
-  new URL('../../../../docs/architecture/target-architecture.md', import.meta.url),
-  'utf8',
-);
-
 /**
- * The review-draft table writes shared prefixes as shorthand, for example
- * `` `continuity.procedure.id` / `.version` ``. Collect both forms so the test
- * compares the allowlist against the document rather than against itself.
+ * The allowlist's own behaviour. Until `C13` this file also read
+ * `docs/architecture/target-architecture.md` and compared the allowlist against
+ * its attribute table — a documentation-currency claim inside a package unit
+ * test, which made a package's correctness depend on this repository's prose.
+ * That assertion moved, unchanged, to `tools/self-host/doc-claims.test.ts`,
+ * which is the lane that owns what a maintained document claims
+ * (ADR-0052 D-A.4).
  */
-function documentedAttributes(): { full: Set<string>; shorthand: Set<string> } {
-  const full = new Set<string>();
-  const shorthand = new Set<string>();
-  for (const line of architecture.split('\n')) {
-    if (!line.startsWith('| `continuity.')) continue;
-    for (const [, token] of line.matchAll(/`([^`]+)`/g)) {
-      if (token === undefined) continue;
-      if (token.startsWith('continuity.')) full.add(token);
-      else if (token.startsWith('.')) shorthand.add(token);
-    }
-  }
-  return { full, shorthand };
-}
 
-describe('continuity.semconv/0.1.0 allowlist', () => {
+describe('continuity.semconv/0.4.0 allowlist', () => {
   it('is versioned', () => {
-    expect(SEMCONV_VERSION).toBe('continuity.semconv/0.1.0');
-  });
-
-  it('matches the attributes documented in the target architecture', () => {
-    const { full, shorthand } = documentedAttributes();
-    const allowlisted = new Set(Object.keys(continuityAttributeAllowlist));
-
-    expect(full.size).toBeGreaterThan(0);
-    expect(shorthand.size).toBeGreaterThan(0);
-
-    // Nothing documented is missing from the allowlist.
-    for (const attribute of full) {
-      expect(allowlisted.has(attribute), `documented but not allowlisted: ${attribute}`).toBe(true);
-    }
-
-    // Nothing is allowlisted that the document does not name, either in full or
-    // through one of its documented shorthand suffixes.
-    for (const attribute of allowlisted) {
-      const documented =
-        full.has(attribute) || [...shorthand].some((suffix) => attribute.endsWith(suffix));
-      expect(documented, `allowlisted but undocumented: ${attribute}`).toBe(true);
-    }
+    expect(SEMCONV_VERSION).toBe('continuity.semconv/0.4.0');
   });
 
   it('never permits an identifier as a metric dimension', () => {
@@ -77,7 +41,10 @@ describe('continuity.semconv/0.1.0 allowlist', () => {
       expect(definition.values?.length).toBeGreaterThan(0);
       expect(definition.identifier).toBe(false);
     }
-    expect(attributeDefinition('continuity.run.status').values).toEqual(RUN_STATUS_VALUES);
+    expect(attributeDefinition('continuity.run.execution').values).toEqual(RUN_EXECUTION_VALUES);
+    expect(attributeDefinition('continuity.run.verification').values).toEqual(
+      RUN_VERIFICATION_VALUES,
+    );
     expect(attributeDefinition('continuity.check.status').values).toEqual(CHECK_STATUS_VALUES);
     expect(attributeDefinition('continuity.reason_code').values).toEqual(REASON_CODE_VALUES);
   });
@@ -90,7 +57,7 @@ describe('continuity.semconv/0.1.0 allowlist', () => {
   });
 
   it('throws on a value outside a bounded enum', () => {
-    expect(() => continuityAttributes({ 'continuity.run.status': 'paused' })).toThrow(
+    expect(() => continuityAttributes({ 'continuity.run.execution': 'paused' })).toThrow(
       /out-of-allowlist value/,
     );
   });

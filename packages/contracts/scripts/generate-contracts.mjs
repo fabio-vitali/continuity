@@ -30,17 +30,34 @@ const BANNER = [
 const RECORD_SCHEMAS = [
   'event-envelope',
   'case',
+  'case-proposal',
   'run',
   'decision',
   'signal-record',
   'project-profile',
   'profile-proposal',
+  'profile-diff',
   'project-fact',
   'command-spec',
   'check-result',
   'check-definition',
   'evidence-reference',
   'procedure-definition',
+  'agent-answer',
+  'composed-context',
+  'step-execution',
+  'model-catalog',
+  'recorded-answers',
+  // Not persisted — derived at read time and exchanged (ADR-0050). It is here
+  // for the same reason every other entry is: JSON Schema is the source of
+  // truth, and a hand-written parallel type is what drifts from it.
+  'run-explanation',
+  'run-explanation-through-0-2',
+  // The two inspection documents, born versioned at 0.1.0 (ADR-0055 D-B).
+  // Derived at read time exactly as the run explanation is; neither is ever
+  // decoded back, so neither has a `-through-` companion.
+  'signal-inspection',
+  'case-inspection',
 ];
 
 const typeNameOf = (slug) =>

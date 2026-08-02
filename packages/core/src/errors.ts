@@ -74,6 +74,40 @@ export class DomainOutcomeError extends ContinuityError {
 /** A transition the Case Engine refuses from the current state. */
 export class TransitionRejectedError extends UsageError {}
 
+/**
+ * No answer could be obtained for an `agent` step. The adapter never improvises
+ * one, so this fails the Run closed rather than continuing with a guess.
+ *
+ * The message is bounded and describes the absence, never the answer.
+ */
+export class AgentUnavailableError extends ContinuityError {
+  constructor(message: string, details?: Readonly<Record<string, string>>) {
+    super(message, {
+      reasonCode: 'agent-unavailable',
+      category: 'domain',
+      exitCode: 1,
+      ...(details ? { details } : {}),
+    });
+  }
+}
+
+/**
+ * A live provider answered as a different model than the reviewed Procedure
+ * declares. The answer is discarded unread and the Run fails closed: a model
+ * substitution is a distinct failure from an absent answer, and it deserves a
+ * distinct name.
+ */
+export class ModelMismatchError extends ContinuityError {
+  constructor(message: string, details?: Readonly<Record<string, string>>) {
+    super(message, {
+      reasonCode: 'model-mismatch',
+      category: 'domain',
+      exitCode: 1,
+      ...(details ? { details } : {}),
+    });
+  }
+}
+
 /** The single-writer lock is held by a live process. */
 export class LockHeldError extends ContinuityError {
   constructor(message: string, details?: Readonly<Record<string, string>>) {

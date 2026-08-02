@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://continuity.local/schemas/event-run-step-completed-through-0-3.schema.json",
+  "title": "RunStepCompletedDataThrough03",
+  "type": "object",
+  "required": [
+    "run_id",
+    "case_id",
+    "step_id",
+    "step_index",
+    "title",
+    "executor",
+    "status",
+    "action",
+    "started_at",
+    "duration_ms",
+    "effects"
+  ],
+  "properties": {
+    "run_id": {
+      "$ref": "./common.schema.json#/$defs/entity_id"
+    },
+    "case_id": {
+      "$ref": "./common.schema.json#/$defs/entity_id"
+    },
+    "step_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$"
+    },
+    "step_index": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "executor": {
+      "enum": ["command", "check", "agent"]
+    },
+    "status": {
+      "enum": ["passed", "failed"]
+    },
+    "action": {
+      "type": "string",
+      "minLength": 1
+    },
+    "started_at": {
+      "$ref": "./common.schema.json#/$defs/iso_date_time"
+    },
+    "duration_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "command_result": {
+      "type": "object",
+      "required": ["exit_code", "signal", "timed_out", "stdout", "stderr"],
+      "properties": {
+        "exit_code": {
+          "type": ["integer", "null"]
+        },
+        "signal": {
+          "type": ["string", "null"]
+        },
+        "timed_out": {
+          "type": "boolean"
+        },
+        "stdout": {
+          "$ref": "./evidence-reference.schema.json"
+        },
+        "stderr": {
+          "$ref": "./evidence-reference.schema.json"
+        }
+      },
+      "additionalProperties": false
+    },
+    "check_result_id": {
+      "$ref": "./common.schema.json#/$defs/entity_id"
+    },
+    "execution": {
+      "$ref": "./step-execution.schema.json"
+    },
+    "agent_result": {
+      "description": "What an `agent` step returned: the closed answer shape it was asked for, the answer itself, and a content-addressed reference to the stored answer. There is deliberately no prompt, no raw response, and no reasoning channel.",
+      "type": "object",
+      "required": ["answer_ref", "answer", "answer_evidence"],
+      "properties": {
+        "answer_ref": {
+          "const": "cited-assertions"
+        },
+        "answer": {
+          "$ref": "./agent-answer.schema.json"
+        },
+        "answer_evidence": {
+          "$ref": "./evidence-reference.schema.json"
+        }
+      },
+      "additionalProperties": false
+    },
+    "effects": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["effect_id", "type", "summary", "reversible"],
+        "properties": {
+          "effect_id": {
+            "$ref": "./common.schema.json#/$defs/entity_id"
+          },
+          "type": {
+            "enum": ["none"]
+          },
+          "summary": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reversible": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false,
+  "description": "The step event as the first epoch recorded it, naming the retired `agent` executor. Frozen. The first three envelope versions wrote this shape and their events keep it forever: historical events are never rewritten (ADR-0024 D-A). Referenced only by the envelope branches that validate events at schema_version 0.1.0-0.3.0."
+}

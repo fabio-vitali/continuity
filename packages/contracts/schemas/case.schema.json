@@ -2,13 +2,14 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://continuity.local/schemas/case.schema.json",
   "title": "Case",
-  "description": "The primary unit of reviewable work. Every completion condition names the Checks that verify it: an unverifiable completion condition is a validation error.",
+  "description": "The primary unit of reviewable work. Every completion condition names the Checks that verify it: an unverifiable completion condition is a validation error. The Case carries two facts, acceptance and lifecycle, and never a fused status word (ADR-0024 D-C).",
   "type": "object",
   "required": [
     "case_id",
     "title",
     "intended_outcome",
-    "stage",
+    "acceptance",
+    "lifecycle",
     "signal_ids",
     "completion_conditions",
     "created_at",
@@ -26,8 +27,13 @@
       "type": "string",
       "minLength": 1
     },
-    "stage": {
-      "enum": ["proposed", "ready", "running", "complete", "blocked"]
+    "acceptance": {
+      "description": "Whether a human has accepted this Case. One of the two facts the fused stage mixed (ADR-0024 D-C). `rejected` and `cancelled` are deliberately absent: no shipped transition can produce either, and a value no event can set is dead vocabulary.",
+      "enum": ["proposed", "accepted"]
+    },
+    "lifecycle": {
+      "description": "Whether the Case is still open or has completed. A Run whose verification failed leaves the Case `open` by construction \u2014 invariant 5 made structural. Attention is derived in projection from the latest Run, never persisted as a stage.",
+      "enum": ["open", "completed"]
     },
     "signal_ids": {
       "type": "array",

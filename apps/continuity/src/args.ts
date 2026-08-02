@@ -1,5 +1,5 @@
 import type { CapturePolicy, PresentationVerbosity } from '@continuity/contracts/runtime';
-import { UsageError } from '@continuity/core';
+import { UsageError, type ReviewedCommandBounds } from '@continuity/core';
 
 /**
  * A hand-rolled parser, kept small on purpose. There is exactly one
@@ -29,20 +29,100 @@ export type Command =
       readonly accept: boolean;
       readonly reason: string | null;
       readonly testScript: string | null;
+      readonly bindCommands: readonly string[];
+      /**
+       * The bounds a human reviewed, keyed by the binding name — `test`
+       * included. Deliberately not worker-specific: a worker is not a type in
+       * this product, it is a binding a Procedure happens to name as
+       * `worker_ref` (ADR-0026 D-D).
+       */
+      readonly commandBounds: Readonly<Record<string, ReviewedCommandBounds>>;
     }
   | { readonly kind: 'signal-submit'; readonly source: string }
+  /**
+   * One positional argument, in the provider's own name shape. No flags beyond
+   * the globals: a poll reads one container a human named, and everything else
+   * a connector could carry — a cursor, a filter, a mapping, a second page —
+   * is deferred (ADR-0028 D-A).
+   */
+  | { readonly kind: 'poll'; readonly container: string }
+  | ({ readonly kind: 'case-open'; readonly fromSignal: string } & (
+      | { readonly from: string }
+      | {
+          readonly from?: undefined;
+          readonly title: string;
+          readonly outcome: string;
+          readonly condition: string;
+          readonly check: DefinitionRef;
+          readonly params: Readonly<Record<string, string>>;
+        }
+    ))
   | {
-      readonly kind: 'case-open';
-      readonly fromSignal: string;
-      readonly title: string;
-      readonly outcome: string;
-      readonly condition: string;
-      readonly check: DefinitionRef;
-      readonly params: Readonly<Record<string, string>>;
+      readonly kind: 'case-accept';
+      readonly caseId: string;
+      readonly reason: string;
+      /**
+       * The publish grant, and the only way one can exist: a second entry in the
+       * Decision's `scope`, naming the repository's own remote. No default, no
+       * inference, no promotion (ADR-0029 D-B).
+       */
+      readonly mayPublish: boolean;
     }
-  | { readonly kind: 'case-accept'; readonly caseId: string; readonly reason: string }
-  | { readonly kind: 'run-start'; readonly caseId: string; readonly procedure: DefinitionRef }
+  | { readonly kind: 'procedure-accept'; readonly path: string; readonly reason: string }
+  | { readonly kind: 'brief-accept'; readonly path: string; readonly reason: string }
+  | ({ readonly kind: 'run-start' } & (
+      | {
+          readonly caseId: string;
+          readonly procedure: DefinitionRef;
+          readonly resumeRunId?: undefined;
+          /** Where a delegated run's observed diff is handed over. Unset, it evaporates. */
+          readonly diffOut: string | null;
+        }
+      | {
+          /**
+           * A continuation of an interrupted Run (ADR-0034 D-L). `--resume` is a
+           * **flag on `run start`**, exactly as `--serve`, `--may-publish` and
+           * `--diff-out` are flags — there is no `run resume` verb, and the CLI
+           * verb budget does not move.
+           *
+           * It is alone: the Case and the Procedure version come from the
+           * resumed Run's own record.
+           */
+          readonly resumeRunId: string;
+          readonly caseId?: undefined;
+          readonly procedure?: undefined;
+          readonly diffOut?: undefined;
+        }
+    ))
+  | { readonly kind: 'inference-brief'; readonly caseId: string; readonly procedure: DefinitionRef }
+  | {
+      readonly kind: 'agent-submit';
+      readonly caseId: string;
+      readonly procedure: DefinitionRef;
+      readonly stepId: string | null;
+      readonly citations: readonly string[];
+      readonly reportedModel: string;
+      readonly overwrite: boolean;
+    }
+  /**
+   * The second surface, and the only CLI verb increment 23 added. It reads and
+   * renders; it takes no lock, and in its two reading modes it records nothing
+   * (ADR-0031 D-F).
+   *
+   * `--serve` is a **flag, not a verb** (ADR-0033 D-C): it names the act rather
+   * than the encoding, and it is the mode in which the page can record one
+   * thing — the Decision that accepts a Case a person has read. The three modes
+   * are mutually exclusive, and any combination is a usage error.
+   */
+  | { readonly kind: 'studio'; readonly out: string | null; readonly serve: boolean }
   | { readonly kind: 'list'; readonly what: 'signals' | 'cases' | 'runs' }
+  /**
+   * No arguments beyond the globals. It reads this project's committed ledger
+   * history and judges it; there is nothing to choose, and a flag that let a
+   * caller choose which revisions to check would be a flag that lets them pass
+   * (ADR-0052 D-G).
+   */
+  | { readonly kind: 'verify-history' }
   | {
       readonly kind: 'inspect';
       readonly what: 'signal' | 'case' | 'run';
@@ -137,7 +217,7 @@ class FlagBag {
   }
 }
 
-const BOOLEAN_FLAGS = new Set(['accept', 'help', 'version']);
+const BOOLEAN_FLAGS = new Set(['accept', 'help', 'version', 'overwrite', 'may-publish', 'serve']);
 
 function splitFlag(token: string): [string, string | undefined] {
   const equals = token.indexOf('=');
@@ -177,7 +257,14 @@ export function parseArguments(
 
   switch (first) {
     case 'init': {
-      bag.rejectUnknown([...GLOBAL_FLAGS, 'accept', 'reason', 'test-script']);
+      bag.rejectUnknown([
+        ...GLOBAL_FLAGS,
+        'accept',
+        'reason',
+        'test-script',
+        'bind-command',
+        ...BOUND_FLAGS.map((entry) => entry.flag),
+      ]);
       const accept = bag.has('accept');
       const reason = bag.optional('reason');
       if (accept && !reason) {
@@ -192,7 +279,21 @@ export function parseArguments(
       if (testScript !== null && testScript.length === 0) {
         throw new UsageError('--test-script expects the name of a script package.json declares.');
       }
-      return { options: globals(), command: { kind: 'init', accept, reason, testScript } };
+      const bindCommands = bag.all('bind-command');
+      if (bindCommands.some((name) => name.length === 0)) {
+        throw new UsageError('--bind-command expects the name of a script package.json declares.');
+      }
+      return {
+        options: globals(),
+        command: {
+          kind: 'init',
+          accept,
+          reason,
+          testScript,
+          bindCommands,
+          commandBounds: parseCommandBounds(bag),
+        },
+      };
     }
 
     case 'signal': {
@@ -202,22 +303,49 @@ export function parseArguments(
       return { options: globals(), command: { kind: 'signal-submit', source: third } };
     }
 
+    case 'poll': {
+      bag.rejectUnknown(GLOBAL_FLAGS);
+      if (!second) throw new UsageError('Usage: continuity poll <owner>/<repo>');
+      if (third !== undefined) {
+        throw new UsageError(
+          'A poll reads one container. Run it again for another; nothing here follows a list.',
+        );
+      }
+      return { options: globals(), command: { kind: 'poll', container: second } };
+    }
+
     case 'case': {
       if (second === 'open') {
         bag.rejectUnknown([
           ...GLOBAL_FLAGS,
           'from-signal',
+          'from',
           'title',
           'outcome',
           'condition',
           'check',
           'param',
         ]);
+        const fromSignal = bag.required('from-signal');
+        const from = bag.optional('from');
+        if (from !== null) {
+          // The proposal document carries the title, the outcome, and every
+          // completion condition; the flag form's fields would be a second,
+          // conflicting source, so they are refused rather than silently ignored.
+          for (const flag of ['title', 'outcome', 'condition', 'check', 'param']) {
+            if (bag.has(flag)) {
+              throw new UsageError(
+                `--${flag} is not used with --from; the proposal file carries it.`,
+              );
+            }
+          }
+          return { options: globals(), command: { kind: 'case-open', fromSignal, from } };
+        }
         return {
           options: globals(),
           command: {
             kind: 'case-open',
-            fromSignal: bag.required('from-signal'),
+            fromSignal,
             title: bag.required('title'),
             outcome: bag.required('outcome'),
             condition: bag.required('condition'),
@@ -227,28 +355,208 @@ export function parseArguments(
         };
       }
       if (second === 'accept') {
-        bag.rejectUnknown([...GLOBAL_FLAGS, 'reason']);
+        bag.rejectUnknown([...GLOBAL_FLAGS, 'reason', 'may-publish']);
         if (!third) throw new UsageError('Usage: continuity case accept <case-id> --reason <code>');
         return {
           options: globals(),
-          command: { kind: 'case-accept', caseId: third, reason: bag.required('reason') },
+          command: {
+            kind: 'case-accept',
+            caseId: third,
+            reason: bag.required('reason'),
+            mayPublish: bag.has('may-publish'),
+          },
         };
       }
       throw new UsageError('Usage: continuity case <open|accept> …');
     }
 
+    case 'procedure': {
+      if (second !== 'accept') {
+        throw new UsageError('Usage: continuity procedure accept <path> --reason <code>');
+      }
+      bag.rejectUnknown([...GLOBAL_FLAGS, 'reason']);
+      if (!third) {
+        throw new UsageError('Usage: continuity procedure accept <path> --reason <code>');
+      }
+      return {
+        options: globals(),
+        command: { kind: 'procedure-accept', path: third, reason: bag.required('reason') },
+      };
+    }
+
+    case 'brief': {
+      if (second !== 'accept') {
+        throw new UsageError('Usage: continuity brief accept <path> --reason <code>');
+      }
+      bag.rejectUnknown([...GLOBAL_FLAGS, 'reason']);
+      if (!third) {
+        throw new UsageError('Usage: continuity brief accept <path> --reason <code>');
+      }
+      return {
+        options: globals(),
+        command: { kind: 'brief-accept', path: third, reason: bag.required('reason') },
+      };
+    }
+
     case 'run': {
+      if (second === 'resume') {
+        throw new UsageError(
+          'Continuing an interrupted Run is `continuity run start --resume <run-id>`. There is ' +
+            'no `run resume` verb: a resumption starts a Run, so it is the same verb with a flag ' +
+            'on it, exactly as `--may-publish` and `--diff-out` are flags.',
+        );
+      }
       if (second !== 'start')
         throw new UsageError('Usage: continuity run start --case <id> --procedure <id@version>');
-      bag.rejectUnknown([...GLOBAL_FLAGS, 'case', 'procedure']);
+      bag.rejectUnknown([...GLOBAL_FLAGS, 'case', 'procedure', 'diff-out', 'resume']);
+      const resume = bag.optional('resume');
+      if (resume !== null) {
+        // `--resume` is alone. The Case and the Procedure version come from the
+        // resumed Run's own record, which *is* "what was reviewed is what
+        // runs": asking a person to retype what the record already pins adds
+        // nothing and invites a mismatch the product would have to adjudicate
+        // (ADR-0034 D-L).
+        for (const flag of ['case', 'procedure']) {
+          if (bag.has(flag)) {
+            throw new UsageError(
+              `--${flag} is not used with --resume. A resumption is bound to the Case and the ` +
+                'Procedure version the Run it continues recorded, not to what is typed now — ' +
+                'that is what "what was reviewed is what runs" means across a continuation.',
+            );
+          }
+        }
+        // Refused by name rather than left silently inert, and the reason moved
+        // on 2026-07-31 (ADR-0048 D-L). A delegated Procedure **can** now be
+        // continued — but a continuation **restores** the delegation from the
+        // artifact the record names rather than performing it, so it observes no
+        // diff and has none to hand over. The one the origin Run observed is
+        // Proof on its own record.
+        if (bag.has('diff-out')) {
+          throw new UsageError(
+            '--diff-out names the file that receives the diff a delegated run observed, and a ' +
+              'continuation observes none: it restores the candidate its predecessor recorded ' +
+              'rather than delegating again, so no worker runs and no diff is taken. The diff ' +
+              'the interrupted Run observed is Proof on its record — read it with `continuity ' +
+              'inspect run <run-id>`.',
+          );
+        }
+        if (resume.length === 0) {
+          throw new UsageError('--resume expects the id of the interrupted Run to continue.');
+        }
+        return { options: globals(), command: { kind: 'run-start', resumeRunId: resume } };
+      }
       return {
         options: globals(),
         command: {
           kind: 'run-start',
           caseId: bag.required('case'),
           procedure: parseDefinitionRef('procedure', bag.required('procedure')),
+          diffOut: bag.optional('diff-out'),
         },
       };
+    }
+
+    // `inference brief` renders what a pending `inference` step needs. It was
+    // `agent brief` until increment 17, when the Brief became a noun of its own
+    // and the word had to mean one thing (ADR-0025 D-B). No committed record
+    // pins a command name, so no alias exists and none is wanted.
+    case 'inference': {
+      if (second !== 'brief') {
+        throw new UsageError(
+          'Usage: continuity inference brief <case-id> --procedure <id@version>',
+        );
+      }
+      bag.rejectUnknown([...GLOBAL_FLAGS, 'procedure']);
+      if (!third) {
+        throw new UsageError(
+          'Usage: continuity inference brief <case-id> --procedure <id@version>',
+        );
+      }
+      return {
+        options: globals(),
+        command: {
+          kind: 'inference-brief',
+          caseId: third,
+          procedure: parseDefinitionRef('procedure', bag.required('procedure')),
+        },
+      };
+    }
+
+    case 'agent': {
+      if (second === 'brief') {
+        throw new UsageError(
+          '`continuity agent brief` is now `continuity inference brief`. A Brief is the ' +
+            'digest-pinned Markdown a delegated worker is given (`continuity brief accept`), and ' +
+            'the word means that and nothing else; what a pending `inference` step needs is the ' +
+            'inference brief.',
+        );
+      }
+      if (second === 'submit') {
+        bag.rejectUnknown([
+          ...GLOBAL_FLAGS,
+          'case',
+          'procedure',
+          'step',
+          'cite',
+          'reported-model',
+          'overwrite',
+        ]);
+        return {
+          options: globals(),
+          command: {
+            kind: 'agent-submit',
+            caseId: bag.required('case'),
+            procedure: parseDefinitionRef('procedure', bag.required('procedure')),
+            stepId: bag.optional('step'),
+            // Zero --cite flags is a valid, blocking submission: the agent
+            // looked and found nothing that bears on the Case.
+            citations: bag.all('cite'),
+            reportedModel: bag.required('reported-model'),
+            overwrite: bag.has('overwrite'),
+          },
+        };
+      }
+      throw new UsageError('Usage: continuity agent submit …');
+    }
+
+    case 'studio': {
+      bag.rejectUnknown([...GLOBAL_FLAGS, 'out', 'serve']);
+      if (second !== undefined) {
+        throw new UsageError(
+          'Usage: continuity studio [--out <path>] [--format json] [--serve]. It takes no ' +
+            'subcommand: there is one page, and it is a reading of the whole record.',
+        );
+      }
+      const out = bag.optional('out');
+      if (out !== null && out.length === 0) {
+        throw new UsageError('--out expects a path to write the page to.');
+      }
+      // Three modes, and they are mutually exclusive because they are three
+      // different acts rather than three encodings of one (ADR-0033 D-C).
+      const serve = bag.has('serve');
+      if (serve && bag.optional('format') === 'json') {
+        throw new UsageError(
+          '`--serve` and `--format json` are two different acts, so they are not combined. ' +
+            '`--format json` prints the snapshot and exits; `--serve` serves the page and one ' +
+            'act until you stop it, and prints nothing to pipe.',
+        );
+      }
+      if (serve && out !== null) {
+        throw new UsageError(
+          '`--serve` writes no file at all, so there is nothing for `--out` to name. Run ' +
+            '`continuity studio --out <path>` to write the page, or `continuity studio --serve` ' +
+            'to serve it.',
+        );
+      }
+      return { options: globals(), command: { kind: 'studio', out, serve } };
+    }
+
+    case 'verify-history': {
+      bag.rejectUnknown(GLOBAL_FLAGS);
+      if (second !== undefined) {
+        throw new UsageError('Usage: continuity verify-history');
+      }
+      return { options: globals(), command: { kind: 'verify-history' } };
     }
 
     case 'list': {
@@ -271,6 +579,61 @@ export function parseArguments(
     default:
       throw new UsageError(`Unknown command "${first}". Run \`continuity --help\`.`);
   }
+}
+
+/**
+ * The reviewed-bound flags, one per value a `CommandSpec` has carried since
+ * increment 1. Each names the binding it applies to, `test` included, and
+ * there is no worker vocabulary anywhere in the surface: a worker-only flag
+ * would be the worker profile deferral entry 4 keeps deferred (ADR-0026 D-D).
+ *
+ * `argv` has no flag and will not get one — it comes from the project's own
+ * declared script, and the scanner narrows a project's declarations rather
+ * than extending them.
+ */
+const BOUND_FLAGS = [
+  { flag: 'command-timeout', field: 'timeoutMs', unit: 'a whole number of milliseconds' },
+  { flag: 'command-output-bytes', field: 'maxOutputBytes', unit: 'a whole number of bytes' },
+  { flag: 'command-env', field: 'envAllowlist', unit: 'a comma-separated list of variable names' },
+] as const;
+
+/**
+ * Parse `--command-<something> <binding>=<value>`, repeatable, into the bounds
+ * keyed by binding name. Only the shape is judged here; whether the binding
+ * exists and whether the value is inside `command-spec`'s ceilings is the
+ * scanner's, so `init` and `init --accept` refuse identically.
+ */
+function parseCommandBounds(bag: FlagBag): Record<string, ReviewedCommandBounds> {
+  const bounds: Record<
+    string,
+    { -readonly [K in keyof ReviewedCommandBounds]: ReviewedCommandBounds[K] }
+  > = {};
+  for (const { flag, field, unit } of BOUND_FLAGS) {
+    for (const entry of bag.all(flag)) {
+      const equals = entry.indexOf('=');
+      if (equals <= 0 || equals === entry.length - 1) {
+        throw new UsageError(
+          `--${flag} expects <binding>=<value>, naming the bound command it applies to — for ` +
+            `example --${flag} test=…. Received "${entry}".`,
+        );
+      }
+      const name = entry.slice(0, equals);
+      const value = entry.slice(equals + 1);
+      const target = (bounds[name] ??= {});
+      if (field === 'envAllowlist') {
+        // The list replaces the reviewed list; it never appends to it. A
+        // review states what is handed over, in full, readable off one line.
+        target.envAllowlist = value.split(',').map((part) => part.trim());
+        continue;
+      }
+      const parsed = Number(value);
+      if (!Number.isInteger(parsed)) {
+        throw new UsageError(`--${flag} expects ${unit}. Received "${value}" for "${name}".`);
+      }
+      target[field] = parsed;
+    }
+  }
+  return bounds;
 }
 
 /**

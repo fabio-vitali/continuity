@@ -11,6 +11,15 @@ const OPAQUE_KEYS = new Set(['params', 'params_schema', 'paramsSchema']);
 /** The type-level counterpart of {@link OPAQUE_KEYS}. */
 type OpaqueKey = 'params' | 'params_schema' | 'paramsSchema';
 
+/**
+ * Keys whose value is a record keyed by consumer-chosen names — the bound
+ * commands, keyed by the script name verbatim. The names are data, not
+ * contract fields: `lint_gate` must stay `lint_gate` on both sides, or the
+ * profile's keys would stop matching the `package.json` scripts they name.
+ * The values under them are ordinary records and are converted.
+ */
+const VERBATIM_KEY_MAPS = new Set(['commands']);
+
 export type SnakeToCamel<S extends string> = S extends `${infer Head}_${infer Tail}`
   ? Tail extends Capitalize<Tail>
     ? S
@@ -39,7 +48,20 @@ function convert(value: unknown, transformKey: (key: string) => string): unknown
   const result: Record<string, unknown> = {};
   for (const [key, item] of Object.entries(value)) {
     const nextKey = transformKey(key);
-    result[nextKey] = OPAQUE_KEYS.has(key) ? item : convert(item, transformKey);
+    if (OPAQUE_KEYS.has(key)) {
+      result[nextKey] = item;
+    } else if (
+      VERBATIM_KEY_MAPS.has(key) &&
+      item !== null &&
+      typeof item === 'object' &&
+      !Array.isArray(item)
+    ) {
+      const map: Record<string, unknown> = {};
+      for (const [name, entry] of Object.entries(item)) map[name] = convert(entry, transformKey);
+      result[nextKey] = map;
+    } else {
+      result[nextKey] = convert(item, transformKey);
+    }
   }
   return result;
 }

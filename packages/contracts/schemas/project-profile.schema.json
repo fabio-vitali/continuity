@@ -44,7 +44,13 @@
           "$ref": "./command-spec.schema.json"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": {
+        "$ref": "./command-spec.schema.json"
+      },
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9:._-]*$"
+      },
+      "description": "The reviewed bound commands, keyed by the script name verbatim. `test` is the one role-named key and remains the TAP-checked binding; every other entry is a human-selected binding to a script the project already declares \u2014 the scanner still proposes exactly one bound command and never invents a second."
     },
     "accepted_at": {
       "$ref": "./common.schema.json#/$defs/iso_date_time"

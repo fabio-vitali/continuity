@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://continuity.local/schemas/event-brief-accepted.schema.json",
+  "title": "BriefAcceptedData",
+  "description": "A consumer-owned Brief — the Markdown a delegated worker is given — reviewed and accepted by a human. The digest pins the exact bytes that were reviewed: the Brief loads afterwards only while the file still hashes to it, and an edit refuses by name. Continuity never writes a Brief; acceptance writes this record and nothing else. The Brief is the only free text that reaches a worker, and it is system-input: nothing a worker prints ever becomes an instruction, a parameter, or a change to what Continuity does next.",
+  "type": "object",
+  "required": [
+    "brief_id",
+    "version",
+    "provenance",
+    "brief_digest",
+    "bytes",
+    "decision_id",
+    "accepted_at"
+  ],
+  "properties": {
+    "brief_id": {
+      "$ref": "./common.schema.json#/$defs/definition_id"
+    },
+    "version": {
+      "$ref": "./common.schema.json#/$defs/semantic_version"
+    },
+    "provenance": {
+      "description": "Only `project` exists: a Brief is always the consumer's, committed in the consumer's own tree. The product ships none.",
+      "enum": ["project"]
+    },
+    "brief_digest": {
+      "$ref": "./common.schema.json#/$defs/sha256_digest"
+    },
+    "bytes": {
+      "description": "The size of the reviewed bytes. The Brief's text is deliberately not carried here: unlike the Profile (ADR-0024 D-F), which is small and whose reconstruction the acceptance-completion rule needs, a Brief is free text a consumer commits in git and can carry kilobytes per acceptance. The digest is what binds it.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "decision_id": {
+      "$ref": "./common.schema.json#/$defs/entity_id"
+    },
+    "accepted_at": {
+      "$ref": "./common.schema.json#/$defs/iso_date_time"
+    }
+  },
+  "additionalProperties": false
+}

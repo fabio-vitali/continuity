@@ -1,0 +1,149 @@
+{
+  "title": "Increment 26 is complete: durable Run resumption",
+  "intended_outcome": "Every fact increment 26 can decide about itself holds, recorded with Proof in the immutable ledger. The whole claim is one sentence: increment 25 gave the record a second writer, this increment gives an interrupted Run a way to be continued, and the whole design is about what a continuation may not carry. `continuity run start --resume <run-id>` opens a NEW Run that names the one it continues \u2014 its own id, its own attempt number, its own started_at, started_by, source_revision, trace_id, correlation_id and decision_id \u2014 bound to the same Case, the same Procedure version and the same Check digests, and authorised by the Case's LATEST Decision read fresh, which may not be the one the interrupted Run cited. `run.interrupted` stays terminal, nothing reopens it, and every record already written stays exactly as true as it was. What it carries is one rule and nothing else: a step is resumable exactly when everything a later step needs from it is on the record \u2014 which today means a recorded inference answer, replayed with no model invoked and with the prior Run's execution carried verbatim. Every command is re-run and every Check is re-evaluated, because an observation cannot cross a process boundary without becoming a claim about a moment that has passed, so no verification is ever carried and a continuation can end worse than a fresh attempt and never better than the Checks say. A Run whose Procedure declares a delegation or a publish step cannot be continued at all and refuses by name, and eight refusals in total each name what happened, name the act to take instead, record nothing and exit 2. The plan is derived from the record alone, in its own pure module, and a seventeenth guard holds that boundary in two clauses \u2014 an import allowlist of three, and no filesystem, no path, no port, no evidence payload, no command, no provider and no model \u2014 both shown biting before being trusted. The envelope moved to 0.8.0 and the run explanation to 0.4.0, both purely additively, so no shape froze, no ledger was converted and both committed ledgers stayed byte-identical. Wording rules went to fifteen, and no surface gained a resume control: what keeps one off the page is not the absence of semantics but ADR-0033's own cut, unchanged \u2014 a resumed Run is a Run, and a Run is work rather than a Decision. A defect on the shipped path was corrected red first: a retried Run that had been interrupted was reported as succeeded and exited 0. Consumer scenario s kills a real process group and continues what it left behind, with the answer's source deleted so that a fresh attempt fails where the continuation succeeds. No external act of any kind was performed anywhere. And the honest limit is said in the same breath as the headline: invariant 5 is exercised for the first time and IN PART \u2014 a delegated Run's work is still lost, and that is build-order step 8.",
+  "completion_conditions": [
+    {
+      "condition_id": "records-validate",
+      "statement": "The committed self-hosting records validate against the published schemas.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the committed self-hosting records validate against the published schemas"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "procedures-match-acceptance",
+      "statement": "Every committed project Procedure still hashes to the digest its acceptance recorded.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "every committed project Procedure is valid, non-mutating, and still matches its acceptance"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "cases-match-ledger",
+      "statement": "Every committed Case proposal matches the Case the ledger opened from it.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "every committed Case proposal matches the Case the ledger opened from it"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "adr-present",
+      "statement": "The increment's ADR is present and at the status this increment expects.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the increment ADR is present and at the status this increment expects"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "adr-phase-agree",
+      "statement": "The operating contract's current phase and the increment ADR name the same increment.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the operating contract phase and the increment ADR name the same increment"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "guards-pass",
+      "statement": "The boundary guards pass over the committed repository.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the boundary guards pass over the committed repository"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "nothing-uncommitted-outside-continuity",
+      "statement": "Nothing outside .continuity is uncommitted in the working tree (the decidable, weakened form).",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "nothing outside .continuity is uncommitted in the working tree"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "branch-not-published",
+      "statement": "The increment branch has no upstream and no tag points at its head.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the increment branch has no upstream and no tag at its head"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "profile-matches-acceptance",
+      "statement": "The committed Project Profile still hashes to the digest its latest acceptance recorded.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the committed Project Profile still matches its acceptance"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "rescan-proposes-no-change",
+      "statement": "A fresh deterministic scan proposes no change to the accepted Project Profile.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "a fresh deterministic scan proposes no change to the accepted Project Profile"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "ledger-history-append-only",
+      "statement": "Every committed revision of the accepted-event ledger is a byte-prefix of its successor within its format epoch, and the history still contains exactly one seam \u2014 this increment converted nothing and created none.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "every committed ledger revision is a byte-prefix of its successor within its format epoch, across exactly one digest-linked seam"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -26,10 +26,7 @@
     "typecheck": {
       "inputs": ["default", "^production"],
       "cache": true
-    },
-    "test": {
-      "inputs": ["default", "^production"],
-      "cache": true
     }
-  }
+  },
+  "analytics": false
 }

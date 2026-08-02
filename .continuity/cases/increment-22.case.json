@@ -1,0 +1,149 @@
+{
+  "title": "Increment 22 is complete: continuous operation, and where C3 lands",
+  "intended_outcome": "Every fact increment 22 can decide about itself holds, recorded with Proof in the immutable ledger. That the product is now safe to run unattended, and that nothing at all was automated, is the whole claim: no scheduler, no daemon, no policy, no chooser, and no file the product installs anywhere. What ships is course correction C3 — the last of the eight — in the form ADR-0023 D-C's objection demanded rather than the form the core spec stated. The writer lock is now taken per transition and no step executes while it is held, which is asserted at the moment each executor is invoked rather than argued; increment 15's pin of the opposite premise was replaced in place by its inverse, and the replacement was shown failing against the pre-C3 code before one line of it was made true. A Run holds a lock of its own for its whole duration — the same PID-file mechanism in a second instance, parameterised by path and living in `.continuity/lock/` so increment 11's write-if-absent `.gitignore` stays byte-unchanged, which a test now pins. The interruption rule gained the clause that was implicit — pending AND no live run lock — and its three properties, the deliberate late sweep included, are each driven directly. One Run at a time survives the release, and it is the run lock rather than the writer lock that says so. That two Continuity commands can now be in flight at once and both be right rests on consumer scenario p — eighteen assertions through the packed binary, with a rendezvous rather than a sleep anywhere in it — where a poll succeeds beside an executing Run that increment 21 would have turned away. The audit ADR-0030 D-E asks for is a fact rather than a claim: every mutating command is driven through ports that stamp whether the writer lock was held, and none of them holds it across a child process or a network request. The publish grant now authorises exactly one published candidate, derived from the ledger and stored nowhere, correcting a consequence ADR-0029 over-stated in one direction and under-stated in the other; the refusal is proven against the exact state a Run that published and was then interrupted leaves behind. No contract version moves anywhere, asserted as a check. That demos A-Q and scenarios a-o are byte-untouched apart from the three sentences this increment made false, that Nestfolio was not touched at all, that no real act was performed anywhere, that no timer was installed on any machine, and that Continuity invoked no model and spent nothing remain the session's word and Fabio's go.",
+  "completion_conditions": [
+    {
+      "condition_id": "records-validate",
+      "statement": "The committed self-hosting records validate against the published schemas.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the committed self-hosting records validate against the published schemas"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "procedures-match-acceptance",
+      "statement": "Every committed project Procedure still hashes to the digest its acceptance recorded.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "every committed project Procedure is valid, non-mutating, and still matches its acceptance"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "cases-match-ledger",
+      "statement": "Every committed Case proposal matches the Case the ledger opened from it.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "every committed Case proposal matches the Case the ledger opened from it"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "adr-present",
+      "statement": "The increment's ADR is present and at the status this increment expects.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the increment ADR is present and at the status this increment expects"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "adr-phase-agree",
+      "statement": "The operating contract's current phase and the increment ADR name the same increment.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the operating contract phase and the increment ADR name the same increment"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "guards-pass",
+      "statement": "The boundary guards pass over the committed repository.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the boundary guards pass over the committed repository"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "nothing-uncommitted-outside-continuity",
+      "statement": "Nothing outside .continuity is uncommitted in the working tree (the decidable, weakened form).",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "nothing outside .continuity is uncommitted in the working tree"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "branch-not-published",
+      "statement": "The increment branch has no upstream and no tag points at its head.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the increment branch has no upstream and no tag at its head"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "profile-matches-acceptance",
+      "statement": "The committed Project Profile still hashes to the digest its latest acceptance recorded.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the committed Project Profile still matches its acceptance"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "rescan-proposes-no-change",
+      "statement": "A fresh deterministic scan proposes no change to the accepted Project Profile.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "a fresh deterministic scan proposes no change to the accepted Project Profile"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "ledger-history-append-only",
+      "statement": "Every committed revision of the accepted-event ledger is a byte-prefix of its successor within its format epoch, and the history still contains exactly one seam — this increment converted nothing and created none.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "every committed ledger revision is a byte-prefix of its successor within its format epoch, across exactly one digest-linked seam"
+          }
+        }
+      ]
+    }
+  ]
+}

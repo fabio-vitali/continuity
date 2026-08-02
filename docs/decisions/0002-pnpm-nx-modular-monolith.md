@@ -1,11 +1,16 @@
 # ADR-0002: pnpm/Nx Monorepo and Modular Monolith
 
-- Status: **Review Draft (Proposed)**
+- Status: **Accepted** (status corrected 2026-07-25 by ADR-0017; implemented by
+  increment 1, 2026-07-22 — the pnpm workspace, Nx orchestration, and the
+  modular-monolith package boundaries this record proposes were built there.
+  Leaving this record a Stage 0 draft five increments after it was consumed is
+  one of the defects the 2026-07-25 process-findings review found.)
 - Date: 2026-07-20
 - Scope: repository organization, runtime topology, and dependency direction
 
-This record captures a target direction, not an implemented runtime or
-immutable governance rule.
+This record captured a target direction and was accepted once the first
+runtime increment implemented the workspace and package boundaries it
+proposes.
 
 ## Context
 

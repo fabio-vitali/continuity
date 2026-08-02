@@ -1,9 +1,25 @@
 {
   "schema_version": "0.1.0",
-  "profile_id": "prof-26306ef50a40",
+  "profile_id": "prof-4022810c02b8",
   "project_name": "continuity",
   "mode": "observe",
   "facts": [
+    {
+      "fact_id": "fact-5ed318867e77",
+      "kind": "bound-command",
+      "value": "node --test --test-reporter=tap tools/consumer-suite/usability.test.mjs",
+      "source": "package.json#scripts.consumer-suite:tap",
+      "confidence": 1,
+      "method": "deterministic"
+    },
+    {
+      "fact_id": "fact-3ef1b5a5f22f",
+      "kind": "bound-command",
+      "value": "claude -p --permission-mode acceptEdits --model sonnet",
+      "source": "package.json#scripts.delegated-worker",
+      "confidence": 1,
+      "method": "deterministic"
+    },
     {
       "fact_id": "fact-d10b2b37514e",
       "kind": "module-system",
@@ -37,17 +53,17 @@
       "method": "deterministic"
     },
     {
-      "fact_id": "fact-6f9f8b194898",
+      "fact_id": "fact-f657d41e5e6c",
       "kind": "test-command",
-      "value": "nx run-many -t test",
+      "value": "pnpm lane:1-product && pnpm lane:2-contracts && pnpm lane:3-faults && pnpm lane:4-consumer && pnpm lane:5-studio && pnpm lane:6-self-host && pnpm lane:7-compliance && pnpm lane:8-demo",
       "source": "package.json#scripts.test",
       "confidence": 1,
       "method": "deterministic"
     },
     {
-      "fact_id": "fact-01196db5ef79",
+      "fact_id": "fact-3d305ea826d7",
       "kind": "test-command",
-      "value": "vitest run --reporter=tap packages tools",
+      "value": "vitest run --reporter=tap --project self-host",
       "source": "package.json#scripts.test:tap",
       "confidence": 1,
       "method": "deterministic"
@@ -76,9 +92,40 @@
         "HOME",
         "LANG"
       ]
+    },
+    "consumer-suite:tap": {
+      "argv": [
+        "pnpm",
+        "run",
+        "--silent",
+        "consumer-suite:tap"
+      ],
+      "timeout_ms": 120000,
+      "max_output_bytes": 1048576,
+      "env_allowlist": [
+        "PATH",
+        "HOME",
+        "LANG"
+      ]
+    },
+    "delegated-worker": {
+      "argv": [
+        "pnpm",
+        "run",
+        "--silent",
+        "delegated-worker"
+      ],
+      "timeout_ms": 1800000,
+      "max_output_bytes": 1048576,
+      "env_allowlist": [
+        "PATH",
+        "HOME",
+        "LANG",
+        "USER"
+      ]
     }
   },
-  "accepted_at": "2026-07-22T19:55:45.684Z",
+  "accepted_at": "2026-08-02T12:51:01.805Z",
   "accepted_by": "human:fabiovitali",
-  "decision_id": "dec-1bbee7f99d85"
+  "decision_id": "dec-bed06afae40f"
 }

@@ -27,13 +27,6 @@
         "command": "tsc -p apps/continuity/tsconfig.json --noEmit",
         "cwd": "{workspaceRoot}"
       }
-    },
-    "test": {
-      "executor": "nx:run-commands",
-      "options": {
-        "command": "vitest run apps/continuity/src",
-        "cwd": "{workspaceRoot}"
-      }
     }
   }
 }

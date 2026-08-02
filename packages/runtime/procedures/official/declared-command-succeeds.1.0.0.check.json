@@ -1,0 +1,21 @@
+{
+  "schema_version": "0.2.0",
+  "check_id": "official.declared-command-succeeds",
+  "version": "1.0.0",
+  "title": "Declared command succeeds (exit code only)",
+  "provenance": "product",
+  "evidence_source": "preceding-command-stdout",
+  "description": "Passes iff the preceding bound command step exited zero, and names the command it judged. It reads an exit code and nothing else — no report, no assertions — so it is strictly weaker than official.declared-test-passes on a test command: a suite whose every test is skipped still exits zero. It must never be presented as covering what the test Check covers; it earns its keep on a second, non-test command such as a lint or build gate.",
+  "params_schema": {
+    "type": "object",
+    "required": ["command"],
+    "properties": {
+      "command": {
+        "type": "string",
+        "minLength": 1,
+        "description": "The bound command name this condition pins, verbatim. The check fails if the preceding command step ran a different binding."
+      }
+    },
+    "additionalProperties": false
+  }
+}

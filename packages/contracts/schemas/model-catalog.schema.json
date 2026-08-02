@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://continuity.local/schemas/model-catalog.schema.json",
+  "title": "ModelCatalog",
+  "description": "The product-shipped, versioned catalog an `agent` step's model reference resolves against. Each entry declares how it is answered; who answers a step is routed on that declaration alone, never inferred from the entry id, from key presence, or from answer absence, and nothing falls back from one channel to another. Environment resolution and catalog-version snapshots are deferred.",
+  "type": "object",
+  "required": ["schema_version", "catalog_id", "version", "models"],
+  "properties": {
+    "schema_version": {
+      "enum": ["0.1.0", "0.2.0", "0.3.0"]
+    },
+    "catalog_id": {
+      "$ref": "./common.schema.json#/$defs/definition_id"
+    },
+    "version": {
+      "$ref": "./common.schema.json#/$defs/semantic_version"
+    },
+    "models": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "label", "cost_relative", "supported_efforts"],
+        "properties": {
+          "id": {
+            "$ref": "./common.schema.json#/$defs/definition_id"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "cost_relative": {
+            "description": "A catalog price tag, never a charge. Nothing derives, displays, or persists a cost in this version.",
+            "type": "number",
+            "minimum": 0
+          },
+          "supported_efforts": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "./common.schema.json#/$defs/effort"
+            }
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "offered": {
+            "description": "Presentation-only: whether a future listing/wizard surface should suggest this entry by default. Absent means true, which is what every entry meant before this field existed. Gates no Procedure authoring or Run execution — a human may still explicitly bind a non-offered id.",
+            "type": "boolean"
+          },
+          "answered_via": {
+            "description": "How this entry is answered. `replay` reads the objective-keyed answers a human wrote into the recorded-answers file; `agent-submission` reads a Case-bound submission an external coding agent made through the Continuity CLI, and requires its provenance; `anthropic-messages` makes one live call to the Anthropic Messages API with the stated wire model id. Absent means `replay`, which is what every 0.1.0 catalog meant.",
+            "oneOf": [
+              {
+                "type": "object",
+                "required": ["channel"],
+                "properties": {
+                  "channel": {
+                    "enum": ["replay", "agent-submission"]
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "required": ["channel", "wire_model_id"],
+                "properties": {
+                  "channel": {
+                    "const": "anthropic-messages"
+                  },
+                  "wire_model_id": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

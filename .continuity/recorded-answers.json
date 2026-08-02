@@ -1,0 +1,88 @@
+{
+  "schema_version": "0.2.0",
+  "answers": {
+    "Name the assertions in the declared test report that bear on this Case's intended outcome.": {
+      "cited_assertions": [
+        "the committed self-hosting records validate against the published schemas",
+        "accepts both the version already committed and the version now written",
+        "refuses a version it has never written",
+        "leaves the two increment-2 definitions at 0.1.0, with the digests the ledger cites",
+        "validates a 0.2.0 envelope carrying an agent step"
+      ]
+    }
+  },
+  "submissions": {
+    "case-d7718ddacc93": {
+      "Name the assertions in the declared test report that bear on this Case's intended outcome.": {
+        "answer": {
+          "cited_assertions": [
+            "replays the submission bound to this Case, with its provenance",
+            "never serves one Case a submission bound to another",
+            "never falls back to the objective-keyed answers of the recorded channel",
+            "fails a live entry closed when no live adapter is composed, with no fallback",
+            "records provenance and the advisory request on the execution, and inspect labels them"
+          ]
+        },
+        "provenance": {
+          "submitted_by": "agent:claude-code",
+          "reported_model_id": "claude-fable-5",
+          "submitted_at": "2026-07-23T22:59:17.073Z"
+        }
+      }
+    },
+    "case-e07f941d08b6": {
+      "Name the assertions in the declared test report that bear on this Case's intended outcome.": {
+        "answer": {
+          "cited_assertions": [
+            "loads an accepted definition whose bytes still match",
+            "refuses a definition that was never accepted",
+            "refuses a definition that has drifted since acceptance",
+            "refuses a mutating definition",
+            "refuses an id outside the project namespace, without ever reading a file"
+          ]
+        },
+        "provenance": {
+          "submitted_by": "agent:claude-code",
+          "reported_model_id": "claude-opus-4-8[1m]",
+          "submitted_at": "2026-07-24T12:12:18.607Z"
+        }
+      }
+    },
+    "case-e3b6d849f5de": {
+      "Name the assertions in the declared test report that stand behind this increment's closing claims.": {
+        "answer": {
+          "cited_assertions": [
+            "every committed Case proposal matches the Case the ledger opened from it",
+            "every committed project Procedure is valid, non-mutating, and still matches its acceptance",
+            "the increment branch has no upstream and no tag at its head",
+            "nothing outside .continuity is uncommitted in the working tree",
+            "every committed ledger revision is a byte-prefix of its successor within its format epoch, across exactly one digest-linked seam"
+          ]
+        },
+        "provenance": {
+          "submitted_by": "agent:claude-code",
+          "reported_model_id": "claude-fable-5",
+          "submitted_at": "2026-08-01T16:51:27.778Z"
+        }
+      }
+    },
+    "case-9bd7bdcf6c68": {
+      "Name the assertions in the declared test report that stand behind this increment's closing claims.": {
+        "answer": {
+          "cited_assertions": [
+            "the committed self-hosting records validate against the published schemas",
+            "every committed project Procedure is valid, non-mutating, and still matches its acceptance",
+            "every committed Case proposal matches the Case the ledger opened from it",
+            "the increment ADR is present and at the status this increment expects",
+            "the increment branch has no upstream and no tag at its head"
+          ]
+        },
+        "provenance": {
+          "submitted_by": "human:fabiovitali",
+          "reported_model_id": "claude-fable-5",
+          "submitted_at": "2026-08-01T21:58:44.817Z"
+        }
+      }
+    }
+  }
+}

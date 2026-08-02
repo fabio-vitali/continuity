@@ -1,0 +1,44 @@
+/**
+ * What the served page **may not do**, in one sentence, in one place (ADR-0041
+ * D-G).
+ *
+ * It was written twice — once in `App.tsx` for the page and once in `cli.ts` for
+ * the banner the server prints — and the two had drifted by one word, with each
+ * variant pinned by its own test. The ladders were defending the drift instead
+ * of catching it.
+ *
+ * **This module imports nothing, and that is the whole reason it can be here.**
+ * The page and the CLI live in two apps, and an app may not import an app. The
+ * only package the Studio bundle may reach is this one — and it may not reach
+ * `@continuity/contracts/runtime`, because `studio-wording.ts` says why in its
+ * own words: the forbidden-claim vocabulary is what an assertion looks for over
+ * rendered output, and *a page that shipped the list would match it*. So the
+ * sentence lives at its own subpath, `@continuity/contracts/studio-capability`,
+ * which pulls in nothing else at all: the bundle gains one string, not a module
+ * graph.
+ */
+
+/**
+ * The acts the served surface cannot perform. It is a clause, not a sentence:
+ * each surface writes its own opening and its own closing, because one is read
+ * in a browser and the other in a terminal. Until increment 32 it also named
+ * the three artefact acceptances; the owner's selection of 2026-08-01 fired
+ * their trigger, and they moved to the other half (ADR-0055 D-C). Until
+ * increment 33 it also said "cannot record a Signal"; the structural admission
+ * — the ask lives in a committed envelope file, and the page constructs no
+ * part of it — moved that act to the other half too (ADR-0056 D-B).
+ */
+export const SERVED_SURFACE_CANNOT =
+  'cannot start a Run and cannot authorise an effect outside this machine';
+
+/**
+ * What it **can** record. Held beside the refusals so that a surface cannot
+ * state one half without the other. Opening a Case records no Decision —
+ * opening is authorship, and the opened Case awaits its own acceptance — and
+ * recording a committed Signal envelope records none either: capture is not
+ * judgment, and the Signal enters with no authority.
+ */
+export const SERVED_SURFACE_CAN =
+  'the Decision that accepts a Case, a Procedure, a Brief or a Profile you have read, the ' +
+  'opening of a Case from a committed proposal, and the recording of a committed Signal ' +
+  'envelope the ledger has not captured';

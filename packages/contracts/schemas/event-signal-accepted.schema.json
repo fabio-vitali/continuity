@@ -9,5 +9,6 @@
       "$ref": "./signal-record.schema.json"
     }
   },
-  "additionalProperties": false
+  "additionalProperties": false,
+  "description": "A Signal was captured, under the name the first epoch used. Frozen. The first three envelope versions wrote this shape and their events keep it forever: historical events are never rewritten (ADR-0024 D-A). Referenced only by the envelope branches that validate events at schema_version 0.1.0-0.3.0. New captures are recorded as `signal.captured`."
 }

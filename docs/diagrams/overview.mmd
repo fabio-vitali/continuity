@@ -27,50 +27,51 @@ title: Continuity — one-minute overview
 }}%%
 flowchart LR
   accTitle: Continuity one-minute product overview
-  accDescr: A human and an external coding agent work on a consumer project through the dominant local Continuity product. Continuity is the foundation their sessions rest on: reviewed guardrails — the Project Profile, Areas, and Context Packs — scope the context and bound each change, so work stays consistent across sessions and agents. Verified work proposes an update to those guardrails, which a human ratifies; Continuity never applies one on its own.
+  accDescr: A human works through the CLI and Studio; a coding agent is the consumer's own declared script, run by Continuity inside a standalone clone. Reviewed authority — the Project Profile, Procedures, Briefs and Checks, each accepted by a recorded Decision and pinned by digest — governs every Run. All state lives in the consumer repository's own .continuity directory as an append-only ledger, and the read model is replay. The only external effects are two provider writes: push a candidate branch and open a pull request, each preceded by an observation.
 
   H["Human"]:::actor
-  A["Coding Agent<br/><small>external actor · its sessions rest on this foundation</small>"]:::actor
+  A["Coding Agent<br/><small>the consumer's own declared script<br/>run in a standalone clone</small>"]:::actor
+  P["Repository provider<br/><small>2 writes: candidate branch · pull request<br/>4 bounded reads, observation first</small>"]:::actor
 
   subgraph CL["Continuity · local-first foundation for AI-assisted work"]
     direction TB
 
     subgraph ENTRY["Entry and project understanding"]
       direction LR
-      SURF["Local API + CLI + Studio UI"]:::product
-      MAP["Project Mapper + Setup Wizard"]:::product
+      SURF["CLI + Studio<br/><small>one page · served mode records one act</small>"]:::product
+      MAP["Deterministic scanner<br/><small>every fact sourced · rescans propose diffs</small>"]:::product
     end
 
     subgraph LOOP["One state-transition authority"]
       direction LR
-      SIG["Signal Gateway + Inbox"]:::product
+      SIG["Signal intake<br/><small>submit · poll — propose-only</small>"]:::product
       ENG["Case Engine"]:::engine
-      RUN["Procedure + Check Runtime"]:::product
+      RUN["Run runtime<br/><small>five typed executors<br/>command · inference · check · delegation · publish</small>"]:::product
     end
 
-    STATE["State + Evidence<br/><small>portable product truth · rebuildable local read model</small>"]:::artifact
-    GUARD["Reviewed guardrails<br/><small>Project Profile · Areas · Context Packs</small>"]:::artifact
+    STATE["State<br/><small>.continuity/ in the consumer's repository<br/>append-only ledger · read model = replay</small>"]:::artifact
+    AUTH["Reviewed authority<br/><small>Project Profile · Procedures · Briefs · Checks<br/>accepted by Decision · pinned by digest</small>"]:::artifact
 
     SURF -->|application commands| ENG
-    MAP -.->|maintains reviewed guardrails| GUARD
-    SIG -->|typed Signals| ENG
+    MAP -.->|proposes · a human accepts| AUTH
+    SIG -->|typed Signals · never mutation authority| ENG
     ENG -->|authorized Runs| RUN
-    ENG -.->|events + Decisions| STATE
-    RUN -.->|Checks + Proof| STATE
+    ENG -.->|accepted events + Decisions| STATE
+    RUN -.->|step records · Check results · Proof| STATE
+    AUTH -.->|governs every start · re-derived under the writer lock| ENG
+    AUTH -.->|digest-pinned Procedure · Brief · command bounds| RUN
   end
 
   C["Consumer Project<br/><small>native assets + thin .continuity/ surface</small>"]:::consumer
 
   H <-->|intent + review| A
-  H <-->|Studio + Decisions| SURF
-  A <-->|MCP · CLI · local HTTP| SURF
-  MAP <-->|read-only scan + reviewed binding| C
-  RUN -->|approved typed effects| C
-  C -.->|Check inputs + evidence| RUN
-
-  GUARD -.->|active binding| ENG
-  GUARD -.->|scoped context + boundaries for each change| RUN
-  RUN -.->|verified work proposes an update · a human ratifies| GUARD
+  H <-->|Decisions — accept · authorize · grant publish| SURF
+  MAP -.->|deterministic read-only scan| C
+  RUN -->|bound project commands · a standalone clone for delegated work| C
+  C -.->|TAP reports · observed diffs · evidence| RUN
+  RUN <-->|delegation invokes the declared agent| A
+  RUN -->|publish: push candidate branch · open pull request| P
+  P -.->|state observed before every write · poll's one issue page| SIG
 
   classDef actor fill:#1B2432,stroke:#A9B7CC,color:#F5F7FB,stroke-width:1.5px;
   classDef product fill:#12304A,stroke:#57C7FF,color:#F5F7FB,stroke-width:1.8px;
@@ -88,5 +89,5 @@ flowchart LR
   style LOOP fill:#101B2A,stroke:#334155,stroke-width:1px,color:#CBD5E1
 
   %% Control flow is solid cyan; artifact/data flow is dashed violet.
-  linkStyle 0,2,3,6,7,8,10 stroke:#56B9FF,stroke-width:2.2px,color:#D9F3FF
-  linkStyle 1,4,5,9,11,12,13,14 stroke:#A78BFA,stroke-width:1.9px,stroke-dasharray:8 5,color:#EDE9FE
+  linkStyle 0,2,3,8,9,11,13,14 stroke:#56B9FF,stroke-width:2.2px,color:#D9F3FF
+  linkStyle 1,4,5,6,7,10,12,15 stroke:#A78BFA,stroke-width:1.9px,stroke-dasharray:8 5,color:#EDE9FE

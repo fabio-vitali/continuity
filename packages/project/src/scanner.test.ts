@@ -229,3 +229,297 @@ describe('reviewed test-script selection', () => {
     ).toEqual({ valid: true });
   });
 });
+
+describe('reviewed additional bound commands', () => {
+  const MANIFEST = {
+    name: 'tiny-orders',
+    scripts: {
+      test: 'node --test',
+      'test:hermetic': 'node scripts/hermetic.mjs',
+      'lint:gate': 'node scripts/lint-gate.mjs',
+      'check:types': 'tsc --noEmit',
+      build: 'tsc -b',
+    },
+  };
+
+  const scanWith = (options: Parameters<DeterministicProjectScanner['scan']>[0]) =>
+    new DeterministicProjectScanner({ root }).scan(options);
+
+  it('binds a selected second command by its script name, verbatim, beside `test`', async () => {
+    await writeManifest(MANIFEST);
+    const proposal = await scanWith({ bindCommands: ['lint:gate'] });
+
+    expect(Object.keys(proposal.commands).sort()).toEqual(['lint:gate', 'test']);
+    expect(proposal.commands['lint:gate']?.argv).toEqual(['npm', 'run', '--silent', 'lint:gate']);
+    // The binding is a sourced fact of its own kind, beside `test-command`.
+    expect(proposal.facts.filter((fact) => fact.kind === 'bound-command')).toEqual([
+      expect.objectContaining({
+        value: 'node scripts/lint-gate.mjs',
+        source: 'package.json#scripts.lint:gate',
+        confidence: 1,
+        method: 'deterministic',
+      }),
+    ]);
+  });
+
+  it('binds several commands in a stable sorted order, deduplicating repeats', async () => {
+    await writeManifest(MANIFEST);
+    const proposal = await scanWith({
+      bindCommands: ['lint:gate', 'check:types', 'lint:gate'],
+    });
+    expect(Object.keys(proposal.commands)).toEqual(['test', 'check:types', 'lint:gate']);
+  });
+
+  it('refuses a script the manifest does not declare, with the selection refusal shape', async () => {
+    await writeManifest(MANIFEST);
+    const scanning = scanWith({ bindCommands: ['deploy'] });
+    await expect(scanning).rejects.toThrow(UsageError);
+    await expect(scanning).rejects.toThrow(/declares no `scripts.deploy`/);
+    await expect(scanning).rejects.toThrow(/does not invent one/);
+  });
+
+  it('refuses to rebind the test through --bind-command', async () => {
+    await writeManifest(MANIFEST);
+    await expect(scanWith({ bindCommands: ['test'] })).rejects.toThrow(
+      /already the reviewed test binding/,
+    );
+    await expect(
+      scanWith({ testScript: 'test:hermetic', bindCommands: ['test:hermetic'] }),
+    ).rejects.toThrow(/already the reviewed test binding/);
+  });
+
+  it('refuses a name outside the bound-command name shape', async () => {
+    await writeManifest({
+      name: 'tiny-orders',
+      scripts: { test: 'node --test', Deploy: 'echo no' },
+    });
+    await expect(scanWith({ bindCommands: ['Deploy'] })).rejects.toThrow(
+      /cannot be a bound command name/,
+    );
+  });
+
+  it('produces a proposal that satisfies the widened canonical schema', async () => {
+    await writeManifest(MANIFEST);
+    const proposal = await scanWith({ testScript: 'test:hermetic', bindCommands: ['lint:gate'] });
+    const spec = (name: string) => ({
+      argv: proposal.commands[name]?.argv,
+      timeout_ms: proposal.commands[name]?.timeoutMs,
+      max_output_bytes: proposal.commands[name]?.maxOutputBytes,
+      env_allowlist: proposal.commands[name]?.envAllowlist,
+    });
+    expect(
+      validateRecord('profile-proposal.schema.json', {
+        schema_version: proposal.schemaVersion,
+        project_name: proposal.projectName,
+        mode: proposal.mode,
+        facts: proposal.facts.map((fact) => ({
+          fact_id: fact.factId,
+          kind: fact.kind,
+          value: fact.value,
+          source: fact.source,
+          confidence: fact.confidence,
+          method: fact.method,
+        })),
+        commands: { test: spec('test'), 'lint:gate': spec('lint:gate') },
+      }),
+    ).toEqual({ valid: true });
+  });
+});
+
+/**
+ * The reviewed bounds (ADR-0026 D-D). `command-spec` has carried `argv`,
+ * `timeout_ms`, `max_output_bytes` and `env_allowlist` since increment 1, and
+ * the ceilings have always permitted what a coding agent needs. What was
+ * missing was the review — and, because these are **scan inputs**, every
+ * refusal below is the same refusal `init` and `init --accept` both give.
+ */
+describe('reviewed bounds, per binding', () => {
+  const MANIFEST = {
+    name: 'tiny-orders',
+    scripts: {
+      test: 'node --test',
+      'delegated-worker': 'some-agent --print',
+    },
+  };
+
+  const scanWith = (options: Parameters<DeterministicProjectScanner['scan']>[0]) =>
+    new DeterministicProjectScanner({ root }).scan(options);
+
+  it('applies a reviewed timeout, output cap and environment to the binding it names', async () => {
+    await writeManifest(MANIFEST);
+    const proposal = await scanWith({
+      bindCommands: ['delegated-worker'],
+      commandBounds: {
+        'delegated-worker': {
+          timeoutMs: 900_000,
+          maxOutputBytes: 4_194_304,
+          envAllowlist: ['PATH', 'HOME', 'LANG', 'USER'],
+        },
+      },
+    });
+
+    expect(proposal.commands['delegated-worker']).toEqual({
+      // argv is never settable: it is the project's own declared script.
+      argv: ['npm', 'run', '--silent', 'delegated-worker'],
+      timeoutMs: 900_000,
+      maxOutputBytes: 4_194_304,
+      envAllowlist: ['PATH', 'HOME', 'LANG', 'USER'],
+    });
+    // Reviewing one binding leaves every other one exactly as it was.
+    expect(proposal.commands.test).toEqual({
+      argv: ['npm', 'run', '--silent', 'test'],
+      timeoutMs: 120_000,
+      maxOutputBytes: 1_048_576,
+      envAllowlist: ['PATH', 'HOME', 'LANG'],
+    });
+  });
+
+  it('reviews the `test` binding by the same surface, with no worker vocabulary anywhere', async () => {
+    await writeManifest(MANIFEST);
+    const proposal = await scanWith({ commandBounds: { test: { timeoutMs: 600_000 } } });
+    expect(proposal.commands.test.timeoutMs).toBe(600_000);
+    // The two bounds not named stay the scanner's defaults: a review states
+    // what it changed, not what it left alone.
+    expect(proposal.commands.test.maxOutputBytes).toBe(1_048_576);
+    expect(proposal.commands.test.envAllowlist).toEqual(['PATH', 'HOME', 'LANG']);
+  });
+
+  it('refuses a binding the scan does not produce, by name', async () => {
+    await writeManifest(MANIFEST);
+    const scanning = scanWith({ commandBounds: { 'delegated-worker': { timeoutMs: 900_000 } } });
+    await expect(scanning).rejects.toThrow(UsageError);
+    await expect(scanning).rejects.toThrow(/No bound command is named "delegated-worker"/);
+    await expect(scanning).rejects.toThrow(/This scan binds: test/);
+  });
+
+  it('refuses a value outside command-spec’s ceilings, quoting the bound', async () => {
+    await writeManifest(MANIFEST);
+    await expect(scanWith({ commandBounds: { test: { timeoutMs: 3_600_001 } } })).rejects.toThrow(
+      /between 1000 and 3600000; --command-timeout received 3600001/,
+    );
+    await expect(scanWith({ commandBounds: { test: { timeoutMs: 999 } } })).rejects.toThrow(
+      /between 1000 and 3600000/,
+    );
+    await expect(
+      scanWith({ commandBounds: { test: { maxOutputBytes: 67_108_865 } } }),
+    ).rejects.toThrow(/between 1024 and 67108864/);
+    await expect(scanWith({ commandBounds: { test: { timeoutMs: 1_000.5 } } })).rejects.toThrow(
+      /whole number of milliseconds/,
+    );
+  });
+
+  it('does not move a ceiling: the maxima themselves are still accepted', async () => {
+    await writeManifest(MANIFEST);
+    const proposal = await scanWith({
+      commandBounds: { test: { timeoutMs: 3_600_000, maxOutputBytes: 67_108_864 } },
+    });
+    expect(proposal.commands.test.timeoutMs).toBe(3_600_000);
+    expect(proposal.commands.test.maxOutputBytes).toBe(67_108_864);
+  });
+
+  it('refuses an environment entry that is not a variable name', async () => {
+    await writeManifest(MANIFEST);
+    await expect(
+      scanWith({ commandBounds: { test: { envAllowlist: ['PATH', 'anthropic_api_key'] } } }),
+    ).rejects.toThrow(/"anthropic_api_key", which is not an environment variable name/);
+    // The refusal says what is and is not read, because an allowlist invites
+    // the reader to think otherwise.
+    await expect(
+      scanWith({ commandBounds: { test: { envAllowlist: ['PATH=x'] } } }),
+    ).rejects.toThrow(/never reads, prints, or records a value/);
+  });
+
+  /**
+   * §4.6's clause "never enter … any agent's environment", turned from prose
+   * into a rule a consumer cannot break by review (ADR-0028 D-H). A command's
+   * environment is built from the reviewed allowlist, so the allowlist is the
+   * only door — and the door is shut by name for the credentials Continuity
+   * itself reads.
+   */
+  it('refuses to hand over a credential Continuity itself reads, quoting it and the rule', async () => {
+    await writeManifest(MANIFEST);
+    for (const name of ['CONTINUITY_GITHUB_TOKEN', 'GITHUB_TOKEN', 'ANTHROPIC_API_KEY']) {
+      await expect(
+        scanWith({ commandBounds: { test: { envAllowlist: ['PATH', name] } } }),
+        name,
+      ).rejects.toThrow(new RegExp(`"${name}"`));
+      await expect(
+        scanWith({ commandBounds: { test: { envAllowlist: [name] } } }),
+        name,
+      ).rejects.toThrow(/never enter[^]*any agent’s environment/);
+    }
+  });
+
+  it('refuses it identically wherever the review arrives from, and leaves the default scan alone', async () => {
+    await writeManifest(MANIFEST);
+    // The same refusal on the `test` binding and on a second bound command:
+    // there is no binding for which the door is open.
+    await expect(
+      scanWith({
+        bindCommands: ['delegated-worker'],
+        commandBounds: { 'delegated-worker': { envAllowlist: ['PATH', 'GITHUB_TOKEN'] } },
+      }),
+    ).rejects.toThrow(/"GITHUB_TOKEN"/);
+    // And a scan nobody reviewed is untouched: the refusal fires only on a
+    // reviewed list an operator supplied, so no default proposal moves.
+    const untouched = await scanWith({});
+    expect(untouched.commands.test.envAllowlist).toEqual(['PATH', 'HOME', 'LANG']);
+  });
+
+  it('replaces the reviewed environment rather than adding to it, and deduplicates', async () => {
+    await writeManifest(MANIFEST);
+    const proposal = await scanWith({
+      commandBounds: { test: { envAllowlist: ['USER', 'USER'] } },
+    });
+    // PATH, HOME and LANG are gone: a review states what is handed over in
+    // full, readable off one line.
+    expect(proposal.commands.test.envAllowlist).toEqual(['USER']);
+  });
+
+  it('accepts an empty reviewed environment: hand over nothing, said explicitly', async () => {
+    await writeManifest(MANIFEST);
+    const proposal = await scanWith({ commandBounds: { test: { envAllowlist: [] } } });
+    expect(proposal.commands.test.envAllowlist).toEqual([]);
+  });
+
+  it('produces a proposal that still satisfies the canonical schema, with no new field', async () => {
+    await writeManifest(MANIFEST);
+    const proposal = await scanWith({
+      bindCommands: ['delegated-worker'],
+      commandBounds: {
+        'delegated-worker': { timeoutMs: 900_000, envAllowlist: ['PATH', 'HOME', 'LANG', 'USER'] },
+      },
+    });
+    const spec = (name: string) => ({
+      argv: proposal.commands[name]?.argv,
+      timeout_ms: proposal.commands[name]?.timeoutMs,
+      max_output_bytes: proposal.commands[name]?.maxOutputBytes,
+      env_allowlist: proposal.commands[name]?.envAllowlist,
+    });
+    expect(
+      validateRecord('profile-proposal.schema.json', {
+        schema_version: proposal.schemaVersion,
+        project_name: proposal.projectName,
+        mode: proposal.mode,
+        facts: proposal.facts.map((fact) => ({
+          fact_id: fact.factId,
+          kind: fact.kind,
+          value: fact.value,
+          source: fact.source,
+          confidence: fact.confidence,
+          method: fact.method,
+        })),
+        commands: { test: spec('test'), 'delegated-worker': spec('delegated-worker') },
+      }),
+    ).toEqual({ valid: true });
+  });
+
+  it('is deterministic: the same reviewed bounds scan to the same proposal', async () => {
+    await writeManifest(MANIFEST);
+    const options = {
+      bindCommands: ['delegated-worker'],
+      commandBounds: { 'delegated-worker': { timeoutMs: 900_000 } },
+    };
+    expect(JSON.stringify(await scanWith(options))).toBe(JSON.stringify(await scanWith(options)));
+  });
+});

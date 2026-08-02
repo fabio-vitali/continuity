@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://continuity.local/schemas/recorded-answers.schema.json",
+  "title": "RecordedAnswers",
+  "description": "A consumer-owned file of answers for `agent` steps. `answers` is keyed by the step's declared objective, written by hand by a human, and replayed by the recorded channel — which is why the catalog entry that replays it is named `recorded.no-model-invoked`. `submissions` is written by `continuity agent submit`, the one Continuity-owned command that writes this file, on behalf of an external coding agent: Case-bound, carrying provenance, and never overwritten silently. A submission is consumer input, not product truth — it emits no ledger event; the Run that consumes it records what was used.",
+  "type": "object",
+  "required": ["schema_version", "answers"],
+  "properties": {
+    "schema_version": {
+      "enum": ["0.1.0", "0.2.0"]
+    },
+    "answers": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "./agent-answer.schema.json"
+      }
+    },
+    "submissions": {
+      "description": "Answers submitted by an external coding agent, keyed by the Case id they are bound to and then by the step's declared objective. A Run consumes a submission only for the Case it was bound to: two Cases running the same Procedure share one objective string, and an answer selected for one must never silently serve the other.",
+      "type": "object",
+      "propertyNames": {
+        "$ref": "./common.schema.json#/$defs/entity_id"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "object",
+          "required": ["answer", "provenance"],
+          "properties": {
+            "answer": {
+              "$ref": "./agent-answer.schema.json"
+            },
+            "provenance": {
+              "$ref": "./common.schema.json#/$defs/answer_provenance"
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    }
+  },
+  "additionalProperties": false
+}

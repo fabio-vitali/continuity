@@ -1,0 +1,777 @@
+import {
+  FORBIDDEN_CONTROL_LABELS,
+  findForbiddenClaims,
+  OPENING_CONTROL_LABEL,
+  RECORDING_CONTROL_LABEL,
+  SIGNAL_CONTROL_LABEL,
+  STUDIO_WORDING_RULES,
+  type StudioSurface,
+} from '@continuity/contracts/runtime';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+
+import App from '../src/App';
+import { SERVED_SURFACE_CAN, SERVED_SURFACE_CANNOT } from '@continuity/contracts/studio-capability';
+import {
+  acceptedBriefSnapshot,
+  awaitingAcceptanceSnapshot,
+  carriedCommitsPublishSnapshot,
+  confirmedPublishSnapshot,
+  delegatedRunSnapshot,
+  failedVerificationSnapshot,
+  interruptedRunSnapshot,
+  proposalsAwaitingSnapshot,
+  resumableInterruptedRunSnapshot,
+  resumedRunSnapshot,
+  signalEnvelopeAwaitingSnapshot,
+  snapshotWithLedgerCounts,
+  unconfirmedPublishSnapshot,
+} from './runtime-snapshots';
+
+/**
+ * The wording rules, asserted over **rendered output** rather than over source
+ * (ADR-0031 D-G, D-M) — because rendered output is where they are facts. Every
+ * snapshot below was produced by the runtime; none was written by hand.
+ *
+ * These cover what this repository's own ledger cannot produce. The rules this
+ * repository's records *can* exercise are asserted again in the end-to-end
+ * suite, over a page generated from the real `.continuity/`.
+ *
+ * The **surface** document is the one hand-written input, and it is not a
+ * record: it is how the page was reached, which in a component test is whatever
+ * the test is about. `FILE` is what `continuity studio` writes; `SERVED` is what
+ * the server sends, with the CSRF token the one form echoes.
+ */
+
+const FILE: StudioSurface = {
+  mode: 'file',
+  mode_note:
+    'This page is a file Continuity wrote at the moment named above. Nothing is listening.',
+};
+
+const SERVED: StudioSurface = {
+  mode: 'served',
+  mode_note:
+    'This page was produced by a server Continuity is running in a terminal you can see. Nothing ' +
+    'here is live: the only thing that produces a newer page is a navigation you cause.',
+  csrf_token: 'c'.repeat(64),
+  actor: 'human:the-operator',
+};
+
+function renderPage(
+  snapshot: Awaited<ReturnType<typeof delegatedRunSnapshot>>,
+  surface: StudioSurface = FILE,
+) {
+  const view = render(<App snapshot={snapshot} surface={surface} />);
+  return { view, text: () => view.container.textContent ?? '' };
+}
+
+describe('rule 1 — two fields stay two', () => {
+  it('renders execution and verification as two named states, never as one word', async () => {
+    const { text } = renderPage(await failedVerificationSnapshot());
+    expect(text()).toContain('execution:');
+    expect(text()).toContain('verification:');
+    expect(text()).toContain('Two facts, and they stay two');
+  });
+});
+
+describe('rule 4 — an open Case with a failed Run is not a failed Case', () => {
+  it('shows the Case as open and puts "failed" on the Run and a named Check', async () => {
+    const snapshot = await failedVerificationSnapshot();
+    renderPage(snapshot);
+
+    const cases = screen.getByRole('region', { name: 'Cases' });
+    expect(within(cases).getByText('lifecycle:').parentElement?.textContent).toContain('open');
+    expect(within(cases).queryByText(/lifecycle:\s*failed/)).toBeNull();
+
+    const runs = screen.getByRole('region', { name: 'Runs' });
+    expect(within(runs).getByText('verification:').parentElement?.textContent).toContain('failed');
+    expect(within(runs).getAllByText(/official\.declared-test-passes/).length).toBeGreaterThan(0);
+  });
+
+  it('names the Run the attention came from, as a reason and not a state', async () => {
+    const snapshot = await failedVerificationSnapshot();
+    const { text } = renderPage(snapshot);
+    expect(text()).toContain('needs your judgment');
+    expect(text()).toContain('This is a reason, not a Case state');
+    expect(text()).toContain(snapshot.runs[0]?.run_id ?? 'no run');
+  });
+});
+
+describe('rule 5 — execution success is never verification', () => {
+  it('gives a command step no success colour and no checkmark', async () => {
+    const { view, text } = renderPage(await delegatedRunSnapshot());
+    expect(text()).not.toContain('✓');
+    expect(view.container.querySelectorAll('.chip--positive[data-verdict]')).toHaveLength(0);
+    expect(text()).toContain('Whether it exited zero is an observation');
+  });
+});
+
+describe('rule 6 — a publish step renders three rows, never one', () => {
+  it('renders intent, act and observed, and reads unconfirmed when nothing came back', async () => {
+    const snapshot = await unconfirmedPublishSnapshot();
+    const { view, text } = renderPage(snapshot);
+
+    const rows = view.container.querySelectorAll('.three-rows > div');
+    expect(rows.length).toBe(3);
+    expect([...rows].map((row) => row.firstElementChild?.textContent)).toEqual([
+      'intent',
+      'act',
+      'observed',
+    ]);
+    expect(text()).toContain('The provider did not confirm it');
+    expect(text()).toContain('Continuity may not merge and did not');
+    expect(text()).toContain('No human review is recorded');
+    // The grant is not spent by an attempt: only an observation spends it.
+    expect(text()).toContain('publish grant: standing');
+  });
+
+  it('reads spent, and says which Run spent it, when the provider confirmed', async () => {
+    const snapshot = await confirmedPublishSnapshot();
+    const { text } = renderPage(snapshot);
+    expect(text()).toContain('publish grant: spent');
+    expect(snapshot.cases[0]?.publish_grant?.spent_by_run_id).toBe(snapshot.runs[0]?.run_id);
+    expect(text()).toContain('A push exiting 0 is a claim');
+  });
+});
+
+/**
+ * Rule 17 — the page says how much of what a person is being asked to review was
+ * actually verified, and never predicts what a provider will show (ADR-0036 D-F).
+ * It is a **note beside the three rows**, and rule 6's three stay three.
+ */
+describe('rule 17 — a published candidate says how much of it was verified', () => {
+  it('names the commits that came along, and that no Check judged them', async () => {
+    const snapshot = await carriedCommitsPublishSnapshot();
+    const { view, text } = renderPage(snapshot);
+
+    // Still three rows: the sentence is a note, not a fourth fact.
+    expect(view.container.querySelectorAll('.three-rows > div').length).toBe(3);
+    expect(text()).toContain('2 commits already in this repository travel');
+    expect(text()).toContain('no Check here judged any of them');
+    // The limit, and no claim about the provider's own page.
+    expect(text()).toContain('it may show more than this');
+    expect(text()).not.toMatch(/only the verified change|out of date|needs rebase|in sync/i);
+    // What a person may do, phrased as what they may do.
+    expect(text()).toContain('before you start a Run');
+  });
+
+  it('says nothing travelled when the base branch already held the base revision', async () => {
+    const { text } = renderPage(await confirmedPublishSnapshot());
+    expect(text()).toContain('already contains it');
+    expect(text()).toContain('exactly one commit');
+    expect(text()).not.toMatch(/\d+ commits already in this repository/);
+  });
+});
+
+describe('rule 8 — a delegated step carries its isolation sentence whole', () => {
+  it('says workspace isolation and not a security boundary, never "isolated"', async () => {
+    const { text } = renderPage(await delegatedRunSnapshot());
+    expect(text()).toContain('workspace isolation, and not a security boundary');
+    expect(text()).toContain('standalone clone');
+    expect(text()).not.toMatch(/\bsandboxed\b/i);
+    expect(text()).toContain('never the worker’s account of its own work');
+  });
+});
+
+describe('rule 3 — the source revision is shown as recorded, and not compared', () => {
+  it('never prints a drift comparison', async () => {
+    const { text } = renderPage(await delegatedRunSnapshot());
+    expect(text()).toContain('is not compared with the tree as it is now');
+    expect(text()).not.toContain('current tree differs');
+  });
+});
+
+describe('D-H — the page proposes, and the person acts', () => {
+  it('prints a fresh-attempt line for an interrupted Run, complete and runnable', async () => {
+    const snapshot = await interruptedRunSnapshot();
+    const run = snapshot.runs[0];
+    expect(run?.execution).toBe('interrupted');
+
+    const { text } = renderPage(snapshot);
+    expect(text()).toContain(
+      `continuity run start --case ${run?.case_id} --procedure ${run?.procedure.id}@${run?.procedure.version}`,
+    );
+    expect(text()).toContain('Type it at a terminal. Nothing on this page can run it.');
+  });
+
+  it('has no button, no form, and no control that records anything, in file mode', async () => {
+    const { view } = renderPage(await awaitingAcceptanceSnapshot());
+    expect(view.container.querySelectorAll('form')).toHaveLength(0);
+    expect(view.container.querySelectorAll('button')).toHaveLength(0);
+    expect(view.container.querySelectorAll('input, select, textarea')).toHaveLength(0);
+  });
+
+  it('prints the acceptance line instead, even though the act is one a surface could perform', async () => {
+    const snapshot = await awaitingAcceptanceSnapshot();
+    const { text } = renderPage(snapshot, FILE);
+    expect(snapshot.cases[0]?.next_command?.act).toBe('case-acceptance');
+    expect(text()).toContain(`continuity case accept ${snapshot.cases[0]?.case_id}`);
+    expect(text()).toContain('Type it at a terminal. Nothing on this page can run it.');
+  });
+});
+
+describe('rule 13 — a control names the act it records, never the judgment it represents', () => {
+  it('offers exactly one control, and it reads "Record this Decision"', async () => {
+    const { view } = renderPage(await awaitingAcceptanceSnapshot(), SERVED);
+
+    const forms = view.container.querySelectorAll('form');
+    expect(forms).toHaveLength(1);
+    // No control at all until a reason is chosen: recording a Decision without
+    // naming why is not something this product does.
+    expect(view.container.querySelectorAll('button')).toHaveLength(0);
+
+    await userEvent.click(screen.getByRole('radio', { name: /outcome-agreed/ }));
+
+    const button = screen.getByRole('button');
+    expect(button.textContent).toBe(RECORDING_CONTROL_LABEL);
+    for (const label of FORBIDDEN_CONTROL_LABELS) {
+      expect(button.textContent?.toLowerCase()).not.toContain(label);
+    }
+  });
+
+  it('offers all four reasons in the product’s own words, with none pre-selected', async () => {
+    const snapshot = await awaitingAcceptanceSnapshot();
+    const { text } = renderPage(snapshot, SERVED);
+
+    const radios = screen.getAllByRole('radio');
+    expect(radios).toHaveLength(4);
+    expect(radios.map((radio) => (radio as HTMLInputElement).value)).toEqual(
+      snapshot.snapshot.decision_reasons.map((reason) => reason.code),
+    );
+    expect(radios.every((radio) => !(radio as HTMLInputElement).checked)).toBe(true);
+    for (const reason of snapshot.snapshot.decision_reasons) {
+      expect(text()).toContain(reason.meaning);
+    }
+  });
+
+  it('shows the target: the id verbatim, the outcome, and every condition, open', async () => {
+    const snapshot = await awaitingAcceptanceSnapshot();
+    const entry = snapshot.cases[0];
+    const { view, text } = renderPage(snapshot, SERVED);
+
+    expect(text()).toContain(entry?.case_id ?? 'no case');
+    expect(text()).toContain(entry?.intended_outcome ?? 'no outcome');
+    // The conditions are on the screen when the choice is made, not behind a
+    // disclosure a person would have to think to open.
+    expect(view.container.querySelector('details[open]')).not.toBeNull();
+    for (const condition of entry?.completion_conditions ?? []) {
+      expect(text()).toContain(condition.statement);
+    }
+  });
+
+  it('carries a recorded string through the form without breaking it', async () => {
+    const snapshot = await awaitingAcceptanceSnapshot();
+    const { view } = renderPage(snapshot, SERVED);
+
+    const caseField = view.container.querySelector('input[name="case_id"]') as HTMLInputElement;
+    expect(caseField.value).toBe(snapshot.cases[0]?.case_id);
+    // The title is a recorded string carrying both escaping traps this seam has
+    // already produced once. It renders as text, and nothing it contains
+    // becomes markup.
+    expect(snapshot.cases[0]?.title).toContain('</script>');
+    expect(view.container.querySelectorAll('img')).toHaveLength(0);
+    expect(view.container.textContent).toContain('$&');
+  });
+
+  it('posts natively: the form has an action and a method, and the bundle calls nothing', async () => {
+    const { view } = renderPage(await awaitingAcceptanceSnapshot(), SERVED);
+    const form = view.container.querySelector('form') as HTMLFormElement;
+
+    expect(form.getAttribute('method')).toBe('post');
+    expect(form.getAttribute('action')).toBe('/decision/case-acceptance');
+    expect(
+      (view.container.querySelector('input[name="csrf_token"]') as HTMLInputElement).value,
+    ).toBe(SERVED.csrf_token);
+    // Rule 12 again, where it matters most: beside the thing a person presses.
+    expect(view.container.textContent).toContain('human:the-operator');
+    expect(view.container.textContent).toContain(
+      'a display claim Continuity does not authenticate',
+    );
+  });
+
+  it('renders a refusal beside the Case it refused, associated with the field at fault', async () => {
+    const snapshot = await awaitingAcceptanceSnapshot();
+    const caseId = snapshot.cases[0]?.case_id ?? '';
+    const { view } = renderPage(snapshot, {
+      ...SERVED,
+      refusal: {
+        case_id: caseId,
+        proposal_ref: null,
+        field: 'reason_code',
+        message: 'Unknown Decision reason code "looks-good".',
+      },
+    });
+
+    const error = screen.getByRole('alert');
+    expect(error.textContent).toContain('looks-good');
+    // Reachable, and the field it belongs to says so.
+    expect(error.getAttribute('tabindex')).toBe('-1');
+    const fieldset = view.container.querySelector('fieldset') as HTMLFieldSetElement;
+    expect(fieldset.getAttribute('aria-describedby')).toBe(error.id);
+    expect(fieldset.getAttribute('aria-invalid')).toBe('true');
+    // And no dialog, no modal: the refusal is in place, beside its Case.
+    expect(view.container.querySelectorAll('dialog, [role="dialog"]')).toHaveLength(0);
+  });
+});
+
+describe('rule 14 — an act this surface cannot perform is printed, not offered', () => {
+  it('keeps a Run start a printed line in served mode, and says why', async () => {
+    const { view, text } = renderPage(await interruptedRunSnapshot(), SERVED);
+
+    expect(text()).toContain('continuity run start --case');
+    expect(text()).toContain('records a judgment; it does not perform work');
+    expect(text()).toContain('does not authorise an effect outside this machine');
+    // Nothing about a Run is a control, on either surface.
+    expect(view.container.querySelectorAll('form')).toHaveLength(0);
+  });
+
+  it('never turns an incomplete line into a control, whatever else is true of it', async () => {
+    const snapshot = await delegatedRunSnapshot();
+    const { view } = renderPage(snapshot, SERVED);
+
+    for (const entry of snapshot.cases) {
+      if (entry.next_command && !entry.next_command.complete) {
+        expect(entry.next_command.act).toBeNull();
+      }
+    }
+    expect(view.container.querySelectorAll('form')).toHaveLength(0);
+  });
+});
+
+describe('rule 10, amended — the page says which mode it is', () => {
+  it('says "file" and names the command that refreshes it', async () => {
+    const { text } = renderPage(await delegatedRunSnapshot(), FILE);
+    expect(text()).toContain('Nothing is listening');
+    expect(text()).toContain('continuity studio');
+    expect(text()).toContain('records no Decision, starts no Run');
+  });
+
+  // The three refusals are one constant now (ADR-0041 D-G), asserted against it
+  // rather than against a literal of this test's own: the page and the CLI
+  // banner had drifted by one word, and each variant was pinned by its own test.
+  it('says "served", says nothing is live, and names what it may never do', async () => {
+    const { text } = renderPage(await delegatedRunSnapshot(), SERVED);
+    expect(text()).toContain('the only thing that produces a newer page is a navigation you cause');
+    expect(text()).toContain(SERVED_SURFACE_CAN);
+    expect(text()).toContain(SERVED_SURFACE_CANNOT);
+  });
+
+  it('states how many things await a person, on both surfaces', async () => {
+    const snapshot = await awaitingAcceptanceSnapshot();
+    expect(snapshot.snapshot.awaiting_count).toBeGreaterThan(0);
+
+    for (const surface of [FILE, SERVED]) {
+      const { text } = renderPage(snapshot, surface);
+      expect(text()).toContain(`${snapshot.snapshot.awaiting_count} thing`);
+      expect(text()).toContain('await');
+    }
+  });
+
+  /**
+   * ADR-0043 D-D, and the matrix's "rendering" row. The masthead states a count
+   * and labels it. Two counts are true of the same reading — accepted events and
+   * the accepted transitions that appended them — and until 2026-07-30 the page
+   * printed the first under the name of the second, on a repository whose
+   * ledger holds 790 and 595.
+   */
+  it('names the count in the masthead for what it is, against both counts', async () => {
+    const { snapshot, eventCount, transitionCount } = await snapshotWithLedgerCounts();
+    expect(transitionCount).toBeLessThan(eventCount);
+    expect(snapshot.snapshot.event_count).toBe(eventCount);
+
+    for (const surface of [FILE, SERVED]) {
+      const { view } = renderPage(snapshot, surface);
+      const masthead = view.container.querySelector('.masthead__meta')?.textContent ?? '';
+
+      expect(masthead).toContain(`${eventCount} recorded events`);
+      expect(masthead).not.toContain('transitions');
+      expect(masthead).not.toContain(`${transitionCount} recorded`);
+    }
+  });
+
+  /**
+   * The same defect, a second time, found by `C04` rather than named by the
+   * program: a Run's timeline is one entry per **event** (`queries.ts:628`) and
+   * was labelled transitions too. A session that fixed only the three sites the
+   * evidence listed would have left this one saying the wrong word.
+   */
+  it('names a Run’s timeline count for what it is: the events that Run recorded', async () => {
+    const snapshot = await delegatedRunSnapshot();
+    const entries = snapshot.runs[0]?.timeline.length ?? 0;
+    expect(entries).toBeGreaterThan(0);
+
+    const { text } = renderPage(snapshot);
+    expect(text()).toContain(`Timeline (${entries} recorded events)`);
+    expect(text()).not.toContain('recorded transitions');
+  });
+
+  it('makes none of rule 11’s forbidden claims on the surface that acts', async () => {
+    for (const snapshot of [
+      await awaitingAcceptanceSnapshot(),
+      await unconfirmedPublishSnapshot(),
+      await interruptedRunSnapshot(),
+    ]) {
+      const { text } = renderPage(snapshot, SERVED);
+      expect(findForbiddenClaims(text())).toEqual([]);
+    }
+  });
+});
+
+describe('rules 10, 11 and 12 — what the page says about itself', () => {
+  it('says it is a snapshot, and names the command that refreshes it', async () => {
+    const { text } = renderPage(await delegatedRunSnapshot());
+    expect(text()).toContain('not a live view');
+    expect(text()).toContain('continuity studio');
+  });
+
+  it('renders every state with a word beside its colour', async () => {
+    const { view } = renderPage(await failedVerificationSnapshot());
+    for (const chip of view.container.querySelectorAll('.chip')) {
+      expect((chip.textContent ?? '').trim().length).toBeGreaterThan(0);
+    }
+  });
+
+  it('qualifies every actor it shows', async () => {
+    const { text } = renderPage(await delegatedRunSnapshot());
+    expect(text()).toContain('a display claim Continuity does not authenticate');
+  });
+
+  it('makes none of rule 11’s forbidden claims', async () => {
+    for (const snapshot of [
+      await unconfirmedPublishSnapshot(),
+      await confirmedPublishSnapshot(),
+      await carriedCommitsPublishSnapshot(),
+      await delegatedRunSnapshot(),
+      await failedVerificationSnapshot(),
+      await interruptedRunSnapshot(),
+      await resumedRunSnapshot(),
+    ]) {
+      const { text } = renderPage(snapshot);
+      expect(findForbiddenClaims(text())).toEqual([]);
+    }
+    expect(STUDIO_WORDING_RULES).toHaveLength(18);
+  });
+});
+
+/**
+ * **Rule 15** — a resumed attempt says what it carried and what it re-ran, and
+ * "resume" is never shown where it is not possible (ADR-0034 D-N).
+ *
+ * Both snapshots below were produced by the runtime: a Run interrupted after
+ * its inference step recorded, and the continuation of it.
+ */
+describe('rule 15 — a continuation says what it carried, and never reads as the Run it continues', () => {
+  it('renders a resumed Run as a NEW Run that names the one it continues', async () => {
+    const snapshot = await resumedRunSnapshot();
+    const { text } = renderPage(snapshot);
+    const resumed = snapshot.runs.find((run) => run.resumes_run_id !== null);
+    const prior = snapshot.runs.find((run) => run.resumes_run_id === null);
+
+    expect(resumed).toBeDefined();
+    expect(resumed?.run_id).not.toBe(prior?.run_id);
+    expect(resumed?.attempt).toBe(2);
+    expect(text()).toContain('continues an interrupted Run');
+    expect(text()).toContain(prior?.run_id ?? 'no prior run');
+    expect(text()).toContain('This is a new Run');
+    // Never as the same Run, and never as one still running.
+    expect(text()).not.toContain('still running');
+    // The Run it continues stays interrupted on the page, exactly as recorded.
+    expect(prior?.execution).toBe('interrupted');
+  });
+
+  it('renders a replayed step as replayed, and never as re-verified', async () => {
+    const snapshot = await resumedRunSnapshot();
+    const { text } = renderPage(snapshot);
+    const resumed = snapshot.runs.find((run) => run.resumes_run_id !== null);
+    const replayed = resumed?.steps.filter((step) => step.replayed_from !== null) ?? [];
+    const own = resumed?.steps.filter((step) => step.replayed_from === null) ?? [];
+
+    expect(replayed).toHaveLength(1);
+    expect(own.map((step) => step.executor)).toEqual(['command', 'check']);
+    expect(text()).toContain('replayed, not performed here');
+    expect(text()).toContain('No model was invoked for it');
+    expect(text()).toContain('a carried answer is never carried verification');
+    // Every Check result on the page is this Run's own.
+    expect(resumed?.checks.length).toBeGreaterThan(0);
+  });
+
+  it('prints the resume line where it is possible, as a line and never a control', async () => {
+    const snapshot = await resumableInterruptedRunSnapshot();
+    const { text } = renderPage(snapshot, SERVED);
+    const interrupted = snapshot.runs.find((run) => run.execution === 'interrupted');
+
+    expect(interrupted?.next_command?.command).toBe(
+      `continuity run start --resume ${interrupted?.run_id}`,
+    );
+    // Rule 14's discipline, unchanged: a Run is work, not a Decision.
+    expect(interrupted?.next_command?.act).toBeNull();
+    expect(text()).toContain('This surface records a judgment');
+    // And the fresh attempt stays available, said in words.
+    expect(interrupted?.next_command?.note).toContain('A fresh attempt is still available');
+    // No control anywhere reads "resume".
+    for (const control of screen.queryAllByRole('button')) {
+      expect((control.textContent ?? '').toLowerCase()).not.toContain('resume');
+    }
+  });
+
+  it('prints the fresh-attempt line where a continuation is impossible, and says why', async () => {
+    const snapshot = await interruptedRunSnapshot();
+    const { text } = renderPage(snapshot);
+    const interrupted = snapshot.runs.find((run) => run.execution === 'interrupted');
+
+    expect(interrupted?.next_command?.command).toContain('continuity run start --case');
+    expect(interrupted?.next_command?.command).not.toContain('--resume');
+    // Never silence: the page says why this Run cannot be continued.
+    expect(text()).toContain('Nothing on its record can be carried forward');
+    expect(interrupted?.next_command?.act).toBeNull();
+  });
+
+  it('says why a delegated Run cannot be continued, rather than offering one', async () => {
+    const snapshot = await delegatedRunSnapshot();
+    // Whatever else is true of a delegated Run, no line on this page offers to
+    // continue one: the clone it worked in is gone and no record can rebuild it.
+    for (const run of snapshot.runs) {
+      expect(run.next_command?.command ?? '').not.toContain('--resume');
+    }
+  });
+});
+
+/**
+ * **Rule 18** — a Profile review says which register moved, and what accepting it
+ * does (ADR-0037 D-E item 3).
+ *
+ * This page is the one surface that cannot derive the sentence: it renders the
+ * **accepted** Profile and never a diff, so there is no consequence to compute.
+ * What it owes its reader is the register statement itself — which of the two
+ * things it already shows is a record, and which is authority. It is a static
+ * note, and it stays one: `apps/studio/src` imports only types, so no core
+ * function could reach the bundle without breaking guard 15.
+ */
+describe('rule 18 — the page says which of the two things it shows is authority', () => {
+  it('separates the record from the authority, and says a binding is resolved by name', async () => {
+    const { text } = renderPage(await delegatedRunSnapshot());
+    const project = screen.getByRole('region', { name: 'Project' });
+    const note = within(project).getByText(/A deterministic fact and a bound command/);
+    expect(note).toBeTruthy();
+    expect(text()).toContain('a record of a moment');
+    expect(text()).toContain('what a Run executes, resolved');
+    expect(text()).toContain('what one of those scripts does today is the project’s own');
+    expect(text()).toContain('it is the only thing that ever looks');
+  });
+
+  it('never says the accepted Profile is stale, and offers no control that could act on it', async () => {
+    const { text } = renderPage(await delegatedRunSnapshot());
+    // Rule 11 over the whole page, re-run because this note is new text on it.
+    expect(findForbiddenClaims(text())).toEqual([]);
+    expect(/stale|no longer valid|no longer true|needs a rescan/i.test(text())).toBe(false);
+    // §7 entry 11's cut is unchanged: a Profile is accepted at a terminal. The
+    // page names `continuity init` as a line and offers nothing that could run it.
+    expect(text()).toContain('continuity init');
+    expect(
+      within(screen.getByRole('region', { name: 'Project' })).queryAllByRole('button'),
+    ).toEqual([]);
+  });
+});
+
+describe('the four views', () => {
+  it('renders all four, each as a labelled region', async () => {
+    renderPage(await delegatedRunSnapshot());
+    for (const name of ['Cases', 'Runs', 'Signals', 'Project']) {
+      expect(screen.getByRole('region', { name })).toBeTruthy();
+    }
+  });
+
+  it('shows the reviewed bounds a person approved, environment list included', async () => {
+    const { text } = renderPage(await delegatedRunSnapshot());
+    expect(text()).toContain('Environment handed over');
+    expect(text()).toContain('PATH, HOME, LANG');
+    expect(text()).toContain('names variables and never values');
+  });
+
+  it('shows a Signal as an ask with no authority', async () => {
+    const { text } = renderPage(await delegatedRunSnapshot());
+    expect(text()).toContain('no mutation authority');
+    expect(text()).toContain('Deduplication is by fingerprint');
+  });
+
+  /**
+   * ADR-0032 D-I: the gap ADR-0031 deviation 5 stated on this page is closed.
+   * Two things are asserted — the rows are there, and the sentence that said
+   * they were missing is gone, so the page never claims a gap it no longer has.
+   */
+  it('lists the Briefs the project accepted, with the digest the acceptance pinned', async () => {
+    const { text } = renderPage(await acceptedBriefSnapshot());
+    const project = screen.getByRole('region', { name: 'Project' });
+    const rendered = within(project).getByText(/Briefs this project has accepted/);
+    expect(rendered).toBeTruthy();
+    expect(text()).toContain('project.fix-the-outbox@1.0.0');
+    expect(text()).toContain('read these exact bytes and pinned their digest');
+    // Rule 11 again, on the rows themselves: an accepted Brief is recorded, and
+    // nothing about it reads as reviewed, approved, or done.
+    expect(findForbiddenClaims(text())).toEqual([]);
+    // The Brief's own prose is not rendered: what is shown is what was pinned.
+    expect(text()).not.toContain('Change nothing else');
+    // And the page no longer says the listing is missing.
+    expect(text()).not.toContain('gap in the view');
+  });
+
+  it('says so plainly when no Brief has been accepted', async () => {
+    const { text } = renderPage(await delegatedRunSnapshot());
+    expect(text()).toContain('No Brief has been accepted in this project yet.');
+  });
+});
+
+describe('increment 32 — the four proposal controls, under rules 13 and 14', () => {
+  it('shows every proposed target whole, in both modes (D-E)', async () => {
+    const snapshot = await proposalsAwaitingSnapshot();
+    const { text } = renderPage(snapshot, FILE);
+
+    // The Procedure's steps, the Brief's text, the Profile's change and the
+    // proposal's conditions are on the screen — more than the terminal shows.
+    expect(text()).toContain('Committed Procedure awaiting acceptance');
+    expect(text()).toContain('Evaluate the declared-test Check');
+    expect(text()).toContain('Committed Brief awaiting acceptance');
+    expect(text()).toContain('Fix the failing outbox test without changing the declared suite.');
+    expect(text()).toContain('A rescan proposes changes to the Project Profile');
+    expect(text()).toContain('fact added');
+    expect(text()).toContain('Committed Case proposal awaiting opening');
+    expect(text()).toContain('Verify the declared outbox test end to end');
+  });
+
+  it('offers no control in file mode: every proposal keeps its printed line', async () => {
+    const snapshot = await proposalsAwaitingSnapshot();
+    const { view, text } = renderPage(snapshot, FILE);
+
+    expect(view.container.querySelectorAll('form')).toHaveLength(0);
+    expect(view.container.querySelectorAll('button')).toHaveLength(0);
+    expect(text()).toContain('continuity procedure accept');
+    expect(text()).toContain('continuity brief accept');
+    expect(text()).toContain('continuity init --accept');
+    expect(text()).toContain('continuity case open --from');
+  });
+
+  it('renders an acceptance control only after a reason is chosen, reading exactly the recording label', async () => {
+    const snapshot = await proposalsAwaitingSnapshot();
+    const { view } = renderPage(snapshot, SERVED);
+    const user = userEvent.setup();
+
+    // Four acceptance forms and one opening form exist; no control does yet.
+    expect(view.container.querySelectorAll('form').length).toBeGreaterThanOrEqual(4);
+    expect(view.container.querySelectorAll('button')).toHaveLength(0);
+
+    const procedureForm = view.container.querySelector(
+      'form[action="/decision/procedure-acceptance"]',
+    ) as HTMLFormElement;
+    expect(procedureForm).not.toBeNull();
+    const radios = within(procedureForm).getAllByRole('radio');
+    expect(radios).toHaveLength(4);
+    expect(radios.every((radio) => !(radio as HTMLInputElement).checked)).toBe(true);
+
+    await user.click(radios[0] as HTMLElement);
+    const control = within(procedureForm).getByRole('button');
+    expect(control.textContent).toBe(RECORDING_CONTROL_LABEL);
+    for (const forbidden of FORBIDDEN_CONTROL_LABELS) {
+      expect(control.textContent?.toLowerCase()).not.toBe(forbidden);
+    }
+  });
+
+  it('renders the opening control only after a Signal is chosen, reading exactly the opening label', async () => {
+    const snapshot = await proposalsAwaitingSnapshot();
+    const { view, text } = renderPage(snapshot, SERVED);
+    const user = userEvent.setup();
+
+    const openingForm = view.container.querySelector(
+      'form[action="/case/opening"]',
+    ) as HTMLFormElement;
+    expect(openingForm).not.toBeNull();
+    // The Signal is chosen from the record's own open Signals, never typed:
+    // radios, none pre-selected, and no text input anywhere on the form.
+    expect(openingForm.querySelectorAll('input[type="text"]')).toHaveLength(0);
+    const signals = within(openingForm).getAllByRole('radio');
+    expect(signals).toHaveLength(1);
+    expect((signals[0] as HTMLInputElement).checked).toBe(false);
+    expect(within(openingForm).queryByRole('button')).toBeNull();
+
+    await user.click(signals[0] as HTMLElement);
+    const control = within(openingForm).getByRole('button');
+    expect(control.textContent).toBe(OPENING_CONTROL_LABEL);
+    // Opening records no Decision, and the form says so in words.
+    expect(text()).toContain('No Decision is recorded');
+  });
+
+  it('posts natively from every proposal form: an action, a method, and no script call', async () => {
+    const snapshot = await proposalsAwaitingSnapshot();
+    const { view } = renderPage(snapshot, SERVED);
+
+    for (const form of view.container.querySelectorAll('form')) {
+      expect(form.getAttribute('method')).toBe('post');
+      expect(form.getAttribute('action')).toMatch(/^\/(decision|case)\//);
+    }
+  });
+
+  it('makes none of rule 11’s forbidden claims on the page that proposes', async () => {
+    const snapshot = await proposalsAwaitingSnapshot();
+    const { text } = renderPage(snapshot, SERVED);
+    expect(findForbiddenClaims(text())).toEqual([]);
+    expect(STUDIO_WORDING_RULES.length).toBe(18);
+  });
+});
+
+describe('increment 33 — the Signal-recording control, under rules 13 and 14', () => {
+  it('shows the committed envelope whole, in both modes (ADR-0056 D-B)', async () => {
+    const snapshot = await signalEnvelopeAwaitingSnapshot();
+    for (const surface of [FILE, SERVED]) {
+      const { text } = renderPage(snapshot, surface);
+      expect(text()).toContain('Committed Signal envelope awaiting recording');
+      expect(text()).toContain('The retry behaviour needs a verified Case.');
+      expect(text()).toContain('tiny-orders:test.regressed:retry');
+      expect(text()).toContain('.continuity/signals/orders-retry.signal.json');
+    }
+  });
+
+  it('offers no control in file mode: the proposal keeps its printed line', async () => {
+    const snapshot = await signalEnvelopeAwaitingSnapshot();
+    const { view, text } = renderPage(snapshot, FILE);
+
+    expect(view.container.querySelectorAll('form')).toHaveLength(0);
+    expect(view.container.querySelectorAll('button')).toHaveLength(0);
+    expect(text()).toContain('continuity signal submit .continuity/signals/');
+  });
+
+  it('offers the control plainly in served mode, reading exactly the signal label', async () => {
+    const snapshot = await signalEnvelopeAwaitingSnapshot();
+    const { view, text } = renderPage(snapshot, SERVED);
+
+    // The committed file is the act's whole input: there is no choice within
+    // the act, so the control exists plainly (rule 13, amended) — and it
+    // names the write it performs, which records no Decision.
+    const form = view.container.querySelector(
+      'form[action="/signal/recording"]',
+    ) as HTMLFormElement;
+    expect(form).not.toBeNull();
+    expect(form.getAttribute('method')).toBe('post');
+    const control = within(form).getByRole('button');
+    expect(control.textContent).toBe(SIGNAL_CONTROL_LABEL);
+    for (const forbidden of FORBIDDEN_CONTROL_LABELS) {
+      expect(control.textContent?.toLowerCase()).not.toBe(forbidden);
+    }
+    expect(text()).toContain('records no Decision');
+
+    // The page sends only the act's identity: the CSRF echo and the digest of
+    // the committed bytes. No text input, and no field that could carry a
+    // summary, a fingerprint, or any domain content.
+    expect(form.querySelectorAll('input[type="text"], textarea, select')).toHaveLength(0);
+    const hidden = [...form.querySelectorAll('input[type="hidden"]')].map((input) =>
+      input.getAttribute('name'),
+    );
+    expect(hidden.sort()).toEqual(['csrf_token', 'envelope_digest']);
+  });
+
+  it('makes none of rule 11’s forbidden claims on the page that proposes the recording', async () => {
+    const snapshot = await signalEnvelopeAwaitingSnapshot();
+    const { text } = renderPage(snapshot, SERVED);
+    expect(findForbiddenClaims(text())).toEqual([]);
+  });
+});

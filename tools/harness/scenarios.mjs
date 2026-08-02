@@ -1,0 +1,254 @@
+// The declarative scenarios both ladders drive (ADR-0040 D-B).
+//
+// A scenario is plain data: an identity, a fixture setup, an ordered drive of
+// typed steps from the engine's closed set, the narration the demo reads, and
+// the expectation **values** each ladder judges for itself.
+//
+// **There is no verdict in this file and there never may be.** No comparison, no
+// assertion, no `expect`, no reason for one ladder's judgment to become the
+// other's. Expected values are shared because a scenario means one thing; the
+// judging is not, because two ladders that judge identically stop checking each
+// other (ADR-0040 D-C).
+//
+// A step may carry `modes` to restrict it to one ladder. That is not a
+// concession: the two ladders genuinely drive different things — the consumer
+// test inspects and lists, the demo commits and corrects the fixture — and
+// naming the difference here is what stopped it being buried in two
+// hand-cloned functions.
+import {
+  AGENT_CASE,
+  CASE,
+  MULTI_CASE_PROCEDURE,
+  MULTI_CASE_PROPOSAL,
+  SIGNAL_ENVELOPE,
+  TEST_NAME,
+} from './consumer-harness.mjs';
+
+/**
+ * The walk every rung-1 scenario takes: onboarding, one Signal, the
+ * human-authored Case, one authorized Run — then what each ladder needs to see
+ * afterwards. Written once here instead of twice per scenario in two files.
+ *
+ * @param {object} caseSpec the Case a person writes down
+ * @param {string} procedureRef which Procedure the Run is bound to
+ */
+const walkTheCaseDrive = (caseSpec) => [
+  { kind: 'init', as: 'proposal', format: 'json' },
+  { kind: 'porcelain', as: 'statusAfterInit' },
+  { kind: 'accept-profile', as: 'accepted', reason: 'reviewed-and-accepted' },
+  { kind: 'submit-signal', as: 'submitted', envelope: SIGNAL_ENVELOPE },
+  { kind: 'open-case', as: 'opened', signal: 'submitted', caseSpec },
+  { kind: 'accept-case', as: 'acceptedCase', case: 'opened', reason: 'outcome-agreed' },
+  { kind: 'start-run', as: 'started', case: 'opened', procedure: caseSpec.procedure },
+
+  // What the consumer test reads, in the order it read it before the port: the
+  // Observe boundary, then portable state, then the public explanation, then a
+  // second fresh process, and only then the evidence directory is removed.
+  { kind: 'porcelain', as: 'touched', modes: ['assert'] },
+  { kind: 'read-profile', as: 'profile' },
+  { kind: 'read-ledger', as: 'ledger', modes: ['assert'] },
+  { kind: 'read-produced-files', as: 'producedFiles', modes: ['assert'] },
+  { kind: 'inspect', as: 'inspected', target: 'run', ref: 'started', modes: ['assert'] },
+  { kind: 'list', as: 'firstList', what: 'cases', format: 'json', modes: ['assert'] },
+  { kind: 'list', as: 'secondList', what: 'cases', format: 'json', modes: ['assert'] },
+  { kind: 'drop-evidence', modes: ['assert'] },
+  { kind: 'inspect', as: 'afterClone', target: 'run', ref: 'started', modes: ['assert'] },
+
+  // The demo asks git the same question, spelled out: `--untracked-files=all`,
+  // so a whole new directory is named file by file rather than collapsed.
+  { kind: 'porcelain', as: 'touched', expand: true, modes: ['narrate'] },
+];
+
+export const ENGINE_SCENARIOS = [
+  {
+    id: 'a',
+    consumerTitle: 'the declared test passes, so the Case completes',
+    demoId: 'a',
+    demoHeadline: 'the declared test really runs, and passes',
+    setup: { overlay: null, commitMessage: 'tiny-orders fixture' },
+    drive: walkTheCaseDrive(CASE),
+    narration: { difference: null, tellTheSetup: true, tellTheCase: false },
+    expected: {
+      exit: 0,
+      verification: 'passed',
+      checkReasonCode: 'check-passed',
+      commandExit: 0,
+      events: [
+        'decision.recorded',
+        'profile.accepted',
+        'signal.captured',
+        'case.opened',
+        'case.accepted',
+        'run.started',
+        'run.step.completed',
+        'check.evaluated',
+        'run.completed',
+        'case.completed',
+      ],
+      forbiddenEvents: ['case.blocked', 'run.failed', 'run.interrupted'],
+    },
+  },
+  {
+    id: 'b',
+    consumerTitle: 'the declared test is skipped, so the command passes and the Check does not',
+    demoId: 'b',
+    demoHeadline: 'the declared test is skipped',
+    setup: {
+      overlay: 'skipped-declared-test',
+      commitMessage: 'tiny-orders fixture',
+    },
+    drive: walkTheCaseDrive(CASE),
+    narration: {
+      difference:
+        `A fresh copy of the same project, with one difference: the test named ` +
+        `"${TEST_NAME}" has been marked as skipped, the way a hurried developer might ` +
+        'leave it.',
+      tellTheSetup: false,
+      tellTheCase: false,
+    },
+    expected: {
+      exit: 1,
+      verification: 'failed',
+      checkReasonCode: 'test-skipped',
+      commandExit: 0,
+      events: ['run.completed'],
+      // A failed verification closes nothing: the Case is left open by schema
+      // construction, and `case.blocked` left the write path (ADR-0024 D-C).
+      forbiddenEvents: ['case.completed', 'case.blocked'],
+    },
+  },
+  {
+    id: 'c',
+    consumerTitle: 'the agent step cites real assertions, so the Case completes',
+    demoId: 'c',
+    demoHeadline: 'a step is answered from outside the product, and the answer holds up',
+    setup: { overlay: 'grounded-agent-answer', commitMessage: 'tiny-orders fixture' },
+    drive: walkTheCaseDrive(AGENT_CASE),
+    narration: {
+      difference:
+        'A third copy of the project, unchanged. This time the Case asks a different ' +
+        'question — not "does one named test pass?" but "which of this project\'s tests ' +
+        'actually stand behind this outcome?" That question is answered by a step outside ' +
+        'the product, and Continuity refuses to take the answer on trust.',
+      tellTheSetup: false,
+      tellTheCase: true,
+    },
+    expected: {
+      exit: 0,
+      verification: 'passed',
+      checkReasonCode: 'check-passed',
+      commandExit: 0,
+      citations: ['orders outbox dispatches once', 'orders outbox rejects an unknown message'],
+      events: ['run.started', 'run.step.completed', 'check.evaluated', 'case.completed'],
+      forbiddenEvents: ['case.blocked', 'run.failed', 'run.interrupted'],
+    },
+  },
+  {
+    id: 'd',
+    consumerTitle: 'the agent step cites a test that does not exist, so the Case stays open',
+    demoId: 'd',
+    demoHeadline: 'the same step invents a test that does not exist',
+    setup: { overlay: 'invented-agent-answer', commitMessage: 'tiny-orders fixture' },
+    drive: walkTheCaseDrive(AGENT_CASE),
+    narration: {
+      difference:
+        'A fourth copy, the same Case, and one difference in the answer: it names ' +
+        '"orders outbox retries a failed dispatch". That test does not exist. The name is ' +
+        'plausible, it is well formed, and it is wrong — which is exactly the shape a ' +
+        'confident invention takes.',
+      tellTheSetup: false,
+      tellTheCase: false,
+    },
+    expected: {
+      exit: 1,
+      verification: 'failed',
+      checkReasonCode: 'citation-ungrounded',
+      commandExit: 0,
+      citations: ['orders outbox dispatches once', 'orders outbox retries a failed dispatch'],
+      events: ['run.completed'],
+      // A failed verification closes nothing: the Case is left open by schema
+      // construction, and `case.blocked` left the write path (ADR-0024 D-C).
+      forbiddenEvents: ['case.completed', 'case.blocked'],
+    },
+  },
+
+  /**
+   * The multi-condition rung: a definition of done committed as a file, opened
+   * with `case open --from`, whose conditions carry different parameters.
+   *
+   * This is the scenario that shows why `modes` exists. The consumer test stops
+   * at the blocked Run and asserts that each condition was judged on its own
+   * parameters. The demo goes on: it commits the definition of done, corrects
+   * the fixture, and asks for the same definition to be checked again — because
+   * a story needs the ending where it passes. One declaration, one drive, two
+   * legitimately different lengths.
+   */
+  {
+    id: 'f',
+    consumerTitle: 'a definition of done with several completion conditions',
+    demoId: 'g',
+    demoHeadline: 'a definition of done with several parts, one not yet true',
+    setup: {
+      overlay: 'skipped-declared-test',
+      commitMessage: 'tiny-orders fixture, with one test skipped',
+    },
+    drive: [
+      { kind: 'accept-profile', as: 'accepted', reason: 'reviewed-and-accepted' },
+      { kind: 'submit-signal', as: 'submitted', envelope: SIGNAL_ENVELOPE },
+      { kind: 'write-case-proposal', as: 'proposalPath', proposal: MULTI_CASE_PROPOSAL },
+
+      { kind: 'commit', message: 'commit the definition of done', modes: ['narrate'] },
+
+      { kind: 'open-case', as: 'opened', signal: 'submitted', from: 'proposalPath' },
+      { kind: 'accept-case', as: 'acceptedCase', case: 'opened', reason: 'outcome-agreed' },
+      { kind: 'start-run', as: 'started', case: 'opened', procedure: MULTI_CASE_PROCEDURE },
+      { kind: 'read-ledger', as: 'ledger', modes: ['assert'] },
+
+      // The project fixes the skipped test and commits it, then asks for the
+      // same definition of done to be checked again.
+      { kind: 'copy-fixture-file', path: 'src/outbox.test.ts', modes: ['narrate'] },
+      { kind: 'commit', message: 'un-skip the declared test', modes: ['narrate'] },
+      {
+        kind: 'open-case',
+        as: 'openedB',
+        signal: 'submitted',
+        from: 'proposalPath',
+        modes: ['narrate'],
+      },
+      {
+        kind: 'accept-case',
+        as: 'acceptedCaseB',
+        case: 'openedB',
+        reason: 'outcome-agreed',
+        modes: ['narrate'],
+      },
+      {
+        kind: 'start-run',
+        as: 'startedB',
+        case: 'openedB',
+        procedure: MULTI_CASE_PROCEDURE,
+        modes: ['narrate'],
+      },
+
+      { kind: 'porcelain', as: 'touched', expand: true },
+    ],
+    narration: { conditions: MULTI_CASE_PROPOSAL.completion_conditions },
+    expected: {
+      exit: 1,
+      verification: 'failed',
+      conditionCount: 3,
+      falseCondition: 'dispatches',
+      falseConditionReasonCode: 'test-skipped',
+      trueConditions: ['rejects', 'sums'],
+      secondExit: 0,
+      secondVerification: 'passed',
+    },
+  },
+];
+
+/** Look one up by the id the consumer ladder calls it. */
+export function engineScenario(id) {
+  const found = ENGINE_SCENARIOS.find((scenario) => scenario.id === id);
+  if (!found) throw new Error(`no engine scenario with id ${id}`);
+  return found;
+}

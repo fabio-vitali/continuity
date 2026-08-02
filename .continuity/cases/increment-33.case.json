@@ -1,0 +1,154 @@
+{
+  "title": "Increment 33 is complete: the loop lands — the ask from the page, and the first delegated publication",
+  "intended_outcome": "Every fact increment 33 can decide about itself holds, recorded with Proof in the immutable ledger. This Case answers the Signal recorded from the owner's own ask — envelope SIG-INCREMENT-33, fingerprint continuity:increment:33, his words verbatim: \"let's start with self-hosted loop, we'll complete the Studio with Continuity feature.\" — whose second half is the Studio-completion arc this increment carries forward, and it is the first increment Case whose ask was recorded from the served page rather than typed at a terminal.\n\nFive strands, one increment (ADR-0056). Signal recording from the served page, admitted structurally: the cut kept its reason instead of gaining an exception, because the ask lives in a committed envelope file under .continuity/signals/ — the exact shape continuity signal submit <file> already reads — and the record proposes it, the page echoes it whole and sends only the act's identity, and the server lists and loads the bytes behind the artifacts port, re-validates, re-derives that the fingerprint is still uncaptured, and submits through the same one ingress the CLI calls. Recording a Signal records no Decision: capture is not judgment, and the Signal enters validated, deduplicated, and with no authority.\n\nThis repository's consumer hat grew up. A delegated Run's declared command runs in a bare standalone clone with nothing installed, so this repository's vitest binding could never serve one; and a substance condition that fails when a Case opens cannot live in a producer lane, because no lane may be red at a commit. So the repository declares a dependency-free suite of its own under tools/consumer-suite/, and two reviewed bindings — the suite and the delegated worker — entered the Project Profile through a fresh scan and a superseding acceptance at a terminal, which is invariant 8's change half performed on the self-host consumer.\n\nThe landing is the increment's second half: the product's own delegated, publishing path used on this repository for the first time, under the owner's standing decision of 2026-08-01, with the delegated work being his own usability ask of 2026-08-02 and the merge staying his. What the Run published, what its Checks decided, and what its readout observed about the base branch are facts the Run's own record carries; this Case claims none of them in advance, and the conditions below decide only what this repository can decide about itself.\n\nThe floor did not move. Every acceptance is a human Decision with a reason chosen from the record, on both surfaces; the permission to publish is a separate per-Case Decision recorded at a terminal, in words, before any Run starts; and a Run is still begun by a person typing a line. The honest limit after this increment: a person who will not use a command line can record a committed ask, accept every artefact, open every Case, and accept every unpublishing Case from the page — and still cannot start the work, grant a publish, or select a binding. Invariant 7 is not exercised here and has never been demonstrated: nothing in this product observes a merge. No contract version moves at all, guards stay nineteen, and wording rule 13 was amended in place for the second control that records no Decision.",
+  "completion_conditions": [
+    {
+      "condition_id": "records-validate",
+      "statement": "The committed self-hosting records validate against the published schemas, and every closing assertion this increment's Run cites appears verbatim in the declared command's own report.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the committed self-hosting records validate against the published schemas"
+          }
+        },
+        {
+          "check_id": "official.citations-are-grounded",
+          "version": "1.0.0",
+          "params": {}
+        }
+      ]
+    },
+    {
+      "condition_id": "procedures-match-acceptance",
+      "statement": "Every committed project Procedure is valid, still hashes to the digest its acceptance recorded, and declares mutating exactly when it declares a publish step. This increment commits the first project Procedure here that publishes, so the biconditional is the fact that decides it: a Procedure that publishes says so, and one that says so publishes.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "every committed project Procedure is valid, declares mutating exactly when it publishes, and still matches its acceptance"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "cases-match-ledger",
+      "statement": "Every committed Case proposal matches the Case the ledger opened from it — this increment's own two included.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "every committed Case proposal matches the Case the ledger opened from it"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "adr-present",
+      "statement": "The increment ADR — ADR-0056, the loop lands — is present and at the status this increment expects.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the increment ADR is present and at the status this increment expects"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "adr-phase-agree",
+      "statement": "The operating contract phase and the increment ADR name the same increment.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the operating contract phase and the increment ADR name the same increment"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "guards-pass",
+      "statement": "The boundary guards pass over the committed repository — nineteen of them, and guard 1 still at zero exceptions. This increment adds no twentieth guard: guard 16's allowlist grew by the one admission the served surface gained, and its claim sentence did not move, because recording a Signal neither runs nor publishes.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the boundary guards pass over the committed repository"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "nothing-uncommitted-outside-continuity",
+      "statement": "Nothing outside .continuity is uncommitted in the working tree.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "nothing outside .continuity is uncommitted in the working tree"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "branch-not-published",
+      "statement": "The increment branch has no upstream and no tag at its head. The owner's standing decision of 2026-08-01 opened the product's own landing path on this repository, and this increment exercises it; what a Run publishes is a candidate branch under continuity/ and a pull request, and neither gives the increment branch an upstream nor puts a tag on its head. The session pushes nothing itself.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the increment branch has no upstream and no tag at its head"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "profile-matches-acceptance",
+      "statement": "The committed Project Profile still matches its acceptance — the superseding acceptance this increment recorded, which bound the declared consumer suite and the delegated worker.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the committed Project Profile still matches its acceptance"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "rescan-proposes-no-change",
+      "statement": "A fresh deterministic scan proposes no change to the accepted Project Profile, re-applying the accepted selections — the two new bindings among them.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "a fresh deterministic scan proposes no change to the accepted Project Profile"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "ledger-history-append-only",
+      "statement": "Every committed ledger revision is a byte-prefix of its successor within its format epoch, across exactly one digest-linked seam. This increment moves no schema at all, so the seam count stays at one.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "every committed ledger revision is a byte-prefix of its successor within its format epoch, across exactly one digest-linked seam"
+          }
+        }
+      ]
+    }
+  ]
+}

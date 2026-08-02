@@ -1,12 +1,16 @@
 # ADR-0001: Repository and Product Ownership
 
-- Status: **Review Draft (Proposed)**
+- Status: **Accepted** (status corrected 2026-07-25 by ADR-0017; implemented by
+  increment 1, 2026-07-22 — the runtime that first gave `packages/`, `apps/`,
+  and the consumer/evidence-repository boundary this record proposes actual
+  bytes. Leaving this record a Stage 0 draft five increments after it was
+  consumed is one of the defects the 2026-07-25 process-findings review found.)
 - Date: 2026-07-20
 - Scope: product source, consumer boundary, and evidence repositories
 
-This record captures a direction for Stage 0 review. It becomes accepted only
-after the diagrams and Studio prototype have been reviewed; it is not immutable
-governance.
+This record captured a direction for Stage 0 review and was accepted once the
+first runtime increment implemented the repository and ownership boundary it
+proposes.
 
 ## Context
 
