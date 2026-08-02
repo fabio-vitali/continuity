@@ -14,6 +14,7 @@ import {
   type ApplicationPorts,
   type CheckEvaluation,
   type CheckEvaluatorPort,
+  type Clock,
   type CommandOutcome,
   type CommandRunnerPort,
 } from '@continuity/core';
@@ -90,6 +91,25 @@ const CHANGED_WORKSPACE = {
     patch: 'diff --git a/src/outbox.ts b/src/outbox.ts\n',
   },
 };
+
+/**
+ * A clock that advances one second per reading.
+ *
+ * The default double is fixed, which is right for every record whose times are
+ * incidental — and wrong for exactly one thing: an ordering assertion over
+ * equal timestamps agrees with whatever order it was given and decides nothing.
+ * A builder whose subject is the order things happened in needs them to have
+ * happened at distinguishable moments.
+ */
+class AdvancingClock implements Clock {
+  #seconds = 0;
+
+  now(): string {
+    const at = new Date(Date.UTC(2026, 6, 22, 9, 0, this.#seconds)).toISOString();
+    this.#seconds += 1;
+    return at;
+  }
+}
 
 /** A command runner whose child never reports back, as a killed process does not. */
 class ProcessDiedCommandRunner implements CommandRunnerPort {
@@ -299,6 +319,61 @@ export async function interruptedRunSnapshot(): Promise<StudioSnapshot> {
         id: 'SIG-2100',
         data: { ...SIGNAL_ENVELOPE.data, fingerprint: 'tiny-orders:test.regressed:again' },
       },
+    },
+  );
+
+  return withReadSession(ports, (session) => buildStudioSnapshot(session, SNAPSHOT_OPTIONS, ports));
+}
+
+/**
+ * **Two Cases in two lifecycles, two Signals, and one Run** — the record a
+ * default rendering has to hold something back from (ADR-0056 D-E, the owner's
+ * ask of 2026-08-02: _"ora sono presenti anche oggetti completati e fanno
+ * perdere il focus su oggetti 'hot'"_).
+ *
+ * The first Case is opened, accepted and completed by a real Run; the second is
+ * opened afterwards from a second ask and stays open. Both groups are therefore
+ * non-empty, and the later one is unambiguously the newer — which is what makes
+ * the ordering assertion decide something rather than hold vacuously.
+ */
+export async function twoLifecyclesSnapshot(): Promise<StudioSnapshot> {
+  const ports = await acceptedProject({ clock: new AdvancingClock() });
+  const completed = await acceptedCase(ports);
+  await startRunCommand(ports, TEST_ENVELOPE, {
+    caseId: completed.caseId,
+    procedureId: 'official.verify-declared-test',
+    procedureVersion: '1.0.0',
+  });
+
+  const later = await submitSignal(
+    ports,
+    { ...TEST_ENVELOPE, idempotencyKey: 'idem-later-ask' },
+    {
+      envelope: {
+        ...SIGNAL_ENVELOPE,
+        id: 'SIG-2200',
+        data: {
+          ...SIGNAL_ENVELOPE.data,
+          // Its own words, so an ordering assertion over what the page renders
+          // can tell the two asks apart at all.
+          summary: 'The declared outbox test needs verification a second time.',
+          fingerprint: 'tiny-orders:test.regressed:later',
+        },
+      },
+    },
+  );
+  if (later.outcome !== 'accepted') throw new Error('expected an accepted Signal');
+  await openCaseCommand(
+    ports,
+    { ...TEST_ENVELOPE, idempotencyKey: 'idem-later-case' },
+    {
+      fromSignalId: later.signal.signalId,
+      title: 'The later ask, still open',
+      intendedOutcome: 'The second declared test passes with Proof.',
+      conditionStatement: `The declared test "${TEST_NAME}" passes, again.`,
+      checkId: CHECK_ID,
+      checkVersion: '1.0.0',
+      params: { test_name: TEST_NAME },
     },
   );
 

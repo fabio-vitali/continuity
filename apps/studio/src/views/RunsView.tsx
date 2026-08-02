@@ -85,14 +85,14 @@ export function RunsView({ runs, actorNote }: { runs: readonly StudioRun[]; acto
             </KeyValue>
           </KeyValues>
           <Note>
-            This is a <strong>new</strong> Run, with its own id, its own attempt number and
-            its own record. The Run it continues stays in the ledger exactly as it is, still
-            recorded interrupted; nothing here reopened it.
+            This is a <strong>new</strong> Run, with its own id, its own attempt number and its own
+            record. The Run it continues stays in the ledger exactly as it is, still recorded
+            interrupted; nothing here reopened it.
           </Note>
           <Note tight>
-            It carried the recorded answers marked below and nothing else. Every command was
-            re-run and every Check was re-evaluated: no verification is ever carried across a
-            continuation, so what the Checks say here, this Run saw itself.
+            It carried the recorded answers marked below and nothing else. Every command was re-run
+            and every Check was re-evaluated: no verification is ever carried across a continuation,
+            so what the Checks say here, this Run saw itself.
           </Note>
         </Panel>
       ) : null}
@@ -168,8 +168,8 @@ export function RunsView({ runs, actorNote }: { runs: readonly StudioRun[]; acto
         ) : (
           <table>
             <caption>
-              A Check result is the only thing on this page that says “verified”, and it says
-              it about the assertion it evaluated — never about a Case, a Run, or a change.
+              A Check result is the only thing on this page that says “verified”, and it says it
+              about the assertion it evaluated — never about a Case, a Run, or a change.
             </caption>
             <thead>
               <tr>
@@ -254,9 +254,9 @@ export function RunsView({ runs, actorNote }: { runs: readonly StudioRun[]; acto
       </Disclosure>
 
       <Note>
-        Required truth: {run.diagnostics.required_truth_record_count} records. Redactions
-        applied while rendering: {run.diagnostics.redaction_count}. Presentation never changes
-        what was recorded.
+        Required truth: {run.diagnostics.required_truth_record_count} records. Redactions applied
+        while rendering: {run.diagnostics.redaction_count}. Presentation never changes what was
+        recorded.
       </Note>
 
       {run.next_command ? <CommandLine next={run.next_command} /> : null}

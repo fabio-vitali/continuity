@@ -118,6 +118,47 @@ function seamIsValuePreserving(
 }
 
 /**
+ * Every named blob's bytes, in one `git` child (ADR-0056, the correction slot).
+ *
+ * Until 2026-08-02 the caller spawned one `git show` per committed ledger
+ * revision. That worked while there were a handful and became a **flake** as
+ * the history grew: on this repository, at 47 revisions and with the rest of
+ * `test:tap` running beside it, `spawnSync` returned `status: null` — a child
+ * that never ran — in two runs out of six, and the fact failed on machine load
+ * rather than on its subject. `git cat-file --batch` reads every revision in
+ * one child instead of one per revision, so the load the fact creates no longer
+ * scales with the history it is asserting about.
+ *
+ * The bytes are read as a **Buffer** and sliced by the byte length the batch
+ * header states, because that header counts bytes and the ledger is UTF-8: a
+ * character-indexed slice would be wrong the moment a record carries a
+ * non-ASCII byte, and this repository's own records now do.
+ */
+function readBlobs(names: readonly string[], assert: typeof expect): string[] {
+  const batch = spawnSync('git', ['cat-file', '--batch'], {
+    cwd: repositoryRoot,
+    input: `${names.join('\n')}\n`,
+    maxBuffer: 512 * 1024 * 1024,
+  });
+  assert(batch.status, String(batch.stderr)).toBe(0);
+  const out = batch.stdout;
+  const blobs: string[] = [];
+  let offset = 0;
+  for (const name of names) {
+    const newline = out.indexOf(0x0a, offset);
+    assert(newline, `git cat-file returned no header for ${name}`).toBeGreaterThan(-1);
+    const header = out.subarray(offset, newline).toString('utf8').split(' ');
+    assert(header[1], `git cat-file did not resolve ${name}: ${header.join(' ')}`).toBe('blob');
+    const size = Number(header[2]);
+    const start = newline + 1;
+    blobs.push(out.subarray(start, start + size).toString('utf8'));
+    // The batch writes one newline after each object's bytes.
+    offset = start + size + 1;
+  }
+  return blobs;
+}
+
+/**
  * The across-commits append-only decision, in its taught form (increment 14,
  * ADR-0022 D-F; taught its one seam by increment 16, ADR-0024 D-G): given the
  * ledger's committed revisions in history order, every revision must be a
@@ -344,14 +385,11 @@ describe('self-hosting records', () => {
     expect(log.status, log.stderr).toBe(0);
     const hashes = log.stdout.split('\n').filter((line) => line.trim().length > 0);
     expect(hashes.length).toBeGreaterThan(0);
-    const revisions = hashes.map((hash) => {
-      const shown = spawnSync('git', ['show', `${hash}:.continuity/ledger/events.jsonl`], {
-        cwd: repositoryRoot,
-        encoding: 'utf8',
-      });
-      expect(shown.status, shown.stderr).toBe(0);
-      return shown.stdout;
-    });
+    const revisions = readBlobs(
+      hashes.map((hash) => `${hash}:.continuity/ledger/events.jsonl`),
+      expect,
+    );
+    expect(revisions).toHaveLength(hashes.length);
     const verdict = ledgerRevisionsGrowAppendOnly(revisions);
     expect(verdict.ok, verdict.detail).toBe(true);
     // This repository crossed the seam once, in increment 16. "At most one
@@ -359,9 +397,9 @@ describe('self-hosting records', () => {
     // and a second one appearing would be a second conversion nobody decided.
     expect(verdict.seams, verdict.detail).toBe(1);
     // The budget, and why it is named rather than left at the 5 s default
-    // (increment 28): this fact spawns one `git` child per committed ledger
-    // revision, and it gains one revision per self-hosted Run — 37 by now. What
-    // it asserts is unchanged; what changed is that the default stopped being
+    // (increment 28): this fact reads one blob per committed ledger revision,
+    // and it gains one revision per self-hosted Run — 47 by now. What it
+    // asserts is unchanged; what changed is that the default stopped being
     // enough while the rest of `test:tap` runs beside it, and a fact that fails
     // on machine load rather than on its subject is a fact nobody can read.
   }, 60000);

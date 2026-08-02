@@ -124,6 +124,103 @@ test('the record has a second reader: four views over this repository’s own le
   for (const run of runs) expect(body).toContain(run.run_id);
 });
 
+/**
+ * **The owner's ask of 2026-08-02**, over this repository's own record — the
+ * one place the interventions have something real to act on (ADR-0056 D-F).
+ *
+ * The delegated Case was decided by source-level readings, and each said so in
+ * its own name. These read the rendered page instead, against the record's own
+ * composition order, so each assertion decides something the readings could
+ * not: this ledger holds 30-odd Cases and Signals, most of them completed and
+ * composed oldest-first, so a view that did nothing would fail here.
+ */
+test('completed objects are held back, said in a sentence, and the record reads newest first', async ({
+  page,
+}) => {
+  await generateAndOpen(page);
+  const snapshot = JSON.parse(
+    execFileSync(
+      'node',
+      [resolve(workspaceRoot, 'apps/continuity/dist/continuity.js'), 'studio', '--format', 'json'],
+      { cwd: workspaceRoot, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
+    ),
+  ) as {
+    cases: { title: string; lifecycle: string; created_at: string }[];
+    signals: { summary: string; received_at: string }[];
+    runs: { run_id: string; started_at: string }[];
+  };
+
+  // The record this page was built from: completed Cases outnumber the open
+  // ones, and it composed both oldest-first. Every assertion below would hold
+  // vacuously without these two facts, so they are read first.
+  const completed = snapshot.cases.filter((entry) => entry.lifecycle === 'completed');
+  const open = snapshot.cases.filter((entry) => entry.lifecycle !== 'completed');
+  expect(completed.length).toBeGreaterThan(1);
+  expect(open.length).toBeGreaterThan(1);
+  const newestFirst = <T extends { title?: string; summary?: string }>(
+    entries: readonly T[],
+    at: (entry: T) => string,
+  ) => [...entries].sort((left, right) => at(right).localeCompare(at(left)));
+  const titlesOf = (entries: readonly { title: string }[]) => entries.map((entry) => entry.title);
+  expect(titlesOf(newestFirst(completed, (entry) => entry.created_at))).not.toEqual(
+    titlesOf(completed),
+  );
+
+  // The Cases view holds the completed ones back, and says how many.
+  const cases = page.getByRole('region', { name: 'Cases' });
+  const held = cases
+    .locator('details')
+    .filter({ has: page.locator('summary', { hasText: /^Completed Cases \(\d+\)/ }) })
+    .first();
+  await expect(held.locator('> summary')).toContainText(`Completed Cases (${completed.length})`);
+  await expect(held).not.toHaveAttribute('open', '');
+
+  // And it offers them whole from that same control: every completed Case is in
+  // the document, inside the disclosure that named them — and in newest-first
+  // order there too, so the held-back half is not a heap.
+  const heldTitles = await held.locator('article h3').allTextContents();
+  expect(heldTitles).toEqual(titlesOf(newestFirst(completed, (entry) => entry.created_at)));
+
+  // What is on the screen by default is the Cases still in play, newest first.
+  const shownTitles = await cases.locator(':scope > article h3').allTextContents();
+  const knownTitles = new Set(titlesOf(snapshot.cases));
+  expect(shownTitles.filter((title) => knownTitles.has(title))).toEqual(
+    titlesOf(newestFirst(open, (entry) => entry.created_at)),
+  );
+
+  // Signals read newest first too, against the time each was recorded.
+  const renderedSignals = await page
+    .getByRole('region', { name: 'Signals' })
+    .locator('article h3')
+    .allTextContents();
+  const knownSummaries = new Set(snapshot.signals.map((signal) => signal.summary));
+  const signalsNewestFirst = newestFirst(snapshot.signals, (signal) => signal.received_at).map(
+    (signal) => signal.summary,
+  );
+  expect(signalsNewestFirst).not.toEqual(snapshot.signals.map((signal) => signal.summary));
+  expect(renderedSignals.filter((summary) => knownSummaries.has(summary))).toEqual(
+    signalsNewestFirst,
+  );
+
+  // Every Run in this record has finished, so the Runs view holds them all back
+  // and says so — and behind that control they read newest first.
+  const finished = page
+    .getByRole('region', { name: 'Runs' })
+    .locator('details')
+    .filter({ has: page.locator('summary', { hasText: /^Finished Runs \(\d+\)/ }) })
+    .first();
+  await expect(finished.locator('> summary')).toContainText(
+    `Finished Runs (${snapshot.runs.length})`,
+  );
+  const runIds = await finished.locator('article .mono').allTextContents();
+  const renderedRuns = runIds.filter((text) => /^run-[0-9a-f]+$/.test(text));
+  const runsNewestFirst = newestFirst(snapshot.runs, (run) => run.started_at).map(
+    (run) => run.run_id,
+  );
+  expect(runsNewestFirst).not.toEqual(snapshot.runs.map((run) => run.run_id));
+  expect(renderedRuns.slice(0, runsNewestFirst.length)).toEqual(runsNewestFirst);
+});
+
 test('every view is keyboard reachable, and every status carries a word', async ({ page }) => {
   await generateAndOpen(page);
 
@@ -134,17 +231,46 @@ test('every view is keyboard reachable, and every status carries a word', async 
   const outline = await skip.evaluate((element) => getComputedStyle(element).outlineStyle);
   expect(outline).not.toBe('none');
 
-  // Every view is reachable by keyboard from the navigation.
+  // Every view is reachable by keyboard from the navigation, and the navigation
+  // itself stays on screen while the page scrolls (the owner's first ask of
+  // 2026-08-02, ADR-0056 D-E). A sticky element with no offset never sticks, so
+  // both halves are read, and the views carry the scroll offset that clears it.
+  const nav = page.getByRole('navigation', { name: 'Views' });
+  const sticky = await nav.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return { position: style.position, top: style.top };
+  });
+  expect(sticky.position).toBe('sticky');
+  expect(sticky.top).not.toBe('auto');
   for (const name of ['Cases', 'Runs', 'Signals', 'Project']) {
-    const link = page.getByRole('navigation', { name: 'Views' }).getByRole('link', { name });
+    const link = nav.getByRole('link', { name });
     await link.focus();
     await expect(link).toBeFocused();
     await link.press('Enter');
     await expect(page.getByRole('region', { name })).toBeInViewport();
+    // The heading a person jumped to is not hidden under the navigation that
+    // took them there.
+    const clear = await page
+      .getByRole('region', { name })
+      .locator('h2')
+      .evaluate(
+        (heading, navTop) => heading.getBoundingClientRect().top >= navTop,
+        (await nav.boundingBox())?.height ?? 0,
+      );
+    expect(clear, `the ${name} heading landed under the sticky navigation`).toBe(true);
   }
-  await capture(page, '02-studio-runs.png', {
-    of: page.getByRole('region', { name: 'Runs' }).locator('article').first(),
-  });
+
+  // The record is offered whole: the finished Runs the default view holds back
+  // are one keystroke away, and the article inside is a real Run.
+  const finished = page
+    .getByRole('region', { name: 'Runs' })
+    .locator('details')
+    .filter({ has: page.locator('summary', { hasText: /finished/i }) })
+    .first();
+  await finished.locator('> summary').focus();
+  await finished.locator('> summary').press('Enter');
+  await expect(finished).toHaveAttribute('open', '');
+  await capture(page, '02-studio-runs.png', { of: finished.locator('article').first() });
 
   // Rule 10: no state is distinguished by colour alone. Every chip on the page
   // carries a word — including the ones inside a closed disclosure, which is

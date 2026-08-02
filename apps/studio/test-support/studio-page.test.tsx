@@ -26,6 +26,7 @@ import {
   resumedRunSnapshot,
   signalEnvelopeAwaitingSnapshot,
   snapshotWithLedgerCounts,
+  twoLifecyclesSnapshot,
   unconfirmedPublishSnapshot,
 } from './runtime-snapshots';
 
@@ -775,3 +776,126 @@ describe('increment 33 — the Signal-recording control, under rules 13 and 14',
     expect(findForbiddenClaims(text())).toEqual([]);
   });
 });
+
+/**
+ * **The owner's ask of 2026-08-02**, judged behaviourally rather than as a
+ * source-level reading (ADR-0056 D-E, D-F).
+ *
+ * The consumer suite that decided the delegated Case read what the source
+ * declares — a stylesheet rule, a pair of derived groups, a comparator's
+ * operands — and said so in each of its own names. These assertions read what
+ * the page renders, which is the different instrument the design promised, and
+ * they run after the candidate was adopted.
+ *
+ * The snapshot is the runtime's own: two Cases in two lifecycles, two Signals,
+ * one Run. Nothing here is hand-authored, and the binding rule of ADR-0031 D-M
+ * is unchanged.
+ */
+describe('the ask of 2026-08-02 — completed objects are held back, and the record reads newest first', () => {
+  it('renders the open Case in the view and the completed one behind a disclosure', async () => {
+    const snapshot = await twoLifecyclesSnapshot();
+    const { view } = renderPage(snapshot);
+    const cases = view.container.querySelector('#cases') as HTMLElement;
+
+    const completed = snapshot.cases.filter((entry) => entry.lifecycle === 'completed');
+    const open = snapshot.cases.filter((entry) => entry.lifecycle !== 'completed');
+    expect(completed).toHaveLength(1);
+    expect(open).toHaveLength(1);
+
+    // The open Case is rendered outside every disclosure; the completed one is
+    // inside one. "Held back" is a fact about where it is in the document, not
+    // about a word.
+    const heading = (title: string) =>
+      [...cases.querySelectorAll('h3')].find((node) => node.textContent === title);
+    const openHeading = heading(open[0]!.title);
+    const completedHeading = heading(completed[0]!.title);
+    expect(openHeading).toBeDefined();
+    expect(completedHeading).toBeDefined();
+    expect(openHeading!.closest('details')).toBeNull();
+    expect(completedHeading!.closest('details')).not.toBeNull();
+  });
+
+  it('says how many it is holding back, and offers the whole record from the same place', async () => {
+    const snapshot = await twoLifecyclesSnapshot();
+    const { view } = renderPage(snapshot);
+    const cases = view.container.querySelector('#cases') as HTMLElement;
+
+    const completed = snapshot.cases.filter((entry) => entry.lifecycle === 'completed');
+    const summary = [...cases.querySelectorAll('details > summary')].find((node) =>
+      /completed/i.test(node.textContent ?? ''),
+    );
+    expect(
+      summary,
+      'the Cases view holds completed Cases back with no summary naming them',
+    ).toBeDefined();
+    // The count is stated, so a reader knows what is not on the screen.
+    expect(summary!.textContent).toContain(String(completed.length));
+    // And the whole record is offered from that same control: the held-back
+    // Case is in the document, one keystroke away, never dropped.
+    const details = summary!.closest('details') as HTMLDetailsElement;
+    expect(details.textContent).toContain(completed[0]!.title);
+  });
+
+  it('holds finished Runs back the same way, and names how many', async () => {
+    const snapshot = await twoLifecyclesSnapshot();
+    const { view } = renderPage(snapshot);
+    const runs = view.container.querySelector('#runs') as HTMLElement;
+    expect(snapshot.runs.length).toBeGreaterThan(0);
+
+    const summary = [...runs.querySelectorAll('details > summary')].find((node) =>
+      /finished/i.test(node.textContent ?? ''),
+    );
+    expect(
+      summary,
+      'the Runs view holds finished Runs back with no summary naming them',
+    ).toBeDefined();
+    expect(summary!.textContent).toContain(String(snapshot.runs.length));
+    expect(summary!.closest('details')!.textContent).toContain(snapshot.runs[0]!.run_id);
+  });
+
+  it('renders Cases newest first, by the time each was opened', async () => {
+    const snapshot = await twoLifecyclesSnapshot();
+    const { view } = renderPage(snapshot);
+    const cases = view.container.querySelector('#cases') as HTMLElement;
+    const rendered = renderedOrder(
+      cases,
+      snapshot.cases.map((entry) => entry.title),
+    );
+    const newestFirst = [...snapshot.cases]
+      .sort((left, right) => right.created_at.localeCompare(left.created_at))
+      .map((entry) => entry.title);
+    expect(rendered).toEqual(newestFirst);
+    // The record itself composed them oldest-first, so the assertion above is
+    // deciding something rather than agreeing with the input.
+    expect(newestFirst).not.toEqual(snapshot.cases.map((entry) => entry.title));
+  });
+
+  it('renders Signals newest first, by the time each was recorded', async () => {
+    const snapshot = await twoLifecyclesSnapshot();
+    const { view } = renderPage(snapshot);
+    const signals = view.container.querySelector('#signals') as HTMLElement;
+    const rendered = renderedOrder(
+      signals,
+      snapshot.signals.map((signal) => signal.summary),
+    );
+    const newestFirst = [...snapshot.signals]
+      .sort((left, right) => right.received_at.localeCompare(left.received_at))
+      .map((signal) => signal.summary);
+    expect(rendered).toEqual(newestFirst);
+    expect(newestFirst).not.toEqual(snapshot.signals.map((signal) => signal.summary));
+  });
+
+  it('makes none of rule 11’s forbidden claims over the split rendering', async () => {
+    const snapshot = await twoLifecyclesSnapshot();
+    expect(findForbiddenClaims(renderPage(snapshot).text())).toEqual([]);
+    expect(findForbiddenClaims(renderPage(snapshot, SERVED).text())).toEqual([]);
+  });
+});
+
+/** The order a view's own `h3` headings put a known set of titles in. */
+function renderedOrder(view: HTMLElement, titles: readonly string[]): string[] {
+  const wanted = new Set(titles);
+  return [...view.querySelectorAll('h3')]
+    .map((node) => node.textContent ?? '')
+    .filter((text) => wanted.has(text));
+}

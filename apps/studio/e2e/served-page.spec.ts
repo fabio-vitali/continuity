@@ -210,6 +210,19 @@ test('a person records the Decision that accepts a Case, from a browser', async 
   // No control remains: the record no longer proposes the act.
   expect(await page.locator('form').count()).toBe(0);
 
+  // The navigation survives the Post/Redirect/Get: every view still has its
+  // anchor, and every anchor still resolves to the region it names (the owner's
+  // ask of 2026-08-02, ADR-0056 D-E — a link that worked before the post must
+  // still work after it). The fragment itself is never sent to a server and is
+  // not preserved by the redirect; what must survive is the link.
+  const nav = page.getByRole('navigation', { name: 'Views' });
+  for (const name of ['Cases', 'Runs', 'Signals', 'Project']) {
+    const link = nav.getByRole('link', { name });
+    await link.focus();
+    await link.press('Enter');
+    await expect(page.getByRole('region', { name })).toBeInViewport();
+  }
+
   // The grant that was never asked for, and could not have been.
   expect(after).not.toContain(['publish', 'github'].join(':'));
 
