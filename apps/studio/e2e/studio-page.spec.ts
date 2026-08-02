@@ -157,10 +157,8 @@ test('completed objects are held back, said in a sentence, and the record reads 
   const open = snapshot.cases.filter((entry) => entry.lifecycle !== 'completed');
   expect(completed.length).toBeGreaterThan(1);
   expect(open.length).toBeGreaterThan(1);
-  const newestFirst = <T extends { title?: string; summary?: string }>(
-    entries: readonly T[],
-    at: (entry: T) => string,
-  ) => [...entries].sort((left, right) => at(right).localeCompare(at(left)));
+  const newestFirst = <T>(entries: readonly T[], at: (entry: T) => string) =>
+    [...entries].sort((left, right) => at(right).localeCompare(at(left)));
   const titlesOf = (entries: readonly { title: string }[]) => entries.map((entry) => entry.title);
   expect(titlesOf(newestFirst(completed, (entry) => entry.created_at))).not.toEqual(
     titlesOf(completed),
