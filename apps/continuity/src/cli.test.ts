@@ -2273,6 +2273,113 @@ describe('the front door refuses before it reads', () => {
 });
 
 /**
+ * The resident form (ADR-0057 D-A): `--every <seconds>` fires the same poll in
+ * the foreground once per interval, each firing printing its own outcome under
+ * the same exit contract, until the person stops the process. The loop's
+ * mechanics are proven here without a tracker — every firing below refuses
+ * before a request is built, which is exactly the honest case the loop must
+ * survive without a counter or an escalation. The path that reads a real
+ * loopback tracker across firings is the consumer chain's (scenario g).
+ */
+describe('poll --every: the resident process, foreground only', () => {
+  /** No credential in this process's environment, whatever the machine carries. */
+  const noCredential = {
+    env: { ...process.env, CONTINUITY_GITHUB_TOKEN: '', GITHUB_TOKEN: '' },
+  };
+
+  /**
+   * A resident run the test stops after `waits` intervals have been waited
+   * out. The interrupt resolves inside the wait, exactly where a person's
+   * Ctrl-C lands while the process sleeps.
+   */
+  function stopAfter(waits: number): Partial<CliDependencies> {
+    let release!: () => void;
+    const interrupted = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let waited = 0;
+    return {
+      awaitInterrupt: () => interrupted,
+      waitBetweenFirings: async (_ms: number, until: Promise<void>) => {
+        waited += 1;
+        if (waited >= waits) {
+          release();
+          await until;
+        }
+      },
+    };
+  }
+
+  it('names the flag in the help text, with the floor and the foreground promise', async () => {
+    await cli(['--help']);
+    expect(stdout()).toContain('--every <seconds>');
+    expect(stdout()).toContain('at least 5 seconds');
+    expect(stdout()).toContain('FOREGROUND');
+  });
+
+  it('refuses an interval that is not a whole number of seconds', async () => {
+    const code = await cli(['poll', 'octo/tiny-orders', '--every', 'soon'], noCredential);
+    expect(code).toBe(2);
+    expect(stderr()).toContain('--every');
+    expect(stderr()).toContain('whole number of seconds');
+  });
+
+  it('refuses an interval below the floor, naming it', async () => {
+    const code = await cli(['poll', 'octo/tiny-orders', '--every', '4'], noCredential);
+    expect(code).toBe(2);
+    expect(stderr()).toContain('at least 5');
+  });
+
+  it('refuses --format json beside it, because they are two different acts', async () => {
+    const code = await cli(
+      ['poll', 'octo/tiny-orders', '--every', '5', '--format', 'json'],
+      noCredential,
+    );
+    expect(code).toBe(2);
+    expect(stderr()).toContain('--format json');
+    expect(stderr()).toContain('--every');
+  });
+
+  it('fires per interval, prints each outcome, survives a failing firing, and exits 0 when stopped', async () => {
+    await cli(['init', '--accept', '--reason', 'reviewed-and-accepted']);
+    const code = await cli(['poll', 'octo/tiny-orders', '--every', '5'], {
+      ...noCredential,
+      ...stopAfter(2),
+    });
+    expect(code).toBe(0);
+    // Two firings, each refusing exactly as a single poll would. The loop does
+    // not stop on a failing firing, and there is no counter and no escalation:
+    // the next fires on schedule.
+    expect((stderr().match(/CONTINUITY_GITHUB_TOKEN/g) ?? []).length).toBeGreaterThanOrEqual(2);
+    // Each firing's closing line names the code the same poll would have
+    // exited with alone — the same exit contract, read off a line instead.
+    expect(stdout()).toContain('firing 1 ended with exit code 2');
+    expect(stdout()).toContain('firing 2 ended with exit code 2');
+    // Stopping is the person's, and the closing line says what a stopped
+    // schedule leaves behind: nothing.
+    expect(stdout()).toContain('Stopped after 2 firings');
+    expect(stdout()).toContain('Nothing is scheduled anywhere');
+    // The failing firings recorded nothing.
+    const ledger = await readFile(join(root, '.continuity', 'ledger', 'events.jsonl'), 'utf8');
+    expect(ledgerEvents(ledger).some((event) => String(event.type).startsWith('signal'))).toBe(
+      false,
+    );
+  });
+
+  it('the banner states the interval and that nothing detaches or is installed', async () => {
+    await cli(['init', '--accept', '--reason', 'reviewed-and-accepted']);
+    const code = await cli(['poll', 'octo/tiny-orders', '--every', '300'], {
+      ...noCredential,
+      ...stopAfter(1),
+    });
+    expect(code).toBe(0);
+    expect(stdout()).toContain('every 300 s');
+    expect(stdout()).toContain('Nothing detaches, nothing is installed');
+    expect(stdout()).toContain('Stopped after 1 firing.');
+  });
+});
+
+/**
  * The grant, through the public surface (ADR-0029 D-B). It is a second entry in
  * the Decision's existing `scope`, it names a container resolved from the
  * repository's own remote, and it enters only when a human types the flag.

@@ -103,6 +103,10 @@ anywhere.
 first Run-start-from-page checkpoint begins, so the trigger's observation
 precedes the admission in the record and in the history.
 
+**Fired and recorded 2026-08-02**, in the commit that landed the resident
+process: this section, the spec's entry 11 row, and the status index carry the
+state from that one commit, and no trigger's wording moved anywhere.
+
 **The publish grant's trigger is separate and stays unfired:** _"entry 11's
 authentication story gaining a factor the OS user boundary does not already
 provide."_ The endpoint set still has no parameter that could grant one, and
