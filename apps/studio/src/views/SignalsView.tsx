@@ -40,6 +40,12 @@ export function SignalsView({
   actorNote: string;
   surface: StudioSurface;
 }) {
+  /**
+   * Newest first (the owner's third ask, 2026-08-02): a rendering order over
+   * the `received_at` every Signal already carries, nothing re-derived.
+   */
+  const sortedSignals = signals.toSorted((a, b) => b.received_at.localeCompare(a.received_at));
+
   return (
     <section className="view" id="signals" aria-labelledby="signals-heading">
       <header className="view__head">
@@ -50,10 +56,10 @@ export function SignalsView({
         </p>
       </header>
 
-      {signals.length === 0 ? (
+      {sortedSignals.length === 0 ? (
         <Empty>No Signal has been recorded in this project yet.</Empty>
       ) : (
-        signals.map((signal) => (
+        sortedSignals.map((signal) => (
           <Panel key={signal.signal_id} as="article">
             <div className="panel__head">
               <h3>{signal.summary}</h3>

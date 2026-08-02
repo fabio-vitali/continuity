@@ -36,6 +36,233 @@ import {
  * sentence whole (rule 8).
  */
 export function RunsView({ runs, actorNote }: { runs: readonly StudioRun[]; actorNote: string }) {
+  /**
+   * Newest first (the owner's third ask, 2026-08-02): a rendering order over
+   * the `started_at` every Run already carries, nothing re-derived.
+   */
+  const sortedRuns = runs.toSorted((a, b) => b.started_at.localeCompare(a.started_at));
+
+  /**
+   * The owner's second ask, 2026-08-02: finished Runs sit among the active
+   * ones and take the attention away from them. `execution` is `pending`
+   * while a Run is still under way; once it ends — succeeded, failed or
+   * interrupted — it is finished and held back behind a disclosure that says
+   * how many and still offers it whole.
+   */
+  const activeRuns = sortedRuns.filter((run) => run.execution === 'pending');
+  const finishedRuns = sortedRuns.filter((run) => run.execution !== 'pending');
+
+  const renderRun = (run: StudioRun) => (
+    <Panel key={run.run_id} as="article">
+      <div className="panel__head">
+        <h3>
+          {run.case_title} <span className="mono">· attempt {run.attempt}</span>
+        </h3>
+        <span className="chips">
+          <StateChip label="execution" value={run.execution} tone={executionTone(run.execution)} />
+          <StateChip
+            label="verification"
+            value={run.verification}
+            tone={verificationTone(run.verification)}
+          />
+          <Register of="recorded" />
+        </span>
+      </div>
+      <Note tight>
+        Two facts, and they stay two: whether the attempt ran, and whether the Checks a person
+        declared passed. Neither implies the other.
+      </Note>
+
+      {run.resumes_run_id ? (
+        <Panel nested as="div">
+          <span className="chips">
+            <Chip tone="violet">continues an interrupted Run</Chip>
+            <Register of="recorded" />
+          </span>
+          <KeyValues>
+            <KeyValue label="Continues" mono>
+              {run.resumes_run_id}
+            </KeyValue>
+          </KeyValues>
+          <Note>
+            This is a <strong>new</strong> Run, with its own id, its own attempt number and
+            its own record. The Run it continues stays in the ledger exactly as it is, still
+            recorded interrupted; nothing here reopened it.
+          </Note>
+          <Note tight>
+            It carried the recorded answers marked below and nothing else. Every command was
+            re-run and every Check was re-evaluated: no verification is ever carried across a
+            continuation, so what the Checks say here, this Run saw itself.
+          </Note>
+        </Panel>
+      ) : null}
+
+      <KeyValues>
+        <KeyValue label="Run" mono>
+          {run.run_id}
+        </KeyValue>
+        <KeyValue label="Case" mono>
+          {run.case_id}
+        </KeyValue>
+        <KeyValue label="Procedure" mono>
+          {run.procedure.id}@{run.procedure.version}
+        </KeyValue>
+        <KeyValue label="Started">{when(run.started_at)}</KeyValue>
+        <KeyValue label="Capture policy">{run.capture_policy}</KeyValue>
+        <KeyValue label="Trace" mono>
+          {run.trace_id}
+        </KeyValue>
+      </KeyValues>
+
+      {run.source_revision ? (
+        <Panel nested as="div">
+          <span className="chips">
+            <Chip>source revision</Chip>
+            <Register of="recorded" />
+          </span>
+          <KeyValues>
+            <KeyValue label="Ran against" mono>
+              {run.source_revision.untracked
+                ? 'not a git repository'
+                : shortRevision(run.source_revision.head ?? '')}
+            </KeyValue>
+            <KeyValue label="Working tree">
+              {run.source_revision.dirty === null
+                ? '—'
+                : run.source_revision.dirty
+                  ? 'differed from the revision when the Run started'
+                  : 'matched the revision when the Run started'}
+            </KeyValue>
+          </KeyValues>
+          <Note>{run.source_revision.note}</Note>
+        </Panel>
+      ) : null}
+
+      <Panel nested as="div">
+        <span className="chips">
+          <Chip>the Decision this Run acted under</Chip>
+          <Register of="recorded" />
+        </span>
+        <KeyValues>
+          <KeyValue label="Decision" mono>
+            {run.decision.decision_id}
+          </KeyValue>
+          <KeyValue label="Reason">{run.decision.reason_code}</KeyValue>
+          <KeyValue label="Scope">{run.decision.scope.join(', ') || '—'}</KeyValue>
+          <KeyValue label="Summary">{run.decision.summary}</KeyValue>
+          <KeyValue label="Actor">{run.decision.actor}</KeyValue>
+          <KeyValue label="Decided">{when(run.decision.decided_at)}</KeyValue>
+        </KeyValues>
+        <Note>{actorNote}</Note>
+      </Panel>
+
+      <Disclosure summary={`Steps (${run.steps.length})`}>
+        {run.steps.map((step) => (
+          <StepPanel key={step.step_id} step={step} />
+        ))}
+      </Disclosure>
+
+      <Disclosure summary={`Checks (${run.checks.length}) and the Proof each one read`}>
+        {run.checks.length === 0 ? (
+          <Empty>This Run recorded no Check result, so nothing was verified by it.</Empty>
+        ) : (
+          <table>
+            <caption>
+              A Check result is the only thing on this page that says “verified”, and it says
+              it about the assertion it evaluated — never about a Case, a Run, or a change.
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Check</th>
+                <th scope="col">Result</th>
+                <th scope="col">Conditions</th>
+                <th scope="col">Proof</th>
+                <th scope="col">Reason</th>
+              </tr>
+            </thead>
+            <tbody>
+              {run.checks.map((check) => (
+                <tr key={check.result_id}>
+                  <td>
+                    <span className="mono">
+                      {check.check_id}@{check.version}
+                    </span>
+                    <br />
+                    {check.name}
+                  </td>
+                  <td>
+                    <StateChip label="check" value={check.status} tone={checkTone(check.status)} />
+                  </td>
+                  <td className="mono">{check.completion_condition_ids.join(', ')}</td>
+                  <td>
+                    {check.proof.length === 0
+                      ? '—'
+                      : check.proof.map((proof) => (
+                          <div key={proof.id} className="mono">
+                            {shortDigest(proof.digest)} · {proof.availability}
+                            {proof.truncated ? ' · truncated' : ''}
+                          </div>
+                        ))}
+                  </td>
+                  <td className="mono">{check.reason_code}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Disclosure>
+
+      {run.failures.length > 0 ? (
+        <Panel nested as="div">
+          <span className="chips">
+            <Chip tone="critical">typed failures</Chip>
+            <Register of="recorded" />
+          </span>
+          <ul>
+            {run.failures.map((failure, index) => (
+              <li key={`${failure.code}-${index}`}>
+                <span className="mono">{failure.code}</span> — {failure.message}
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      ) : null}
+
+      <Disclosure summary={`Timeline (${run.timeline.length} recorded events)`}>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">At</th>
+              <th scope="col">Transition</th>
+              <th scope="col">Detail</th>
+            </tr>
+          </thead>
+          <tbody>
+            {run.timeline.map((entry) => (
+              <tr key={entry.event_id}>
+                <td className="mono">{when(entry.at)}</td>
+                <td>
+                  {entry.title}
+                  <br />
+                  <span className="mono">{entry.kind}</span>
+                </td>
+                <td>{entry.detail}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Disclosure>
+
+      <Note>
+        Required truth: {run.diagnostics.required_truth_record_count} records. Redactions
+        applied while rendering: {run.diagnostics.redaction_count}. Presentation never changes
+        what was recorded.
+      </Note>
+
+      {run.next_command ? <CommandLine next={run.next_command} /> : null}
+    </Panel>
+  );
+
   return (
     <section className="view" id="runs" aria-labelledby="runs-heading">
       <header className="view__head">
@@ -49,224 +276,23 @@ export function RunsView({ runs, actorNote }: { runs: readonly StudioRun[]; acto
       {runs.length === 0 ? (
         <Empty>No Run has been started in this project yet.</Empty>
       ) : (
-        runs.map((run) => (
-          <Panel key={run.run_id} as="article">
-            <div className="panel__head">
-              <h3>
-                {run.case_title} <span className="mono">· attempt {run.attempt}</span>
-              </h3>
-              <span className="chips">
-                <StateChip
-                  label="execution"
-                  value={run.execution}
-                  tone={executionTone(run.execution)}
-                />
-                <StateChip
-                  label="verification"
-                  value={run.verification}
-                  tone={verificationTone(run.verification)}
-                />
-                <Register of="recorded" />
-              </span>
-            </div>
-            <Note tight>
-              Two facts, and they stay two: whether the attempt ran, and whether the Checks a person
-              declared passed. Neither implies the other.
-            </Note>
+        <>
+          {activeRuns.length === 0 ? (
+            <Empty>No Run is active right now; every Run in the record has finished, below.</Empty>
+          ) : (
+            activeRuns.map(renderRun)
+          )}
 
-            {run.resumes_run_id ? (
-              <Panel nested as="div">
-                <span className="chips">
-                  <Chip tone="violet">continues an interrupted Run</Chip>
-                  <Register of="recorded" />
-                </span>
-                <KeyValues>
-                  <KeyValue label="Continues" mono>
-                    {run.resumes_run_id}
-                  </KeyValue>
-                </KeyValues>
-                <Note>
-                  This is a <strong>new</strong> Run, with its own id, its own attempt number and
-                  its own record. The Run it continues stays in the ledger exactly as it is, still
-                  recorded interrupted; nothing here reopened it.
-                </Note>
-                <Note tight>
-                  It carried the recorded answers marked below and nothing else. Every command was
-                  re-run and every Check was re-evaluated: no verification is ever carried across a
-                  continuation, so what the Checks say here, this Run saw itself.
-                </Note>
-              </Panel>
-            ) : null}
-
-            <KeyValues>
-              <KeyValue label="Run" mono>
-                {run.run_id}
-              </KeyValue>
-              <KeyValue label="Case" mono>
-                {run.case_id}
-              </KeyValue>
-              <KeyValue label="Procedure" mono>
-                {run.procedure.id}@{run.procedure.version}
-              </KeyValue>
-              <KeyValue label="Started">{when(run.started_at)}</KeyValue>
-              <KeyValue label="Capture policy">{run.capture_policy}</KeyValue>
-              <KeyValue label="Trace" mono>
-                {run.trace_id}
-              </KeyValue>
-            </KeyValues>
-
-            {run.source_revision ? (
-              <Panel nested as="div">
-                <span className="chips">
-                  <Chip>source revision</Chip>
-                  <Register of="recorded" />
-                </span>
-                <KeyValues>
-                  <KeyValue label="Ran against" mono>
-                    {run.source_revision.untracked
-                      ? 'not a git repository'
-                      : shortRevision(run.source_revision.head ?? '')}
-                  </KeyValue>
-                  <KeyValue label="Working tree">
-                    {run.source_revision.dirty === null
-                      ? '—'
-                      : run.source_revision.dirty
-                        ? 'differed from the revision when the Run started'
-                        : 'matched the revision when the Run started'}
-                  </KeyValue>
-                </KeyValues>
-                <Note>{run.source_revision.note}</Note>
-              </Panel>
-            ) : null}
-
-            <Panel nested as="div">
-              <span className="chips">
-                <Chip>the Decision this Run acted under</Chip>
-                <Register of="recorded" />
-              </span>
-              <KeyValues>
-                <KeyValue label="Decision" mono>
-                  {run.decision.decision_id}
-                </KeyValue>
-                <KeyValue label="Reason">{run.decision.reason_code}</KeyValue>
-                <KeyValue label="Scope">{run.decision.scope.join(', ') || '—'}</KeyValue>
-                <KeyValue label="Summary">{run.decision.summary}</KeyValue>
-                <KeyValue label="Actor">{run.decision.actor}</KeyValue>
-                <KeyValue label="Decided">{when(run.decision.decided_at)}</KeyValue>
-              </KeyValues>
-              <Note>{actorNote}</Note>
-            </Panel>
-
-            <Disclosure summary={`Steps (${run.steps.length})`}>
-              {run.steps.map((step) => (
-                <StepPanel key={step.step_id} step={step} />
-              ))}
-            </Disclosure>
-
-            <Disclosure summary={`Checks (${run.checks.length}) and the Proof each one read`}>
-              {run.checks.length === 0 ? (
-                <Empty>This Run recorded no Check result, so nothing was verified by it.</Empty>
-              ) : (
-                <table>
-                  <caption>
-                    A Check result is the only thing on this page that says “verified”, and it says
-                    it about the assertion it evaluated — never about a Case, a Run, or a change.
-                  </caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">Check</th>
-                      <th scope="col">Result</th>
-                      <th scope="col">Conditions</th>
-                      <th scope="col">Proof</th>
-                      <th scope="col">Reason</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {run.checks.map((check) => (
-                      <tr key={check.result_id}>
-                        <td>
-                          <span className="mono">
-                            {check.check_id}@{check.version}
-                          </span>
-                          <br />
-                          {check.name}
-                        </td>
-                        <td>
-                          <StateChip
-                            label="check"
-                            value={check.status}
-                            tone={checkTone(check.status)}
-                          />
-                        </td>
-                        <td className="mono">{check.completion_condition_ids.join(', ')}</td>
-                        <td>
-                          {check.proof.length === 0
-                            ? '—'
-                            : check.proof.map((proof) => (
-                                <div key={proof.id} className="mono">
-                                  {shortDigest(proof.digest)} · {proof.availability}
-                                  {proof.truncated ? ' · truncated' : ''}
-                                </div>
-                              ))}
-                        </td>
-                        <td className="mono">{check.reason_code}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </Disclosure>
-
-            {run.failures.length > 0 ? (
-              <Panel nested as="div">
-                <span className="chips">
-                  <Chip tone="critical">typed failures</Chip>
-                  <Register of="recorded" />
-                </span>
-                <ul>
-                  {run.failures.map((failure, index) => (
-                    <li key={`${failure.code}-${index}`}>
-                      <span className="mono">{failure.code}</span> — {failure.message}
-                    </li>
-                  ))}
-                </ul>
-              </Panel>
-            ) : null}
-
-            <Disclosure summary={`Timeline (${run.timeline.length} recorded events)`}>
-              <table>
-                <thead>
-                  <tr>
-                    <th scope="col">At</th>
-                    <th scope="col">Transition</th>
-                    <th scope="col">Detail</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {run.timeline.map((entry) => (
-                    <tr key={entry.event_id}>
-                      <td className="mono">{when(entry.at)}</td>
-                      <td>
-                        {entry.title}
-                        <br />
-                        <span className="mono">{entry.kind}</span>
-                      </td>
-                      <td>{entry.detail}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </Disclosure>
-
-            <Note>
-              Required truth: {run.diagnostics.required_truth_record_count} records. Redactions
-              applied while rendering: {run.diagnostics.redaction_count}. Presentation never changes
-              what was recorded.
-            </Note>
-
-            {run.next_command ? <CommandLine next={run.next_command} /> : null}
-          </Panel>
-        ))
+          <Disclosure
+            summary={`Finished Runs (${finishedRuns.length}), held back from the ones still active`}
+          >
+            {finishedRuns.length === 0 ? (
+              <Empty>No Run has finished yet.</Empty>
+            ) : (
+              finishedRuns.map(renderRun)
+            )}
+          </Disclosure>
+        </>
       )}
     </section>
   );

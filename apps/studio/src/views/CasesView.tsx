@@ -67,6 +67,169 @@ export function CasesView({
     entry.next_command !== null &&
     entry.next_command.complete &&
     entry.next_command.act === 'case-acceptance';
+
+  /**
+   * Newest first (the owner's third ask, 2026-08-02): a rendering order over
+   * the `created_at` every Case already carries, nothing re-derived.
+   */
+  const sortedCases = cases.toSorted((a, b) => b.created_at.localeCompare(a.created_at));
+
+  /**
+   * The owner's second ask, 2026-08-02: completed Cases sit among the open
+   * ones and take the attention away from them. Split into the two groups a
+   * default rendering needs, and hold the completed one back behind a
+   * disclosure that says how many and still offers it whole.
+   */
+  const openCases = sortedCases.filter((entry) => entry.lifecycle !== 'completed');
+  const completedCases = sortedCases.filter((entry) => entry.lifecycle === 'completed');
+
+  const renderCase = (entry: StudioCase) => (
+    <Panel key={entry.case_id} as="article">
+      <div className="panel__head">
+        <h3>{entry.title}</h3>
+        <span className="chips">
+          <StateChip label="acceptance" value={entry.acceptance} />
+          <StateChip label="lifecycle" value={entry.lifecycle} tone={lifecycleTone(entry.lifecycle)} />
+          <Register of="recorded" />
+        </span>
+      </div>
+
+      <KeyValues>
+        <KeyValue label="Case" mono>
+          {entry.case_id}
+        </KeyValue>
+        <KeyValue label="Accepted outcome">{entry.intended_outcome}</KeyValue>
+        <KeyValue label="Opened">
+          {when(entry.created_at)} by {entry.created_by}
+        </KeyValue>
+        <KeyValue label="From Signals" mono>
+          {entry.signal_ids.join(', ') || '—'}
+        </KeyValue>
+        <KeyValue label="Runs" mono>
+          {entry.run_ids.join(', ') || 'none'}
+        </KeyValue>
+      </KeyValues>
+
+      {entry.attention ? (
+        <Panel nested as="div">
+          <span className="chips">
+            <Chip tone="warning">needs your judgment</Chip>
+            <Register of="derived" />
+          </span>
+          <Note tight>
+            {entry.attention.summary} It comes from Run{' '}
+            <span className="mono">{entry.attention.run_id}</span>, recorded{' '}
+            {when(entry.attention.at)}, reason{' '}
+            <span className="mono">{entry.attention.reason_code}</span>. This is a reason, not
+            a Case state: the Case above is {entry.lifecycle}.
+          </Note>
+        </Panel>
+      ) : null}
+
+      <Disclosure
+        summary={`Completion conditions (${entry.completion_conditions.length}) and the Checks that decide each`}
+        open={offersControl(entry)}
+      >
+        <table>
+          <caption>
+            What a person typed when they opened this Case, and the Check declared for each
+            part.
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Condition</th>
+              <th scope="col">Statement</th>
+              <th scope="col">Decided by</th>
+            </tr>
+          </thead>
+          <tbody>
+            {entry.completion_conditions.map((condition) => (
+              <tr key={condition.id}>
+                <td className="mono">{condition.id}</td>
+                <td>{condition.statement}</td>
+                <td className="mono">{condition.check_ids.join(', ')}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {entry.completion ? (
+          <Note>
+            Completed {when(entry.completion.at)}. Verified by Check results{' '}
+            <span className="mono">{entry.completion.verified_by.join(', ')}</span>.
+          </Note>
+        ) : null}
+      </Disclosure>
+
+      <Disclosure summary={`Decisions (${entry.decision_ids.length})`}>
+        <p className="note note--tight">
+          Recorded Decision ids: <span className="mono">{entry.decision_ids.join(', ')}</span>
+          . A Decision is shown in full below when a Run of this Case cited it — the run
+          explanation is what carries it.
+        </p>
+        {entry.decisions.length === 0 ? (
+          <Empty>No Run of this Case has cited a Decision yet.</Empty>
+        ) : (
+          entry.decisions.map((decision) => (
+            <Panel key={decision.decision_id} nested as="div">
+              <KeyValues>
+                <KeyValue label="Decision" mono>
+                  {decision.decision_id}
+                </KeyValue>
+                <KeyValue label="Kind">{decision.kind}</KeyValue>
+                <KeyValue label="Status">{decision.status}</KeyValue>
+                <KeyValue label="Reason">{decision.reason_code}</KeyValue>
+                <KeyValue label="Scope">{decision.scope.join(', ') || '—'}</KeyValue>
+                <KeyValue label="Summary">{decision.summary}</KeyValue>
+                <KeyValue label="Actor">{decision.actor}</KeyValue>
+                <KeyValue label="Decided">{when(decision.decided_at)}</KeyValue>
+              </KeyValues>
+              <Note>{actorNote}</Note>
+            </Panel>
+          ))
+        )}
+      </Disclosure>
+
+      {entry.publish_grant ? (
+        <Panel nested as="div">
+          <span className="chips">
+            <StateChip
+              label="publish grant"
+              value={entry.publish_grant.standing}
+              tone={entry.publish_grant.standing === 'standing' ? 'violet' : 'neutral'}
+            />
+            <Register of="derived" />
+          </span>
+          <KeyValues>
+            <KeyValue label="Granted by" mono>
+              {entry.publish_grant.decision_id}
+            </KeyValue>
+            <KeyValue label="Scope entry" mono>
+              {entry.publish_grant.scope_entry}
+            </KeyValue>
+            <KeyValue label="Permits">{entry.publish_grant.permits}</KeyValue>
+            <KeyValue label="Spent by" mono>
+              {entry.publish_grant.spent_by_run_id ?? 'no Run has used it'}
+            </KeyValue>
+          </KeyValues>
+          <Note>{entry.publish_grant.standing_detail}</Note>
+        </Panel>
+      ) : null}
+
+      {offersControl(entry) ? (
+        <DecisionForm
+          entry={entry}
+          reasons={reasons}
+          csrfToken={surface.csrf_token ?? ''}
+          actor={surface.actor}
+          actorNote={actorNote}
+          refusal={surface.refusal?.case_id === entry.case_id ? surface.refusal : undefined}
+        />
+      ) : entry.next_command ? (
+        <CommandLine next={entry.next_command} />
+      ) : null}
+    </Panel>
+  );
+
   return (
     <section className="view" id="cases" aria-labelledby="cases-heading">
       <header className="view__head">
@@ -80,156 +243,23 @@ export function CasesView({
       {cases.length === 0 ? (
         <Empty>No Case has been opened in this project yet.</Empty>
       ) : (
-        cases.map((entry) => (
-          <Panel key={entry.case_id} as="article">
-            <div className="panel__head">
-              <h3>{entry.title}</h3>
-              <span className="chips">
-                <StateChip label="acceptance" value={entry.acceptance} />
-                <StateChip
-                  label="lifecycle"
-                  value={entry.lifecycle}
-                  tone={lifecycleTone(entry.lifecycle)}
-                />
-                <Register of="recorded" />
-              </span>
-            </div>
+        <>
+          {openCases.length === 0 ? (
+            <Empty>No Case is open right now; every Case in the record is completed, below.</Empty>
+          ) : (
+            openCases.map(renderCase)
+          )}
 
-            <KeyValues>
-              <KeyValue label="Case" mono>
-                {entry.case_id}
-              </KeyValue>
-              <KeyValue label="Accepted outcome">{entry.intended_outcome}</KeyValue>
-              <KeyValue label="Opened">
-                {when(entry.created_at)} by {entry.created_by}
-              </KeyValue>
-              <KeyValue label="From Signals" mono>
-                {entry.signal_ids.join(', ') || '—'}
-              </KeyValue>
-              <KeyValue label="Runs" mono>
-                {entry.run_ids.join(', ') || 'none'}
-              </KeyValue>
-            </KeyValues>
-
-            {entry.attention ? (
-              <Panel nested as="div">
-                <span className="chips">
-                  <Chip tone="warning">needs your judgment</Chip>
-                  <Register of="derived" />
-                </span>
-                <Note tight>
-                  {entry.attention.summary} It comes from Run{' '}
-                  <span className="mono">{entry.attention.run_id}</span>, recorded{' '}
-                  {when(entry.attention.at)}, reason{' '}
-                  <span className="mono">{entry.attention.reason_code}</span>. This is a reason, not
-                  a Case state: the Case above is {entry.lifecycle}.
-                </Note>
-              </Panel>
-            ) : null}
-
-            <Disclosure
-              summary={`Completion conditions (${entry.completion_conditions.length}) and the Checks that decide each`}
-              open={offersControl(entry)}
-            >
-              <table>
-                <caption>
-                  What a person typed when they opened this Case, and the Check declared for each
-                  part.
-                </caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Condition</th>
-                    <th scope="col">Statement</th>
-                    <th scope="col">Decided by</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {entry.completion_conditions.map((condition) => (
-                    <tr key={condition.id}>
-                      <td className="mono">{condition.id}</td>
-                      <td>{condition.statement}</td>
-                      <td className="mono">{condition.check_ids.join(', ')}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {entry.completion ? (
-                <Note>
-                  Completed {when(entry.completion.at)}. Verified by Check results{' '}
-                  <span className="mono">{entry.completion.verified_by.join(', ')}</span>.
-                </Note>
-              ) : null}
-            </Disclosure>
-
-            <Disclosure summary={`Decisions (${entry.decision_ids.length})`}>
-              <p className="note note--tight">
-                Recorded Decision ids: <span className="mono">{entry.decision_ids.join(', ')}</span>
-                . A Decision is shown in full below when a Run of this Case cited it — the run
-                explanation is what carries it.
-              </p>
-              {entry.decisions.length === 0 ? (
-                <Empty>No Run of this Case has cited a Decision yet.</Empty>
-              ) : (
-                entry.decisions.map((decision) => (
-                  <Panel key={decision.decision_id} nested as="div">
-                    <KeyValues>
-                      <KeyValue label="Decision" mono>
-                        {decision.decision_id}
-                      </KeyValue>
-                      <KeyValue label="Kind">{decision.kind}</KeyValue>
-                      <KeyValue label="Status">{decision.status}</KeyValue>
-                      <KeyValue label="Reason">{decision.reason_code}</KeyValue>
-                      <KeyValue label="Scope">{decision.scope.join(', ') || '—'}</KeyValue>
-                      <KeyValue label="Summary">{decision.summary}</KeyValue>
-                      <KeyValue label="Actor">{decision.actor}</KeyValue>
-                      <KeyValue label="Decided">{when(decision.decided_at)}</KeyValue>
-                    </KeyValues>
-                    <Note>{actorNote}</Note>
-                  </Panel>
-                ))
-              )}
-            </Disclosure>
-
-            {entry.publish_grant ? (
-              <Panel nested as="div">
-                <span className="chips">
-                  <StateChip
-                    label="publish grant"
-                    value={entry.publish_grant.standing}
-                    tone={entry.publish_grant.standing === 'standing' ? 'violet' : 'neutral'}
-                  />
-                  <Register of="derived" />
-                </span>
-                <KeyValues>
-                  <KeyValue label="Granted by" mono>
-                    {entry.publish_grant.decision_id}
-                  </KeyValue>
-                  <KeyValue label="Scope entry" mono>
-                    {entry.publish_grant.scope_entry}
-                  </KeyValue>
-                  <KeyValue label="Permits">{entry.publish_grant.permits}</KeyValue>
-                  <KeyValue label="Spent by" mono>
-                    {entry.publish_grant.spent_by_run_id ?? 'no Run has used it'}
-                  </KeyValue>
-                </KeyValues>
-                <Note>{entry.publish_grant.standing_detail}</Note>
-              </Panel>
-            ) : null}
-
-            {offersControl(entry) ? (
-              <DecisionForm
-                entry={entry}
-                reasons={reasons}
-                csrfToken={surface.csrf_token ?? ''}
-                actor={surface.actor}
-                actorNote={actorNote}
-                refusal={surface.refusal?.case_id === entry.case_id ? surface.refusal : undefined}
-              />
-            ) : entry.next_command ? (
-              <CommandLine next={entry.next_command} />
-            ) : null}
-          </Panel>
-        ))
+          <Disclosure
+            summary={`Completed Cases (${completedCases.length}), held back from the ones still open`}
+          >
+            {completedCases.length === 0 ? (
+              <Empty>No Case is completed yet.</Empty>
+            ) : (
+              completedCases.map(renderCase)
+            )}
+          </Disclosure>
+        </>
       )}
 
       {proposals.cases.map((proposal) => (
