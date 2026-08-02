@@ -370,3 +370,34 @@ for this increment and all four held:
 
 The candidate is adopted into the increment branch and the eight lanes judge it;
 the published tree is untouched and nothing was re-pushed.
+
+**The other half landed the same day.** The owner added this repository to the
+publish token's repository-access list — the permissions needed no change — and
+the probe that had returned `403` returned `422`. Run `run-993689d8a218`,
+**attempt 2**, continued `run-1420329cba38` and opened **pull request #1 against
+`main`**. Every clause the continuation design promised held, and this is the
+first time any of them held outside a test:
+
+- **the interrupted Run stayed exactly as it was**, and the continuation is its
+  own Run with its own record (ADR-0034);
+- **one step was replayed and six were run here.** The delegation was
+  **restored from the durable candidate artifact** its record names, so the
+  worker's eight minutes were not paid twice — and every command was re-run and
+  every Check re-evaluated, so no verification was carried across: what attempt
+  2 says the Checks said, it saw itself (ADR-0046, ADR-0048);
+- **the candidate ref was inherited, not minted.** Attempt 2 published to
+  `refs/heads/continuity/candidate/run-1420329cba38` — the **origin Run's**
+  identity — and the `ls-remote` preflight found the ref already there, so one
+  human grant produced one branch across an interruption rather than two
+  (ADR-0048, and the rule build-order step 8 stated before it was built);
+- **the grant was not spent twice**, and the readout says so in the same words
+  it used the first time.
+
+The base-branch observation is unchanged and unchangeable by anything the
+product does: the provider still reported `4bdb739dc0ae` at `main`, and **398
+commits travel with the candidate that no Check judged**. Curing that is the
+owner's own act, and merging this pull request is it.
+
+`case-333322a11bc4` is therefore complete on the record: every declared Check
+passed with Proof, the three source-level readings and the scope Check among
+them.
