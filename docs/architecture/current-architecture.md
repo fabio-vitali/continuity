@@ -64,7 +64,7 @@ becomes the first.
 | State and evidence              | `packages/storage` (the ledger, the profile store, evidence, diagnostics, the lock)                                     |
 
 **No local HTTP/OpenAPI surface and no MCP surface exist**; the fifth row is a
-CLI, a written page, and a loopback server with three exact routes. **No SQLite
+CLI, a written page, and a loopback server with eight exact routes. **No SQLite
 projection exists**; the sixth row's read model is replay. When the package
 layout changes, a row here changes with it — that is this document's standing
 maintenance obligation, so the mapping costs no new rule.

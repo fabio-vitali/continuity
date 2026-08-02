@@ -676,20 +676,27 @@ with `--out` or `--format json`: those are different acts, and asking for two at
 error that says so.
 
 **The served page can record the Decision that accepts a Case, a Procedure, a Brief or a Profile
-you have read, and the opening of a Case from a committed proposal** — each the same act the
-corresponding CLI command performs, through the same application command. The floor did not move:
-you still name the target and still name why. What changed is the input device. The target is on
-the screen whole when you choose — a Case's conditions, a Procedure's steps, a Brief's text, a
-Profile proposal's facts and diff; the choice within the act (the reason code, or the Signal a
-Case answers) is made from the record's own offerings with none selected in advance; the control
-does not exist until you have chosen; and it names the write it performs — **"Record this
-Decision"**, or for Case opening, which records no Decision because opening is authorship,
-**"Open this Case"**. The record proposes, the page echoes, the server re-derives: an artefact
-already accepted, a proposal already opened, or committed bytes that no longer match what the
-page showed are refusals with the product's own sentence, and no request value is ever joined to
-a path.
+you have read, the opening of a Case from a committed proposal, and a committed Signal envelope
+under `.continuity/signals/` whose fingerprint the ledger has not captured** — each the same act
+the corresponding CLI command performs, through the same application command. The floor did not
+move: you still name the target and still name why. What changed is the input device. The target
+is on the screen whole when you choose — a Case's conditions, a Procedure's steps, a Brief's text,
+a Profile proposal's facts and diff, an envelope's summary, source, subject and fingerprint; the
+choice within the act (the reason code, or the Signal a Case answers) is made from the record's
+own offerings with none selected in advance; the control does not exist until you have chosen; and
+it names the write it performs — **"Record this Decision"**, or, for the two acts that record no
+Decision, **"Open this Case"** because opening is authorship, and **"Record this Signal"** because
+capture is not judgment. The record proposes, the page echoes, the server re-derives: an artefact
+already accepted, a proposal already opened, an ask already recorded, or committed bytes that no
+longer match what the page showed are refusals with the product's own sentence, and no request
+value is ever joined to a path.
 
-**What it may never do:** start a Run, grant a permission to publish, record a Signal, or reach a
+An envelope is the same file `continuity signal submit <file>` reads, committed in your own tree,
+so recording one from a browser constructs nothing: the page sends the act's identity, and the
+server loads the bytes, re-validates them against the published schema, re-derives that the
+fingerprint is still uncaptured, and submits through the one ingress the CLI uses.
+
+**What it may never do:** start a Run, grant a permission to publish, select a binding, or reach a
 provider. Where the record shows one of those awaiting you, the page prints the line and says why
 it is a line rather than a control.
 
@@ -703,9 +710,10 @@ permits no origin at all. **None of that identifies a person.** It stops a web p
 becoming a confused deputy; the operating-system user boundary is still the security model, and
 anything already running as you can still read the record.
 
-The honest limit, said plainly: **somebody who will not use a command line can now give Continuity
-the judgment it asks them for — and still cannot start the work.** A Run is begun at a terminal, and
-so is every acceptance of a Procedure, a Brief or a Profile.
+The honest limit, said plainly: **somebody who will not use a command line can record a committed
+ask, accept every artefact, open every Case, and accept every Case that grants no publish — and
+still cannot start the work, grant a publish, or select a binding.** A Run is begun at a terminal,
+and so is every permission to reach outside this machine.
 
 To work on Studio itself, `pnpm dev` serves it with Vite — over this repository's own real records,
 because no Studio input is hand-authored anywhere, development included.

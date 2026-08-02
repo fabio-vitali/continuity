@@ -50,25 +50,37 @@ operator actually asks:
 In **file mode** it records nothing: there is no button, no form, and no control
 of any kind.
 
-In **served mode** it has exactly one control, and it records exactly one thing:
-the **Decision that accepts a Case** the record already shows as awaiting one.
-That is the same act `continuity case accept <case-id> --reason <code>` performs,
-through the same application command, and the floor did not move — you still name
-the target and still name why. What changed is the input device:
+In **served mode** it records six things, and only where the record itself
+already shows one of them awaiting a person: the **Decision that accepts a
+Case**, a **Procedure**, a **Brief** or a **Profile**; the **opening of a Case**
+from a committed proposal; and the **recording of a committed Signal envelope**
+the ledger has not captured. Each is the same act the matching CLI command
+performs, through the same application command, and the floor did not move — you
+still name the target and still name why. What changed is the input device:
 
 - the **target is shown, not typed**, and the page shows more of it than a
-  terminal does: the Case's id, its title, its intended outcome, and every
+  terminal does: for a Case, its id, its title, its intended outcome, and every
   completion condition with the Checks that decide it, all on the screen when you
-  choose;
+  choose; for an artefact, the bytes an acceptance would pin;
 - the **reason is chosen from four, with none selected in advance**, and the
   control does not exist at all until you have chosen one;
-- the **control names the act it records** — _"Record this Decision"_ — and never
-  the judgment it represents.
+- the **control names the act it records** — _"Record this Decision"_, or, for
+  the two acts that record no Decision, _"Open this Case"_ and _"Record this
+  Signal"_ — and never the judgment it represents;
+- **the page constructs no domain payload.** It echoes what a query derived and
+  sends only the act's identity; the server reads the bytes from the project's
+  own tree, re-derives the same fact from a freshly replayed ledger, and refuses
+  in the product's own words when the record no longer proposes the act.
+
+Two of those record **no Decision**, and the difference is not a technicality:
+opening a Case is authorship, and the opened Case awaits its own acceptance like
+every other; recording a Signal is capture, and the Signal enters validated,
+deduplicated by fingerprint, and with no authority at all.
 
 **What it may never do, on any surface, in any mode:** start a Run, grant a
-permission to publish, accept a Procedure, a Brief or a Profile, record a Signal,
-or reach a provider. Where the record shows one of those awaiting a person, the
-page prints the CLI line and says **why** it is a line rather than a control.
+permission to publish, select a binding, or reach a provider. Where the record
+shows one of those awaiting a person, the page prints the CLI line and says
+**why** it is a line rather than a control.
 
 **Continuing an interrupted Run is one of those, and it is worth being precise
 about why** (increment 26). Since ADR-0034 a Run whose process died can be
@@ -85,9 +97,11 @@ delegation step names no candidate — the page prints the fresh-attempt line
 instead and says **why**. Never a disabled control, and never silence.
 
 That is the honest limit of this surface, and it is worth stating before
-reviewing it: **somebody who will not use a command line can now give Continuity
-the judgment it asks them for — and still cannot start the work.** A Run is begun
-at a terminal, and so is every acceptance of a Procedure, a Brief or a Profile.
+reviewing it: **somebody who will not use a command line can record a committed
+ask, accept every artefact, open every Case, and accept every Case that grants
+no publish — and still cannot start the work, grant a publish, or select a
+binding.** A Run is begun at a terminal, and so is every permission to reach
+outside this machine and every choice of which command a Run may execute.
 
 **And one thing the served mode does not claim.** The machinery that lets your
 browser reach it — a one-time key, a session cookie the browser will not send
