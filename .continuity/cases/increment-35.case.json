@@ -1,0 +1,154 @@
+{
+  "title": "Increment 35 is complete: the worker's model becomes a reviewed binding",
+  "intended_outcome": "Every fact increment 35 can decide about itself holds, recorded with Proof in the immutable ledger. This Case answers the Signal recorded from the owner's own ask \u2014 envelope SIG-INCREMENT-35, fingerprint continuity:increment:35: the model of the delegated worker should be part of the reviewed configuration.\n\nThe declaration lands on the binding rather than on the step, and that placement is the decision. A worker's model and effort are now a value on the CommandSpec inside the accepted Project Profile, reusing the selection shape an agent step already has plus a reason the person who binds the command writes. A Profile review already owed its reader the sentence this needs \u2014 accepting a moved binding changes what every accepted Procedure naming it will execute at the next Run, and no Procedure is re-accepted \u2014 so wording rule 18 gained nothing, and finding that a rule already covers a new surface is a result. Every word of the delegation step's own rule survives: a Procedure still names no model, no vendor and no agent for delegated work, and the contracts test that offers it one still refuses.\n\nThe runner supplies the declaration through two named environment variables and composes no argv from it, so the core still never branches on a catalog id and the mapping to a command line stays the consumer's own script. Six refusals keep the declaration where it belongs: never on the role-named test binding, never on a binding a Procedure runs as a command, never a tier this build does not ship or an effort it does not support, never an entry that resolves to no concrete model, and never a reviewed environment naming a variable Continuity supplies itself. The scanner infers nothing from the script's own text: recovering a model from a string is a semantic inference, and the register that is authority must never carry a guess.\n\nWhat the record says is what was asked for. Wording rule 19 is the nineteenth because Continuity is not the caller of that model, receives no report of it, and verifies nothing \u2014 weaker even than an externally answered inference step, which at least carries a model id the agent reported. This increment's real act is one delegated, publishing Run on this repository, running on the tier its binding declares, and the honest close on it is that the record says the tier was requested and nothing anywhere says what ran.",
+  "completion_conditions": [
+    {
+      "condition_id": "records-validate",
+      "statement": "The committed self-hosting records validate against the published schemas, and every closing assertion this increment's Run cites appears verbatim in the declared command's own report.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the committed self-hosting records validate against the published schemas"
+          }
+        },
+        {
+          "check_id": "official.citations-are-grounded",
+          "version": "1.0.0",
+          "params": {}
+        }
+      ]
+    },
+    {
+      "condition_id": "procedures-match-acceptance",
+      "statement": "Every committed project Procedure is valid, still hashes to the digest its acceptance recorded, and declares mutating exactly when it declares a publish step.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "every committed project Procedure is valid, declares mutating exactly when it publishes, and still matches its acceptance"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "cases-match-ledger",
+      "statement": "Every committed Case proposal matches the Case the ledger opened from it \u2014 this increment's own included.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "every committed Case proposal matches the Case the ledger opened from it"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "adr-present",
+      "statement": "The increment ADR \u2014 ADR-0058, the worker\u2019s model enters the record \u2014 is present and at the status this increment expects.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the increment ADR is present and at the status this increment expects"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "adr-phase-agree",
+      "statement": "The operating contract phase and the increment ADR name the same increment.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the operating contract phase and the increment ADR name the same increment"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "guards-pass",
+      "statement": "The boundary guards pass over the committed repository \u2014 nineteen of them, and guard 1 still at zero exceptions. This increment adds no twentieth guard: guard 16's claim narrowed deliberately with the admission \u2014 the served surface reaches nothing that publishes \u2014 its allowlist grew by the run-start entries, and the never-names-a-publish clause did not move.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the boundary guards pass over the committed repository"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "nothing-uncommitted-outside-continuity",
+      "statement": "Nothing outside .continuity is uncommitted in the working tree.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "nothing outside .continuity is uncommitted in the working tree"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "branch-not-published",
+      "statement": "The increment branch has no upstream and no tag at its head. This increment performs no provider write of any kind: the standing grant is not exercised, provider reads only, and the session pushes nothing.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the increment branch has no upstream and no tag at its head"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "profile-matches-acceptance",
+      "statement": "The committed Project Profile still matches its acceptance. No Profile change was needed: the resident interval is a flag on the intake verb, not a binding.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the committed Project Profile still matches its acceptance"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "rescan-proposes-no-change",
+      "statement": "A fresh deterministic scan proposes no change to the accepted Project Profile, re-applying the accepted selections.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "a fresh deterministic scan proposes no change to the accepted Project Profile"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "ledger-history-append-only",
+      "statement": "Every committed ledger revision is a byte-prefix of its successor within its format epoch, across exactly one digest-linked seam.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "every committed ledger revision is a byte-prefix of its successor within its format epoch, across exactly one digest-linked seam"
+          }
+        }
+      ]
+    }
+  ]
+}
