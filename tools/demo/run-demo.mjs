@@ -2666,10 +2666,13 @@ async function playScenarioR(tarball) {
       wrap(
         'Everything so far had a person at the keyboard, typing one command and waiting for it. ' +
           'This one is about what happens when nobody is waiting — and the first honest thing to ' +
-          'say is that Continuity still automates nothing. It has no scheduler, no background ' +
-          'process, and nothing in it that picks work to do. What changed is narrower and it is ' +
-          'the thing that was actually in the way: a run used to hold the whole project while it ' +
-          'ran, so anything else you asked for was turned away until it finished.',
+          'say is that Continuity still automates nothing: nothing in it picks work to do, no ' +
+          'process detaches, and nothing survives the terminal that shows it. (The one resident ' +
+          'form it ships — the intake poll fired on an interval, in the foreground, while you ' +
+          'watch — observes and proposes, which is the whole of what a schedule may do ' +
+          'unattended.) What changed is narrower and it is the thing that was actually in the ' +
+          'way: a run used to hold the whole project while it ran, so anything else you asked ' +
+          'for was turned away until it finished.',
         '  ',
       ),
     );
@@ -4632,8 +4635,8 @@ async function playScenarioY(tarball) {
           'what happened. This one was not. The three commands below were started by a line in ' +
           'a scheduler, on a machine with nobody logged in front of it, and the first honest ' +
           'thing to say is the same one scenario R said: **Continuity automates nothing.** It ' +
-          'has no scheduler of its own, it did not write the line, it cannot read the line, and ' +
-          'it does not know a line exists.',
+          'did not write the line, it cannot read the line, and it does not know a line exists ' +
+          '— an unattended schedule is always the operator\u2019s own.',
         '  ',
       ),
     );
