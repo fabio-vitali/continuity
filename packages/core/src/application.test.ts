@@ -2870,9 +2870,10 @@ describe('a resumed Run continues the one it names, and carries only a recorded 
       valid: true,
     });
     // The literal moved to 0.7.0 in increment 34, when the candidate identity
-    // entered the delegation details (ADR-0057 D-D); what this pins is
-    // unchanged.
-    expect(explanation.schemaVersion).toBe('0.7.0');
+    // entered the delegation details (ADR-0057 D-D), and to 0.8.0 in increment
+    // 35, when what a worker binding asked for did (ADR-0058 D-I); what this
+    // pins is unchanged.
+    expect(explanation.schemaVersion).toBe('0.8.0');
     expect(explanation.resumesRunId).toBe(priorRunId);
     const marked = explanation.steps.filter((step) => step.replayedFrom !== undefined);
     expect(marked).toHaveLength(1);
@@ -2908,9 +2909,10 @@ describe('the structured Run explanation', () => {
     const validation = validate(explanation);
     expect(validation, JSON.stringify(validation)).toMatchObject({ valid: true });
     // The literal moved to 0.7.0 in increment 34, when the candidate identity
-    // entered the delegation details (ADR-0057 D-D); what this pins is
-    // unchanged.
-    expect(explanation.schemaVersion).toBe('0.7.0');
+    // entered the delegation details (ADR-0057 D-D), and to 0.8.0 in increment
+    // 35, when what a worker binding asked for did (ADR-0058 D-I); what this
+    // pins is unchanged.
+    expect(explanation.schemaVersion).toBe('0.8.0');
     // No FeedbackGuard exists, so no report about one is emitted (ADR-0009).
     expect(explanation).not.toHaveProperty('feedbackSafety');
     expect(explanation.diagnostics).toMatchObject({

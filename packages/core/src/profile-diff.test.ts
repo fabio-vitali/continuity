@@ -35,6 +35,14 @@ const FACTS: ProjectFact[] = [
   fact('test-command', 'node test.mjs', 'package.json#scripts.test'),
 ];
 
+/**
+ * The accepted side stays at `0.1.0` deliberately, and the proposal below is at
+ * `0.2.0`: a contract version is not proposal content, so a Profile accepted
+ * before the worker declaration existed must diff **clean** against a fresh
+ * proposal written at the current version. A rescan that reported "changed"
+ * because a schema moved would be the scanner proposing to rewrite reviewed
+ * configuration for no reason a person could act on.
+ */
 function profile(overrides: Partial<ProjectProfile> = {}): ProjectProfile {
   return {
     schemaVersion: '0.1.0',
@@ -52,7 +60,7 @@ function profile(overrides: Partial<ProjectProfile> = {}): ProjectProfile {
 
 function proposal(overrides: Partial<ProjectProfileProposal> = {}): ProjectProfileProposal {
   return {
-    schemaVersion: '0.1.0',
+    schemaVersion: '0.2.0',
     projectName: 'sample',
     mode: 'observe',
     facts: FACTS,
@@ -65,7 +73,7 @@ describe('diffProfile', () => {
   it('reports no change when the fresh proposal equals the accepted content', () => {
     const diff = diffProfile({ accepted: profile(), proposal: proposal() });
     expect(diff).toEqual({
-      schemaVersion: '0.1.0',
+      schemaVersion: '0.2.0',
       changed: false,
       facts: { added: [], removed: [] },
       commands: [],

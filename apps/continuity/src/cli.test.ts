@@ -1402,7 +1402,7 @@ describe('the three planes stay separate', () => {
     // `canonical-schemas.test.ts` amends its own: what it pins is that a Run
     // writes the current version, and a move that did not mean to happen fails
     // here rather than passing quietly.
-    expect(ledgers[0]).toContain('"schema_version":"0.11.0"');
+    expect(ledgers[0]).toContain('"schema_version":"0.12.0"');
     expect(new Set(ledgers.map(withoutExecutionTiming)).size).toBe(1);
   }, 120000);
 
@@ -1788,13 +1788,14 @@ describe('the inference surface: brief, submit, and the Run that consumes it', (
 
     // Provenance display lives on `inspect case`, which reads the ledger and
     // carries its labels with it, and the explanation still says nothing about
-    // it. The version literal moved to 0.6.0 in `C11` and to 0.7.0 in
-    // increment 34 (the candidate identity on the delegation details,
-    // ADR-0057 D-D) — neither move has anything to do with an answer's
-    // provenance. What this pins is unchanged.
+    // it. The version literal moved to 0.6.0 in `C11`, to 0.7.0 in increment 34
+    // (the candidate identity on the delegation details, ADR-0057 D-D) and to
+    // 0.8.0 in increment 35 (what a worker binding asked for, ADR-0058 D-I) —
+    // none of the three has anything to do with an answer's provenance. What
+    // this pins is unchanged.
     await cli(['inspect', 'run', result.run.run_id]);
     const explanation = JSON.parse(stdout());
-    expect(explanation.schema_version).toBe('0.7.0');
+    expect(explanation.schema_version).toBe('0.8.0');
     expect(JSON.stringify(explanation.steps)).not.toContain('provenance');
     // And the wire form is `snake_case`, as every exchanged record is: one
     // conversion, at the CLI's own edge (ADR-0050 D-E).

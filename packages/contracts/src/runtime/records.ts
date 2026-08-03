@@ -196,6 +196,16 @@ export type ProfileDiffCommandChange = ProfileDiff['commands'][number];
 export type ProjectFact = Camelize<ProjectFactJson>;
 export type ProjectMode = ProjectProfile['mode'];
 export type ProjectProfile = Camelize<ProjectProfileJson>;
+
+/**
+ * The version every newly accepted Project Profile declares, stated apart from
+ * what the schema accepts — the same separation
+ * {@link CURRENT_EVENT_SCHEMA_VERSION} has. A Profile is decoded back out of
+ * every `profile.accepted` event, so the schema keeps accepting `0.1.0`; what
+ * this runtime writes is `0.2.0`, the version that carries a binding's reviewed
+ * worker declaration (ADR-0058 D-A).
+ */
+export const CURRENT_PROJECT_PROFILE_VERSION = '0.2.0' satisfies ProjectProfile['schemaVersion'];
 export type ProjectProfileProposal = Camelize<ProjectProfileProposalJson>;
 export type RecordedAnswers = Camelize<RecordedAnswersJson>;
 export type Run = Camelize<RunJson>;
@@ -239,7 +249,7 @@ export type RunExplanationVersion =
  * Until 2026-07-31 the two were one `const`, and every version this product had
  * ever emitted stopped being readable the moment the next one shipped.
  */
-export const CURRENT_RUN_EXPLANATION_VERSION = '0.7.0' satisfies RunExplanationVersion;
+export const CURRENT_RUN_EXPLANATION_VERSION = '0.8.0' satisfies RunExplanationVersion;
 
 /** Every version that has ever shipped, oldest first. Nothing else is accepted. */
 export const RUN_EXPLANATION_VERSIONS: readonly RunExplanationVersion[] = [
@@ -250,6 +260,7 @@ export const RUN_EXPLANATION_VERSIONS: readonly RunExplanationVersion[] = [
   '0.5.0',
   '0.6.0',
   '0.7.0',
+  '0.8.0',
 ];
 /** The retired fused enum, readable only on first-epoch records. */
 export type RunStatusThrough03 = RunThrough03['status'];
@@ -375,16 +386,16 @@ export type DomainEventType = DomainEventPayload['type'];
  * candidate survives in. Nothing already written is
  * rewritten or re-validated against a narrower contract (ADR-0011 D6, ADR-0024
  * D-A): the envelope scopes each shape to the versions that wrote it, so retired
- * vocabulary stays readable without staying writable. 0.5.0, 0.6.0, 0.7.0, 0.8.0,
- * 0.9.0 and 0.10.0 are all **additive only**, so each widened the current shapes'
- * version range rather than freezing them (ADR-0025, ADR-0028, ADR-0029,
- * ADR-0034, ADR-0036, ADR-0046): nothing became unreadable, and nothing retired
- * became writable.
+ * vocabulary stays readable without staying writable. 0.5.0 through 0.12.0 are
+ * all **additive only**, so each widened the current shapes' version range rather
+ * than freezing them (ADR-0025, ADR-0028, ADR-0029, ADR-0034, ADR-0036, ADR-0046,
+ * ADR-0047, ADR-0058): nothing became unreadable, and nothing retired became
+ * writable.
  */
 export type EventSchemaVersion = EventEnvelopeJson['schema_version'];
 
 /** The version every newly written event declares. */
-export const CURRENT_EVENT_SCHEMA_VERSION = '0.11.0' satisfies EventSchemaVersion;
+export const CURRENT_EVENT_SCHEMA_VERSION = '0.12.0' satisfies EventSchemaVersion;
 
 /** Envelope fields the ledger assigns, separated from the caller-supplied ones. */
 export interface EventEnvelopeHeader {

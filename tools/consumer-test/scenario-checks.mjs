@@ -217,9 +217,9 @@ export function assertWalkScenario(scenario, observation, check) {
     validate('run-explanation.schema.json', explanation) === null,
     String(validate('run-explanation.schema.json', explanation)),
   );
-  // The literal moved to 0.7.0 in increment 34 (ADR-0057 D-D); what this
-  // pins is unchanged.
-  check('the explanation is at schema_version 0.7.0', explanation.schema_version === '0.7.0');
+  // The literal moved to 0.7.0 in increment 34 (ADR-0057 D-D) and to 0.8.0 in
+  // increment 35 (ADR-0058 D-I); what this pins is unchanged.
+  check('the explanation is at schema_version 0.8.0', explanation.schema_version === '0.8.0');
   check(
     'the explanation omits feedback_safety, because no FeedbackGuard exists',
     !('feedback_safety' in explanation),

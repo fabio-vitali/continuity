@@ -4,7 +4,11 @@ import type {
   ProjectProfile,
   ProjectProfileProposal,
 } from '@continuity/contracts/runtime';
-import { canonicalJson, toRecord } from '@continuity/contracts/runtime';
+import {
+  canonicalJson,
+  CURRENT_PROJECT_PROFILE_VERSION,
+  toRecord,
+} from '@continuity/contracts/runtime';
 
 import { acceptProfile } from '../engine.js';
 import { UsageError } from '../errors.js';
@@ -288,7 +292,7 @@ export async function acceptProfileProposal(
     const at = session.context.at;
 
     const profile: ProjectProfile = {
-      schemaVersion: '0.1.0',
+      schemaVersion: CURRENT_PROJECT_PROFILE_VERSION,
       profileId,
       projectName: input.proposal.projectName,
       mode: input.proposal.mode,

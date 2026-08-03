@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://continuity.local/schemas/run-explanation.schema.json",
   "title": "RunExplanation",
-  "description": "Review-draft shared structured explanation for Studio, CLI, and read-only MCP inspection. 0.4.0 carries durable Run resumption (ADR-0034 D-O): `resumes_run_id` names the interrupted Run this attempt continues, and a step may carry `replayed_from` saying it was not performed here. Both are optional and purely additive; the never-emitted, undescribed Stage-0 `prior_run_id` is replaced by the first of them. 0.5.0 adds one optional string to a step, `publication_note` (ADR-0036 D-F): how much of what a person is being asked to review was verified, derived from the record for every surface that renders a published candidate. It is a note beside the three rows and never a fourth row — a publish step renders three facts, and it still renders three. 0.6.0 adds one optional object to a step, `details` (ADR-0050): the step's own facts, discriminated on `kind`, one variant per executor kind. Until it existed those facts travelled as sentences and one surface read them back out by their labels; a fact now travels as a fact, and prose is what a renderer makes of it. It is purely additive, so every 0.3.0, 0.4.0 and 0.5.0 document is still exactly what it was and still validates here.\n\nWHY `schema_version` IS AN ENUM. From 0.6.0 this schema states what it ACCEPTS, and `CURRENT_RUN_EXPLANATION_VERSION` states what this runtime WRITES — the same separation `event-envelope.schema.json` has always had. Those two sentences were one until 2026-07-31, expressed as a `const`, which meant every version this product had ever emitted became unreadable the moment the next one shipped. The retired shape — one fused `status`, before ADR-0024 D-C split it into two facts — is `run-explanation-through-0-2.schema.json`: decoded, never written.",
+  "description": "Review-draft shared structured explanation for Studio, CLI, and read-only MCP inspection. 0.4.0 carries durable Run resumption (ADR-0034 D-O): `resumes_run_id` names the interrupted Run this attempt continues, and a step may carry `replayed_from` saying it was not performed here. Both are optional and purely additive; the never-emitted, undescribed Stage-0 `prior_run_id` is replaced by the first of them. 0.5.0 adds one optional string to a step, `publication_note` (ADR-0036 D-F): how much of what a person is being asked to review was verified, derived from the record for every surface that renders a published candidate. It is a note beside the three rows and never a fourth row — a publish step renders three facts, and it still renders three. 0.6.0 adds one optional object to a step, `details` (ADR-0050): the step's own facts, discriminated on `kind`, one variant per executor kind. Until it existed those facts travelled as sentences and one surface read them back out by their labels; a fact now travels as a fact, and prose is what a renderer makes of it. It is purely additive, so every 0.3.0, 0.4.0 and 0.5.0 document is still exactly what it was and still validates here.\n\nWHY `schema_version` IS AN ENUM. From 0.6.0 this schema states what it ACCEPTS, and `CURRENT_RUN_EXPLANATION_VERSION` states what this runtime WRITES — the same separation `event-envelope.schema.json` has always had. Those two sentences were one until 2026-07-31, expressed as a `const`, which meant every version this product had ever emitted became unreadable the moment the next one shipped. The retired shape — one fused `status`, before ADR-0024 D-C split it into two facts — is `run-explanation-through-0-2.schema.json`: decoded, never written.\n\n0.7.0 adds one optional object to a delegation step's details, `candidate` (ADR-0057 D-D): the identity of the candidate the delegation recorded, which the envelope has carried since 0.10.0 and no surface had said. 0.8.0 adds one more, `worker_model` (ADR-0058 D-I): the tier and the effort the reviewed binding declared and the runner supplied. It is stated in the recorded register and under wording rule 19 — a surface names what was **requested**, never what ran, and never prints the catalog entry's own label, which describes an answer channel that is not in play. Both are purely additive, and absence travels: a document written before either existed carries neither, which is the honest answer rather than a gap a decoder fills.",
   "type": "object",
   "required": [
     "schema_version",
@@ -29,7 +29,7 @@
   ],
   "properties": {
     "schema_version": {
-      "enum": ["0.3.0", "0.4.0", "0.5.0", "0.6.0", "0.7.0"]
+      "enum": ["0.3.0", "0.4.0", "0.5.0", "0.6.0", "0.7.0", "0.8.0"]
     },
     "signal_id": {
       "type": "string",
@@ -838,6 +838,26 @@
           "properties": {
             "unchanged": { "type": "boolean" },
             "excludes": { "type": "integer", "minimum": 0 }
+          },
+          "additionalProperties": false
+        },
+        "worker_model": {
+          "description": "What the reviewed binding ASKED FOR, and what the runner supplied (ADR-0058 D-I). It mirrors `delegation_result.worker_model`, on the envelope since 0.12.0 and the authoritative copy; this is the explanation's reading of it, added at 0.8.0 and derived from nothing else. OPTIONAL, and the absence travels: a binding that declared no model carries none, and a document written before 0.8.0 carries none.\n\nWording rule 19 governs every surface that renders it. It says the tier and the effort were **requested**; it never says the worker used them, ran on them, or was that model, and it never labels them \"reported\" — nothing reported anything. It never prints the catalog entry's own `label`, which describes an answer channel — a live call billed to an API account — that is not in play: a delegated worker is billed to its own subscription and makes no such call, so printing the label would make the product lie.\n\nThe reason the person wrote for the binding is not here, for the same reason it is not in the record: it belongs to the Profile, where it was reviewed.",
+          "type": "object",
+          "required": ["catalog_id", "effort", "wire_model_id"],
+          "properties": {
+            "catalog_id": {
+              "$ref": "./common.schema.json#/$defs/definition_id",
+              "description": "The tier a human accepted on the binding — a tier, never a generation."
+            },
+            "effort": {
+              "$ref": "./common.schema.json#/$defs/effort"
+            },
+            "wire_model_id": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The concrete model id the runner put in the worker's environment, read from the record rather than re-derived from whichever catalog this build ships."
+            }
           },
           "additionalProperties": false
         },

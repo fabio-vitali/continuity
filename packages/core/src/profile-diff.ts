@@ -298,7 +298,7 @@ export function diffProfile(input: ProfileDiffInput): ProfileDiff {
       throw new Error('A rescan without a proposal must quote the scanner refusal it caught.');
     }
     return {
-      schemaVersion: '0.1.0',
+      schemaVersion: '0.2.0',
       changed: true,
       facts: { added: [], removed: [] },
       commands: [],
@@ -319,7 +319,7 @@ export function diffProfile(input: ProfileDiffInput): ProfileDiff {
   const commands = diffCommands(accepted.commands, proposal.commands);
 
   return {
-    schemaVersion: '0.1.0',
+    schemaVersion: '0.2.0',
     changed:
       projectName !== undefined ||
       mode !== undefined ||

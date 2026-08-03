@@ -223,6 +223,29 @@ const AT_0_7_0 = {
   ],
 };
 
+/**
+ * 0.8.0 adds the worker declaration a delegation step's binding carried
+ * (ADR-0058 D-I): what the runner was asked to supply, in the recorded
+ * register, under wording rule 19 — requested, never what ran.
+ */
+const AT_0_8_0 = {
+  ...AT_0_7_0,
+  schema_version: '0.8.0',
+  steps: [
+    {
+      ...AT_0_7_0.steps[0],
+      details: {
+        ...AT_0_7_0.steps[0]?.details,
+        worker_model: {
+          catalog_id: 'anthropic.claude-sonnet',
+          effort: 'high',
+          wire_model_id: 'claude-sonnet-5',
+        },
+      },
+    },
+  ],
+};
+
 const FIXTURES = [
   ['0.1.0', AT_0_1_0],
   ['0.2.0', AT_0_2_0],
@@ -231,6 +254,7 @@ const FIXTURES = [
   ['0.5.0', AT_0_5_0],
   ['0.6.0', AT_0_6_0],
   ['0.7.0', AT_0_7_0],
+  ['0.8.0', AT_0_8_0],
 ] as const;
 
 describe('C11 proof 3: every shipped run-explanation version still decodes', () => {
@@ -243,8 +267,9 @@ describe('C11 proof 3: every shipped run-explanation version still decodes', () 
       '0.5.0',
       '0.6.0',
       '0.7.0',
+      '0.8.0',
     ]);
-    expect(CURRENT_RUN_EXPLANATION_VERSION).toBe('0.7.0');
+    expect(CURRENT_RUN_EXPLANATION_VERSION).toBe('0.8.0');
     expect(FIXTURES.map(([version]) => version)).toEqual([...RUN_EXPLANATION_VERSIONS]);
   });
 
@@ -305,8 +330,9 @@ describe('C11 proof 3: every shipped run-explanation version still decodes', () 
     for (const [version, document] of FIXTURES) {
       const decoded = decodeRunExplanation(document);
       if (version === '0.6.0') expect(decoded.steps[0]?.details?.kind).toBe('command');
-      else if (version === '0.7.0') expect(decoded.steps[0]?.details?.kind).toBe('delegation');
-      else expect(decoded.steps[0]?.details, version).toBeUndefined();
+      else if (version === '0.7.0' || version === '0.8.0') {
+        expect(decoded.steps[0]?.details?.kind, version).toBe('delegation');
+      } else expect(decoded.steps[0]?.details, version).toBeUndefined();
     }
   });
 
@@ -344,8 +370,39 @@ describe('C11 proof 3: every shipped run-explanation version still decodes', () 
     expect(detailsWithout.candidate).toBeUndefined();
   });
 
+  /**
+   * The one thing `0.8.0` added, and the honest answer for every version before
+   * it (ADR-0058 D-I): what the reviewed binding **asked for** is decoded where
+   * the document carries it, and its absence stays an absence everywhere else —
+   * a binding that declared nothing, or a document written before the field.
+   * No decoder invents it, and nothing here says the worker ran on it.
+   */
+  it('carries the requested worker model at 0.8.0, and its absence stays absent at 0.7.0', () => {
+    const details = decodeRunExplanation(AT_0_8_0).steps[0]?.details;
+    if (details?.kind !== 'delegation') throw new Error('expected delegation details');
+    expect(details.workerModel).toEqual({
+      catalogId: 'anthropic.claude-sonnet',
+      effort: 'high',
+      wireModelId: 'claude-sonnet-5',
+    });
+
+    const earlier = decodeRunExplanation(AT_0_7_0).steps[0]?.details;
+    if (earlier?.kind !== 'delegation') throw new Error('expected delegation details');
+    expect(earlier.workerModel).toBeUndefined();
+
+    // Optional at 0.8.0 too: the ordinary binding declares nothing, and a
+    // delegation that supplied nothing says so by carrying nothing.
+    const withoutDeclaration = {
+      ...AT_0_8_0,
+      steps: [{ ...AT_0_7_0.steps[0] }],
+    };
+    const undeclared = decodeRunExplanation(withoutDeclaration).steps[0]?.details;
+    if (undeclared?.kind !== 'delegation') throw new Error('expected delegation details');
+    expect(undeclared.workerModel).toBeUndefined();
+  });
+
   it('refuses a version it does not know, rather than guessing at its shape', () => {
-    expect(() => decodeRunExplanation({ ...AT_0_6_0, schema_version: '0.8.0' })).toThrow(/0\.8\.0/);
+    expect(() => decodeRunExplanation({ ...AT_0_6_0, schema_version: '0.9.0' })).toThrow(/0\.9\.0/);
     expect(() => decodeRunExplanation({ ...AT_0_6_0, schema_version: undefined })).toThrow(
       /schema_version/,
     );

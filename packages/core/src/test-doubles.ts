@@ -866,7 +866,7 @@ export class StubCheckEvaluator implements CheckEvaluatorPort {
 }
 
 export const PROPOSAL: ProjectProfileProposal = {
-  schemaVersion: '0.1.0',
+  schemaVersion: '0.2.0',
   projectName: 'tiny-orders',
   mode: 'observe',
   facts: [

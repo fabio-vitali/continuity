@@ -30,6 +30,23 @@
         "type": "string",
         "pattern": "^[A-Z][A-Z0-9_]*$"
       }
+    },
+    "worker_model": {
+      "description": "The model tier and effort a human reviewed for this binding when it is used as a delegated worker, and the reason they wrote for choosing it (ADR-0058 D-A). OPTIONAL, and absence is the ordinary case: a binding that declares none has nothing supplied to it, and its environment is exactly what it always was.\n\nIt is a BINDING and not a fact. A fact says what the project's declaration held when a person read it, and no Run consults one; this is resolved against the accepted Profile at the moment a Run starts, so accepting it changes what every accepted Procedure naming this binding will execute at the next Run, and no Procedure is re-accepted (wording rule 18, which needed nothing new to say it).\n\nWHAT IT IS NOT. It is not enforcement: Continuity spawns the consumer's declared command and is never the caller of the model, and enforcing a per-step model and billing to the answering agent's own subscription are mutually exclusive (ADR-0012). It is not a report: nothing the worker prints is ever read back, so unlike an externally answered inference step there is not even a self-reported model id to label. THE RECORD SAYS WHAT WAS ASKED FOR, AND NOTHING AT ALL SAYS WHAT RAN.\n\nHow it reaches the worker: through two named environment variables and nothing else. Continuity composes no argv, learns no vendor's flag spelling, and never branches on a catalog id — the mapping from a supplied value to a command line is the consumer's own script, forever, which is what keeps the product from becoming dependent on one vendor's CLI.\n\nThe role-named `test` binding may never carry one, for ADR-0025 refusal 2's reason: it is the TAP-checked binding, reviewed for running a suite. Neither may a binding any accepted Procedure names as a `command_ref`.",
+      "type": "object",
+      "required": ["selection", "justification"],
+      "properties": {
+        "selection": {
+          "$ref": "./common.schema.json#/$defs/model_selection",
+          "description": "The catalog tier and the effort, in the shape an agent step's selection already uses — reused unchanged, so the two cannot drift into two shapes. The `catalog_id` names a TIER and not a generation (ADR-0017 D1); the entry it resolves to is read for exactly two things, its identity and its `answered_via.wire_model_id`, and never for its channel: a channel says how an inference step is answered, and a delegated worker answers none. An entry that declares no `wire_model_id` resolves to no concrete model and is refused by name."
+        },
+        "justification": {
+          "description": "One line: why this is the cheapest tier adequate to the work (ADR-0007). It is REQUIRED whenever a selection is present, because a selection with no named reason is exactly what that rule refuses. Unlike an agent step's justification, which the product authors and versions with a Procedure, this one is written by the person who binds the command and is reviewed with it. It stays in the Profile and never enters a Run record: it is a reason for a binding rather than an observation of a Run, and a second copy could disagree with the accepted one.",
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false
     }
   },
   "additionalProperties": false

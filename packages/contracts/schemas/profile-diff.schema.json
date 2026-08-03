@@ -7,7 +7,8 @@
   "required": ["schema_version", "changed", "facts", "commands"],
   "properties": {
     "schema_version": {
-      "const": "0.1.0"
+      "description": "A `const` rather than an enum, for the reason this document's own title says: a diff is computed and rendered and never persisted, so there is no historical shape to accept. It moves to 0.2.0 with the Project Profile, because the specs it pairs carry the worker declaration and a moved declaration is reported the way a moved timeout is (ADR-0058 D-A, D-K).",
+      "const": "0.2.0"
     },
     "changed": {
       "type": "boolean"
