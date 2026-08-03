@@ -313,6 +313,72 @@ describe('the preflight, before the worker runs', () => {
     expect(commands.calls).toBe(0);
   });
 
+  /**
+   * The sixth refusal (ADR-0059 D-A, D-D), added on ADR-0029 D-H's own governing
+   * sentence: everything knowable is checked before the worker runs.
+   *
+   * Increment 35's real Run spent a coding agent's minutes, pushed a candidate
+   * branch, and only then discovered the base branch did not exist — while the
+   * answer was already in the record it wrote. It asks first now.
+   */
+  it('refuses when the provider holds no ref at the base branch, and the worker never ran', async () => {
+    const commands = new StubCommandRunner();
+    const publication = new StubPublication({ baseBranchSha: null });
+    const ports = await publishingProject({ commands, publication });
+    const opened = await acceptedCase(ports, true);
+    const before = await ledgerSize(ports);
+
+    await expect(startPublishingRun(ports, opened.caseId)).rejects.toThrow(
+      /reports no ref at refs\/heads\/main/,
+    );
+    // Nothing ran, nothing was recorded, and nothing reached the provider as a
+    // write: the read that refused is the only thing that happened.
+    expect(commands.calls).toBe(0);
+    expect(await ledgerSize(ports)).toBe(before);
+    expect(publication.pushes).toHaveLength(0);
+    expect(publication.pullRequests).toHaveLength(0);
+  });
+
+  /**
+   * The sentence is the session's, and what it may not say is the point: a
+   * prediction about somebody else's server is what wording rule 17 refuses.
+   */
+  it('says what it observed and what the person may do, and predicts nothing', async () => {
+    const publication = new StubPublication({ baseBranchSha: null });
+    const ports = await publishingProject({ publication });
+    const opened = await acceptedCase(ports, true);
+
+    let message = '';
+    try {
+      await startPublishingRun(ports, opened.caseId);
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).toContain('github.com/octo/tiny-orders');
+    expect(message).toContain('refs/heads/main');
+    expect(message).toContain('silently retarget the change');
+    expect(message).toContain('Nothing ran, and nothing was recorded.');
+    // What Continuity will not do, which is true, rather than what the provider
+    // would do, which it cannot know.
+    expect(message).toMatch(/will not spend/);
+    expect(message).not.toMatch(/would (fail|be rejected|refuse)/);
+  });
+
+  /**
+   * An unreadable remote is not an absent branch (ADR-0059 D-C), and the
+   * preflight says so in the sentence `remoteRefSha` already composes for
+   * exactly that rather than in a second one.
+   */
+  it('reports a remote it could not read as unreadable, and not as a missing base', async () => {
+    const commands = new StubCommandRunner();
+    const publication = new StubPublication({ baseBranchSha: 'unreadable' });
+    const ports = await publishingProject({ commands, publication });
+    const opened = await acceptedCase(ports, true);
+
+    await expect(startPublishingRun(ports, opened.caseId)).rejects.toThrow(/could not be read/);
+    expect(commands.calls).toBe(0);
+  });
+
   it('refuses when the candidate ref already exists on the remote', async () => {
     const commands = new StubCommandRunner();
     // The Run id is deterministic under the test id generator.
@@ -391,12 +457,12 @@ describe('the effect: intent, act, and what the provider answered', () => {
    * D-D said from the beginning what each must look like — an unreadable
    * provider records **nothing** rather than a null sha.
    *
-   * Both are staged as a single answer here, because the act is the only moment
-   * this read happens; ADR-0059 D-D adds the preflight's, and these two grow the
-   * second answer with it.
+   * Both stage the one race ADR-0059 D-D leaves open, because after it that is
+   * the only way the act sees an answer the preflight did not: the first answer
+   * is the preflight's and the second is the arm's.
    */
   it('omits what it could not observe: an unreadable provider writes no base branch at all', async () => {
-    const publication = new StubPublication({ baseBranchSha: 'unreadable' });
+    const publication = new StubPublication({ baseBranchSha: ['f'.repeat(40), 'unreadable'] });
     const ports = await publishingProject({ publication });
     const opened = await acceptedCase(ports, true);
 
@@ -404,6 +470,7 @@ describe('the effect: intent, act, and what the provider answered', () => {
     const facts = result.steps.find((entry) => entry.executor === 'publish')?.publicationResult;
     if (!facts) throw new Error('expected the three facts');
 
+    expect(publication.baseBranchReads).toBe(2);
     // Not `sha: null`, which would say the provider answered. Absent.
     expect(facts.observed.baseBranch).toBeUndefined();
     // And unknown never fails a publication — ADR-0036 D-D's own choice for this
@@ -413,7 +480,7 @@ describe('the effect: intent, act, and what the provider answered', () => {
   });
 
   it('records a null sha when the provider answered, and answered that it has no such ref', async () => {
-    const publication = new StubPublication({ baseBranchSha: null });
+    const publication = new StubPublication({ baseBranchSha: ['f'.repeat(40), null] });
     const ports = await publishingProject({ publication });
     const opened = await acceptedCase(ports, true);
 
@@ -421,6 +488,7 @@ describe('the effect: intent, act, and what the provider answered', () => {
     const facts = result.steps.find((entry) => entry.executor === 'publish')?.publicationResult;
     if (!facts) throw new Error('expected the three facts');
 
+    expect(publication.baseBranchReads).toBe(2);
     expect(facts.observed.baseBranch).toEqual({
       sha: null,
       containsBaseRevision: null,

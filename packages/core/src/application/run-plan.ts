@@ -292,6 +292,36 @@ async function preflightPublish(
   }
   ports.publication.assertPublishCredential();
 
+  // **The base a candidate would be opened against, before anything is spent**
+  // (ADR-0059 D-A, D-D). The sixth refusal, added on ADR-0029 D-H's own
+  // governing sentence: everything knowable is checked before the worker runs.
+  //
+  // It is the preflight's **first provider read**, and that position is a design
+  // outcome rather than a preference: it is the condition that makes every later
+  // question moot, it is one read on every publishing Run, and it moves the
+  // preflight's own reachability proof to its first read instead of its third. A
+  // later session may not reorder it silently.
+  //
+  // **It refuses on absence and asserts nothing on presence** (D-B). A ref that
+  // is there says only that a ref is there: whether this credential may open a
+  // pull request is a gap no read from outside can close (ADR-0056 D-L), and
+  // there is deliberately no branch below in which presence produces a claim. A
+  // remote that could not be read is not an absent branch and refuses in
+  // `remoteRefSha`'s own sentence, one layer down (D-C).
+  if ((await ports.publication.baseBranchSha(target)) === null) {
+    throw new UsageError(
+      `This Run would open its candidate against ${target.baseBranch}, and ${target.host}/` +
+        `${target.container} reports no ref at refs/heads/${target.baseBranch}. The base is the ` +
+        'branch the work was based on and is not configurable: opening a candidate against ' +
+        'anything else would silently retarget the change.\n' +
+        'So Continuity stops here rather than after the work is done — it will not spend a ' +
+        'worker’s minutes on an act whose only recorded destination it has just observed to be ' +
+        'absent. You may start the Run from a branch this provider already holds, or put this ' +
+        'branch there yourself; Continuity pushes no branch but the candidate, and never yours.\n' +
+        'Nothing ran, and nothing was recorded.',
+    );
+  }
+
   // **The reservation** (ADR-0047 D-B and D-F). `publishedCandidateUnder` above
   // is right about every Run that recorded a publish step; this is the Run that
   // pushed and died before it could. The set is derived from the record and is
