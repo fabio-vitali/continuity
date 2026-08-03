@@ -449,6 +449,8 @@ export function ProjectView({
                   <th scope="col">Runs</th>
                   <th scope="col">Timeout</th>
                   <th scope="col">Output bound</th>
+                  <th scope="col">Environment handed over</th>
+                  <th scope="col">Worker model requested</th>
                 </tr>
               </thead>
               <tbody>
@@ -458,6 +460,12 @@ export function ProjectView({
                     <td className="mono">{command.argv.join(' ')}</td>
                     <td>{command.timeout_ms} ms</td>
                     <td>{command.max_output_bytes} bytes</td>
+                    <td className="mono">{command.env_allowlist.join(', ') || 'nothing'}</td>
+                    <td className="mono">
+                      {command.worker_model
+                        ? `${command.worker_model.catalog_id} at ${command.worker_model.effort} effort`
+                        : 'none'}
+                    </td>
                   </tr>
                 ))}
               </tbody>
