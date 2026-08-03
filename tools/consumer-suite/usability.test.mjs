@@ -67,6 +67,11 @@ function filterBindings(source) {
   return names;
 }
 
+/** The text of every `<a …>` opening tag in a source. */
+function anchorTags(source) {
+  return [...source.matchAll(/<a\s[^>]*>/g)].map((match) => match[0]);
+}
+
 /** The text of every `<Disclosure …>` opening tag in a source. */
 function disclosureTags(source) {
   return [...source.matchAll(/<Disclosure[^>]*>/g)].map((match) => match[0]);
@@ -367,5 +372,69 @@ test('a source-level reading: the Signals view derives "answered" from the Cases
     /<SignalsView[^>]*[\s\S]*?cases=/,
     'apps/studio/src/App.tsx renders <SignalsView> without passing `cases`, so the view cannot ' +
       'know which Signals a Case already answered.',
+  );
+});
+
+/**
+ * **A Run says which Case it belongs to, and a reader can go there.**
+ *
+ * Every Run panel prints its Case id, and every Case panel prints the ids of
+ * its Runs — both as text a person copies and searches for by hand. It is the
+ * one relationship this page shows on nearly every panel and the only one it
+ * cannot follow.
+ *
+ * The reading is deliberately in two halves, because a link needs both ends: an
+ * anchor whose target is derived from the record's own id, and a panel carrying
+ * that id so the anchor lands on something. A page with the anchor and no
+ * target is a link that goes nowhere, which is worse than the text it replaced.
+ */
+test('a source-level reading: a Run names the Case it belongs to as a link a reader can follow', () => {
+  const runs = read('apps/studio/src/views/RunsView.tsx');
+  const cases = read('apps/studio/src/views/CasesView.tsx');
+
+  const links = anchorTags(runs).filter((tag) => /case_id/.test(tag));
+  assert.ok(
+    links.length >= 1,
+    'apps/studio/src/views/RunsView.tsx prints the Case id as text and renders no <a> whose ' +
+      'target is derived from it, so a reader looking at a Run has to search for its Case by ' +
+      `hand. Its anchors are: ${anchorTags(runs).join(' | ') || '(none)'}.`,
+  );
+  assert.match(
+    cases,
+    /id=\{[^}]*case_id[^}]*\}/,
+    'apps/studio/src/views/CasesView.tsx gives no Case panel an id derived from `case_id`, so a ' +
+      'link from a Run has nothing to land on. A link that goes nowhere is worse than the text ' +
+      'it replaced.',
+  );
+});
+
+/**
+ * **And the same relationship read from the other end.**
+ *
+ * A Case names its Runs in `run_ids`, printed today as one comma-joined string.
+ * Each is an id the record holds, so each can be its own link — and the Run
+ * panels need ids for the same reason the Case panels do.
+ */
+test('a source-level reading: a Case names each of its Runs as a link a reader can follow', () => {
+  const cases = read('apps/studio/src/views/CasesView.tsx');
+  const runs = read('apps/studio/src/views/RunsView.tsx');
+
+  assert.ok(
+    !/run_ids\.join\(/.test(cases),
+    'apps/studio/src/views/CasesView.tsx still renders `run_ids.join(...)`: one comma-joined ' +
+      'string is a list a person reads and cannot follow. Each id the record holds can be its ' +
+      'own link.',
+  );
+  assert.match(
+    cases,
+    /run_ids\.map\(/,
+    'apps/studio/src/views/CasesView.tsx never maps over `run_ids`, so it renders nothing per ' +
+      'Run and cannot link to one.',
+  );
+  assert.match(
+    runs,
+    /id=\{[^}]*run_id[^}]*\}/,
+    'apps/studio/src/views/RunsView.tsx gives no Run panel an id derived from `run_id`, so a ' +
+      'link from a Case has nothing to land on.',
   );
 });

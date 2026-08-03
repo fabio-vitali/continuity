@@ -1,0 +1,18 @@
+{
+  "specversion": "1.0",
+  "id": "SIG-STUDIO-CASE-RUN-NAVIGATION",
+  "source": "/continuity/owner",
+  "type": "usability.requested",
+  "time": "2026-08-03T19:30:00.000Z",
+  "subject": "the Studio page: a Case and its Runs cannot be reached from one another",
+  "datacontenttype": "application/json",
+  "correlationid": "corr-studio-case-and-run-navigation",
+  "causationid": "corr-studio-case-and-run-navigation",
+  "traceparent": "00-c8d9e0f1a2b3445566778899aabbccdd-a1b2c3d4e5f60718-01",
+  "data": {
+    "summary": "The owner's standing direction names navigation first. The page has four views and a nav bar between them, and inside those views it prints identifiers — a Run's Case id, a Case's Run ids — as text a person copies and searches for by hand. On this repository's own record that is forty-two Cases and forty-three Runs, so \"which Case is this Run for\" is a question a reader asks constantly and answers with a browser find. It is the one relationship the page shows on nearly every panel and the only one it cannot follow.",
+    "fingerprint": "continuity:studio:case-and-run-navigation-2026-08-03",
+    "mutation_authority": false,
+    "evidence_refs": []
+  }
+}
