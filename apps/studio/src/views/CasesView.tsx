@@ -108,7 +108,14 @@ export function CasesView({
           {when(entry.created_at)} by {entry.created_by}
         </KeyValue>
         <KeyValue label="From Signals" mono>
-          {entry.signal_ids.join(', ') || '—'}
+          {entry.signal_ids.length === 0
+            ? '—'
+            : entry.signal_ids.map((signalId, index) => (
+                <span key={signalId}>
+                  {index > 0 ? ', ' : ''}
+                  <a href={`#signal-${signalId}`}>{signalId}</a>
+                </span>
+              ))}
         </KeyValue>
         <KeyValue label="Runs" mono>
           {entry.run_ids.length === 0

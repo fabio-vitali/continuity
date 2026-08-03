@@ -67,61 +67,78 @@ export function SignalsView({
   const openSignals = sortedSignals.filter((signal) => !answeredSignalIds.has(signal.signal_id));
   const answeredSignals = sortedSignals.filter((signal) => answeredSignalIds.has(signal.signal_id));
 
-  const renderSignal = (signal: StudioSignal) => (
-    <Panel key={signal.signal_id} as="article">
-      <div className="panel__head">
-        <h3>{signal.summary}</h3>
-        <span className="chips">
-          <StateChip label="type" value={signal.type} />
-          <Chip tone="warning">no mutation authority</Chip>
-          <Register of="observed" />
-        </span>
-      </div>
+  /**
+   * The same pairing `answeredSignalIds` already reads, kept whole instead of
+   * collapsed to a Set: the Case that answers a Signal is this pairing's other
+   * side, not a fact this view derives anew.
+   */
+  const answeringCase = new Map(
+    cases.flatMap((entry) => entry.signal_ids.map((signalId) => [signalId, entry] as const)),
+  );
 
-      <KeyValues>
-        <KeyValue label="Signal" mono>
-          {signal.signal_id}
-        </KeyValue>
-        <KeyValue label="Observed">{when(signal.received_at)}</KeyValue>
-        <KeyValue label="Source" mono>
-          {signal.source || '—'}
-        </KeyValue>
-        <KeyValue label="Subject">{signal.subject || '—'}</KeyValue>
-        <KeyValue label="Fingerprint" mono>
-          {signal.fingerprint}
-        </KeyValue>
-      </KeyValues>
-
-      <Note>{signal.authority_note}</Note>
-      <Note tight>{signal.deduplication_note}</Note>
-
-      {signal.external_ref ? (
-        <Panel nested as="div">
+  const renderSignal = (signal: StudioSignal) => {
+    const answeredBy = answeringCase.get(signal.signal_id);
+    return (
+      <Panel key={signal.signal_id} as="article" id={`signal-${signal.signal_id}`}>
+        <div className="panel__head">
+          <h3>{signal.summary}</h3>
           <span className="chips">
-            <Chip>{signal.external_ref.provider}</Chip>
+            <StateChip label="type" value={signal.type} />
+            <Chip tone="warning">no mutation authority</Chip>
             <Register of="observed" />
           </span>
-          <KeyValues>
-            <KeyValue label="Identity (immutable)" mono>
-              {signal.external_ref.item_id}
+        </div>
+
+        <KeyValues>
+          <KeyValue label="Signal" mono>
+            {signal.signal_id}
+          </KeyValue>
+          <KeyValue label="Observed">{when(signal.received_at)}</KeyValue>
+          <KeyValue label="Source" mono>
+            {signal.source || '—'}
+          </KeyValue>
+          <KeyValue label="Subject">{signal.subject || '—'}</KeyValue>
+          <KeyValue label="Fingerprint" mono>
+            {signal.fingerprint}
+          </KeyValue>
+          {answeredBy ? (
+            <KeyValue label="Case opened from this Signal" mono>
+              <a href={`#case-${answeredBy.case_id}`}>{answeredBy.case_id}</a>
             </KeyValue>
-            <KeyValue label="Container (mutable display)" mono>
-              {signal.external_ref.container}
-            </KeyValue>
-            <KeyValue label="Number (mutable display)" mono>
-              {signal.external_ref.display_key}
-            </KeyValue>
-            <KeyValue label="Link" mono>
-              {signal.external_ref.url}
-            </KeyValue>
-          </KeyValues>
-          <Note>{signal.external_ref.identity_note}</Note>
-          <Note tight>{signal.external_ref.mutability_note}</Note>
-          <Note tight>{signal.external_ref.authority_note}</Note>
-        </Panel>
-      ) : null}
-    </Panel>
-  );
+          ) : null}
+        </KeyValues>
+
+        <Note>{signal.authority_note}</Note>
+        <Note tight>{signal.deduplication_note}</Note>
+
+        {signal.external_ref ? (
+          <Panel nested as="div">
+            <span className="chips">
+              <Chip>{signal.external_ref.provider}</Chip>
+              <Register of="observed" />
+            </span>
+            <KeyValues>
+              <KeyValue label="Identity (immutable)" mono>
+                {signal.external_ref.item_id}
+              </KeyValue>
+              <KeyValue label="Container (mutable display)" mono>
+                {signal.external_ref.container}
+              </KeyValue>
+              <KeyValue label="Number (mutable display)" mono>
+                {signal.external_ref.display_key}
+              </KeyValue>
+              <KeyValue label="Link" mono>
+                {signal.external_ref.url}
+              </KeyValue>
+            </KeyValues>
+            <Note>{signal.external_ref.identity_note}</Note>
+            <Note tight>{signal.external_ref.mutability_note}</Note>
+            <Note tight>{signal.external_ref.authority_note}</Note>
+          </Panel>
+        ) : null}
+      </Panel>
+    );
+  };
 
   return (
     <section className="view" id="signals" aria-labelledby="signals-heading">
