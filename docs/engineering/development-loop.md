@@ -544,6 +544,10 @@ decoration:
   authority for the tier order. A session that reaches past the next tier down,
   or names a model the catalog does not list, is inventing a ladder rather than
   reading one;
+- **it reaches the closing message too, and not only the header.** §"Closing a
+  session" item 4 carries it as a second bare line, because that message is
+  where Fabio chooses and the header is read afterwards, by the session he has
+  already started. The header keeps the loss clause; the closing line is bare;
 - **effort is not held constant across the step.** A tier down usually means an
   effort up, and the header says which. "One tier down at the same effort" is
   the substitution a reader makes unprompted and it is the wrong one: the whole
@@ -589,11 +593,27 @@ is optional, and none may be folded into another.**
    agreeing to.)
 4. **A bare model/effort line for the next session:** on a line of its own, with
    no explanation and no surrounding prose — **exactly one named model and
-   exactly one named effort**. Not a ladder, not a contingency, and not the
-   named fallback §"Choosing the model and effort" lets a handoff **header**
-   carry: this line is the last thing Fabio reads and the one he acts on, and a
-   second pair beside it is a decision handed back. The fallback belongs in the
-   header, where he reads it before starting rather than while starting.
+   exactly one named effort**. Where §"Choosing the model and effort" calls for
+   a named fallback, it goes **on a second bare line directly under it**, in the
+   form `<model>, <effort>, if <the named tier> has no budget` — the same two
+   pairs the handoff header carries, with the loss clause left to the header.
+
+   > **Corrected 2026-08-03, the day the fallback rule was added, by the owner
+   > reading his own closing message.** The rule as first written put the
+   > fallback in the handoff header **only**, and item 4 stayed one bare line.
+   > He asked whether he should not expect it here, and he was right: he chooses
+   > the model from this message and pastes the `Run …` line afterwards, so a
+   > fallback living only inside the file he is about to open is one he cannot
+   > see at the moment he needs it. That is the derivation the rule exists to
+   > remove, moved rather than removed.
+
+   **Two lines is still not the banned "choice of two models".** The banned form
+   is **undecided** — a session declining to decide. Here line 1 is the
+   recommendation and is what he acts on; line 2 applies only under a condition
+   **only he can observe**, his own remaining budget, at a moment after the
+   handoff was written. He is never asked to compare them. A session with
+   nothing scarce to warn about writes one line, and that stays the ordinary
+   case.
 
 Item 4 exists because of point 2 of "Why this loop exists": Fabio switches
 models between sessions, and the recommendation is what he acts on when he

@@ -534,7 +534,19 @@ change.
    report. The acceptance summary named the three older bounds a review approved
    and not the fourth, so a review that re-affirmed an already-accepted tier
    would have recorded a Decision saying nothing about it. All four bounds hold.
-10. **Local `main` was fast-forwarded to the increment head** so attempt 2 had a
+10. **The process edit was corrected within the hour, by the owner reading the
+    closing message it governs.** As first written, §"Choosing the model and
+    effort" put the named fallback in the handoff **header** only, and
+    §"Closing a session" item 4 explicitly kept it out of the bare line. He
+    asked whether he should not expect it there — and he was right: he chooses
+    the model from the closing message and opens the handoff afterwards, so a
+    fallback living only in that file is one he cannot see at the moment of
+    choosing, which is the derivation the rule was added to remove. Item 4 now
+    carries a **second bare line** when a tier may be scarce, and the reason it
+    is still not the banned "choice of two models" is unchanged and now stated
+    in both sections: the banned form is undecided, and this one is decided and
+    conditioned on a fact only he can observe.
+11. **Local `main` was fast-forwarded to the increment head** so attempt 2 had a
     base branch the provider holds. It is increment 33's own shape, it publishes
     nothing, and it needed the owner's permission in this session because the
     harness refused the merge; he gave it. `main` is pushed by nobody.
