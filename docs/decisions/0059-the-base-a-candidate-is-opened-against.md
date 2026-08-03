@@ -502,3 +502,14 @@ change.
    It is the same class as ADR-0057 deviation 6 and ADR-0058 deviation 8: an
    apparatus statement nobody thought to claim, found by the work rather than by
    a check.
+9. **The completing Run was started at a terminal, and the Brief's own closing
+   clause said it would be started from the served page.** The clause is
+   ADR-0057 D-C's limit read hopefully: **the record cannot propose a first
+   Run**, because nothing in it names which Procedure a Case's first attempt
+   should use, and a fresh attempt is proposable only once a prior Run has named
+   one. Increment 34 reached the page because its attempt 1 failed honestly
+   mid-increment; here nothing was left red at the moment of running, and
+   leaving something red to manufacture an attempt 2 would be theatre. The
+   limit is unchanged, unhidden, and recorded rather than worked around — and
+   increment 35's own completing Run, `run-ca394b31f522`, was attempt 1 at a
+   terminal for exactly the same reason.
