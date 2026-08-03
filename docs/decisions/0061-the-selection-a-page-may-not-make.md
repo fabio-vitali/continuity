@@ -420,3 +420,176 @@ produces a continuation; the planned acts do not.
 
 **Invariant 7 is not exercised and has never been demonstrated; no report may
 present it as exercised** (D-11).
+
+## D-13. What the acts did (implementation session, 2026-08-03)
+
+**The branch is `runtime/increment-38-the-selection-a-page-may-not-make`, from
+`a7281b2`.** Nothing was pushed except the two provider writes this phase
+authorized, and neither of them is this branch.
+
+### The refusal, which is the increment's first half
+
+Nothing was built for it, and that is the result. `deriveProfileRescan` gained a
+third state and no surface gained a control: the served page has exactly the
+seven acts it had at `a7281b2`, the endpoint allowlists did not grow, and guard
+16's import allowlist is unchanged. **The whole of D-1 through D-5 is prose in
+this record and in five documents that had said "or select a binding" without
+ever saying why.**
+
+### The defect, and its fail-first proof
+
+Five assertions in `packages/core/src/studio.test.ts` were written before the
+state existed and were red on the code at `a7281b2` — the refusal was carried
+nowhere, `profile_drift` was `undefined`, and the awaiting count did not move.
+The scanner double refuses the way the real scanner refuses (`#selectedScript`),
+and nobody types anything: the rescan re-applies the selection the acceptance
+recorded.
+
+Six more assertions in `apps/studio/test-support/studio-page.test.tsx` judge the
+panel over rendered output, **every one of them for both surfaces**, so a later
+session adding a `served` branch to that panel is caught by the two-mode test
+rather than by a reviewer.
+
+**And the one proof neither of those can give**, because a component test cannot
+honestly reach it: engine scenario `aa`, driven by the packed artifact against a
+real multi-script declaration — a Profile accepted with a **selected** script,
+the project's own `package.json` then losing it, and the page read afterwards.
+Nine assertions. Consumer assertions **733 → 742**, measured at `a7281b2` and at
+this head rather than remembered.
+
+**What the end-to-end suites could not do, said rather than skipped:** neither
+Playwright suite reaches the drift state, because this repository's own
+declaration does not drift and a self-hosting fact keeps it that way
+(`rescan-proposes-no-change`). Both run and stay green; the panel is proved by
+the component tests and by the packed consumer.
+
+### The first Run, started from the page
+
+The increment-38 Case was opened and accepted **from the served page**, its
+proposal naming `project.increment-is-complete@1.1.0`, and its first Run was
+started from there with one click.
+
+**What the page showed before the click**, verbatim: a panel headed _"Start the
+fresh attempt the record proposes"_, carrying two sentences — the first that
+_"Starting records run.started — work, not judgment: the Run runs under the
+Decision already recorded for its Case, and nothing here grants anything"_, the
+second that it is _"A first Run, bound to project.increment-is-complete@1.1.0 —
+the Procedure this Case's committed proposal named, read as an intention its
+author wrote down and a person accepted with the Case"_ — the actor
+qualification, and a **control** reading **"Start this Run"**.
+
+Run `run-52a962312a2b`, one attempt: execution succeeded, verification passed,
+eleven `official.declared-test-passes` Checks and `official.citations-are-grounded`
+all `check-passed`, and the Case is **completed** on the record. Nothing was left
+red to manufacture a second attempt.
+
+### The delegated, publishing Run
+
+Started from `main` after the local fast-forward (D-10), which is the ritual this
+increment wrote into the loop document. `run-1edf66f7796d`, attempt 1, **exit 0**.
+
+- **observed**: the worker exited 0, which decided nothing; Continuity observed
+  the change itself — 2 files, +75 −51, both under `apps/studio/src/views/`. This
+  repository was unchanged while it ran: same HEAD, same working tree;
+- **the three publish rows**: the Decision granted _"a candidate branch to
+  github.com/fabio-vitali/continuity and open a pull request there; it may not
+  merge"_ (intent); `refs/heads/continuity/candidate/run-1edf66f7796d` pushed
+  from commit `362fffbc0464` (act); the remote reported `362fffbc0464` at that
+  ref, **read back rather than inferred**, and pull request **#5** against `main`
+  (observed);
+- **the base-branch observation, measured and not predicted**: the provider
+  reported `396244fc28b9` at `main`, that revision does not contain the
+  candidate, and **45 commits already in this repository travel with it**. No
+  Check here judged any of them. Counting them is not verifying them;
+- **the ask**: _a Signal and the Case that answers it, reachable from one
+  another_ — **verified against the current views before it was declared**,
+  because the last two handoffs each named a slice that had already been built.
+  The views already sort newest-first, already hold completed and answered
+  objects back, already show the environment and the worker model on a proposed
+  binding, and already link a Case and its Runs. The third leg of that triangle
+  was missing;
+- **what it cost**: one worker invocation on this repository's own declared
+  worker binding, billed to the owner's subscription — the route
+  `development-loop.md` §2 prefers.
+
+**The honest close, in the words this record must not soften:** the record says a
+tier and an effort were **requested**, and names what the runner put in the
+worker's environment. It does not say the worker ran on it. Nothing anywhere says
+what ran.
+
+### What the acts prove, and what they do not
+
+They prove that a Case's first Run can be started from a page and complete the
+Case, for the second increment running; that a delegated Run can publish under a
+per-Case Decision; and that the drift panel is derived by the same composer both
+surfaces read.
+
+**They do not prove the panel was seen in a browser on this repository's own
+record**, because this repository's declaration does not drift and manufacturing
+one would have meant breaking the project to look at a page. That is stated
+rather than implied.
+
+## Mechanical deviations (implementation session, 2026-08-03)
+
+Recorded per the operating contract. Each is mechanical; none is a design-level
+change.
+
+1. **The design brief named `profileRegisterNotes`; the function is
+   `profileRegisterLines`.** The decision it names — a refused scan has no diff
+   to sort into registers, so the function returns nothing for one — is the
+   decision that was reused.
+2. **The Case file was committed one commit before the ledger's `case.opened`
+   for it**, which left the self-hosting fact _"every committed Case proposal
+   matches the Case the ledger opened from it"_ red between two commits.
+   Increment 37 kept the two in one commit and ADR-0056 deviation 5 named the
+   coupling; this session split them, and the coupling still holds. The page can
+   only open a **committed** proposal, so the file must precede the act — what
+   increment 37 did, and this session did not, was leave it uncommitted in the
+   tree until the ledger caught up.
+3. **The engine scenario id is `aa`, not a letter.** The bespoke ladder already
+   prints a heading for every letter of the alphabet, and two of them print
+   "Scenario w". Two-letter ids continue the sequence rather than colliding with
+   a printed heading.
+4. **One step kind entered the engine's closed vocabulary**:
+   `drop-declared-script`, the consumer editing its own `package.json`. The
+   vocabulary is closed by design and the engine's own comment says adding a kind
+   is how the apparatus grows; no overlay can express this one, because the edit
+   has to happen **after** an acceptance and an overlay is applied before the
+   fixture is committed.
+5. **`continuity --help` gained a clause the checkpoint made conditional.**
+   Nothing the CLI _says_ about the rescan moved. What moved is that the third
+   outcome now has a name in the product, and the help enumerated two of three.
+6. **The currency register's row 23 was corrected as well as used.** It said the
+   honest limit is stated in "four places" and listed five, and the spec's §9
+   paragraph — a sixth — was not on the list at all. The row exists so that a
+   session lifting or narrowing the limit has a list rather than a memory, and
+   the list was short by two.
+7. **The increment's Brief was accepted at a terminal, not from the page.** It
+   was committed and accepted before the server was started, so the page never
+   proposed it. Increment 37 accepted its Brief from the page; nothing required
+   this one to, and the acts checkpoint 7 named — the Signal, the opening, the
+   acceptance — were all performed there.
+8. **The delegated ask's own paperwork was performed at a terminal.** Its Signal,
+   Case opening and `--may-publish` acceptance are not among the acts this
+   increment set out to perform from a browser, and the grant is one the page
+   may never record in any case.
+9. **A Signal envelope requires `traceparent`, and the first submission of the
+   delegated ask's envelope was refused for omitting it.** The refusal named the
+   missing property. Recorded because the increment-38 envelope was copied from
+   increment 37's and carried one, and a session writing a fresh envelope will
+   hit this.
+10. **The ledger-shape claims were restored twice, not once.** Once after the
+    first Run and again after the delegated Run, so the branch is green at every
+    checkpoint boundary rather than red across the delegated stretch. Increment
+    37 restored once, at the end.
+11. **The drift state is a sibling field, not a union member.**
+    `deriveProfileRescan`'s return type is the three-state union D-7 asked for;
+    the composed document carries `proposals.profile` and
+    `proposals.profile_drift` as two mutually exclusive fields rather than one
+    discriminated one. A union there would have made every existing reader of
+    `proposals.profile` narrow before using it, for a state that proposes no act.
+12. **The awaiting count counts a drift.** D-7 did not say either way. It is
+    counted on the count's own stated reading — _"how many things here name an
+    act that is a person's"_ — and on the precedent of the Case-proposal line
+    with no open Signal, which has been counted since increment 32 while
+    proposing no act.
