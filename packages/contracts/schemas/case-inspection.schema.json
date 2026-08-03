@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://continuity.local/schemas/case-inspection.schema.json",
   "title": "CaseInspection",
-  "description": "The document `continuity inspect case --format json` prints and the Studio snapshot composes from (ADR-0055 D-B). Derived at read time from the ledger and persisted nowhere: the Case record with its two current facts, the Runs and Decisions that name it, what the latest acceptance permits, every Procedure its Runs were bound to with where its authority came from, and each recorded agent answer with its provenance labels. Born versioned at 0.1.0; nothing ever re-reads this document, so there is no historical shape to accept and `schema_version` is a const.",
+  "description": "The document `continuity inspect case --format json` prints and the Studio snapshot composes from (ADR-0055 D-B). Derived at read time from the ledger and persisted nowhere: the Case record with its two current facts, the Runs and Decisions that name it, what the latest acceptance permits, every Procedure its Runs were bound to with where its authority came from, and each recorded agent answer with its provenance labels. Born versioned at 0.1.0; nothing ever re-reads this document, so there is no historical shape to accept and `schema_version` is a const. 0.2.0 adds `intended_procedure` (ADR-0060 D-B, D-I): the Procedure this Case's author meant its first Run to use, as the ledger recorded it at case.opened. The const moves because the document's shape does; there is still no decoder and no range, and this is the field's whole answer to \"is this a control wearing a schema's clothes?\" — a project that never opens Studio can ask this document a question it could not ask before (D-K).",
   "type": "object",
   "required": [
     "schema_version",
@@ -25,7 +25,7 @@
   ],
   "properties": {
     "schema_version": {
-      "const": "0.1.0",
+      "const": "0.2.0",
       "description": "One version, the one this runtime writes. A derived document nothing decodes back needs no version range and no decoder (ADR-0055 D-B)."
     },
     "case_id": {
@@ -102,6 +102,20 @@
     },
     "acceptance_decision_id": {
       "$ref": "./common.schema.json#/$defs/entity_id"
+    },
+    "intended_procedure": {
+      "description": "The Procedure this Case's author meant its first Run to use, as the ledger recorded it at case.opened (ADR-0060 D-B). Absent means the Case names none, which is the ordinary case and every Case opened before increment 37. It is an intention and never a binding: it decides nothing about the Checks that complete this Case, and once any Run has bound a Procedure that Run is what names the one a next attempt uses (D-C). Not digest-pinned, deliberately.",
+      "type": "object",
+      "required": ["procedure_id", "version"],
+      "properties": {
+        "procedure_id": {
+          "$ref": "./common.schema.json#/$defs/definition_id"
+        },
+        "version": {
+          "$ref": "./common.schema.json#/$defs/semantic_version"
+        }
+      },
+      "additionalProperties": false
     },
     "run_ids": {
       "type": "array",

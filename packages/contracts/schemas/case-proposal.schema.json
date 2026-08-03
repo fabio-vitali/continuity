@@ -14,6 +14,20 @@
       "type": "string",
       "minLength": 1
     },
+    "intended_procedure": {
+      "description": "The Procedure this Case's author means its first Run to use (ADR-0060 D-B). Optional, and absent is the ordinary case. It is an intention a person wrote down and a person accepted, in the same register as `intended_outcome` beside it — never a binding: a Case has no Procedure, every Run binds its own, and a Run that has happened is the only thing that ever names one afterwards (D-C). It is deliberately **not** digest-pinned. A digest here would make it a pin, and the pin already exists on the Decision that accepted the Procedure; two pins are two authorities that can disagree. Nothing validates that this resolves at open time — opening is authorship, and a Procedure may be accepted after a Case is opened — so a reference that stops resolving is never repaired and never becomes false, because what it records is an intention (D-H).",
+      "type": "object",
+      "required": ["procedure_id", "version"],
+      "properties": {
+        "procedure_id": {
+          "$ref": "./common.schema.json#/$defs/definition_id"
+        },
+        "version": {
+          "$ref": "./common.schema.json#/$defs/semantic_version"
+        }
+      },
+      "additionalProperties": false
+    },
     "completion_conditions": {
       "type": "array",
       "items": {

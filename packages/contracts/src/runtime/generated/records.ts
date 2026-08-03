@@ -4,7 +4,7 @@
 /* eslint-disable @typescript-eslint/no-empty-object-type */
 
 /**
- * One accepted domain event. The ledger persists one transition per line — the complete list of envelopes one append accepted — and `seq` is assigned by the ledger and is monotonic across transitions (ADR-0024 D-B). The vocabulary is scoped by version: an event validates against the shape its own epoch wrote, so historical events stay valid forever without the current vocabulary having to admit retired names. The rule that decides whether a shape is frozen or widened (ADR-0025): a change that retires or alters an existing field freezes the old shape as its own `-through-<version>` schema; a purely additive change widens the current shape's version range instead, because nothing becomes unreadable and nothing retired becomes writable. 0.5.0 is additive throughout — `brief.accepted`, the `delegation` executor, and the fields a delegated run records. 0.6.0 is additive too, and is one field: the optional `external_ref` a polled Signal carries (ADR-0028 D-D). By the rule above it moves the version because `envelope_signal_captured` is version-ranged and reaches it; because nothing is retired or altered, no shape freezes and every writable range simply widens. 0.7.0 is additive again and is the minimal external effect (ADR-0029 D-F): a `publish` executor value, the optional `publication_result` carrying an effect's three facts, and one further `effects[].type` value, all reachable from `envelope_run_step_completed`, whose `schema_version` is version-ranged. The same rule fires, the same way: nothing is retired or altered, so no shape freezes and every writable range widens once more. 0.8.0 is additive again and is durable Run resumption (ADR-0034 D-O): the optional `resumes_run_id` a Run record may carry, reachable from `envelope_run_started`, and the optional `replayed_from` a replayed step carries, reachable from `envelope_run_step_completed` — both of those branches are version-ranged, so the rule says the version moves, and it moved. Purely additive once more: no shape freezes, every 0.4.0–0.7.0 event stays valid and stays exactly what it was, no ledger is converted, and the one existing seam stays one. 0.9.0 is additive again and is one optional object (ADR-0036 D-D): `publication_result.observed.base_branch`, what the provider reported at the base branch at the moment of publishing and what this repository could say about the relationship between that revision and the one the candidate was built on. It is reachable from `envelope_run_step_completed`, whose `schema_version` is version-ranged, so the rule fires exactly as it did at 0.7.0 and for the same branch. Purely additive once more: no shape freezes, every 0.4.0–0.8.0 event stays valid and stays exactly what it was, no ledger is converted, and the one existing seam stays one. 0.10.0 is additive again and is one optional object (ADR-0039 D-F and D-G, implemented by ADR-0046): `delegation_result.candidate`, the identity of the candidate a delegation produced and of the durable artifact it survives in. It is reachable from `envelope_run_step_completed`, whose `schema_version` is version-ranged, so the rule fires exactly as it did at 0.7.0, 0.8.0 and 0.9.0 and for the same branch. Purely additive once more: no shape freezes, every 0.4.0–0.9.0 event stays valid and stays exactly what it was, no ledger is converted, and the one existing seam stays one. 0.11.0 is additive again and is publication reconciliation (ADR-0047 D-D and D-J): the optional `publication_result.observed.already_held`, what the provider already held for this candidate identity before the act began, and one relaxation — `act.push` now requires only `attempted`, because an act that finds its branch already there pushes nothing and therefore has no host, refspec, claim or duration to report. Both are reachable from `envelope_run_step_completed`, whose `schema_version` is version-ranged, so the rule fires exactly as it did at 0.7.0, 0.8.0, 0.9.0 and 0.10.0 and for the same branch. Purely additive once more — a relaxed `required` list admits new records without invalidating one old one: no shape freezes, every 0.4.0–0.10.0 event stays valid and stays exactly what it was, no ledger is converted, and the one existing seam stays one. 0.12.0 is additive again and is the worker declaration entering the record (ADR-0058 D-A, D-F): the optional `delegation_result.worker_model`, the tier and effort a human reviewed for the binding together with the concrete model id the runner put in the worker's environment, and the Project Profile's own move to 0.2.0, which the acceptance event embeds. **Two** version-ranged branches reach the change this time rather than one — `envelope_run_step_completed` and `envelope_profile_accepted` — so the rule fires exactly as it did at 0.7.0 through 0.11.0, for two branches at once. Purely additive once more: no shape freezes, every 0.4.0–0.11.0 event stays valid and stays exactly what it was, no ledger is converted, and the one existing seam stays one. What the new object records is what was **asked for**: the runner supplied a value to a process it does not call the model for, and nothing in this record, or anywhere else, says the worker ran on it.
+ * One accepted domain event. The ledger persists one transition per line — the complete list of envelopes one append accepted — and `seq` is assigned by the ledger and is monotonic across transitions (ADR-0024 D-B). The vocabulary is scoped by version: an event validates against the shape its own epoch wrote, so historical events stay valid forever without the current vocabulary having to admit retired names. The rule that decides whether a shape is frozen or widened (ADR-0025): a change that retires or alters an existing field freezes the old shape as its own `-through-<version>` schema; a purely additive change widens the current shape's version range instead, because nothing becomes unreadable and nothing retired becomes writable. 0.5.0 is additive throughout — `brief.accepted`, the `delegation` executor, and the fields a delegated run records. 0.6.0 is additive too, and is one field: the optional `external_ref` a polled Signal carries (ADR-0028 D-D). By the rule above it moves the version because `envelope_signal_captured` is version-ranged and reaches it; because nothing is retired or altered, no shape freezes and every writable range simply widens. 0.7.0 is additive again and is the minimal external effect (ADR-0029 D-F): a `publish` executor value, the optional `publication_result` carrying an effect's three facts, and one further `effects[].type` value, all reachable from `envelope_run_step_completed`, whose `schema_version` is version-ranged. The same rule fires, the same way: nothing is retired or altered, so no shape freezes and every writable range widens once more. 0.8.0 is additive again and is durable Run resumption (ADR-0034 D-O): the optional `resumes_run_id` a Run record may carry, reachable from `envelope_run_started`, and the optional `replayed_from` a replayed step carries, reachable from `envelope_run_step_completed` — both of those branches are version-ranged, so the rule says the version moves, and it moved. Purely additive once more: no shape freezes, every 0.4.0–0.7.0 event stays valid and stays exactly what it was, no ledger is converted, and the one existing seam stays one. 0.9.0 is additive again and is one optional object (ADR-0036 D-D): `publication_result.observed.base_branch`, what the provider reported at the base branch at the moment of publishing and what this repository could say about the relationship between that revision and the one the candidate was built on. It is reachable from `envelope_run_step_completed`, whose `schema_version` is version-ranged, so the rule fires exactly as it did at 0.7.0 and for the same branch. Purely additive once more: no shape freezes, every 0.4.0–0.8.0 event stays valid and stays exactly what it was, no ledger is converted, and the one existing seam stays one. 0.10.0 is additive again and is one optional object (ADR-0039 D-F and D-G, implemented by ADR-0046): `delegation_result.candidate`, the identity of the candidate a delegation produced and of the durable artifact it survives in. It is reachable from `envelope_run_step_completed`, whose `schema_version` is version-ranged, so the rule fires exactly as it did at 0.7.0, 0.8.0 and 0.9.0 and for the same branch. Purely additive once more: no shape freezes, every 0.4.0–0.9.0 event stays valid and stays exactly what it was, no ledger is converted, and the one existing seam stays one. 0.11.0 is additive again and is publication reconciliation (ADR-0047 D-D and D-J): the optional `publication_result.observed.already_held`, what the provider already held for this candidate identity before the act began, and one relaxation — `act.push` now requires only `attempted`, because an act that finds its branch already there pushes nothing and therefore has no host, refspec, claim or duration to report. Both are reachable from `envelope_run_step_completed`, whose `schema_version` is version-ranged, so the rule fires exactly as it did at 0.7.0, 0.8.0, 0.9.0 and 0.10.0 and for the same branch. Purely additive once more — a relaxed `required` list admits new records without invalidating one old one: no shape freezes, every 0.4.0–0.10.0 event stays valid and stays exactly what it was, no ledger is converted, and the one existing seam stays one. 0.12.0 is additive again and is the worker declaration entering the record (ADR-0058 D-A, D-F): the optional `delegation_result.worker_model`, the tier and effort a human reviewed for the binding together with the concrete model id the runner put in the worker's environment, and the Project Profile's own move to 0.2.0, which the acceptance event embeds. **Two** version-ranged branches reach the change this time rather than one — `envelope_run_step_completed` and `envelope_profile_accepted` — so the rule fires exactly as it did at 0.7.0 through 0.11.0, for two branches at once. Purely additive once more: no shape freezes, every 0.4.0–0.11.0 event stays valid and stays exactly what it was, no ledger is converted, and the one existing seam stays one. What the new object records is what was **asked for**: the runner supplied a value to a process it does not call the model for, and nothing in this record, or anywhere else, says the worker ran on it. 0.13.0 is additive again and is one optional object (ADR-0060 D-B, D-I): `intended_procedure` on the Case record — the Procedure a Case's author means its first Run to use, named by id and version and never pinned by digest. It is reachable from `envelope_case_opened`, whose `schema_version` is version-ranged, so the rule fires exactly as it did at 0.7.0 through 0.12.0, for one branch this time. Purely additive once more: no shape freezes, `case-through-0-3` is untouched, every 0.4.0–0.12.0 event stays valid and stays exactly what it was, no ledger is converted, and the one existing seam stays one. What the new object records is an **intention** rather than a binding: no Run is bound by it, and every Run that has happened keeps naming its own Procedure.
  */
 export type EventEnvelope = {
   schema_version:
@@ -19,7 +19,8 @@ export type EventEnvelope = {
     | '0.9.0'
     | '0.10.0'
     | '0.11.0'
-    | '0.12.0';
+    | '0.12.0'
+    | '0.13.0';
   seq: number;
   event_id: string;
   at: string;
@@ -237,7 +238,16 @@ export interface ProfileAcceptedDataThrough03 {
 }
 export interface EnvelopeProfileAccepted {
   schema_version:
-    '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0' | '0.9.0' | '0.10.0' | '0.11.0' | '0.12.0';
+    | '0.4.0'
+    | '0.5.0'
+    | '0.6.0'
+    | '0.7.0'
+    | '0.8.0'
+    | '0.9.0'
+    | '0.10.0'
+    | '0.11.0'
+    | '0.12.0'
+    | '0.13.0';
   type: 'profile.accepted';
   data: ProfileAcceptedData;
 }
@@ -450,7 +460,16 @@ export interface ExternalRef {
 }
 export interface EnvelopeSignalCaptured {
   schema_version:
-    '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0' | '0.9.0' | '0.10.0' | '0.11.0' | '0.12.0';
+    | '0.4.0'
+    | '0.5.0'
+    | '0.6.0'
+    | '0.7.0'
+    | '0.8.0'
+    | '0.9.0'
+    | '0.10.0'
+    | '0.11.0'
+    | '0.12.0'
+    | '0.13.0';
   type: 'signal.captured';
   data: SignalCapturedData;
 }
@@ -555,7 +574,16 @@ export interface CaseThrough03 {
 }
 export interface EnvelopeCaseOpened {
   schema_version:
-    '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0' | '0.9.0' | '0.10.0' | '0.11.0' | '0.12.0';
+    | '0.4.0'
+    | '0.5.0'
+    | '0.6.0'
+    | '0.7.0'
+    | '0.8.0'
+    | '0.9.0'
+    | '0.10.0'
+    | '0.11.0'
+    | '0.12.0'
+    | '0.13.0';
   type: 'case.opened';
   data: CaseOpenedData;
 }
@@ -639,6 +667,13 @@ export interface Case {
   created_at: string;
   created_by: string;
   acceptance_decision_id?: string;
+  /**
+   * The Procedure this Case's author meant its first Run to use, copied verbatim from the committed proposal at case.opened (ADR-0060 D-B). Optional, and absent on every Case opened before increment 37 and on every Case opened from the single-condition flag form. It is an intention, in the same register as `intended_outcome`, and never a binding: the Case has no Procedure, and once any Run of this Case has bound one, that Run is what names the Procedure a next attempt uses (D-C). Not digest-pinned, deliberately — the pin lives on the Decision that accepted the Procedure, and a second pin would be a second authority.
+   */
+  intended_procedure?: {
+    procedure_id: string;
+    version: string;
+  };
 }
 export interface EnvelopeCaseAccepted {
   type: 'case.accepted';
@@ -696,7 +731,16 @@ export interface RunThrough03 {
 }
 export interface EnvelopeRunStarted {
   schema_version:
-    '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0' | '0.9.0' | '0.10.0' | '0.11.0' | '0.12.0';
+    | '0.4.0'
+    | '0.5.0'
+    | '0.6.0'
+    | '0.7.0'
+    | '0.8.0'
+    | '0.9.0'
+    | '0.10.0'
+    | '0.11.0'
+    | '0.12.0'
+    | '0.13.0';
   type: 'run.started';
   data: RunStartedData;
 }
@@ -898,7 +942,16 @@ export interface AgentAnswer {
 }
 export interface EnvelopeRunStepCompleted {
   schema_version:
-    '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0' | '0.9.0' | '0.10.0' | '0.11.0' | '0.12.0';
+    | '0.4.0'
+    | '0.5.0'
+    | '0.6.0'
+    | '0.7.0'
+    | '0.8.0'
+    | '0.9.0'
+    | '0.10.0'
+    | '0.11.0'
+    | '0.12.0'
+    | '0.13.0';
   type: 'run.step.completed';
   data: RunStepCompletedData;
 }
@@ -1312,7 +1365,16 @@ export interface RunCompletedDataThrough03 {
 }
 export interface EnvelopeRunCompleted {
   schema_version:
-    '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0' | '0.9.0' | '0.10.0' | '0.11.0' | '0.12.0';
+    | '0.4.0'
+    | '0.5.0'
+    | '0.6.0'
+    | '0.7.0'
+    | '0.8.0'
+    | '0.9.0'
+    | '0.10.0'
+    | '0.11.0'
+    | '0.12.0'
+    | '0.13.0';
   type: 'run.completed';
   data: RunCompletedData;
 }
@@ -1446,6 +1508,13 @@ export interface CaseBlockedData {
 export interface CaseProposal {
   title: string;
   intended_outcome: string;
+  /**
+   * The Procedure this Case's author means its first Run to use (ADR-0060 D-B). Optional, and absent is the ordinary case. It is an intention a person wrote down and a person accepted, in the same register as `intended_outcome` beside it — never a binding: a Case has no Procedure, every Run binds its own, and a Run that has happened is the only thing that ever names one afterwards (D-C). It is deliberately **not** digest-pinned. A digest here would make it a pin, and the pin already exists on the Decision that accepted the Procedure; two pins are two authorities that can disagree. Nothing validates that this resolves at open time — opening is authorship, and a Procedure may be accepted after a Case is opened — so a reference that stops resolving is never repaired and never becomes false, because what it records is an intention (D-H).
+   */
+  intended_procedure?: {
+    procedure_id: string;
+    version: string;
+  };
   /**
    * @minItems 1
    */
@@ -2461,13 +2530,13 @@ export interface SignalInspection {
   };
 }
 /**
- * The document `continuity inspect case --format json` prints and the Studio snapshot composes from (ADR-0055 D-B). Derived at read time from the ledger and persisted nowhere: the Case record with its two current facts, the Runs and Decisions that name it, what the latest acceptance permits, every Procedure its Runs were bound to with where its authority came from, and each recorded agent answer with its provenance labels. Born versioned at 0.1.0; nothing ever re-reads this document, so there is no historical shape to accept and `schema_version` is a const.
+ * The document `continuity inspect case --format json` prints and the Studio snapshot composes from (ADR-0055 D-B). Derived at read time from the ledger and persisted nowhere: the Case record with its two current facts, the Runs and Decisions that name it, what the latest acceptance permits, every Procedure its Runs were bound to with where its authority came from, and each recorded agent answer with its provenance labels. Born versioned at 0.1.0; nothing ever re-reads this document, so there is no historical shape to accept and `schema_version` is a const. 0.2.0 adds `intended_procedure` (ADR-0060 D-B, D-I): the Procedure this Case's author meant its first Run to use, as the ledger recorded it at case.opened. The const moves because the document's shape does; there is still no decoder and no range, and this is the field's whole answer to "is this a control wearing a schema's clothes?" — a project that never opens Studio can ask this document a question it could not ask before (D-K).
  */
 export interface CaseInspection {
   /**
    * One version, the one this runtime writes. A derived document nothing decodes back needs no version range and no decoder (ADR-0055 D-B).
    */
-  schema_version: '0.1.0';
+  schema_version: '0.2.0';
   case_id: string;
   title: string;
   intended_outcome: string;
@@ -2541,6 +2610,13 @@ export interface CaseInspection {
   created_at: string;
   created_by: string;
   acceptance_decision_id?: string;
+  /**
+   * The Procedure this Case's author meant its first Run to use, as the ledger recorded it at case.opened (ADR-0060 D-B). Absent means the Case names none, which is the ordinary case and every Case opened before increment 37. It is an intention and never a binding: it decides nothing about the Checks that complete this Case, and once any Run has bound a Procedure that Run is what names the one a next attempt uses (D-C). Not digest-pinned, deliberately.
+   */
+  intended_procedure?: {
+    procedure_id: string;
+    version: string;
+  };
   run_ids: string[];
   decision_ids: string[];
   /**

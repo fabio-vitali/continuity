@@ -271,9 +271,12 @@ export type StepExecution = Camelize<StepExecutionJson>;
  * The two inspection documents (ADR-0055 D-B). Derived at read time from the
  * ledger and persisted nowhere, exactly as the run explanation is: what
  * `continuity inspect signal|case --format json` prints and the Studio snapshot
- * composes from. Each is born versioned at `0.1.0`; nothing ever decodes one
+ * composes from. Each was born versioned at `0.1.0`; nothing ever decodes one
  * back, so each `CURRENT_*` constant is the whole version story — no version
- * range, no `-through-` companion, no decoder.
+ * range, no `-through-` companion, no decoder. When one of these documents
+ * changes shape its `const` simply moves, which is what the Case inspection did
+ * at `0.2.0` (ADR-0060 D-I): there is no earlier shape to keep accepting,
+ * because there is no reader that could present one.
  */
 export type SignalInspection = Camelize<SignalInspectionJson>;
 export type CaseInspection = Camelize<CaseInspectionJson>;
@@ -284,7 +287,7 @@ export const CURRENT_SIGNAL_INSPECTION_VERSION =
 
 /** The version every newly composed Case inspection declares — and the only one. */
 export const CURRENT_CASE_INSPECTION_VERSION =
-  '0.1.0' satisfies CaseInspectionJson['schema_version'];
+  '0.2.0' satisfies CaseInspectionJson['schema_version'];
 
 export type BriefAcceptedData = Camelize<BriefAcceptedDataJson>;
 export type CaseAcceptedData = Camelize<CaseAcceptedDataJson>;
@@ -386,16 +389,18 @@ export type DomainEventType = DomainEventPayload['type'];
  * candidate survives in. Nothing already written is
  * rewritten or re-validated against a narrower contract (ADR-0011 D6, ADR-0024
  * D-A): the envelope scopes each shape to the versions that wrote it, so retired
- * vocabulary stays readable without staying writable. 0.5.0 through 0.12.0 are
+ * vocabulary stays readable without staying writable. 0.5.0 through 0.13.0 are
  * all **additive only**, so each widened the current shapes' version range rather
  * than freezing them (ADR-0025, ADR-0028, ADR-0029, ADR-0034, ADR-0036, ADR-0046,
- * ADR-0047, ADR-0058): nothing became unreadable, and nothing retired became
- * writable.
+ * ADR-0047, ADR-0058, ADR-0060): nothing became unreadable, and nothing retired
+ * became writable. `0.13.0` is the Procedure a Case's author means its first Run
+ * to use, recorded on the Case at `case.opened` as an **intention** and never as
+ * a binding.
  */
 export type EventSchemaVersion = EventEnvelopeJson['schema_version'];
 
 /** The version every newly written event declares. */
-export const CURRENT_EVENT_SCHEMA_VERSION = '0.12.0' satisfies EventSchemaVersion;
+export const CURRENT_EVENT_SCHEMA_VERSION = '0.13.0' satisfies EventSchemaVersion;
 
 /** Envelope fields the ledger assigns, separated from the caller-supplied ones. */
 export interface EventEnvelopeHeader {

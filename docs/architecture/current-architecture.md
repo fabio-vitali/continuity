@@ -394,10 +394,10 @@ still decode.
 
 | Contract             | Version                    |
 | -------------------- | -------------------------- |
-| Event envelope       | 0.12.0                     |
+| Event envelope       | 0.13.0                     |
 | Run explanation      | 0.8.0                      |
 | Signal inspection    | 0.1.0                      |
-| Case inspection      | 0.1.0                      |
+| Case inspection      | 0.2.0                      |
 | Procedure definition | 0.4.0                      |
 | Check definition     | 0.3.0                      |
 | Project Profile      | 0.2.0                      |

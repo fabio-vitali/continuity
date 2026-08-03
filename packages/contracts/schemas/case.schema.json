@@ -90,6 +90,20 @@
     },
     "acceptance_decision_id": {
       "$ref": "./common.schema.json#/$defs/entity_id"
+    },
+    "intended_procedure": {
+      "description": "The Procedure this Case's author meant its first Run to use, copied verbatim from the committed proposal at case.opened (ADR-0060 D-B). Optional, and absent on every Case opened before increment 37 and on every Case opened from the single-condition flag form. It is an intention, in the same register as `intended_outcome`, and never a binding: the Case has no Procedure, and once any Run of this Case has bound one, that Run is what names the Procedure a next attempt uses (D-C). Not digest-pinned, deliberately — the pin lives on the Decision that accepted the Procedure, and a second pin would be a second authority.",
+      "type": "object",
+      "required": ["procedure_id", "version"],
+      "properties": {
+        "procedure_id": {
+          "$ref": "./common.schema.json#/$defs/definition_id"
+        },
+        "version": {
+          "$ref": "./common.schema.json#/$defs/semantic_version"
+        }
+      },
+      "additionalProperties": false
     }
   },
   "additionalProperties": false

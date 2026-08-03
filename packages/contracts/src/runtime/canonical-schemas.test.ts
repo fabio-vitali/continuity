@@ -293,11 +293,12 @@ describe('additive versioning over immutable instances', () => {
     expect(validateRecord('event-envelope.schema.json', envelopeFor('0.10.0')).valid).toBe(true);
     expect(validateRecord('event-envelope.schema.json', envelopeFor('0.11.0')).valid).toBe(true);
     expect(validateRecord('event-envelope.schema.json', envelopeFor('0.12.0')).valid).toBe(true);
-    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.12.0');
+    expect(validateRecord('event-envelope.schema.json', envelopeFor('0.13.0')).valid).toBe(true);
+    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.13.0');
   });
 
   it('refuses a version it has never written', () => {
-    expect(validateRecord('event-envelope.schema.json', envelopeFor('0.13.0')).valid).toBe(false);
+    expect(validateRecord('event-envelope.schema.json', envelopeFor('0.14.0')).valid).toBe(false);
   });
 
   /**
@@ -405,7 +406,7 @@ describe('additive versioning over immutable instances', () => {
     // commit: it added **five** codes for the durable candidate's refusals and
     // it moved the envelope — for `delegation_result.candidate`, and not for
     // them.
-    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.12.0');
+    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.13.0');
   });
 
   /**
@@ -749,13 +750,22 @@ describe('additive versioning over immutable instances', () => {
    * Procedure still names no model for delegated work, and what gained a
    * declaration is a **consumer's own reviewed binding**.
    *
+   * Increment 37 moves **two**, both purely additive and both for the same one
+   * optional object (ADR-0060 D-I): the envelope to 0.13.0, because
+   * `envelope_case_opened` is version-ranged and the Case it carries gains
+   * `intended_procedure`; and the Case inspection to 0.2.0, because its
+   * `schema_version` is a `const` and the document's shape changed. The Case
+   * **proposal** carries no version at all and moves none, and neither does the
+   * Studio snapshot type, which is a runtime type rather than a versioned
+   * contract.
+   *
    * The list below is the ten rows of `current-architecture.md` §9, which
    * `doc-claims.test.ts` holds to the schemas from the other side. It grew from
    * seven to ten in increment 35, when three of the rows it had always carried
    * moved for the first time and asserting them here stopped being decoration.
    */
   it('states the ten contract versions together', () => {
-    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.12.0');
+    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.13.0');
     expect(
       (
         canonicalSchemas['project-profile.schema.json'] as {
@@ -807,7 +817,7 @@ describe('additive versioning over immutable instances', () => {
       ).properties.schema_version.const,
     ).toBe(CURRENT_CASE_INSPECTION_VERSION);
     expect(CURRENT_SIGNAL_INSPECTION_VERSION).toBe('0.1.0');
-    expect(CURRENT_CASE_INSPECTION_VERSION).toBe('0.1.0');
+    expect(CURRENT_CASE_INSPECTION_VERSION).toBe('0.2.0');
   });
 
   /**
@@ -905,7 +915,7 @@ describe('additive versioning over immutable instances', () => {
     // increment. `C07` added five more codes in the same commit as its own
     // move, and this computation is why the two facts do not have to be
     // untangled by hand.
-    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.12.0');
+    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.13.0');
 
     const failed = (reasonCode: string) => ({
       ...envelopeFor(CURRENT_EVENT_SCHEMA_VERSION),
@@ -1187,7 +1197,7 @@ describe('additive versioning over immutable instances', () => {
         'schema_version'
       ],
     ).toMatchObject({ enum: expect.arrayContaining([CURRENT_EVENT_SCHEMA_VERSION]) });
-    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.12.0');
+    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.13.0');
 
     const published = (extra: Record<string, unknown>) => ({
       ...stepFor(CURRENT_EVENT_SCHEMA_VERSION, {}),
@@ -2527,5 +2537,177 @@ describe('event codec', () => {
     expect(
       validateRecord('signal-record.schema.json', { ...signal, mutation_authority: false }).valid,
     ).toBe(true);
+  });
+});
+
+/**
+ * The Procedure a Case's first Run is meant to use (ADR-0060 D-B).
+ *
+ * One optional object, on the **proposal** a person authors and on the **Case**
+ * opening copies it into. Both sub-fields are required when the object is
+ * present, and the two `$ref`s are the ones
+ * `completion_conditions[].checks[]` already uses — a product that already has
+ * one way to name a definition by id and version does not acquire a second.
+ *
+ * **There is no digest field and there never will be** (D-B): a digest would
+ * make this a pin, and the pin already exists on the Decision that accepted the
+ * Procedure. Two pins are two authorities that can disagree, so the negative
+ * below is a contract assertion rather than a tidy-up.
+ */
+describe('the Procedure a Case’s first Run is meant to use', () => {
+  const condition = {
+    condition_id: 'declared-test',
+    statement: 'the declared test passes',
+    checks: [
+      {
+        check_id: 'official.declared-test-passes',
+        version: '1.0.0',
+        params: { test_name: 'orders outbox dispatches once' },
+      },
+    ],
+  };
+
+  const proposal = {
+    title: 'Increment 37 is complete',
+    intended_outcome: 'A Case proposal may name the Procedure its first Run uses',
+    completion_conditions: [condition],
+  };
+
+  const caseRecord = {
+    case_id: 'case-0123456789ab',
+    title: 'Increment 37 is complete',
+    intended_outcome: 'A Case proposal may name the Procedure its first Run uses',
+    acceptance: 'proposed',
+    lifecycle: 'open',
+    signal_ids: ['sig-0123456789ab'],
+    completion_conditions: [condition],
+    created_at: '2026-07-21T10:00:00.000Z',
+    created_by: 'human:fabio',
+  };
+
+  const named = { procedure_id: 'project.increment-is-complete', version: '1.2.0' };
+
+  const subjects: readonly [string, Record<string, unknown>][] = [
+    ['case-proposal.schema.json', proposal],
+    ['case.schema.json', caseRecord],
+  ];
+
+  it('is optional, and its absence is what every existing record says', () => {
+    for (const [schema, document] of subjects) {
+      expect(validateRecord(schema, document).valid, schema).toBe(true);
+    }
+  });
+
+  it('accepts an intention naming a definition by id and version', () => {
+    for (const [schema, document] of subjects) {
+      expect(validateRecord(schema, { ...document, intended_procedure: named }).valid, schema).toBe(
+        true,
+      );
+    }
+  });
+
+  it('refuses half an intention, on either sub-field', () => {
+    for (const [schema, document] of subjects) {
+      for (const half of [{ procedure_id: named.procedure_id }, { version: named.version }]) {
+        expect(
+          validateRecord(schema, { ...document, intended_procedure: half }).valid,
+          `${schema} ${JSON.stringify(half)}`,
+        ).toBe(false);
+      }
+    }
+  });
+
+  it('refuses a digest beside it, because a second pin is a second authority', () => {
+    for (const [schema, document] of subjects) {
+      expect(
+        validateRecord(schema, {
+          ...document,
+          intended_procedure: { ...named, digest: `sha256:${'0'.repeat(64)}` },
+        }).valid,
+        schema,
+      ).toBe(false);
+    }
+  });
+
+  it('refuses an id or a version the rest of the product would refuse', () => {
+    for (const [schema, document] of subjects) {
+      for (const malformed of [
+        { ...named, procedure_id: 'Project.Increment' },
+        { ...named, version: '1.2' },
+        { ...named, version: 'latest' },
+      ]) {
+        expect(
+          validateRecord(schema, { ...document, intended_procedure: malformed }).valid,
+          `${schema} ${JSON.stringify(malformed)}`,
+        ).toBe(false);
+      }
+    }
+  });
+
+  /**
+   * The envelope moves because a version-ranged branch reaches the change
+   * (ADR-0060 D-I): `envelope_case_opened` refs `event-case-opened`, which refs
+   * `case.schema.json`, so the admissible content of a version-ranged shape
+   * changed and the rule fires.
+   *
+   * **What the move buys, stated exactly, because it is easy to overstate.** A
+   * purely additive change **widens** the current shape's range rather than
+   * freezing it (ADR-0025, in the envelope's own description), so the branch
+   * simply admits one more version and the validator does not fence the new
+   * field behind it: an intention validates at `0.12.0` too, and a record
+   * written before this increment stays valid and stays exactly what it was.
+   * The version is what a **newly written** event declares, and the enum is the
+   * record of which vocabularies have shipped. Nothing froze, `case-through-0-3`
+   * is untouched, and no ledger is converted — which is the whole point of
+   * choosing additive over frozen, and is why this assertion says "admits" and
+   * never "refuses at the older version".
+   */
+  it('is reachable from case.opened, which is why the envelope moves', () => {
+    const opened = (schemaVersion: string, record: Record<string, unknown>) => ({
+      schema_version: schemaVersion,
+      seq: 1,
+      event_id: 'evt-0123456789ab',
+      at: '2026-07-21T10:00:00.000Z',
+      actor: 'human:fabio',
+      correlation_id: 'corr-1',
+      causation_id: 'corr-1',
+      trace_id: '0af7651916cd43dd8448eb211c80319c',
+      type: 'case.opened',
+      data: { case: record },
+    });
+
+    const envelope = canonicalSchemas['event-envelope.schema.json'] as {
+      $defs: Record<string, Record<string, unknown>>;
+    };
+    expect(
+      (envelope.$defs['envelope_case_opened']?.['properties'] as Record<string, unknown>)?.[
+        'schema_version'
+      ],
+    ).toMatchObject({ enum: expect.arrayContaining([CURRENT_EVENT_SCHEMA_VERSION]) });
+
+    // Every earlier version stays valid, with and without the new object.
+    for (const version of ['0.4.0', '0.12.0', CURRENT_EVENT_SCHEMA_VERSION]) {
+      expect(
+        validateRecord('event-envelope.schema.json', opened(version, caseRecord)).valid,
+        version,
+      ).toBe(true);
+      expect(
+        validateRecord(
+          'event-envelope.schema.json',
+          opened(version, { ...caseRecord, intended_procedure: named }),
+        ).valid,
+        version,
+      ).toBe(true);
+    }
+
+    // The first-epoch shape is frozen and does not reach it: `case.opened` at
+    // 0.1.0–0.3.0 carries `event-case-opened-through-0-3`, and nothing in this
+    // increment touched it.
+    expect(
+      validateRecord(
+        'event-envelope.schema.json',
+        opened('0.3.0', { ...caseRecord, intended_procedure: named }),
+      ).valid,
+    ).toBe(false);
   });
 });
