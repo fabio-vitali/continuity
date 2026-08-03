@@ -265,11 +265,11 @@ recommended next operation.
 
 ---
 
-## Current phase: Runtime increment 36 — the base a candidate is opened against
+## Current phase: Runtime increment 37 — the Procedure a Case's first Run is meant to use
 
 **Replaced wholesale when a human opens the next phase.**
 
-**Phase decision record: ADR-0059.** That line is machine-read: the self-hosting
+**Phase decision record: ADR-0060.** That line is machine-read: the self-hosting
 facts resolve the ADR that records this phase from it, and require that ADR to be
 present, at status `Proposed`, to name the increment this heading names, to be the
 **newest** ADR in `docs/decisions/`, and to have a row in the active index. It
@@ -278,113 +278,140 @@ opens the next phase moves this line with the heading, or the lane goes red.
 
 ### What this increment is
 
-**A base branch the provider does not hold is observed, said, and never acted
-through** (ADR-0059). One rule, held at the two moments it can be asked:
+**A Case's committed proposal may name the Procedure its first Run is meant to
+use, and the served page may then start that first Run** (ADR-0060). One
+optional, human-authored field; no inference anywhere; no new act, command,
+route, verb or port.
 
-- **before anything is spent**, `preflightPublish` asks, and a Run whose pull
-  request would have no base **refuses at exit 2** — having recorded nothing, run
-  no worker, and written to the provider not at all. It is the sixth item in
-  ADR-0029 D-H's list of five, added on that section's own governing sentence:
-  _everything knowable is checked before the worker runs_;
-- **at the moment of acting**, the arm already asks, one line before the `POST`.
-  When the answer is **absent** the pull request is **not attempted**, and the
-  step's own sentence says why in Continuity's words rather than in the
-  provider's. That is not a second feature: it is the same rule at the only other
-  moment, and after this increment it is reachable only in a race.
+**The move is increment 33's, performed a second time.** ADR-0033 cut Signal
+recording from the served page **structurally** — the page would be constructing
+a domain payload — and increment 33 **satisfied the cut rather than excepting
+it**: the ask went into a committed envelope file and the page sent only its
+identity. ADR-0057 D-C bounded a Case's first Run for the same structural reason
+— _"a page that offered a Procedure choice would originate the act's substance in
+the browser"_ — and this increment satisfies that bound the same way: the choice
+goes into the committed Case proposal a person authors and a person accepts, and
+the page still offers no choice at all. **The reason for the bound is met, not
+waived.** ADR-0057 D-C named this exact cure and deferred it to "its own decision
+on its own day"; this is that day.
 
-**The finding is increment 35's own 422, and the product had already read the
-answer.** The publish step recorded `observed.base_branch.sha: null` and then
-attempted the pull request anyway; what the record ended up saying about why is
-the provider's own word, `Validation Failed`, which explains nothing.
+**The field** (D-B). `intended_procedure`, optional, on the Case proposal and on
+the Case: a `procedure_id` and a `version`, both required when the object is
+present, reusing the same two `common.schema.json` definitions
+`completion_conditions[].checks[]` already reuses. **No `id@version` string, no
+new string grammar, and no digest** — a digest would make it a pin, and it is not
+one. It sits beside `intended_outcome` and carries the same register: an
+intention a person wrote down and a person accepted.
 
-**The read must tell "absent" from "could not ask", and it could not** (D-C).
-`baseBranchSha` returned `null` for both, while its own docstring and ADR-0036
-D-D say the opposite. It now uses the discriminator `remoteRefSha` already
-carries, on the same port, from the same `ls-remote`: non-empty stderr is a
-remote that could not be read and **throws**; empty stderr is a ref that is not
-there and answers `null`. One discriminator, two reads, stated once — and it is
-load-bearing in the preflight, in the arm, and in the record at once.
+**The rule the derivation follows, in one sentence** (D-C): _the authored
+intention proposes the first attempt only until the record has a fact of its
+own._ Every branch that has a Run keeps consulting the latest Run and nothing
+else. So the field can never accumulate authority and can never contradict what
+happened.
 
-**Presence promises nothing, and that asymmetry is the design** (D-B). The new
-read claims exactly one thing: _at the moment I asked, the provider reported no
-ref at `refs/heads/<base branch>`._ It does not claim the pull request will open
-— ADR-0056 D-L point 3 is untouched, the 403 stays as unpreventable as it was —
-and it says nothing about the base branch being **behind**: ADR-0036 D-A cut 1
-stays cut, with no trigger. There is no branch of code in which presence produces
-a claim.
+**Four states, and each has its own sentence** (D-D). The line is complete with
+`act: 'run-start'` exactly when the Case names an intended Procedure, that
+Procedure resolves here **and** is accepted at that exact version, and its
+definition declares no `publish` step. Otherwise the line stays printed under
+wording rule 14 and says which of the four it is in — none named, does not
+resolve here, not accepted, or publishes. **None of them predicts what somebody
+else's system would do.**
 
-**ADR-0058 D-N is corrected by a dated note, and nothing in it is rewritten.**
-Its sentence _"neither is something a preflight can close from outside — the
-honest preflight is the act"_ is right about the 403 and over-stated for the 422.
+**The acceptance shows the target whole** (D-F): the Case panel, the acceptance
+form and the proposal-awaiting-opening panel each show the intended Procedure's
+id, version, resolution, acceptance, `mutating` and steps by executor. And one
+load-bearing sentence: accepting a Case that names a publishing Procedure
+**grants no publish**.
+
+**Which Decision authorises the pairing** (D-G): the Case's acceptance Decision,
+and no other. The floor moves in neither direction; what changes is that the
+pairing is visible to the person recording the second Decision. The page proposes
+a pairing derived from an **accepted intention** where it used to derive one from
+a **fact** — the Procedure the latest Run happened to use — and the new source is
+the better-grounded of the two.
 
 **The increment's own paperwork travels through Continuity**, as every arc
 increment's does: one Signal from a committed envelope, fingerprint
-`continuity:increment:36`, recorded from the served page; the Brief accepted; the
-Case opened and accepted **from the served page**; the ledger-shape claims
-pre-stated before each Run and restored after.
+`continuity:increment:37`, recorded from the served page; the Brief accepted; the
+Case opened and accepted **from the served page**, its proposal naming the
+Procedure its first Run is meant to use; the ledger-shape claims pre-stated
+before each Run and restored after.
 
-**The real acts, in order.** The refusal performed for real from the increment
-branch — the increment's proof, on the real path, costing nothing — then a local
+**The real acts, in order.** The increment-37 Case's **first Run, started from
+the served page** — after the acceptance the page must show a control, not a
+template, and that is the increment's proof on its own record — then a local
 fast-forward of `main`, then one delegated, publishing Run carrying a minimal
 Studio slice from the owner's own standing direction.
 
-### What does not move — and a sixth of anything stops the session
+### What does not move — and a third contract move stops the session
 
-- **no contract version moves. Zero.** Nothing is recorded that was not recorded
-  before; `observed.base_branch` is already optional and its `sha` already
-  nullable, so the discriminator changes _which_ permitted value is written and
-  no schema at all. `pnpm contracts:check` and the contract-version table report
-  **no move**, and **any move is a design-level conflict and the session stops**;
-- **no new port method, and no sixth provider read method.** The fourth read
-  (`baseBranchSha`, ADR-0036 D-D) is asked at a second moment. What goes up is
-  **one additional provider read per publishing Run start**, before anything is
-  spent;
-- **the write surface does not move.** Two operations still change anything at a
-  provider, and guard 14's claim is unchanged;
-- **guards stay nineteen** and **wording rules stay nineteen**. The property here
-  — that presence asserts nothing — is structural, held by there being no code
-  path that makes the positive claim, not by a lexical pin;
+- **exactly two contract moves, both purely additive**: event envelope
+  `0.12.0 → 0.13.0` (the new optional object is reachable from
+  `envelope_case_opened`, which is version-ranged) and case inspection
+  `0.1.0 → 0.2.0` (a `const` that moves because the document's shape does).
+  `pnpm contracts:check` reports exactly these two, and the contract-version
+  table moves exactly two rows. **A third move of any kind is a design-level
+  conflict and the session stops**;
+- **no new public noun, CLI verb, event kind, Decision kind, reason code, exit
+  code, application command, application query, port method, or route.**
+  `startRunCommand` is unchanged and `/run/start`'s four-field allowlist already
+  carries what a first Run needs;
+- **guards stay nineteen.** Nothing new is reached from the served surface — it
+  has reached `startRunCommand` since increment 34 — so guard 16's claim sentence
+  does not move and its import allowlist does not grow;
+- **wording rules stay nineteen.** Rules **13** and **14** are amended **in
+  place**, each with the amendment's reason inside the rule;
 - **nothing enters or leaves the deferral ledger, and no trigger's wording is
-  rewritten.**
+  rewritten.** What is lifted is a deliberate bound ADR-0057 D-C recorded with
+  its own cure, not a deferred mechanism with a trigger.
 
 ### Authorized in this phase
 
-- **the increment-36 implementation session**, under the two-session loop, per
-  `~/continuity-handoffs/inc36-implement.md`: the discriminator and its
-  fail-first proof; the preflight refusal in its position; the arm's decline; the
-  documentation currency; the scenario; the paperwork and the real acts;
+- **the increment-37 implementation session**, under the two-session loop, per
+  `~/continuity-handoffs/inc37-implement.md`: the field and its fail-first proof;
+  the command that carries it; the derivation and its four sentences; the
+  endpoint's fresh re-derivation; the surface; the documentation currency; the
+  scenario; the paperwork and the real acts;
 - **two provider writes, and only these**: one candidate branch under
   `continuity/` and one pull request, on this repository;
-- **a local fast-forward of `main`** to the increment head, so the second attempt
-  has a base the provider holds. It publishes nothing;
+- **a local fast-forward of `main`** to the increment head before the delegated
+  Run, so the pull request has a base the provider holds. It publishes nothing;
 - **the correction slot** (development-loop.md §"Standing decisions" 5.2), under
   its four bounds, reported under its own heading;
 - **reading, reviewing and reporting**: reproducing any measurement, re-running
   any lane;
-- **local commits** on `runtime/increment-36-the-base-a-candidate-is-opened-against`.
+- **local commits** on `runtime/increment-37-the-procedure-a-first-run-is-meant-to-use`.
 
 ### Not authorized in this phase
 
-- **no configurable base branch, ever.** If the work seems to want one, that is a
-  feature and it goes to Fabio as a question rather than into the code;
+- **no publish from the page, ever.** ADR-0057 D-C's refusal stands verbatim: a
+  Run whose resolved plan publishes is refused from the served surface by name,
+  before any lock, whatever the grant's standing. If the work finds itself
+  wanting an exception, that is the unfired publish-grant trigger and it goes to
+  Fabio as a question;
+- **no inference of any kind.** The field is written or it is absent. Nothing is
+  defaulted, guessed from the Case's Checks, copied from a similar Case, or
+  filled in because exactly one Procedure happens to exist;
+- **no `--procedure` flag on `case open`'s single-condition flag form.** The
+  intention is authored in a reviewed, committed file or not at all;
+- **no validation of the reference at open time beyond its shape.** Opening is
+  authorship; the derivation is the gate, not the command;
 - **no provider write beyond the two named above.** Pushing the increment branch
   or `main`, tagging, merging, commenting, labelling, deleting a branch, and any
   repository Fabio does not own each need his explicit request every time. The
   merge of any pull request is his;
 - **the increment branch and `main` are never pushed.** The branch keeps no
   upstream and no tag at its head, and a self-hosting fact checks it;
-- **no refusal on the base branch being behind** — ADR-0036 D-A cut 1 stays cut;
-- **no preflight advisory**: the preflight records nothing, so a printed gap
-  would be a claim with no record behind it. It refuses or is silent; it does not
-  narrate;
-- **no contract version move at all** — `contracts:check` and the
-  contract-version table report none; any move stops the session;
+- **no third contract move** — any move beyond the two named above stops the
+  session;
+- **no base-branch work.** ADR-0059 is settled; ADR-0036 D-A cut 1 stays cut with
+  no trigger;
+- **no binding selection, no publish grant from the page, no live updates** —
+  each keeps its own trigger;
 - **Nestfolio is not touched.** This increment names no modification scope there,
   so the repository is read-only evidence;
 - **no unattended schedule**, and no timer installed anywhere;
 - **no enforcement of a worker's model, and no verification of what ran**;
-- **nothing enters or leaves the deferral ledger, and no trigger's wording is
-  rewritten**;
 - **no ADR rewritten.** ADRs are appended to with dated notes; status lives in
   [`../decisions/README.md`](../decisions/README.md);
 - **no assertion deleted and no proof weakened.** Assertion counts are
@@ -408,8 +435,9 @@ runs exactly the test files that manifest gives it (ADR-0052).
 5. `pnpm build`
 6. `pnpm lane:1-product` — product correctness
 7. `pnpm lane:2-contracts` — public contract compatibility and historical
-   decoding; **`pnpm contracts:check` is its first step**, and **no contract
-   version moves in this increment**; any move is a design-level conflict
+   decoding; **`pnpm contracts:check` is its first step**, and it reports
+   **exactly two moves**: event envelope `0.13.0`, case inspection `0.2.0`. Any
+   third move is a design-level conflict
 8. `pnpm lane:3-faults` — deterministic concurrency and crash behaviour
 9. `pnpm lane:4-consumer` — packed-consumer behaviour; `pnpm test:consumer`
    assertion count **non-decreasing**, and `pnpm test:runner-arc`'s branch count
@@ -418,10 +446,10 @@ runs exactly the test files that manifest gives it (ADR-0052).
     still has **no `webServer`**, and the file-mode page still has **no form for
     any act the served mode offers**
 11. `pnpm lane:6-self-host` — self-host record integrity; the facts count is the
-    number of completion conditions the increment-36 Case declares — **eleven**,
-    and if a session declares a different number the lane's count is the number
-    it declared. **Commit before running it**: one fact is "nothing outside
-    `.continuity` is uncommitted in the working tree"
+    number of completion conditions the increment-37 Case declares, and if a
+    session declares a different number from increment 36's eleven the lane's
+    count is the number it declared. **Commit before running it**: one fact is
+    "nothing outside `.continuity` is uncommitted in the working tree"
 12. `pnpm lane:7-compliance` — process and branch compliance; `pnpm guards` —
     **nineteen** guards, guard 1 at **zero** exceptions
 13. `pnpm lane:8-demo` — demo narration; endings move only if a scenario earns
@@ -448,19 +476,21 @@ outside `.continuity/` is uncommitted when the lane runs.
 
 State this plainly in every report.
 
-**Invariant 4 is unmoved and is the one to be careful about.** A refusal grants
-nothing and removes nothing: every Run still needs its Decision, and the
-publishing Run still needs two independent human acts of which neither is
-sufficient. **Invariant 6** is unchanged and load-bearing: the declared Checks
-decide, and a refusal decides nothing about them. **Invariants 1, 2 and 3**
-through the paperwork. **Invariant 5** is exercised only if a real act produces a
-continuation; the planned acts do not, so a report says so rather than implying
-it. **Invariant 8 is not exercised**: no Profile moves this increment, and
-`rescan-proposes-no-change` stays green.
+**Invariant 4 is unmoved and is the one to be careful about.** The Case's
+acceptance Decision is what authorises the pairing; the page grants nothing and
+spends nothing; a publishing Run is still refused from that surface by name.
+**Invariant 2** structurally on the endpoint: it can only echo an act the record
+proposed. **Invariant 6** is unchanged and load-bearing — the declared Checks
+decide, and a Case's intended Procedure decides nothing about them. **Invariants
+1 and 3** through the paperwork. **Invariant 5** is exercised only if a real act
+produces a continuation; the planned acts do not, so a report says so rather than
+implying it. **Invariant 8 is not exercised** unless a Profile move proves
+needed; `rescan-proposes-no-change` stays green.
 
 **Invariant 7 is not exercised and has never been demonstrated; no report may
-present it as exercised.** Nothing in the product observed the owner's merge of
-pull request #1, and entry 19's trigger is still unfired and not owner-fireable.
+present it as exercised.** Nothing in the product observes a merge, and entry
+19's trigger is unfired and not owner-fireable. Pull requests **#1, #2 and #3**
+are open on this repository and the merge of each is the owner's.
 
 ### Recommended next operation
 
@@ -468,7 +498,7 @@ The design is recorded and this session owns every repository mutation of the
 increment, per the handoff:
 
 ```text
-Run ~/continuity-handoffs/inc36-implement.md
+Run ~/continuity-handoffs/inc37-implement.md
 ```
 
 The same line is safe to paste again if a session dies; the handoff carries the
