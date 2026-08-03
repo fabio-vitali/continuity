@@ -139,8 +139,8 @@ export function SignalsView({
         <>
           {openSignals.length === 0 ? (
             <Empty>
-              No Signal is still asking right now; every Signal in the record has a Case opened
-              from it, below.
+              No Signal is still asking right now; every Signal in the record has a Case opened from
+              it, below.
             </Empty>
           ) : (
             openSignals.map(renderSignal)
