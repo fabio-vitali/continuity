@@ -25,6 +25,7 @@ import type {
   StudioOpenSignal,
   StudioProcedure,
   StudioProcedureProposal,
+  StudioProfileDrift,
   StudioProfileProposal,
   StudioProject,
   StudioProposals,
@@ -366,6 +367,31 @@ const PROFILE_PROPOSAL_NOTE =
   'proposal as proposed: choosing a test script, binding a command and reviewing command bounds ' +
   'stay work at a terminal. The reason code is yours to choose from the four the CLI lists.';
 
+/**
+ * **A rescan that refused** (ADR-0061 D-7). Rule 14's sentence for the one line
+ * on this page that is a template because a *selection* is missing rather than
+ * an identity: the script to rebind to is a choice this page never originates.
+ *
+ * It deliberately carries **no** rule-18 register sentence. A refused scan
+ * produced no diff to sort into registers, which is why `profileRegisterLines`
+ * returns nothing for one; a page that invented a register sentence here would
+ * be describing a diff nobody computed.
+ */
+const PROFILE_DRIFT_NOTE =
+  'The rescan re-applies the selections the acceptance recorded, so this refusal arrived with ' +
+  'nobody typing anything: what the accepted Profile binds, this project no longer declares. ' +
+  'Rebind to a script the declaration does declare and accept the change, or restore the script ' +
+  'the accepted Profile binds. Until one of those happens, a Run of any Procedure naming that ' +
+  'binding runs a command this project no longer declares. This line is a template, not a ' +
+  'command to copy.';
+
+/** Rule 14: why it is a line and not a control, and it is the increment's own proof. */
+const PROFILE_DRIFT_PRINTED_ONLY_NOTE =
+  'The blank in that line is a binding selection, and this page cannot fill it in either mode. ' +
+  'A control here would be this page choosing what a Run executes, and the record proposes no ' +
+  'such act: it proposes an acceptance, never a rebinding. The name goes in at a terminal, by ' +
+  'the person who knows which script the work belongs in.';
+
 /** Rule 18: which register moved, and what accepting it does. */
 const PROFILE_REGISTER_NOTE =
   'A changed fact changes the record and does not change what Continuity runs. A changed ' +
@@ -456,11 +482,11 @@ export interface StudioSnapshotInputs {
   readonly committedSignalEnvelopes: readonly CommittedSignalEnvelopeArtifact[];
   /**
    * The pending Profile proposal the deterministic rescan derives, or `null`
-   * when the rescan proposes no change — and `null` too when the accepted
-   * bound script no longer resolves, because a preview with no proposal is
-   * drift a person resolves at a terminal, not an act this record proposes.
+   * when the rescan proposes no change — and, since increment 38, the third
+   * state the derivation used to collapse into that same `null`: a scan that
+   * **refused**, carrying the refusal a person must resolve (ADR-0061 D-6).
    */
-  readonly profileRescan: StudioProfileRescanInput | null;
+  readonly profileRescan: StudioProfileRescanState;
   /** `id@version` keys the ledger has accepted, so a proposal never re-proposes one. */
   readonly acceptedProcedures: ReadonlyMap<string, AcceptedProcedureFacts>;
   readonly acceptedBriefKeys: readonly string[];
@@ -565,6 +591,12 @@ export function composeStudioSnapshot(inputs: StudioSnapshotInputs): StudioSnaps
     proposals.procedures.length +
     proposals.briefs.length +
     (proposals.profile === null ? 0 : 1) +
+    // A refused rescan proposes no act and is still something awaiting a person
+    // — at a terminal, which is where the line says to go. The count's own
+    // sentence says it counts "how many things here name an act that is a
+    // person's", and this names one; the Case-proposal line with no open Signal
+    // has been counted on exactly that reading since increment 32.
+    (proposals.profile_drift === null ? 0 : 1) +
     proposals.cases.length +
     proposals.signals.length;
 
@@ -615,7 +647,7 @@ export interface StudioProposalInputs {
   readonly committedBriefs: readonly CommittedBriefArtifact[];
   readonly committedCaseProposals: readonly CommittedCaseProposalArtifact[];
   readonly committedSignalEnvelopes: readonly CommittedSignalEnvelopeArtifact[];
-  readonly profileRescan: StudioProfileRescanInput | null;
+  readonly profileRescan: StudioProfileRescanState;
   readonly acceptedProcedures: ReadonlyMap<string, AcceptedProcedureFacts>;
   readonly acceptedBriefKeys: readonly string[];
   /**
@@ -695,23 +727,49 @@ function composeProposals(inputs: StudioProposalInputs): StudioProposals {
       },
     }));
 
-  const profile: StudioProfileProposal | null = inputs.profileRescan
-    ? {
-        proposal_digest: inputs.profileRescan.proposalDigest,
-        change_summary: inputs.profileRescan.changeSummary,
-        register_note: PROFILE_REGISTER_NOTE,
-        facts: composeFacts(inputs.profileRescan.proposal.facts),
-        commands: composeCommands(inputs.profileRescan.proposal.commands),
-        next_command: {
-          what: 'A rescan of this project proposes changes against the accepted Project Profile.',
-          command: 'continuity init --accept --reason reviewed-and-accepted',
-          complete: true,
-          note: PROFILE_PROPOSAL_NOTE,
-          act: 'profile-acceptance',
-          printed_only_note: null,
-        },
-      }
-    : null;
+  const rescan = inputs.profileRescan;
+  const profile: StudioProfileProposal | null =
+    rescan.kind === 'proposes'
+      ? {
+          proposal_digest: rescan.proposalDigest,
+          change_summary: rescan.changeSummary,
+          register_note: PROFILE_REGISTER_NOTE,
+          facts: composeFacts(rescan.proposal.facts),
+          commands: composeCommands(rescan.proposal.commands),
+          next_command: {
+            what: 'A rescan of this project proposes changes against the accepted Project Profile.',
+            command: 'continuity init --accept --reason reviewed-and-accepted',
+            complete: true,
+            note: PROFILE_PROPOSAL_NOTE,
+            act: 'profile-acceptance',
+            printed_only_note: null,
+          },
+        }
+      : null;
+
+  // **The other outcome of the same derivation** (ADR-0061 D-7): the scan
+  // refused, and the refusal is the diff. It carries no register sentence —
+  // `profileRegisterLines` returns nothing on a refusal because there is no
+  // diff to sort, and this reuses that decision rather than restating it — and
+  // its line is a template whose blank a browser may not fill.
+  const profileDrift: StudioProfileDrift | null =
+    rescan.kind === 'refused'
+      ? {
+          refusal: rescan.refusal,
+          next_command: {
+            what:
+              'A rescan of this project produced no proposal: the deterministic scan refused, ' +
+              'and that refusal is the diff. The accepted Project Profile still loads — its ' +
+              'bytes still hash to the digest its acceptance pinned — and what has moved is ' +
+              'this project’s own declaration.',
+            command: 'continuity init --accept --reason <reason-code> --test-script <name>',
+            complete: false,
+            note: PROFILE_DRIFT_NOTE,
+            act: null,
+            printed_only_note: PROFILE_DRIFT_PRINTED_ONLY_NOTE,
+          },
+        }
+      : null;
 
   // A committed envelope whose fingerprint the replayed ledger has not
   // captured proposes its own recording (ADR-0056 D-B). One whose fingerprint
@@ -811,6 +869,7 @@ function composeProposals(inputs: StudioProposalInputs): StudioProposals {
     procedures,
     briefs,
     profile,
+    profile_drift: profileDrift,
     cases,
     signals: signalEnvelopes,
     open_signals: openSignals,
@@ -1610,22 +1669,50 @@ export interface StudioSnapshotOptions {
 export type StudioProposalSources = Pick<ApplicationPorts, 'artifacts' | 'scanner'>;
 
 /**
- * The pending Profile proposal, or `null` when the rescan proposes no change —
- * derived against the Profile the session already resolved, so no second
- * replay happens. A preview whose proposal is `null` (the accepted bound
- * script no longer resolves) is drift a person resolves at a terminal, not an
- * act this record proposes, and it derives `null` here too.
+ * What one deterministic rescan came to, derived against the Profile the session
+ * already resolved so that no second replay happens.
+ *
+ * **Three states, and until increment 38 there were two** (ADR-0061 D-6). The
+ * derivation returned `T | null`, and `null` meant both "the rescan proposes no
+ * change" — silent, and correct, because the derivation invents no work — and
+ * "the deterministic scan **refused**", which is the project's own declaration
+ * having drifted away from the accepted Profile. The second is a fact about the
+ * project the page must be able to show: the CLI prints it in full,
+ * `profile-diff.schema.json` says the refusal *is* the diff, and
+ * `resolveProcedures` three functions below carries the same rule for a
+ * Procedure. The Profile did not get the treatment the Procedure got.
+ *
+ * The union is internal. Nothing public moves, and no schema exists to move: the
+ * Studio snapshot's own trigger — a second consumer outside this repository —
+ * stands unfired (ADR-0033).
  */
+export type StudioProfileRescanState =
+  /** A fresh deterministic scan proposes exactly the accepted content. */
+  | { readonly kind: 'no-change' }
+  /** A fresh scan proposes a change, and a person may accept it as proposed. */
+  | ({ readonly kind: 'proposes' } & StudioProfileRescanInput)
+  /** The scan refused, and the refusal is the diff a person must resolve. */
+  | { readonly kind: 'refused'; readonly refusal: string };
+
 export async function deriveProfileRescan(
   session: ReadSession,
   scanner: ApplicationPorts['scanner'],
-): Promise<StudioProfileRescanInput | null> {
+): Promise<StudioProfileRescanState> {
   const preview = await rescanPreview(
     { scanner, definitions: session.ports.definitions },
     session.profile,
   );
-  if (preview.proposal === null || preview.diff === null || !preview.diff.changed) return null;
+  // Asked first, because a refusal is the one state that carries no proposal
+  // and is still a diff. `diffProfile` refuses to build one without quoting the
+  // scanner, so this branch always has something to say.
+  if (preview.diff?.scanRefusal !== undefined) {
+    return { kind: 'refused', refusal: preview.diff.scanRefusal };
+  }
+  if (preview.proposal === null || preview.diff === null || !preview.diff.changed) {
+    return { kind: 'no-change' };
+  }
   return {
+    kind: 'proposes',
     proposal: preview.proposal,
     proposalDigest: session.ports.digest.sha256(canonicalJson(toRecord(preview.proposal))),
     changeSummary: summarizeProfileDiff(preview.diff),

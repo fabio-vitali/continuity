@@ -29,6 +29,7 @@ import {
   listSignals,
 } from './application/queries.js';
 import { readState } from './application/context.js';
+import { profileRegisterLines } from './profile-diff.js';
 import { withReadSession } from './application/read-session.js';
 import { resumeReadiness, type ResumeReadiness } from './application/resume-plan.js';
 import type {
@@ -40,6 +41,7 @@ import type {
 } from './ports.js';
 import {
   createTestPorts,
+  DroppedScriptScanner,
   PROPOSAL,
   SIGNAL_ENVELOPE,
   StubArtifacts,
@@ -1120,5 +1122,96 @@ describe('increment 37: what the record proposes for a Case’s first Run', () =
       procedureId: 'project.not-here-yet',
       version: '9.9.9',
     });
+  });
+});
+
+/**
+ * **The drift the page never showed** (ADR-0061 D-6, D-7).
+ *
+ * `preview.proposal === null` happens on exactly one condition: the
+ * deterministic scan **refused**, because the project's declaration has drifted
+ * away from the accepted Profile. Until this increment the derivation collapsed
+ * that into the same `null` that means "the rescan proposes no change", so the
+ * snapshot carried nothing at all and the page showed the accepted Profile as
+ * though all were well — while the CLI printed the refusal in full and
+ * `profile-diff.schema.json` described the property in its own words.
+ *
+ * The scanner double refuses the way the real one refuses, and nobody types
+ * anything: the rescan re-applies the accepted selection, and the manifest no
+ * longer declares it.
+ */
+describe('increment 38: a rescan that refuses is a diff, and the record says so', () => {
+  /** The drift: the project stopped declaring the script the acceptance bound. */
+  async function driftedProject(): Promise<ApplicationPorts> {
+    const ports = await acceptedProject();
+    return { ...ports, scanner: new DroppedScriptScanner('test') };
+  }
+
+  it('carries the scanner’s refusal, verbatim, where it carried nothing', async () => {
+    const snapshot = await snapshotOf(await driftedProject());
+
+    expect(snapshot.proposals.profile_drift).not.toBeNull();
+    expect(snapshot.proposals.profile_drift?.refusal).toContain('declares no `scripts.test`');
+    // Verbatim: the panel quotes what the scanner said and adds nothing to it.
+    expect(snapshot.proposals.profile_drift?.refusal).toContain(
+      'Continuity selects among the scripts the project already declares',
+    );
+  });
+
+  it('proposes no act, and prints a template whose blank a browser may not fill', async () => {
+    const snapshot = await snapshotOf(await driftedProject());
+    const next = snapshot.proposals.profile_drift?.next_command;
+
+    // Rule 14: an act this surface cannot perform is printed, not offered — and
+    // an incomplete line never becomes a control, whatever else is true of it.
+    expect(next).toMatchObject({ act: null, complete: false });
+    expect(next?.command).toBe(
+      'continuity init --accept --reason <reason-code> --test-script <name>',
+    );
+    expect(next?.note).toContain('template');
+    expect(next?.printed_only_note).toContain('this page cannot fill');
+  });
+
+  it('says nothing about which register moved, because a refused scan has none', async () => {
+    const snapshot = await snapshotOf(await driftedProject());
+    const rendered = JSON.stringify(snapshot.proposals.profile_drift);
+
+    // `profileRegisterLines` returns [] on a refusal for a stated reason, and
+    // this panel reuses that decision rather than restating it.
+    expect(
+      profileRegisterLines(
+        { facts: { added: [], removed: [] }, commands: [], scanRefusal: 'x' },
+        'accepting',
+      ),
+    ).toEqual([]);
+    expect(rendered).not.toContain('What moved in the record');
+    expect(rendered).not.toContain('What moved in this project’s authority');
+  });
+
+  it('never claims the accepted Profile stopped loading, because it did not', async () => {
+    const ports = await driftedProject();
+    const snapshot = await snapshotOf(ports);
+
+    // The accepted document still loads: its bytes still hash to the digest its
+    // acceptance pinned. What drifted is the project's own declaration.
+    expect(snapshot.project.profile_digest).not.toBe('');
+    const rendered = JSON.stringify(snapshot.proposals.profile_drift);
+    for (const overclaim of ['no longer loads', 'fails to load', 'stale', 'out of date']) {
+      expect(rendered.toLowerCase()).not.toContain(overclaim);
+    }
+  });
+
+  it('is a third state: a refusal proposes no Profile, and no change proposes neither', async () => {
+    const drifted = await snapshotOf(await driftedProject());
+    expect(drifted.proposals.profile).toBeNull();
+
+    // "No change" stays silent, and correct: the derivation invents no work.
+    const unchanged = await snapshotOf(await acceptedProject());
+    expect(unchanged.proposals.profile).toBeNull();
+    expect(unchanged.proposals.profile_drift).toBeNull();
+
+    // A surface that can act must not hide what it can act on — and a drift a
+    // person must resolve at a terminal is still something awaiting them.
+    expect(drifted.snapshot.awaiting_count).toBe(unchanged.snapshot.awaiting_count + 1);
   });
 });

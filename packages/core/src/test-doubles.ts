@@ -898,6 +898,37 @@ export class StubScanner implements ProjectScannerPort {
 }
 
 /**
+ * A scanner whose project has **stopped declaring** one of the scripts an
+ * accepted Profile binds — the drift state, from the application layer's point
+ * of view (ADR-0061 D-6).
+ *
+ * It refuses the way the real scanner refuses (`#selectedScript`): a selection
+ * the manifest does not declare is a {@link UsageError} naming the script and
+ * listing what is declared, because the selection **narrows** the project's own
+ * declarations and never extends them. A rescan re-applies the accepted
+ * selection, so the refusal arrives with nobody having typed anything — which
+ * is exactly what makes it a diff rather than a usage error.
+ */
+export class DroppedScriptScanner implements ProjectScannerPort {
+  constructor(
+    private readonly dropped: string,
+    private readonly declared: readonly string[] = ['build', 'lint'],
+  ) {}
+
+  async scan(options: ProjectScanOptions = {}): Promise<ProjectProfileProposal> {
+    const selected = [options.testScript ?? 'test', ...(options.bindCommands ?? [])];
+    if (selected.includes(this.dropped)) {
+      throw new UsageError(
+        `package.json declares no \`scripts.${this.dropped}\`. Continuity selects among the ` +
+          'scripts the project already declares; it does not invent one. Declared scripts: ' +
+          `${[...this.declared].sort().join(', ')}.`,
+      );
+    }
+    return PROPOSAL;
+  }
+}
+
+/**
  * A scanner that behaves like the real one where the reviewed bounds are
  * concerned: it mints the scanner's defaults on every scan, and honours
  * `commandBounds` when a caller passes them. It remembers the options it was

@@ -574,6 +574,18 @@ export interface StudioProposals {
   readonly procedures: readonly StudioProcedureProposal[];
   readonly briefs: readonly StudioBriefProposal[];
   readonly profile: StudioProfileProposal | null;
+  /**
+   * **The rescan that refused** (ADR-0061 D-6): present exactly when the
+   * deterministic scan could not produce a proposal at all, because the
+   * project's own declaration has drifted away from the accepted Profile.
+   *
+   * It sits beside {@link profile} because it is the other outcome of the same
+   * derivation, and the two are mutually exclusive: a refusal produces no
+   * proposal, and a proposal means the scan succeeded. It is **not** a proposed
+   * act — this is the one member of this document that proposes nothing, and
+   * says so in the shape of the line it carries.
+   */
+  readonly profile_drift: StudioProfileDrift | null;
   readonly cases: readonly StudioCaseProposal[];
   /**
    * Committed Signal envelopes whose fingerprint the replayed ledger has not
@@ -640,6 +652,36 @@ export interface StudioProfileProposal {
   readonly register_note: string;
   readonly facts: readonly StudioFact[];
   readonly commands: readonly StudioCommand[];
+  readonly next_command: StudioNextCommand;
+}
+
+/**
+ * **A deterministic rescan that refused** (ADR-0061 D-7). The refusal *is* the
+ * diff — `profile-diff.schema.json` says so in its own words — and until
+ * increment 38 this surface dropped it while the CLI printed it in full.
+ *
+ * Three properties, and each is deliberate:
+ *
+ * - it **quotes the scanner** and adds nothing. The refusal names the script the
+ *   project no longer declares and lists what it does declare, which is the
+ *   whole of what anybody knows;
+ * - it carries **no register sentence**. Wording rule 18 sorts a diff into what
+ *   moved in the record and what moved in the project's authority; a refused
+ *   scan produced no diff to sort, and `profileRegisterLines` already returns
+ *   nothing for exactly that reason. Inventing one here would be the page
+ *   saying something the derivation did not derive;
+ * - its line is a **template with a blank in it**, and the blank is exactly what
+ *   a browser may not fill. Naming the script to rebind to is a selection this
+ *   page never originates (D-1, D-2), so the line stays printed under rule 14
+ *   and there is no control here in either mode.
+ *
+ * **What it may never say**: that the accepted Profile is stale, out of date, or
+ * no longer loading. It still loads — its bytes still hash to the digest its
+ * acceptance pinned. What drifted is the project's own declaration.
+ */
+export interface StudioProfileDrift {
+  /** The scanner's own refusal, verbatim from `ProfileDiff.scan_refusal`. */
+  readonly refusal: string;
   readonly next_command: StudioNextCommand;
 }
 
