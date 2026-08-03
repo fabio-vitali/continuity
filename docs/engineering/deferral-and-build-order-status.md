@@ -42,6 +42,7 @@ spec to answer "on what condition would it come back?"
 | 18  | SQLite projections                                                          | **deferred, and further away than it was.** Given numbers in increment 24 and a clause in increment 25: five seconds for an ordinary-loop command, ten for `continuity studio`, a served page load inheriting the five. **Measured by `C03` on 2026-07-30**, three runs of each command at commit `0371e75` and at `consolidation/03-read-session`, against this repository's own ledger: `continuity studio` went from **4.3 s** to **0.31 s**, and `continuity list cases` from 0.24 s to 0.21 s (ADR-0042). Those four are a **dated measurement**, not a standing claim. The trigger did not fire, the numbers do not move, and no projection store was introduced.                                                                                                                                                                              |
 | 19  | A feedback Signal — invariant 7 in full                                     | **deferred.** Never fired, and **not owner-fireable**. Invariant 7 has never been demonstrated.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | 20  | Revoking a reviewed binding                                                 | **deferred.** New in increment 29 as an answer rather than a worry.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| 21  | Multi-operator collaboration: a shared record with principals               | **deferred.** New 2026-08-03 on the owner's explicit decision, outside any increment — the first entry to enter that way. Filed before its trigger on purpose: what it records is a decision not to prepare.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
 **Nothing has been removed from the ledger, and the consolidation program removes
 nothing.** The only state change it makes is entry 6's machinery half, above.
@@ -80,7 +81,7 @@ drop a step.
 
 Concepts retire with proof — the `capabilities` array, the Stage-0 fixture Studio
 model, `case.blocked` on the write path, the sixteen-term glossary. **Rules do
-not.** Nineteen guards, nineteen wording rules and twenty deferral entries have
+not.** Nineteen guards, nineteen wording rules and twenty-one deferral entries have
 accumulated with — until 2026-08-01 — no retirement path, including a wording
 property that was falsified and then pinned in its falsified form rather than
 retired.
@@ -243,6 +244,17 @@ worker declaration is carried by the same one-way door as the binding it sits
 on, because `carryAcceptedBounds` re-applies every accepted bound and no flag
 clears one. Guards stay **nineteen**, wording rules **nineteen**, deferral
 entries **twenty**.
+
+**2026-08-03, outside any increment, the ledger gained entry 21 on the owner's
+explicit decision** — multi-operator collaboration: a shared record with
+principals, deferred with its trigger filed before it has fired. The register's
+convention is that an entry arrives through an increment's ADR; this one could
+not — the active phase requires ADR-0059 to stay the newest ADR — so the spec's
+own row carries the full record, including the note that the increment-36 phase
+bound ("nothing enters or leaves the deferral ledger") was overridden by the
+owner's own request of the same day, and this index carries the state, in the
+same commit. Guards stay **nineteen**, wording rules **nineteen**, deferral
+entries **twenty → twenty-one**.
 
 **One property retired with the sentence it defended, and it is recorded here
 because that is where the retirement path says it goes** (5.3). The self-hosting
