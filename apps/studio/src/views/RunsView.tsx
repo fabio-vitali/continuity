@@ -1,4 +1,9 @@
-import type { StudioRun, StudioStep, StudioSurface } from '@continuity/contracts/runtime';
+import type {
+  StudioRun,
+  StudioRunGrouping,
+  StudioStep,
+  StudioSurface,
+} from '@continuity/contracts/runtime';
 
 import { CommandLine } from '../components/CommandLine';
 import { RunStartForm } from '../components/ProposalForms';
@@ -39,10 +44,12 @@ import {
 export function RunsView({
   runs,
   actorNote,
+  grouping,
   surface,
 }: {
   runs: readonly StudioRun[];
   actorNote: string;
+  grouping: StudioRunGrouping;
   surface: StudioSurface;
 }) {
   /**
@@ -52,13 +59,15 @@ export function RunsView({
   const sortedRuns = runs.toSorted((a, b) => b.started_at.localeCompare(a.started_at));
 
   /**
-   * The owner's second ask, 2026-08-02: finished Runs sit among the active
-   * ones and take the attention away from them. `execution` is `pending`
-   * while a Run is still under way; once it ends — succeeded, failed or
-   * interrupted — it is finished and held back behind a disclosure that says
-   * how many and still offers it whole.
+   * The owner's second ask, 2026-08-02: finished Runs sit among the others and
+   * take the attention away from them. The split is over what the record holds
+   * — a terminal event, or none — and **every word describing it comes from the
+   * payload** (ADR-0062 D-4). Until increment 39 this component called the two
+   * groups active and finished and said, in its own words, that a `pending` Run
+   * was "active right now": a claim about **now**, in a document about **then**,
+   * over a record that cannot tell a running process from a dead one.
    */
-  const activeRuns = sortedRuns.filter((run) => run.execution === 'pending');
+  const pendingRuns = sortedRuns.filter((run) => run.execution === 'pending');
   const finishedRuns = sortedRuns.filter((run) => run.execution !== 'pending');
 
   const renderRun = (run: StudioRun) => (
@@ -301,15 +310,17 @@ export function RunsView({
         <Empty>No Run has been started in this project yet.</Empty>
       ) : (
         <>
-          {activeRuns.length === 0 ? (
-            <Empty>No Run is active right now; every Run in the record has finished, below.</Empty>
+          {pendingRuns.length === 0 ? (
+            <Empty>{grouping.none_pending}</Empty>
           ) : (
-            activeRuns.map(renderRun)
+            <>
+              <h3 className="group-heading">{grouping.pending_label}</h3>
+              <Note>{grouping.pending_note}</Note>
+              {pendingRuns.map(renderRun)}
+            </>
           )}
 
-          <Disclosure
-            summary={`Finished Runs (${finishedRuns.length}), held back from the ones still active`}
-          >
+          <Disclosure summary={`${grouping.finished_label} (${finishedRuns.length})`}>
             {finishedRuns.length === 0 ? (
               <Empty>No Run has finished yet.</Empty>
             ) : (

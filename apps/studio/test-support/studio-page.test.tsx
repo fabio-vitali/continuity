@@ -24,6 +24,7 @@ import {
   intendedProcedureSnapshot,
   intendedPublishingProcedureSnapshot,
   interruptedRunSnapshot,
+  pendingRunSnapshot,
   proposalsAwaitingSnapshot,
   resumableInterruptedRunSnapshot,
   resumedRunSnapshot,
@@ -497,6 +498,71 @@ describe('rule 10, amended — the page says which mode it is', () => {
     ]) {
       const { text } = renderPage(snapshot, SERVED);
       expect(findForbiddenClaims(text())).toEqual([]);
+    }
+  });
+});
+
+/**
+ * **Rule 10, over the one thing the page had no right to say** (ADR-0062 D-1,
+ * D-4).
+ *
+ * `execution === 'pending'` is `run.started` with no terminal event. It is the
+ * same record whether that Run's process is executing, was killed, or died —
+ * which is why `recordInterruptedRuns` decides that question from the **run
+ * lock** and never from the record. The page decided it from the record anyway,
+ * in three sentences, in **both modes**, and neither the rule set nor a guard
+ * nor a test caught it.
+ *
+ * The assertions are over **rendered output**, in both modes, because that is
+ * where the rule is a fact — and because a later session adding a `served`
+ * branch to this view should be caught by a two-mode test rather than by a
+ * reviewer.
+ */
+describe('rule 10, amended — the page never says what is happening now', () => {
+  /** The claims the page made about a record that cannot support any of them. */
+  const LIVE_CLAIMS = ['active right now', 'still active', 'under way'];
+
+  it('says none of it over a Run the record shows no ending for, in either mode', async () => {
+    const snapshot = await pendingRunSnapshot();
+    // Without this the assertion holds vacuously: the state has to be on the page.
+    expect(snapshot.runs.filter((run) => run.execution === 'pending')).toHaveLength(1);
+
+    for (const surface of [FILE, SERVED]) {
+      const rendered = renderPage(snapshot, surface).text().toLowerCase();
+      for (const claim of LIVE_CLAIMS) expect(rendered).not.toContain(claim);
+    }
+  });
+
+  it('says none of it over a record whose every Run has an ending, in either mode', async () => {
+    const snapshot = await interruptedRunSnapshot();
+    expect(snapshot.runs.filter((run) => run.execution === 'pending')).toHaveLength(0);
+    expect(snapshot.runs.length).toBeGreaterThan(0);
+
+    for (const surface of [FILE, SERVED]) {
+      const rendered = renderPage(snapshot, surface).text().toLowerCase();
+      for (const claim of LIVE_CLAIMS) expect(rendered).not.toContain(claim);
+    }
+  });
+
+  /**
+   * **The correction slot** (`development-loop.md` §"Standing decisions" 5.2),
+   * and it is the increment's own subject rather than a neighbouring one.
+   *
+   * The Runs view's grouping was written beside two others in increment 36, and
+   * all three say **"right now"** in a document about **then**. The Cases and
+   * Signals sentences differ from the Runs one in an important way, and the
+   * report says so rather than folding them together: what they claim is
+   * **record-true** — the record decides whether a Case is completed and whether
+   * a Signal has a Case opened from it — so this is rule 10's live-**reading**
+   * ban and not an invented claim. It is fixed here because the alternative is
+   * leaving the phrase this increment exists to remove on two views of the same
+   * page.
+   */
+  it('never says "right now" about the record on any view, in either mode', async () => {
+    for (const snapshot of [await pendingRunSnapshot(), await interruptedRunSnapshot()]) {
+      for (const surface of [FILE, SERVED]) {
+        expect(renderPage(snapshot, surface).text().toLowerCase()).not.toContain('right now');
+      }
     }
   });
 });

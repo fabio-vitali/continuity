@@ -347,6 +347,61 @@ export async function interruptedRunSnapshot(): Promise<StudioSnapshot> {
 }
 
 /**
+ * A Run still recorded **`pending`**, and the process that owned it is gone
+ * (ADR-0062 D-4).
+ *
+ * It is `interruptedRunSnapshot`'s record **one command earlier**: the same
+ * crash, the same stale run lock, and no bystander write session yet — so
+ * nothing has swept it. This is the state the page used to call "active right
+ * now", and it is not a rare one: a read never sweeps, so a `pending` Run whose
+ * process died stays `pending` on every page load until some command opens a
+ * write session.
+ *
+ * The run lock is left **planted and dead** on purpose, because that is what a
+ * crashed Run leaves behind and it is what the page's own observation reads.
+ */
+export async function pendingRunSnapshot(): Promise<StudioSnapshot> {
+  const runLock = new RecordingLock();
+  const ports = await acceptedProject({ runLock, commands: new ProcessDiedCommandRunner() });
+  const opened = await acceptedCase(ports);
+  await startRunCommand(ports, TEST_ENVELOPE, {
+    caseId: opened.caseId,
+    procedureId: 'official.verify-declared-test',
+    procedureVersion: '1.0.0',
+  }).catch(() => undefined);
+
+  runLock.plant();
+  runLock.holderAlive = false;
+
+  return withReadSession(ports, (session) => buildStudioSnapshot(session, SNAPSHOT_OPTIONS, ports));
+}
+
+/**
+ * The same crash, with the run lock **held by a live process** at the moment
+ * the document was produced (ADR-0062 D-5).
+ *
+ * It is the second of the three answers `LockPort.inspect` gives, and the page
+ * must state it as an observation with its moment rather than as a claim that
+ * any particular Run is executing — the lock names a pid, a moment, a host and a
+ * command, and never a Run.
+ */
+export async function heldRunLockSnapshot(): Promise<StudioSnapshot> {
+  const runLock = new RecordingLock();
+  const ports = await acceptedProject({ runLock, commands: new ProcessDiedCommandRunner() });
+  const opened = await acceptedCase(ports);
+  await startRunCommand(ports, TEST_ENVELOPE, {
+    caseId: opened.caseId,
+    procedureId: 'official.verify-declared-test',
+    procedureVersion: '1.0.0',
+  }).catch(() => undefined);
+
+  runLock.plant();
+  runLock.holderAlive = true;
+
+  return withReadSession(ports, (session) => buildStudioSnapshot(session, SNAPSHOT_OPTIONS, ports));
+}
+
+/**
  * **Two Cases in two lifecycles, two Signals, and one Run** — the record a
  * default rendering has to hold something back from (ADR-0056 D-E, the owner's
  * ask of 2026-08-02: _"ora sono presenti anche oggetti completati e fanno

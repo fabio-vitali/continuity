@@ -287,7 +287,7 @@ export function CasesView({
       ) : (
         <>
           {openCases.length === 0 ? (
-            <Empty>No Case is open right now; every Case in the record is completed, below.</Empty>
+            <Empty>Every Case in this record is completed, and they are below.</Empty>
           ) : (
             openCases.map(renderCase)
           )}

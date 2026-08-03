@@ -217,6 +217,17 @@ pre {
   margin-top: 3px;
 }
 
+/* The heading over a group a view separates the record into (ADR-0062 D-4). It
+   names what the record holds, and the note under it carries the
+   qualification. */
+.group-heading {
+  margin-top: 20px;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 620;
+  text-transform: none;
+}
+
 .panel {
   margin-top: 12px;
   padding: 14px 16px;

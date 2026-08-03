@@ -110,7 +110,12 @@ export default function App({
           surface={surface}
           reasons={snapshot.snapshot.decision_reasons}
         />
-        <RunsView runs={snapshot.runs} actorNote={snapshot.snapshot.actor_note} surface={surface} />
+        <RunsView
+          runs={snapshot.runs}
+          actorNote={snapshot.snapshot.actor_note}
+          grouping={snapshot.snapshot.run_grouping}
+          surface={surface}
+        />
         <SignalsView
           signals={snapshot.signals}
           cases={snapshot.cases}

@@ -29,6 +29,7 @@ import type {
   StudioProfileProposal,
   StudioProject,
   StudioProposals,
+  StudioRunGrouping,
   StudioPublishFacts,
   StudioPublishGrant,
   StudioRun,
@@ -205,6 +206,32 @@ const AWAITING_NOTE =
   'Derived from the record and the project’s own tree: how many things here name an act that is ' +
   'a person’s. It is a count over the lines the views below print, not a place of its own, and ' +
   'nothing here chooses what to do about any of it.';
+
+/**
+ * **How the Runs view groups, in the record's own terms** (ADR-0062 D-4).
+ *
+ * Until this increment the two groups were called _active_ and _finished_, the
+ * empty state read _"No Run is active right now"_, and the disclosure held the
+ * finished ones back _"from the ones still active"_. `execution === 'pending'`
+ * supports none of that: it is `run.started` with no terminal event, and it is
+ * the same record whether the Run's process is executing, was killed, or died —
+ * which is why `recordInterruptedRuns` decides that question from the **run
+ * lock** and never from the record.
+ *
+ * The sentences live here, with every other sentence the payload carries, for
+ * the reason ADR-0031 D-G gives: a claim invented in a renderer travels with
+ * nothing that could stop it being invented again.
+ */
+const RUN_GROUPING = {
+  pending_label: 'Runs the record shows no ending for',
+  pending_note:
+    'A Run is here while the record holds its start and nothing that ended it — the execution ' +
+    'its chip names pending. That record is the same whether the Run’s process is executing, ' +
+    'was killed, or died: the ledger does not tell those apart, and nothing here guesses which. ' +
+    'What is executing at this moment is not a question a record answers.',
+  finished_label: 'Finished Runs',
+  none_pending: 'Every Run in this record has a recorded ending, and they are below.',
+} satisfies StudioRunGrouping;
 
 /**
  * Rule 14 (ADR-0033 D-K, D-F): why a line is printed rather than offered.
@@ -610,6 +637,7 @@ export function composeStudioSnapshot(inputs: StudioSnapshotInputs): StudioSnaps
       actor_note: ACTOR_NOTE,
       awaiting_count: awaitingCount,
       awaiting_note: AWAITING_NOTE,
+      run_grouping: RUN_GROUPING,
       decision_reasons: DECISION_REASON_CODES.map((code) => ({
         code,
         meaning: DECISION_REASON_MEANINGS[code],

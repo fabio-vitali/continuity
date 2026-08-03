@@ -62,6 +62,17 @@ export interface StudioSnapshotHeader {
   readonly awaiting_count: number;
   readonly awaiting_note: string;
   /**
+   * The words the Runs view groups by (ADR-0062 D-4).
+   *
+   * They are in the payload rather than in the component because one of them is
+   * a **qualification** and not a label: what `pending` is, and what it is not.
+   * The sentences that stood in the component said the opposite — that a
+   * `pending` Run was "active right now" and that the finished ones were held
+   * back "from the ones still active" — and no rule, guard or test caught it,
+   * because a claim invented in a renderer travels with nothing that could.
+   */
+  readonly run_grouping: StudioRunGrouping;
+  /**
    * The four reason codes a Decision may carry, each with its meaning in words
    * (ADR-0033 D-E).
    *
@@ -78,6 +89,30 @@ export interface StudioSnapshotHeader {
 export interface StudioDecisionReason {
   readonly code: string;
   readonly meaning: string;
+}
+
+/**
+ * How the Runs view separates what the record shows an ending for from what it
+ * does not — in the record's own terms, and in nobody's terms about **now**
+ * (ADR-0062 D-4).
+ *
+ * **Only `pending_note` is a claim; the other three are labels.** That split is
+ * deliberate: a label with a claim inside it is the shape the defect had, and a
+ * count beside a bare noun cannot acquire one.
+ */
+export interface StudioRunGrouping {
+  /** Derived: the heading over the Runs whose record carries no terminal event. */
+  readonly pending_label: string;
+  /**
+   * What `pending` is and what it is not. It travels with the data for the
+   * reason every other qualification does: a renderer cannot drop it by
+   * forgetting it, and cannot replace it with a guess about what is executing.
+   */
+  readonly pending_note: string;
+  /** Derived: the heading over the Runs whose record carries one. */
+  readonly finished_label: string;
+  /** What the page says when the record shows an ending for every Run it holds. */
+  readonly none_pending: string;
 }
 
 export interface StudioFact {
