@@ -80,7 +80,10 @@ const HELP = `continuity ${CONTINUITY_VERSION} — observe mode
   continuity init [--format json]                  scan and print the proposed Project Profile; with an
                                                    accepted profile this is the rescan: the same
                                                    deterministic scan, compared to the accepted content
-                                                   and shown as a diff or "no change"; writes nothing
+                                                   and shown as a diff, as "no change", or — where the
+                                                   declaration no longer declares what the profile binds
+                                                   — as the scan's own refusal, which IS the diff a
+                                                   person resolves; writes nothing either way
   continuity init --accept --reason <code>         record a Decision, then write the reviewed profile and
                                                    ledger; on a rescan, changed content becomes a new
                                                    profile version superseding the old — never a rewrite,

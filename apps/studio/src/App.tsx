@@ -153,9 +153,11 @@ export default function App({
           every artefact, open and accept every Case, and start and continue the work from here —
           including a Case’s first Run, when the Case’s own committed proposal named the Procedure,
           that Procedure is accepted here, and its plan performs no provider write. They still
-          cannot grant a publish, start or continue a Run that would publish, name a Procedure no
-          committed proposal named, or select a binding: every permission to reach outside this
-          machine is begun at a terminal. That is an honest limit rather than an oversight.
+          cannot grant a publish, start or continue a Run that would publish, or name a Procedure no
+          committed proposal named: every permission to reach outside this machine is begun at a
+          terminal. They cannot select a binding either, and that one is not about reaching outside
+          anything — this page can only choose within an act the record proposed, and nothing in a
+          record proposes a rebinding. Both are honest limits rather than oversights.
         </p>
       </footer>
     </div>

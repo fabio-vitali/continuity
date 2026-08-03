@@ -462,6 +462,16 @@ code on a branch  +  inc<N+1>-design.md
   "local commits only" and demanded a request for every push. It contradicted
   §2 of this same file, which narrates the revision that replaced it on
   2026-07-28.)
+- **A delegated publishing Run in this repository is started from `main`, after
+  a local fast-forward to the increment head.** The base branch a candidate is
+  opened against is the branch HEAD is on (ADR-0029 D-H), the increment branch is
+  **deliberately never pushed** — one of the eleven self-hosting facts asserts it
+  has no upstream and no tag at its head — so `main` is the only base the provider
+  holds, and the increment-36 preflight refuses at exit 2 before anything is spent
+  when it is not (ADR-0059 D-A). **That is this repository's own ritual and not a
+  product gap**: a consumer working on a feature branch pushes that branch and the
+  preflight passes, and nothing about a configurable base is admitted by writing
+  this down (ADR-0061 D-10, after increment 37 hit the refusal for real).
 - **Resume rule:** every implementation handoff carries an "If you are
   resuming" section. A fresh session pastes the same `Run …` line, inspects
   `git log` and the checkpoint list, runs the verification chain, and

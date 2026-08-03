@@ -118,6 +118,20 @@ recorded acceptance authorized exactly that work before the click; what it can
 never do is publish. Every permission to reach outside this machine is begun at
 a terminal.
 
+**The last of those four is on the list for a different reason, and increment 38
+is where that was decided** (ADR-0061). Selecting a binding is not a permission
+to reach anywhere; it is a question about where an intention comes from. The
+rule: **the record proposes the act, and the page chooses within it from a set
+the payload carried.** A rescan proposing no change proposes no change, so a
+"rebind" control beside it would be the page inventing the work. What the page
+**does** do about a binding it may not cure is say the problem exactly: where the
+deterministic rescan **refuses** — the project no longer declaring what the
+accepted Profile binds — it shows the refusal verbatim, says that the accepted
+Profile still loads and that what moved is the project's own declaration, and
+prints the terminal line whose blank is the selection it may not fill. There is
+no control on that panel in either mode, which makes it the first panel that is
+identical in both by construction.
+
 **Where a first Run's Procedure comes from, and where it does not.** It is
 named in the Case's own committed proposal — a reviewed file, beside the
 intended outcome and the completion conditions — and the page shows that
