@@ -290,6 +290,26 @@ trigger D-2(b) words lives in ADR-0061 exactly as ADR-0033's four live in
 ADR-0033. Guards stay **nineteen**, wording rules **nineteen**, deferral entries
 **twenty-one**.
 
+**Increment 39 added no rule either, and its refusal is a second one of the same
+shape** (ADR-0062 D-7, D-9, 2026-08-04). A live page is refused in three parts:
+a page that updates parts of itself, permanently and with no trigger; an
+automatic whole-page refresh, cut with a trigger written in ADR-0062 for the
+first time and **not fired**; and a served-mode-only fact about the serving
+process, refused with none. **No twentieth guard**: no act, endpoint, allowlist
+field or served-module import is added, so guard 16's claim sentence does not
+move and guard 9 is untouched, while **guard 15's claim is strengthened** — the
+increment's own decision is the thing that guard would otherwise have had to
+refuse. **No twentieth wording rule**: rule **10** is amended **in place**, with
+the amendment's reason inside the rule. It is the rule's own subject — the
+page's temporality — carried down to a single fact, because this increment adds
+the first claim on the page that can change **with no event in between**: one
+reading of this project's run lock. The addition was argued out by name rather
+than assumed — the three registers already carry the `observed` half, so what
+was missing was the **moment**, not the register. **Nothing entered or left the
+deferral ledger**: the one trigger this increment writes is a cut inside an ADR,
+exactly as ADR-0033's four and ADR-0061 D-2(b) are. Guards stay **nineteen**,
+wording rules **nineteen**, deferral entries **twenty-one**.
+
 **One property retired with the sentence it defended, and it is recorded here
 because that is where the retirement path says it goes** (5.3). The self-hosting
 fact over committed project Procedures asserted that none of them publishes,

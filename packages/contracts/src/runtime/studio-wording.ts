@@ -128,7 +128,18 @@ export const STUDIO_WORDING_RULES: readonly StudioWordingRule[] = [
       'from a number of events. It also states **which mode** it is: a file the product wrote at ' +
       'a moment, or a page a server produced at a moment from a record it read then. Nothing may ' +
       'read as live in either mode, and the served page states that the only thing that produces ' +
-      'a newer one is a navigation the person caused.',
+      'a newer one is a navigation the person caused. **And an observation of something outside ' +
+      'the record — a process, a lock, anything that can change without the record changing — is ' +
+      'stated with the moment it was observed, and never as a state that persists** (amended in ' +
+      'increment 39). The amendment’s reason is that increment’s own defect: this rule’s subject ' +
+      'was always the page’s temporality, and it was broken by three sentences no rule, guard or ' +
+      'test caught — a `pending` Run rendered as "active right now", in a document about a moment ' +
+      'that had passed, over a record that cannot tell a running process from a dead one. What ' +
+      'is new is not the ban but its subject: increment 39 put the first fact on the page that ' +
+      'can change **with no event in between**, and a fact of that kind is safe only while it ' +
+      'carries the moment it was read. No twentieth rule was added for it, and the reason is ' +
+      'that the three registers already carry the `observed` half: what was missing was the ' +
+      'moment, not the register.',
   },
   {
     id: 11,
