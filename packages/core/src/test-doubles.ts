@@ -1064,12 +1064,30 @@ export class StubPublication implements PublicationPort {
 
   /** How many times the base branch has been read: the preflight, then the act. */
   baseBranchReads = 0;
+  /** What every later read answers, once a person has put the branch there. */
+  #stagedBaseBranch: string | null | 'unreadable' | undefined;
+
+  /**
+   * The person's own act: the base branch is on the provider from now on. It
+   * replaces the staged sequence rather than extending it, because what a person
+   * did to their remote is not one more answer in a queue.
+   */
+  stageBaseBranch(sha: string | null): void {
+    this.#stagedBaseBranch = sha;
+  }
 
   async baseBranchSha(_target: PublicationTarget): Promise<string | null> {
+    this.baseBranchReads += 1;
+    if (this.#stagedBaseBranch !== undefined) {
+      if (this.#stagedBaseBranch === 'unreadable') {
+        throw new UsageError('The remote at github.com could not be read for octo/tiny-orders.');
+      }
+      return this.#stagedBaseBranch;
+    }
     const staged =
       this.options.baseBranchSha === undefined ? 'f'.repeat(40) : this.options.baseBranchSha;
     const answers = Array.isArray(staged) ? staged : [staged as string | null | 'unreadable'];
-    const answer = answers[Math.min(this.baseBranchReads++, answers.length - 1)] ?? null;
+    const answer = answers[Math.min(this.baseBranchReads - 1, answers.length - 1)] ?? null;
     if (answer === 'unreadable') {
       throw new UsageError('The remote at github.com could not be read for octo/tiny-orders.');
     }
