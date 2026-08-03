@@ -65,12 +65,18 @@ export function Panel({
   children,
   nested = false,
   as: Element = 'section',
+  id,
 }: {
   children: ReactNode;
   nested?: boolean;
   as?: 'section' | 'article' | 'div';
+  id?: string;
 }) {
-  return <Element className={cx('panel', nested && 'panel--nested')}>{children}</Element>;
+  return (
+    <Element id={id} className={cx('panel', nested && 'panel--nested')}>
+      {children}
+    </Element>
+  );
 }
 
 export function KeyValues({ children }: { children: ReactNode }) {

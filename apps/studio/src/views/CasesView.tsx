@@ -85,7 +85,7 @@ export function CasesView({
   const completedCases = sortedCases.filter((entry) => entry.lifecycle === 'completed');
 
   const renderCase = (entry: StudioCase) => (
-    <Panel key={entry.case_id} as="article">
+    <Panel key={entry.case_id} as="article" id={`case-${entry.case_id}`}>
       <div className="panel__head">
         <h3>{entry.title}</h3>
         <span className="chips">
@@ -111,7 +111,14 @@ export function CasesView({
           {entry.signal_ids.join(', ') || '—'}
         </KeyValue>
         <KeyValue label="Runs" mono>
-          {entry.run_ids.join(', ') || 'none'}
+          {entry.run_ids.length === 0
+            ? 'none'
+            : entry.run_ids.map((runId, index) => (
+                <span key={runId}>
+                  {index > 0 ? ', ' : ''}
+                  <a href={`#run-${runId}`}>{runId}</a>
+                </span>
+              ))}
         </KeyValue>
       </KeyValues>
 
