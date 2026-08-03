@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 
+import { canonicalSchemas } from '@continuity/contracts/runtime';
 import { describe, expect, it } from 'vitest';
 
 // @ts-expect-error — the guards are plain JavaScript, and `tools/` is not
@@ -14,6 +15,7 @@ import {
   FIXTURE_BUILDERS,
   GUARDS,
   LADDER_FILES,
+  NON_BINDING_MODEL_POSITIONS,
   POLL_MODULE,
   RESUME_PLAN_MODULE,
   SERVED_MODULE,
@@ -388,6 +390,94 @@ describe('every retained lexical guard has a focused negative fixture', () => {
       expect(problems.join('\n')).toMatch(fixture.names);
     });
   }
+});
+
+/**
+ * **Guard 10's exempt positions, each shown biting and each shown not biting**
+ * (ADR-0058 D-H).
+ *
+ * The guard walks committed records for a live catalog id in a **binding**
+ * position. Two positions are not bindings and are exempt by name, and an
+ * exemption nobody has exercised is an exemption nobody has checked: the pair
+ * below shows the walk reaching a subtree, refusing a live id at a binding
+ * position inside it, and staying silent at the exempt one right beside it.
+ *
+ * The second test is the one that matters for the future. A worker declaration
+ * that were renamed — or a third non-binding position added without being named
+ * here — would slip past the walk **silently**, and the guard's claim would stop
+ * covering a place a live id can appear while still reporting green. Holding the
+ * list to the field names the canonical schemas declare is what makes that a
+ * failure rather than a discovery.
+ */
+describe('guard 10 sees the non-binding positions, and exempts them on purpose', () => {
+  const LIVE = 'anthropic.claude-haiku-4-5';
+
+  /**
+   * One committed record, as the guard reads them: a `.continuity/` JSON
+   * document, present in the world's file map **and** named as a record — which
+   * is what puts it in scope for the structural walk rather than the lexical
+   * scan the guard applies to everything else.
+   */
+  const RECORD_PATH = '.continuity/ledger/events.jsonl';
+  const record = (world: World, data: unknown): World => ({
+    ...withFile(world, RECORD_PATH, `${JSON.stringify(data)}\n`),
+    records: new Set([RECORD_PATH]),
+  });
+
+  it('says nothing about a live id in an exempt position, however deep it sits', () => {
+    const guard = guardOf(10);
+    for (const position of NON_BINDING_MODEL_POSITIONS) {
+      const world = record(cleanWorld(), {
+        data: {
+          commands: { worker: { [position]: { selection: { catalog_id: LIVE }, model_id: LIVE } } },
+        },
+      });
+      expect(guard.problems(world), position).toEqual([]);
+    }
+  });
+
+  it('still says so about a binding position in the same document', () => {
+    const guard = guardOf(10);
+    // The negative control for the positive above: the same document, the same
+    // live id, one subtree further out — where naming it WOULD mean a live call.
+    const world = record(cleanWorld(), {
+      data: {
+        commands: {
+          worker: {
+            worker_model: { selection: { catalog_id: LIVE } },
+            model: { catalog_id: LIVE },
+          },
+        },
+      },
+    });
+    expect(guard.problems(world).join('\n')).toMatch(/is answered by live entry/);
+    // Exactly one finding: the exempt position beside it contributed nothing.
+    expect(guard.problems(world)).toHaveLength(1);
+  });
+
+  it('names positions the canonical schemas actually declare, so a rename is caught', () => {
+    const declared = new Set<string>();
+    const walk = (node: unknown): void => {
+      if (Array.isArray(node)) {
+        for (const item of node) walk(item);
+        return;
+      }
+      if (node === null || typeof node !== 'object') return;
+      for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
+        if (key === 'properties' && value !== null && typeof value === 'object') {
+          for (const name of Object.keys(value as Record<string, unknown>)) declared.add(name);
+        }
+        walk(value);
+      }
+    };
+    for (const document of Object.values(canonicalSchemas)) walk(document);
+
+    const missing = NON_BINDING_MODEL_POSITIONS.filter((name) => !declared.has(name));
+    expect(
+      missing,
+      'guard 10 exempts a position no canonical schema declares, so it is exempting nothing',
+    ).toEqual([]);
+  });
 });
 
 describe('the guards are the runner’s whole subject', () => {

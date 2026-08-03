@@ -1709,6 +1709,16 @@ function playScenarioN(tarball) {
     DELEGATION_TAP_SCRIPT,
     '--bind-command',
     DELEGATION_WORKER_SCRIPT,
+    // The declaration a person reviews for a worker, and the point of this
+    // increment on the demo path: the tier and the effort a Run will supply,
+    // with the reason they chose them. The fixture worker below runs no model
+    // and ignores both, which is exactly what makes this honest to narrate.
+    '--worker-model',
+    `${DELEGATION_WORKER_SCRIPT}=anthropic.claude-haiku-4-5`,
+    '--worker-effort',
+    `${DELEGATION_WORKER_SCRIPT}=low`,
+    '--worker-model-justification',
+    `${DELEGATION_WORKER_SCRIPT}=The cheapest tier the catalog lists, for a Brief that names one file.`,
     '--format',
     'json',
   ]);
@@ -1799,17 +1809,32 @@ function playScenarioN(tarball) {
   say();
   say('  A person accepted four things, and Continuity chose none of them:');
   say(
-    `    the profile binding the worker  — ${DELEGATION_WORKER_SCRIPT}, ${profile.commands?.[DELEGATION_WORKER_SCRIPT]?.timeout_ms} ms, ${profile.commands?.[DELEGATION_WORKER_SCRIPT]?.max_output_bytes} bytes`,
+    `    the profile binding the worker  — ${DELEGATION_WORKER_SCRIPT}, ${profile.commands?.[DELEGATION_WORKER_SCRIPT]?.timeout_ms} ms, ${profile.commands?.[DELEGATION_WORKER_SCRIPT]?.max_output_bytes} bytes,`,
+  );
+  say(
+    `                                       requested model ${profile.commands?.[DELEGATION_WORKER_SCRIPT]?.worker_model?.selection?.catalog_id} at ` +
+      `${profile.commands?.[DELEGATION_WORKER_SCRIPT]?.worker_model?.selection?.effort} effort`,
   );
   say(`    the Brief the worker is given   — ${brief.bytes} bytes, pinned at ${brief.digest}`);
   say(`    the Procedure that names both   — ${DELEGATION_PROCEDURE_REF}`);
   say(`    the Decision authorising the Run — Case ${caseId}`);
   say(
     wrap(
-      'Continuity never names a coding agent, a vendor, or a model for delegated work. The ' +
+      'Continuity **chooses** no coding agent, no vendor and no model for delegated work. The ' +
         'worker is a command the project declared and a person bound; the Brief is Markdown the ' +
         'project committed and a person read. Edit either afterwards and the next Run refuses, ' +
         'naming the drift.',
+      '    ',
+    ),
+  );
+  say();
+  say(
+    wrap(
+      'That clause used to end at "never names ... a model", and it stops there today because ' +
+        'the person who bound this command declared one. A model tier is a reviewed value on a ' +
+        'binding now: Continuity puts it in the worker\u2019s environment before the process ' +
+        'starts, composes no command line from it, and learns no vendor\u2019s flag spelling. ' +
+        'What it still never does is choose one.',
       '    ',
     ),
   );
@@ -1827,6 +1852,11 @@ function playScenarioN(tarball) {
   );
   say('    it never asked the worker what it had changed, and read nothing it printed;');
   say(
+    `    it put ${delegation?.worker_model?.wire_model_id} and ${delegation?.worker_model?.effort} effort in the worker's environment, ` +
+      'and the worker',
+  );
+  say('      ignored both, because it is a fixture that runs no model;');
+  say(
     `    the project's own declared suite then ran ${commandStep?.workspace === 'delegated-workspace' ? 'in that same clone' : 'somewhere else'}, ` +
       `and the three declared`,
   );
@@ -1842,6 +1872,19 @@ function playScenarioN(tarball) {
         'your own user, and nothing stopped it from going anywhere on this machine. Continuity ' +
         'does not claim otherwise: what it can do is notice, and it does, on every delegated ' +
         'run.',
+      '  ',
+    ),
+  );
+  say();
+  say(
+    wrap(
+      'That last line is the honest one, and it is why this scenario declares a model at all. ' +
+        `The record says ${delegation?.worker_model?.catalog_id} was **requested**; it does not say the worker ran on it, ` +
+        'because nothing can. Continuity started a process and the process calls its own model ' +
+        'on its own account, billed where that agent is billed. Your script decides whether to ' +
+        'read the variable, and a script that ignores it — like this one — is not something the ' +
+        'product can see. There is not even a report to disbelieve: nothing a delegated worker ' +
+        'prints is ever read back.',
       '  ',
     ),
   );

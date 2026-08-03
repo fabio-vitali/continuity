@@ -53,10 +53,18 @@ function factKey(fact: ProjectFact): string {
 }
 
 function specsEqual(left: CommandSpec, right: CommandSpec): boolean {
-  return (
-    JSON.stringify([left.argv, left.timeoutMs, left.maxOutputBytes, left.envAllowlist]) ===
-    JSON.stringify([right.argv, right.timeoutMs, right.maxOutputBytes, right.envAllowlist])
-  );
+  // The worker declaration is compared with the other three reviewed values: a
+  // binding whose declaration moved is a binding that moved, and a rescan that
+  // said "no change" about it would be the review missing the one bound that
+  // decides what a Run hands a coding agent (ADR-0058 D-A).
+  const view = (spec: CommandSpec) => [
+    spec.argv,
+    spec.timeoutMs,
+    spec.maxOutputBytes,
+    spec.envAllowlist,
+    spec.workerModel ?? null,
+  ];
+  return JSON.stringify(view(left)) === JSON.stringify(view(right));
 }
 
 function diffFacts(
@@ -137,6 +145,32 @@ export interface ReviewedSpecView {
   readonly timeoutMs: number;
   readonly maxOutputBytes: number;
   readonly envAllowlist: readonly string[];
+  /**
+   * The worker declaration, when the binding carries one. Absent is the
+   * ordinary case, and a move into or out of absence is reported like any
+   * other: this is a reviewed bound, and it is described the way a timeout is.
+   */
+  readonly workerModel?:
+    | {
+        readonly selection: { readonly catalogId: string; readonly effort: string };
+        readonly justification: string;
+      }
+    | undefined;
+}
+
+/**
+ * A declaration in words, for a diff line and for a review readout.
+ *
+ * **Wording rule 19 lives here.** The tier and the effort are what was
+ * **requested**; nothing says what ran, and the catalog entry's own `label` —
+ * which describes an answer channel that is not in play — never appears. That
+ * is why this function takes the declaration rather than a catalog entry: there
+ * is nothing here that could reach a label.
+ */
+function describeWorkerModel(declared: ReviewedSpecView['workerModel']): string {
+  return declared === undefined
+    ? '(none)'
+    : `${declared.selection.catalogId} at ${declared.selection.effort} effort`;
 }
 
 export function describeBoundChanges(
@@ -157,6 +191,26 @@ export function describeBoundChanges(
     moved.push(
       `environment handed over ${accepted.envAllowlist.join(', ') || '(none)'} → ` +
         `${proposed.envAllowlist.join(', ') || '(none)'}`,
+    );
+  }
+  // The fourth reviewed bound (ADR-0058 D-A), described the way the three above
+  // are. The tier is what was **requested** of a worker; nothing here, and
+  // nothing anywhere, says what one ran on.
+  const acceptedModel = describeWorkerModel(accepted.workerModel);
+  const proposedModel = describeWorkerModel(proposed.workerModel);
+  if (acceptedModel !== proposedModel) {
+    moved.push(`worker model requested ${acceptedModel} → ${proposedModel}`);
+  }
+  if (
+    (accepted.workerModel?.justification ?? '') !== (proposed.workerModel?.justification ?? '') &&
+    acceptedModel === proposedModel
+  ) {
+    // The reason moved and the selection did not. Worth its own line: the
+    // reason is what a review reads to judge whether the tier is the cheapest
+    // adequate one, so a change to it is a change to what was reviewed.
+    moved.push(
+      `worker model reason "${accepted.workerModel?.justification ?? '(none)'}" → ` +
+        `"${proposed.workerModel?.justification ?? '(none)'}"`,
     );
   }
   return moved;

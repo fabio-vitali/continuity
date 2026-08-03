@@ -7,7 +7,12 @@ import type {
   ProjectProfileProposal,
 } from '@continuity/contracts/runtime';
 
-import { boundScriptName, diffProfile, profileRegisterLines } from './profile-diff.js';
+import {
+  boundScriptName,
+  diffProfile,
+  profileRegisterLines,
+  summarizeProfileDiff,
+} from './profile-diff.js';
 
 function spec(script: string, overrides: Partial<CommandSpec> = {}): CommandSpec {
   return {
@@ -58,6 +63,20 @@ function profile(overrides: Partial<ProjectProfile> = {}): ProjectProfile {
   };
 }
 
+/**
+ * A binding carrying a reviewed worker declaration (ADR-0058 D-A). The diff
+ * reports a moved declaration the way it reports a moved timeout — it is a
+ * reviewed bound, and it is the one that decides what a Run hands a coding
+ * agent.
+ */
+const DECLARING = {
+  ...spec('worker'),
+  workerModel: {
+    selection: { catalogId: 'anthropic.claude-sonnet', effort: 'high' as const },
+    justification: 'The cheapest tier that has finished this Brief unaided.',
+  },
+};
+
 function proposal(overrides: Partial<ProjectProfileProposal> = {}): ProjectProfileProposal {
   return {
     schemaVersion: '0.2.0',
@@ -68,6 +87,72 @@ function proposal(overrides: Partial<ProjectProfileProposal> = {}): ProjectProfi
     ...overrides,
   };
 }
+
+describe('a moved worker declaration is a moved binding', () => {
+  it('reports a declaration arriving, and says it was requested', () => {
+    const diff = diffProfile({
+      accepted: profile({ commands: { test: spec('test'), worker: spec('worker') } }),
+      proposal: proposal({ commands: { test: spec('test'), worker: DECLARING } }),
+    });
+    expect(diff.changed).toBe(true);
+    expect(summarizeProfileDiff(diff)).toContain(
+      'worker model requested (none) → anthropic.claude-sonnet at high effort',
+    );
+  });
+
+  it('reports a declaration leaving', () => {
+    const diff = diffProfile({
+      accepted: profile({ commands: { test: spec('test'), worker: DECLARING } }),
+      proposal: proposal({ commands: { test: spec('test'), worker: spec('worker') } }),
+    });
+    expect(summarizeProfileDiff(diff)).toContain(
+      'worker model requested anthropic.claude-sonnet at high effort → (none)',
+    );
+  });
+
+  it('reports a reason that moved on its own, because a review reads the reason', () => {
+    const reworded = {
+      ...DECLARING,
+      workerModel: { ...DECLARING.workerModel, justification: 'A different reason entirely.' },
+    };
+    const diff = diffProfile({
+      accepted: profile({ commands: { test: spec('test'), worker: DECLARING } }),
+      proposal: proposal({ commands: { test: spec('test'), worker: reworded } }),
+    });
+    expect(diff.changed).toBe(true);
+    const summary = summarizeProfileDiff(diff);
+    expect(summary).toContain('worker model reason');
+    expect(summary).toContain('A different reason entirely.');
+    // The selection did not move, so the selection line does not appear: a
+    // review names what moved and only what moved.
+    expect(summary).not.toContain('worker model requested');
+  });
+
+  it('says nothing when the declaration did not move', () => {
+    const diff = diffProfile({
+      accepted: profile({ commands: { test: spec('test'), worker: DECLARING } }),
+      proposal: proposal({ commands: { test: spec('test'), worker: DECLARING } }),
+    });
+    expect(diff.changed).toBe(false);
+    expect(summarizeProfileDiff(diff)).toBe('no change');
+  });
+
+  /**
+   * **Rule 18 gains nothing** (ADR-0058 D-A). A declaration is a binding, so
+   * the sentence a binding review already produces is the sentence it needs:
+   * accepting changes what every accepted Procedure naming it will execute at
+   * the next Run, and no Procedure is re-accepted.
+   */
+  it('produces the binding register lines, unchanged, for a moved declaration', () => {
+    const diff = diffProfile({
+      accepted: profile({ commands: { test: spec('test'), worker: spec('worker') } }),
+      proposal: proposal({ commands: { test: spec('test'), worker: DECLARING } }),
+    });
+    const lines = profileRegisterLines(diff, 'accepting').join('\n');
+    expect(lines).toContain('What moved in this project’s authority');
+    expect(lines).toContain('No Procedure is re-accepted');
+  });
+});
 
 describe('diffProfile', () => {
   it('reports no change when the fresh proposal equals the accepted content', () => {

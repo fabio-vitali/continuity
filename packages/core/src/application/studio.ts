@@ -702,6 +702,15 @@ function composeCommands(commands: Readonly<Record<string, CommandSpec>>): Studi
     max_output_bytes: spec.maxOutputBytes,
     env_allowlist: [...spec.envAllowlist],
     role: name === 'test' ? 'test' : 'bound',
+    ...(spec.workerModel === undefined
+      ? {}
+      : {
+          worker_model: {
+            catalog_id: spec.workerModel.selection.catalogId,
+            effort: spec.workerModel.selection.effort,
+            justification: spec.workerModel.justification,
+          },
+        }),
   }));
 }
 

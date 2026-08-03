@@ -250,6 +250,22 @@ export const STUDIO_WORDING_RULES: readonly StudioWordingRule[] = [
       'says, because Continuity runs the command by **name** and never reads what the script ' +
       'became.',
   },
+  {
+    id: 19,
+    title: 'A surface showing a delegated worker’s model says what was asked for, never what ran',
+    rule:
+      'A worker’s model and effort are a reviewed declaration the runner supplied to the ' +
+      'invocation. Continuity is not the caller of that model, receives no report of it, and ' +
+      'verifies nothing. A surface names the tier and the effort and says they were ' +
+      '**requested**; it never says the worker used them, ran on them, or was that model, and it ' +
+      'never labels them "reported" — nothing reported anything, which is weaker than the ' +
+      'inference path and is the difference worth naming: an externally answered step at least ' +
+      'carries a self-reported model id, and a delegated worker carries none, because nothing it ' +
+      'prints is ever read back. It never prints the catalog entry’s own label, which describes ' +
+      'an answer channel — a live call billed to an API account — that is not in play: a ' +
+      'delegated worker is billed to its own subscription and makes no such call. The tier id, ' +
+      'the effort, and the sentence above are what a surface has.',
+  },
 ];
 
 export interface ForbiddenClaim {

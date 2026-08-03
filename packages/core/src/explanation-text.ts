@@ -79,6 +79,21 @@ export function renderDelegationDetails(
             `${details.candidate.ref}, durable as artifact ${details.candidate.artifactDigest} ` +
             `(origin Run ${details.candidate.originRunId}).`,
         ]),
+    // **What was asked for, and the sentence that keeps it honest** (ADR-0058
+    // D-I, wording rule 19). The tier and the effort are in the recorded
+    // register: they are what a human accepted on the binding and what the
+    // runner put in the worker's environment. Nothing here says the worker used
+    // them, and nothing labels them "reported" — nothing reported anything. The
+    // catalog entry's own label never appears: it describes a live call billed
+    // to an API account, and a delegated worker makes no such call.
+    ...(details.workerModel === undefined
+      ? []
+      : [
+          `requested worker model: ${details.workerModel.catalogId} at ` +
+            `${details.workerModel.effort} effort, supplied as ` +
+            `${details.workerModel.wireModelId}. Requested, not verified: Continuity is not the ` +
+            'caller of that model and nothing here says what the worker ran on.',
+        ]),
   ];
 }
 

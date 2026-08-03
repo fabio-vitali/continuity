@@ -455,6 +455,64 @@ describe('rules 10, 11 and 12 — what the page says about itself', () => {
     expect(text()).toContain('a display claim Continuity does not authenticate');
   });
 
+  /**
+   * **Wording rule 19, on the page that renders a Profile** (ADR-0058 D-G,
+   * D-I).
+   *
+   * The page shows a worker binding's declared tier and effort as what was
+   * **requested**, and it says so in a note beside the table rather than in a
+   * chip: a badge is a claim compressed until its qualifications are gone, and
+   * the qualification here is the whole of the fact.
+   *
+   * The negative half is the load-bearing one. The catalog entry's own label
+   * reads "a live call to the Anthropic Messages API, billed to the API
+   * account" — true of an inference step and false of a delegated worker, which
+   * is billed to its own subscription and makes no such call. A page that
+   * printed it would be lying in the vendor's own words, so the page never
+   * reaches for a label at all: `StudioCommand` carries the tier id, the
+   * effort, and the reason a person wrote, and nothing else.
+   */
+  it('says a worker model was requested, and never what ran', async () => {
+    const { text } = renderPage(await delegatedRunSnapshot());
+    const page = text();
+
+    expect(page).toContain('anthropic.claude-haiku-4-5');
+    expect(page).toContain('Worker model requested');
+    expect(page).toContain('at low effort');
+    // The reason a person wrote is shown with the tier it justifies: a review
+    // that hid it would be showing a choice without its ground.
+    expect(page).toContain('The cheapest tier that has finished this Brief unaided.');
+    // The binding that declares none says so, rather than borrowing its
+    // neighbour's.
+    expect(page).toContain('none');
+
+    // Never a claim about what ran — and the forbidden forms are written so
+    // that they cannot match the page's own **denials**, which say the words
+    // "ran on" on purpose. A lexical check cannot tell a claim from a negation
+    // of one, so each phrase below names a model where an affirmative claim
+    // would and a denial never does.
+    for (const claim of [
+      'ran on anthropic',
+      'ran on claude',
+      'ran with anthropic',
+      'used anthropic',
+      'used claude',
+      'was anthropic',
+      'reported model',
+      'model reported',
+      'verified model',
+    ]) {
+      expect(page.toLowerCase(), claim).not.toContain(claim);
+    }
+    // The denial itself is present, which is the other half of the same rule:
+    // the page states the limit rather than leaving it to be inferred.
+    expect(page.toLowerCase()).toContain('says what it ran on');
+    // And never the catalog entry's own label, which describes a channel that
+    // is not in play.
+    expect(page).not.toContain('Messages API');
+    expect(page).not.toContain('billed to the API account');
+  });
+
   it('makes none of rule 11’s forbidden claims', async () => {
     for (const snapshot of [
       await unconfirmedPublishSnapshot(),
@@ -468,7 +526,7 @@ describe('rules 10, 11 and 12 — what the page says about itself', () => {
       const { text } = renderPage(snapshot);
       expect(findForbiddenClaims(text())).toEqual([]);
     }
-    expect(STUDIO_WORDING_RULES).toHaveLength(18);
+    expect(STUDIO_WORDING_RULES).toHaveLength(19);
   });
 });
 
@@ -741,7 +799,7 @@ describe('increment 32 — the four proposal controls, under rules 13 and 14', (
     const snapshot = await proposalsAwaitingSnapshot();
     const { text } = renderPage(snapshot, SERVED);
     expect(findForbiddenClaims(text())).toEqual([]);
-    expect(STUDIO_WORDING_RULES.length).toBe(18);
+    expect(STUDIO_WORDING_RULES.length).toBe(19);
   });
 });
 

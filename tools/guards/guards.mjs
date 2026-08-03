@@ -719,7 +719,32 @@ function bespokeScenarioDrivers(source) {
   return found;
 }
 
-/** Live ids in binding positions, with the advisory `requested` subtree skipped. */
+/**
+ * **The positions a live catalog id may appear in that are NOT a binding**, by
+ * name, each with the reason it is exempt.
+ *
+ * A binding position is one where naming a live entry means `pnpm verify` would
+ * make a live call. These two are not, and the guard would otherwise report a
+ * violation for a record that spends nothing:
+ *
+ * - **`requested`** — the advisory selection an externally answered inference
+ *   step may carry (ADR-0012 D2, guard rework in that ADR's deviation 6).
+ *   Nothing enforces an advisory request, so it can make nothing live.
+ * - **`worker_model`** — a delegated worker's reviewed declaration (ADR-0058
+ *   D-H). Continuity is not the caller, makes no call, and spends nothing: the
+ *   value is put in a process's environment and the process calls its own model
+ *   on its own account. `pnpm verify` never runs a delegated worker, exactly as
+ *   it never runs `test:live`.
+ *
+ * **Naming them is the point.** A differently-named field would slip past this
+ * walk silently and the guard's claim would quietly stop covering a place a
+ * live id can appear. `guard-fixtures.test.ts` holds this list to the field
+ * names the canonical schemas actually declare, so a rename is caught rather
+ * than discovered.
+ */
+export const NON_BINDING_MODEL_POSITIONS = ['requested', 'worker_model'];
+
+/** Live ids in binding positions, with the non-binding positions above skipped. */
 function liveBindings(node, liveEntryIds, found = []) {
   if (Array.isArray(node)) {
     for (const item of node) liveBindings(item, liveEntryIds, found);
@@ -733,7 +758,7 @@ function liveBindings(node, liveEntryIds, found = []) {
     found.push(node.model.catalog_id);
   }
   for (const [key, value] of Object.entries(node)) {
-    if (key !== 'requested') liveBindings(value, liveEntryIds, found);
+    if (!NON_BINDING_MODEL_POSITIONS.includes(key)) liveBindings(value, liveEntryIds, found);
   }
   return found;
 }
@@ -911,10 +936,13 @@ export const GUARDS = [
   },
   {
     // 10. No tracked Procedure definition or fixture is answered by a live
-    //     catalog entry. See the constants above for what "answered" means and
-    //     why the advisory `requested` position is exempt.
+    //     catalog entry. `NON_BINDING_MODEL_POSITIONS` names the positions that
+    //     are exempt and says why each one is: a place where naming a live
+    //     entry commits nobody to a live call is not a binding.
     number: 10,
-    description: 'no tracked Procedure definition or fixture is answered by a live catalog entry',
+    description:
+      'no tracked Procedure definition or fixture is answered by a live catalog entry ' +
+      `(exempt, because neither is a binding: ${NON_BINDING_MODEL_POSITIONS.join(', ')})`,
     problems: (world) => {
       const catalog = json(
         world,

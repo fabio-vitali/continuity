@@ -80,7 +80,7 @@ drop a step.
 
 Concepts retire with proof — the `capabilities` array, the Stage-0 fixture Studio
 model, `case.blocked` on the write path, the sixteen-term glossary. **Rules do
-not.** Nineteen guards, eighteen wording rules and twenty deferral entries have
+not.** Nineteen guards, nineteen wording rules and twenty deferral entries have
 accumulated with — until 2026-08-01 — no retirement path, including a wording
 property that was falsified and then pinned in its falsified form rather than
 retired.
@@ -209,6 +209,24 @@ rule 13 names the third control that records no Decision ("Start this Run"),
 and rule 14's printed line survives exactly where the bound keeps it — first
 Runs and publishing Runs. Guards stay **nineteen**, wording rules
 **eighteen**, deferral entries **twenty**.
+
+**Increment 35 added one wording rule and extended one guard** (ADR-0058 D-G,
+D-H, 2026-08-03). **Rule 19**: a surface showing a delegated worker's model says
+what was **requested**, never what ran, and never prints the catalog entry's own
+label — that label describes a live call billed to an API account, and a
+delegated worker makes no such call. No rule was deleted or amended to make room
+for it, and **rule 18 gained nothing**: the sentence a binding review owes its
+reader — that accepting changes what every accepted Procedure naming it will
+execute at the next Run, and that no Procedure is re-accepted — already covered a
+declaration, and finding that a rule already covers a new surface is a result.
+**Guard 10** was extended rather than joined by a twentieth: `liveBindings`
+walked for a live entry id in a binding position and skipped the advisory
+`requested` subtree, so a differently-named field would have slipped past it
+silently and the guard's claim would have quietly stopped covering a place a live
+id can now appear. It names its exempt positions in one list with a reason each,
+and the list is held to the field names the canonical schemas declare, so a
+rename is caught rather than discovered. Guards stay **nineteen**, wording rules
+**eighteen → nineteen**, deferral entries **twenty**.
 
 **One property retired with the sentence it defended, and it is recorded here
 because that is where the retirement path says it goes** (5.3). The self-hosting

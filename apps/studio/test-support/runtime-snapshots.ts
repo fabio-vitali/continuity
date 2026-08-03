@@ -193,11 +193,30 @@ export function carriedCommitsPublishSnapshot(): Promise<StudioSnapshot> {
   );
 }
 
+/**
+ * The worker binding, carrying the model tier a person reviewed for it
+ * (ADR-0058 D-I). The `test` binding beside it declares none, which is what
+ * makes the Project page's two rows different from each other.
+ */
+const DECLARING_WORKER_PROFILE = {
+  ...PROPOSAL,
+  commands: {
+    ...PROPOSAL.commands,
+    worker: {
+      ...WORKER_COMMAND,
+      workerModel: {
+        selection: { catalogId: 'anthropic.claude-haiku-4-5', effort: 'low' as const },
+        justification: 'The cheapest tier that has finished this Brief unaided.',
+      },
+    },
+  },
+};
+
 /** A delegated step: a standalone clone, and a diff Continuity computed itself. */
 export async function delegatedRunSnapshot(): Promise<StudioSnapshot> {
   const ports = await acceptedProject({
     definitions: new StubDefinitions(DELEGATION_PROCEDURE),
-    scanner: new StubScanner(WORKER_PROFILE),
+    scanner: new StubScanner(DECLARING_WORKER_PROFILE),
     workspace: new StubWorkspace(CHANGED_WORKSPACE),
   });
   const opened = await acceptedCase(ports);

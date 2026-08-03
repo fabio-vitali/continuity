@@ -671,6 +671,14 @@ export async function explainRun(
                     artifactDigest: delegation.candidate.artifact.digest,
                   },
                 }),
+            // What the reviewed binding **asked for** (ADR-0058 D-I), read
+            // from the record and derived from nothing else — never from the
+            // Profile as it stands now, and never from the catalog this build
+            // happens to ship. A delegation whose binding declared nothing
+            // carries none, and so does one recorded before the field existed.
+            ...(delegation.workerModel === undefined
+              ? {}
+              : { workerModel: { ...delegation.workerModel } }),
           };
         }
         break;

@@ -112,6 +112,7 @@ export function ProjectView({
               <th scope="col">Timeout</th>
               <th scope="col">Output bound</th>
               <th scope="col">Environment handed over</th>
+              <th scope="col">Worker model requested</th>
             </tr>
           </thead>
           <tbody>
@@ -125,10 +126,42 @@ export function ProjectView({
                 <td>{command.timeout_ms} ms</td>
                 <td>{command.max_output_bytes} bytes</td>
                 <td className="mono">{command.env_allowlist.join(', ') || 'nothing'}</td>
+                {/*
+                  Wording rule 19: the tier and the effort, said as what was
+                  **requested**. Never the catalog entry's own label — that
+                  describes a live call billed to an API account, and a
+                  delegated worker makes no such call.
+                */}
+                <td className="mono">
+                  {command.worker_model
+                    ? `${command.worker_model.catalog_id} at ${command.worker_model.effort} effort`
+                    : 'none'}
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
+        {project.commands.some((command) => command.worker_model) ? (
+          <>
+            <Note>
+              A worker model is what Continuity puts in the worker’s environment before it runs. It
+              is a <strong>request</strong> and not an instruction: the script you declared decides
+              whether to read it, the agent calls its own model on its own account and is billed for
+              it there, and nothing on this page or in the record says what it ran on. This is
+              weaker than an answer an agent submits through the CLI, which at least carries a model
+              id the agent reported — a delegated worker reports nothing, because nothing it prints
+              is ever read back.
+            </Note>
+            {project.commands
+              .filter((command) => command.worker_model)
+              .map((command) => (
+                <Note key={`${command.name}-worker-model`} tight>
+                  <span className="mono">{command.name}</span>: the reason a person wrote for this
+                  tier — “{command.worker_model?.justification}”
+                </Note>
+              ))}
+          </>
+        ) : null}
         <Note>
           The environment list names variables and never values. Continuity reads none of them,
           records none of them, and refuses to hand over a credential it reads itself.

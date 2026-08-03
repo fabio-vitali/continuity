@@ -538,6 +538,8 @@ interface RenderableSpec {
   timeoutMs: number;
   maxOutputBytes: number;
   envAllowlist: readonly string[];
+  workerModel?:
+    { selection: { catalogId: string; effort: string }; justification: string } | undefined;
 }
 
 interface RenderableProposal {
@@ -592,8 +594,35 @@ function specLines(spec: RenderableSpec): string[] {
   return [
     `  timeout ${spec.timeoutMs} ms, output limit ${spec.maxOutputBytes} bytes`,
     `  environment handed over: ${spec.envAllowlist.length === 0 ? '(nothing)' : spec.envAllowlist.join(', ')}`,
+    // The fourth reviewed bound, shown at the same verbosity as the other
+    // three, because a proposal preview is *the* review artifact for invariant
+    // 8 and a declaration that decides what a Run hands a coding agent is not
+    // a detail a person should have to ask for (ADR-0026 D-D's rule, applied to
+    // the bound ADR-0058 adds).
+    //
+    // **Wording rule 19 governs every word of it.** The tier and the effort
+    // were requested; nothing here says what ran, and the catalog entry's own
+    // label — which describes an answer channel that is not in play — never
+    // appears.
+    ...(spec.workerModel === undefined
+      ? []
+      : [
+          `  worker model requested: ${spec.workerModel.selection.catalogId} at ` +
+            `${spec.workerModel.selection.effort} effort`,
+          `    because: ${spec.workerModel.justification}`,
+        ]),
   ];
 }
+
+/**
+ * The sentence every surface showing a worker declaration owes its reader
+ * (ADR-0058 D-G, wording rule 19). Printed once, wherever a declaration is
+ * shown, and never compressed into a badge.
+ */
+const WORKER_MODEL_NOTE =
+  '  A worker model is what Continuity puts in the worker\u2019s environment before it runs. It\n' +
+  '  is a request and not an instruction: your script decides whether to read it, the agent\n' +
+  '  calls its own model on its own account, and nothing here records what it ran on.';
 
 /** The flags an accept line must repeat to reproduce the proposal above it. */
 function acceptFlags(inputs: ReviewedScanInputs): string {
@@ -657,6 +686,11 @@ function proposalLines(
     lines.push(`Additional bound command "${name}": ${spec.argv.join(' ')}`, ...specLines(spec));
   }
   lines.push(HANDOVER_NOTE);
+  // Only where a declaration is actually shown: a project that declares none
+  // gets no sentence about one.
+  if (Object.values(proposal.commands).some((spec) => spec.workerModel !== undefined)) {
+    lines.push(WORKER_MODEL_NOTE);
+  }
   return lines;
 }
 
