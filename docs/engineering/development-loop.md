@@ -526,6 +526,39 @@ the named model has no budget — which is the loop's founding situation ("Why
 this loop exists", point 2). A bare pair answers that situation with nothing;
 a reason tells him what the substitute must be adequate **for**.
 
+### The named fallback, when the named tier may be scarce
+
+> Added 2026-08-03, owner-raised the same day: the increment-35 handoff
+> recommended a tier whose weekly budget was 95% spent, and he had to ask a
+> live session whether the substitute would cost him quality. The
+> recommendation carried the reason clause that exists for exactly that
+> situation, and it still left him doing the derivation.
+
+A handoff header carries **one pair, its one-clause reason, and — when the
+named tier may be scarce — one named substitute with what is lost by taking
+it.** Two properties make that honest, and both are the point rather than
+decoration:
+
+- **the substitute is derived, not invented.** It is one step down the model
+  catalog's own `cost_relative` order, which is already this section's stated
+  authority for the tier order. A session that reaches past the next tier down,
+  or names a model the catalog does not list, is inventing a ladder rather than
+  reading one;
+- **effort is not held constant across the step.** A tier down usually means an
+  effort up, and the header says which. "One tier down at the same effort" is
+  the substitution a reader makes unprompted and it is the wrong one: the whole
+  reason to name the substitute is that the pair changes, not just half of it.
+
+**This is not the banned "choice of two models", and the distinction is the
+whole of why it is allowed.** The banned form is an **undecided** choice — a
+session declining to decide and handing the decision back. A fallback is
+**decided**: the pair is named, and the substitute is conditioned on a fact
+only Fabio can observe — his own remaining budget, which no session can read,
+at a moment that arrives after the handoff was written. §"Closing a session"
+item 4 is unchanged and stays exactly one model and one effort, on its own
+line, with no ladder and no contingency; the ladder lives in the handoff header
+and nowhere else.
+
 The session kinds are not tiers. An implementation session that authors an
 ADR and rules on its own deviations is making novel decisions; a
 documentation sweep whose every edit is enumerated is mechanical work,
@@ -556,7 +589,11 @@ is optional, and none may be folded into another.**
    agreeing to.)
 4. **A bare model/effort line for the next session:** on a line of its own, with
    no explanation and no surrounding prose — **exactly one named model and
-   exactly one named effort**.
+   exactly one named effort**. Not a ladder, not a contingency, and not the
+   named fallback §"Choosing the model and effort" lets a handoff **header**
+   carry: this line is the last thing Fabio reads and the one he acts on, and a
+   second pair beside it is a decision handed back. The fallback belongs in the
+   header, where he reads it before starting rather than while starting.
 
 Item 4 exists because of point 2 of "Why this loop exists": Fabio switches
 models between sessions, and the recommendation is what he acts on when he

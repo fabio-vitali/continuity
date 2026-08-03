@@ -250,6 +250,21 @@ thing that ever notices any of this, and only when a human asks — which is why
 review says which register moved and what accepting it does (wording rule 18), and why
 it never says that a fact is stale: re-reading the declaration **is** the rescan.
 
+**From increment 35 a binding may also carry a reviewed model** (ADR-0058 D-A). A bound
+command used as a delegated worker may declare a Model Catalog **tier**, an effort, and
+the one-line reason the person who bound it chose them; the runner supplies the tier's
+concrete model id and the effort to the invocation through two named environment
+variables and composes no argv from either, so the core still never branches on a
+catalog id and the mapping to a command line stays the consumer's own script. It is a
+**binding** and not a fact, which is why wording rule 18 needed nothing new to cover it.
+The role-named `test` binding may never carry one, and neither may a binding an accepted
+Procedure runs as a `command_ref` — so a binding that declares a model can only ever be
+a worker. **What the record then says is what was asked for.** Continuity is not the
+caller of that model, the worker calls its own on its own account, nothing it prints is
+ever read back, and no record anywhere says what it ran on — which is weaker than an
+externally answered inference step, and wording rule 19 is what keeps every surface
+honest about the difference.
+
 From increment 21 a Case acceptance may also **name an effect it authorizes**: a second
 entry in the Decision's existing `scope` array, `publish:github:<owner>/<repo>`, entered
 only by a human typing `case accept --may-publish` (ADR-0029 D-B). It is not a new field
@@ -908,7 +923,11 @@ they are Flow 1. In build order:
    also **evidence a Check can judge**, through the one Check whose `evidence_source` is
    the delegation step's recorded change list. A Case may therefore declare a condition
    about where a delegated change landed, and a publishing Run whose scope condition failed
-   publishes nothing.
+   publishes nothing. **From increment 35 the reviewed binding may name the agent's model
+   tier** (ADR-0058): Continuity still chooses no agent, no vendor and no model — the
+   Procedure names none of them — but the person who bound the command may declare one,
+   and the runner supplies it to the invocation through two named environment variables.
+   Nothing verifies what ran, and nothing claims to.
 
 2. **GitHub intake, polling only** (§7 entry 7). A `continuity poll` command reads
    issues by immutable node id, records Signals, and deterministically proposes Cases —

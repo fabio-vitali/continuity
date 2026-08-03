@@ -142,6 +142,19 @@ version; a derived cost estimate is explanation/diagnostics; and actual token an
 cost figures are future runtime telemetry. Presentation verbosity changes none of
 these planes.
 
+The same cheapest-adequate rule reaches one place outside an `inference` step: a
+**bound command** used as a delegated worker may carry a reviewed model tier, an
+effort, and the one-line reason a person chose them. It is a value on the
+binding rather than on any step, so it is reviewed with the binding and accepted
+by the same Decision — and the difference from a step's own selection is the
+whole of what a surface may say about it. Continuity **is** the caller of an
+inference step's model and can enforce what it asked for; it is **not** the
+caller of a delegated worker's, which runs as a process calling its own model on
+its own account. So the declaration is supplied to the invocation and never
+enforced, the record says what was **requested**, and nothing anywhere records
+what ran — not even a self-report, because nothing a delegated worker prints is
+ever read back.
+
 ### From learning to maintenance
 
 Feedback Signals retain origin, causation, and correlation. Self-observation is
