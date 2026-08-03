@@ -62,7 +62,7 @@ export function RunsView({
   const finishedRuns = sortedRuns.filter((run) => run.execution !== 'pending');
 
   const renderRun = (run: StudioRun) => (
-    <Panel key={run.run_id} as="article">
+    <Panel key={run.run_id} as="article" id={`run-${run.run_id}`}>
       <div className="panel__head">
         <h3>
           {run.case_title} <span className="mono">· attempt {run.attempt}</span>
@@ -111,7 +111,7 @@ export function RunsView({
           {run.run_id}
         </KeyValue>
         <KeyValue label="Case" mono>
-          {run.case_id}
+          <a href={`#case-${run.case_id}`}>{run.case_id}</a>
         </KeyValue>
         <KeyValue label="Procedure" mono>
           {run.procedure.id}@{run.procedure.version}
