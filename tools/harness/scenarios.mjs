@@ -24,6 +24,7 @@ import {
   INTENDED_PROCEDURE_PROPOSAL,
   MULTI_CASE_PROCEDURE,
   MULTI_CASE_PROPOSAL,
+  NESTFOLIO_TEST_SCRIPT,
   PUBLISH_CONTAINER,
   PUBLISH_PROCEDURE,
   PUBLISH_PROCEDURE_REF,
@@ -412,6 +413,57 @@ export const ENGINE_SCENARIOS = [
       noteNeedles: ['committed proposal', 'Decision already recorded for this Case'],
       // The intention is never a permission, and never a pin.
       forbiddenNeedles: ['digest the intention pinned', 'grants a publish'],
+    },
+  },
+  {
+    // The alphabet ran out at increment 37: the bespoke ladder already prints a
+    // scenario for every letter, and two of them print "Scenario w". Engine ids
+    // continue with two letters rather than colliding with a printed heading.
+    id: 'aa',
+    consumerTitle: 'the project stops declaring the script its accepted Profile binds',
+    demoId: null,
+    demoHeadline: null,
+    setup: { fixture: 'nestfolio-shaped', overlay: null, commitMessage: null },
+    drive: [
+      // The acceptance selects a script out of a multi-script declaration —
+      // which is the only way a binding can later stop resolving, and the state
+      // ADR-0061 D-2(b)'s unfired trigger names.
+      { kind: 'init', as: 'proposal', format: 'json' },
+      {
+        kind: 'accept-profile',
+        as: 'accepted',
+        reason: 'reviewed-and-accepted',
+        testScript: NESTFOLIO_TEST_SCRIPT,
+        format: 'json',
+      },
+      { kind: 'studio-snapshot', as: 'beforeDrift' },
+      { kind: 'drop-declared-script', as: 'dropped', script: NESTFOLIO_TEST_SCRIPT },
+      { kind: 'studio-snapshot', as: 'afterDrift' },
+      { kind: 'read-profile', as: 'profile' },
+      { kind: 'porcelain', as: 'touched', expand: true },
+    ],
+    narration: { difference: null, tellTheSetup: false, tellTheCase: false },
+    expected: {
+      testScript: NESTFOLIO_TEST_SCRIPT,
+      // What the scanner says, and the page quotes without adding to it.
+      refusalNeedles: [
+        `declares no \`scripts.${NESTFOLIO_TEST_SCRIPT}\``,
+        'Continuity selects among the scripts the project already declares',
+      ],
+      command: 'continuity init --accept --reason <reason-code> --test-script <name>',
+      // Rule 14: why it is a line and not a control.
+      printedOnlyNeedles: [
+        'this page cannot fill it in either mode',
+        'the record proposes no such act',
+      ],
+      // What no surface may say about a Profile that still loads, and what a
+      // refused scan has no diff to sort into.
+      forbiddenNeedles: [
+        'What moved in the record',
+        'What moved in this project’s authority',
+        'no longer loads',
+        'out of date',
+      ],
     },
   },
 ];

@@ -141,6 +141,7 @@ import {
   assertBaseBranchPreflightScenario,
   assertIntendedProcedureScenario,
   assertMultiConditionScenario,
+  assertProfileDriftScenario,
   assertResidentPollScenario,
   assertVerdictIndependence,
   assertWalkScenario,
@@ -240,6 +241,20 @@ async function runIntendedProcedureViaEngine(tarball) {
   console.log(`\n── Scenario ${declared.id}: ${declared.consumerTitle}`);
   const observation = await driveScenario(declared, { tarball, mode: 'assert', keepFixture: KEEP });
   assertIntendedProcedureScenario(declared, observation, check);
+  if (KEEP) console.log(`  CONTINUITY_KEEP_FIXTURE=1 — preserved at ${observation.consumer}`);
+  else observation.dispose();
+}
+
+/**
+ * The engine driver for the rescan that refused (ADR-0061). It is the only
+ * scenario in this ladder that edits the consumer's own `package.json` after an
+ * acceptance, because that is the only way an accepted binding stops resolving.
+ */
+async function runProfileDriftViaEngine(tarball) {
+  const declared = engineScenario('aa');
+  console.log(`\n── Scenario ${declared.id}: ${declared.consumerTitle}`);
+  const observation = await driveScenario(declared, { tarball, mode: 'assert', keepFixture: KEEP });
+  assertProfileDriftScenario(declared, observation, check);
   if (KEEP) console.log(`  CONTINUITY_KEEP_FIXTURE=1 — preserved at ${observation.consumer}`);
   else observation.dispose();
 }
@@ -6917,6 +6932,7 @@ async function main() {
     await runSpentGrantScenario(tarball);
     await runBaseBranchPreflightViaEngine(tarball);
     await runIntendedProcedureViaEngine(tarball);
+    await runProfileDriftViaEngine(tarball);
   } finally {
     rmSync(packDir, { recursive: true, force: true });
   }

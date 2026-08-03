@@ -15,7 +15,7 @@
 // make the format a callback with extra syntax and the consolidation a rename;
 // a scenario the vocabulary cannot express is not ported, and the ratchet guard
 // in `tools/guards/check-boundaries.mjs` says which those are.
-import { cpSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import {
@@ -83,6 +83,7 @@ export const SCENARIO_STEP_KINDS = [
   'drop-evidence',
   'commit',
   'copy-fixture-file',
+  'drop-declared-script',
   'poll-resident',
 ];
 
@@ -254,6 +255,19 @@ async function executeStep(step, observation) {
     case 'copy-fixture-file':
       cpSync(join(observation.fixtureSource, step.path), join(consumer, step.path));
       return undefined;
+
+    // The project stops declaring one of its own scripts — the drift an
+    // accepted binding cannot survive (ADR-0061 D-6). It is the consumer's own
+    // edit of its own manifest, which is why it is a step and not a fixture: no
+    // overlay can express "after the acceptance", and the acceptance is the
+    // whole point. What is returned is the manifest as it now reads, raw.
+    case 'drop-declared-script': {
+      const manifestPath = join(consumer, 'package.json');
+      const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+      delete manifest.scripts[step.script];
+      writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+      return { scripts: Object.keys(manifest.scripts) };
+    }
 
     // The resident poll (ADR-0057 D-A), driven for real: the packed binary is
     // started in the foreground with `--every`, watched until it has printed

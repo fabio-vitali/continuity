@@ -648,3 +648,86 @@ export function assertIntendedProcedureScenario(scenario, observation, check) {
     touched.join(', '),
   );
 }
+
+/**
+ * **A rescan that refused, on the packed artifact** (ADR-0061 D-6, D-7).
+ *
+ * The one state a component test cannot reach honestly: a real project, a real
+ * multi-script declaration, a real acceptance that **selected** one of those
+ * scripts, and then the project's own manifest losing it. Nobody types anything
+ * at the second `studio --format json` — the rescan re-applies the selection the
+ * acceptance recorded, and the scanner refuses.
+ *
+ * What is judged here is the **derivation**, not a rendering: the page and the
+ * printed document come from one composer, and the packed binary is where that
+ * composer is observed as a consumer sees it.
+ */
+export function assertProfileDriftScenario(scenario, observation, check) {
+  const expected = scenario.expected;
+
+  const before = observation.steps.beforeDrift.json;
+  check(
+    'before the drift the rescan proposes nothing, and there is no refusal to show',
+    before.proposals.profile === null && before.proposals.profile_drift === null,
+    JSON.stringify({
+      profile: before.proposals.profile,
+      drift: before.proposals.profile_drift,
+    }),
+  );
+
+  const dropped = observation.steps.dropped;
+  check(
+    'the project stopped declaring the script the acceptance bound',
+    !dropped.scripts.includes(expected.testScript),
+    dropped.scripts.join(', '),
+  );
+
+  const after = observation.steps.afterDrift.json;
+  const drift = after.proposals.profile_drift;
+  check(
+    'the deterministic rescan refuses, and the document carries the refusal',
+    drift !== null && expected.refusalNeedles.every((needle) => drift.refusal.includes(needle)),
+    JSON.stringify(drift?.refusal ?? null),
+  );
+  check(
+    'no Profile proposal is derived from a scan that produced none',
+    after.proposals.profile === null,
+    JSON.stringify(after.proposals.profile),
+  );
+  check(
+    'the line is a template, it is not an act, and its blank is a binding selection',
+    drift?.next_command.command === expected.command &&
+      drift?.next_command.complete === false &&
+      drift?.next_command.act === null &&
+      expected.printedOnlyNeedles.every((needle) =>
+        drift?.next_command.printed_only_note?.includes(needle),
+      ),
+    JSON.stringify(drift?.next_command ?? null),
+  );
+  check(
+    'the drift is counted among the things awaiting a person',
+    after.snapshot.awaiting_count === before.snapshot.awaiting_count + 1,
+    `${before.snapshot.awaiting_count} → ${after.snapshot.awaiting_count}`,
+  );
+  check(
+    'the document sorts no register and claims nothing about the accepted Profile',
+    expected.forbiddenNeedles.every((needle) => !JSON.stringify(drift).includes(needle)),
+    JSON.stringify(drift),
+  );
+
+  // The accepted document is untouched: this is a **propose** half, and
+  // invariant 8's other half says a rescan never silently rewrites it.
+  const profile = observation.steps.profile;
+  check(
+    'the accepted Project Profile still binds exactly what it bound, and nothing rewrote it',
+    profile.commands.test.argv.at(-1) === expected.testScript,
+    JSON.stringify(profile.commands.test.argv),
+  );
+
+  const touched = observation.steps.touched;
+  check(
+    'reading the page wrote nothing: only the manifest the scenario itself edited is dirty',
+    touched.every((path) => path.startsWith('.continuity') || path.endsWith('package.json')),
+    touched.join(', '),
+  );
+}
