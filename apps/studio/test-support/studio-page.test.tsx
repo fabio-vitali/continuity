@@ -20,6 +20,8 @@ import {
   confirmedPublishSnapshot,
   delegatedRunSnapshot,
   failedVerificationSnapshot,
+  intendedProcedureSnapshot,
+  intendedPublishingProcedureSnapshot,
   interruptedRunSnapshot,
   proposalsAwaitingSnapshot,
   resumableInterruptedRunSnapshot,
@@ -354,6 +356,68 @@ describe('rule 14 — an act this surface cannot perform is printed, not offered
       }
     }
     expect(view.container.querySelectorAll('form')).toHaveLength(0);
+  });
+});
+
+/**
+ * Increment 37 (ADR-0060 D-F): a Case's intended Procedure is **shown whole**
+ * where the choice is made, and rule 14's printed line survives exactly where
+ * the record still does not name the act whole.
+ */
+describe('rule 13, amended — a Case’s intended Procedure is shown whole where the choice is made', () => {
+  it('shows the id, the version, the acceptance and every step, in both panels', async () => {
+    const snapshot = await intendedProcedureSnapshot();
+    const { text } = renderPage(snapshot, SERVED);
+
+    // The Case's own panel, and the committed proposal awaiting opening:
+    // opening copies the intention into the ledger, so the panel whose caption
+    // promises what opening copies shows it too.
+    expect(snapshot.cases[0]?.intended_procedure?.id).toBe('official.verify-declared-test');
+    expect(snapshot.proposals.cases[0]?.intended_procedure?.id).toBe(
+      'official.verify-declared-test',
+    );
+    expect(text()).toContain('The intended Procedure’s own steps, whole');
+    expect(text()).toContain('run-declared-test');
+    expect(text()).toContain('evaluate-declared-test');
+    // The register: an intention, and never a binding.
+    expect(text()).toContain('an intention its author wrote down');
+    expect(text()).toContain('never a binding');
+  });
+
+  it('offers the first Run, with the identity the record proposed and nothing else', async () => {
+    const snapshot = await intendedProcedureSnapshot();
+    const { view } = renderPage(snapshot, SERVED);
+
+    const line = snapshot.cases[0]?.next_command;
+    expect(line?.act).toBe('run-start');
+    expect(line?.complete).toBe(true);
+
+    const forms = [...view.container.querySelectorAll('form[action="/run/start"]')];
+    expect(forms).toHaveLength(1);
+    const names = [...(forms[0]?.querySelectorAll('input') ?? [])].map((input) =>
+      input.getAttribute('name'),
+    );
+    expect(names.toSorted()).toEqual(['case_id', 'csrf_token', 'procedure_ref', 'resume_run_id']);
+    expect(forms[0]?.querySelector('button')?.textContent).toBe('Start this Run');
+  });
+
+  it('says accepting grants no publish where the intended Procedure publishes, and offers nothing', async () => {
+    const snapshot = await intendedPublishingProcedureSnapshot();
+    const { view, text } = renderPage(snapshot, SERVED);
+
+    expect(snapshot.cases[0]?.intended_procedure?.publishes).toBe(true);
+    expect(snapshot.cases[0]?.next_command?.act).toBeNull();
+    expect(snapshot.cases[0]?.next_command?.complete).toBe(false);
+    // The sentence rule 13 makes load-bearing.
+    expect(text()).toContain('Accepting this Case grants no publish');
+    expect(text()).toContain('`case accept --may-publish` at a terminal');
+    // …and no control was rendered for it.
+    expect(view.container.querySelectorAll('form[action="/run/start"]')).toHaveLength(0);
+  });
+
+  it('makes none of rule 11’s forbidden claims while saying all of that', async () => {
+    const { view } = renderPage(await intendedPublishingProcedureSnapshot(), SERVED);
+    expect(findForbiddenClaims(view.container.textContent ?? '')).toEqual([]);
   });
 });
 

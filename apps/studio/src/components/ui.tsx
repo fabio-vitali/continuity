@@ -1,3 +1,4 @@
+import type { StudioIntendedProcedure } from '@continuity/contracts/runtime';
 import type { ReactNode } from 'react';
 
 /**
@@ -136,5 +137,84 @@ export function ThreeRows({ rows }: { rows: readonly { label: string; value: Rea
         </div>
       ))}
     </div>
+  );
+}
+
+/**
+ * A Case's intended Procedure, **shown whole** (ADR-0060 D-F, rule 13).
+ *
+ * The same block serves the Case panel and the committed-proposal panel,
+ * because both answer the same question: what did this Case's author name as
+ * the Procedure its first Run should use, and what is that Procedure? Its
+ * steps are rendered exactly as the committed-Procedure panel renders its own,
+ * from the same payload shape, so a reader learns one table rather than two.
+ *
+ * Three things are deliberate here. **`resolves` is shown as a fact**, never as
+ * a fault: a Procedure that is not here yet is a state of the project, and the
+ * page says so instead of hiding the row. **The acceptance is named by its
+ * Decision**, because a project Procedure runs on the authority of a Decision a
+ * human recorded on a day. And where the plan publishes, the **no-grant
+ * sentence travels with it** — the one sentence rule 13 makes load-bearing,
+ * because an intention that names a publishing Procedure is the easiest thing
+ * on this page to mistake for a permission.
+ */
+export function IntendedProcedure({ of }: { of: StudioIntendedProcedure }) {
+  return (
+    <Panel nested as="div">
+      <span className="chips">
+        <Chip tone={of.resolves ? 'neutral' : 'warning'}>
+          {of.resolves ? 'intended first Procedure' : 'intended first Procedure, not here'}
+        </Chip>
+        <Register of="recorded" />
+      </span>
+      <KeyValues>
+        <KeyValue label="Procedure" mono>
+          {of.id}@{of.version}
+        </KeyValue>
+        <KeyValue label="Loads at this revision">{of.resolves ? 'yes' : 'no'}</KeyValue>
+        <KeyValue label="Committed in this project">{of.committed ? 'yes' : 'no'}</KeyValue>
+        <KeyValue label="Accepted by" mono>
+          {of.acceptance_decision_id ?? 'no Decision has accepted it'}
+        </KeyValue>
+        <KeyValue label="Mutating">
+          {of.mutating === null ? 'not readable here' : of.mutating ? 'yes' : 'no'}
+        </KeyValue>
+        <KeyValue label="Plan performs a provider write">
+          {of.publishes === null ? 'not readable here' : of.publishes ? 'yes' : 'no'}
+        </KeyValue>
+      </KeyValues>
+      {of.steps.length === 0 ? (
+        <Empty>
+          Its steps cannot be shown: the definition does not load at this revision, and this page
+          reads a definition rather than guessing at one.
+        </Empty>
+      ) : (
+        <table>
+          <caption>
+            The intended Procedure’s own steps, whole — what its first Run would perform.
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Step</th>
+              <th scope="col">Title</th>
+              <th scope="col">Executor</th>
+              <th scope="col">Check</th>
+            </tr>
+          </thead>
+          <tbody>
+            {of.steps.map((step) => (
+              <tr key={step.step_id}>
+                <td className="mono">{step.step_id}</td>
+                <td>{step.title}</td>
+                <td className="mono">{step.executor}</td>
+                <td className="mono">{step.check_ref ?? '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <Note tight>{of.note}</Note>
+      {of.publishes === true ? <Note tight>{of.no_grant_note}</Note> : null}
+    </Panel>
   );
 }

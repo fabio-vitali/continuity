@@ -7,6 +7,7 @@ import {
   buildStudioSnapshot,
   listRuns,
   openCaseCommand,
+  openCaseFromProposal,
   proposeProfile,
   startRunCommand,
   submitSignal,
@@ -660,4 +661,114 @@ export async function proposalsAwaitingSnapshot(): Promise<StudioSnapshot> {
     }),
   };
   return withReadSession(moved, (session) => buildStudioSnapshot(session, SNAPSHOT_OPTIONS, moved));
+}
+
+/**
+ * A Case whose **committed proposal named the Procedure its first Run should
+ * use** (ADR-0060), accepted and with no Run under it — and the same intention
+ * on a committed proposal the ledger has not opened, so both panels that show
+ * one are in the same document.
+ *
+ * The Procedure resolves and its plan performs no provider write, so this is
+ * the state where the record proposes the first Run **whole** and the served
+ * page may offer a control for it.
+ */
+export async function intendedProcedureSnapshot(): Promise<StudioSnapshot> {
+  const intended = { procedure_id: 'official.verify-declared-test', version: '1.0.0' };
+  const awaitingDocument = {
+    title: 'A committed proposal that names its first Procedure',
+    intended_outcome: 'The declared outbox test passes with Proof.',
+    intended_procedure: intended,
+    completion_conditions: [
+      {
+        condition_id: 'declared-completion',
+        statement: `The declared test "${TEST_NAME}" passes.`,
+        checks: [{ check_id: CHECK_ID, version: '1.0.0', params: { test_name: TEST_NAME } }],
+      },
+    ],
+  };
+  const ports = await acceptedProject({
+    artifacts: new StubArtifacts({
+      caseProposals: [
+        {
+          proposal: {
+            title: awaitingDocument.title,
+            intendedOutcome: awaitingDocument.intended_outcome,
+            intendedProcedure: { procedureId: intended.procedure_id, version: intended.version },
+            completionConditions: [
+              {
+                conditionId: 'declared-completion',
+                statement: `The declared test "${TEST_NAME}" passes.`,
+                checks: [{ checkId: CHECK_ID, version: '1.0.0', params: { test_name: TEST_NAME } }],
+              },
+            ],
+          },
+          document: awaitingDocument,
+          digest: `sha256:${'a'.repeat(64)}`,
+          location: '.continuity/cases/first-run.case.json',
+        },
+      ],
+    }),
+  });
+  const submitted = await submitSignal(ports, TEST_ENVELOPE, { envelope: SIGNAL_ENVELOPE });
+  if (submitted.outcome !== 'accepted') throw new Error('expected an accepted Signal');
+  const opened = await openCaseFromProposal(ports, TEST_ENVELOPE, {
+    fromSignalId: submitted.signal.signalId,
+    document: {
+      title: 'Verify the declared outbox test',
+      intended_outcome: 'The declared outbox test passes with Proof.',
+      intended_procedure: intended,
+      completion_conditions: [
+        {
+          condition_id: 'declared-completion',
+          statement: `The declared test "${TEST_NAME}" passes.`,
+          checks: [{ check_id: CHECK_ID, version: '1.0.0', params: { test_name: TEST_NAME } }],
+        },
+      ],
+    },
+    location: '.continuity/cases/verify-outbox.case.json',
+  });
+  await acceptCaseCommand(ports, TEST_ENVELOPE, {
+    caseId: opened.case.caseId,
+    reasonCode: 'outcome-agreed',
+  });
+  return withReadSession(ports, (session) => buildStudioSnapshot(session, SNAPSHOT_OPTIONS, ports));
+}
+
+/**
+ * The same shape, where the intended Procedure **publishes**. The line stays
+ * printed and the panel carries the sentence rule 13 makes load-bearing:
+ * accepting a Case that names a publishing Procedure grants no publish.
+ */
+export async function intendedPublishingProcedureSnapshot(): Promise<StudioSnapshot> {
+  const ports = await acceptedProject({
+    definitions: new StubDefinitions(PUBLISH_PROCEDURE),
+    scanner: new StubScanner(WORKER_PROFILE),
+  });
+  const submitted = await submitSignal(ports, TEST_ENVELOPE, { envelope: SIGNAL_ENVELOPE });
+  if (submitted.outcome !== 'accepted') throw new Error('expected an accepted Signal');
+  const opened = await openCaseFromProposal(ports, TEST_ENVELOPE, {
+    fromSignalId: submitted.signal.signalId,
+    document: {
+      title: 'A Case whose intended Procedure would publish',
+      intended_outcome: 'The declared outbox test passes with Proof.',
+      intended_procedure: {
+        procedure_id: PUBLISH_PROCEDURE.procedureId,
+        version: PUBLISH_PROCEDURE.version,
+      },
+      completion_conditions: [
+        {
+          condition_id: 'declared-completion',
+          statement: `The declared test "${TEST_NAME}" passes.`,
+          checks: [{ check_id: CHECK_ID, version: '1.0.0', params: { test_name: TEST_NAME } }],
+        },
+      ],
+    },
+    location: '.continuity/cases/publishing.case.json',
+  });
+  await acceptCaseCommand(ports, TEST_ENVELOPE, {
+    caseId: opened.case.caseId,
+    reasonCode: 'outcome-agreed',
+  });
+  return withReadSession(ports, (session) => buildStudioSnapshot(session, SNAPSHOT_OPTIONS, ports));
 }

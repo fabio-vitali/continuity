@@ -13,6 +13,7 @@ import {
   Chip,
   Disclosure,
   Empty,
+  IntendedProcedure,
   KeyValue,
   KeyValues,
   Note,
@@ -131,7 +132,11 @@ export function CasesView({
       ) : null}
 
       <Disclosure
-        summary={`Completion conditions (${entry.completion_conditions.length}) and the Checks that decide each`}
+        summary={
+          entry.intended_procedure
+            ? `Completion conditions (${entry.completion_conditions.length}), the Checks that decide each, and the Procedure this Case names for its first Run`
+            : `Completion conditions (${entry.completion_conditions.length}) and the Checks that decide each`
+        }
         open={offersControl(entry)}
       >
         <table>
@@ -155,6 +160,13 @@ export function CasesView({
             ))}
           </tbody>
         </table>
+        {/*
+          Rule 13's shown-whole clause, applied to the target increment 37 added
+          (ADR-0060 D-F). It sits **inside** the same disclosure the acceptance
+          form opens, because the choice a person is about to make is the
+          acceptance and this is one of the things it accepts.
+        */}
+        {entry.intended_procedure ? <IntendedProcedure of={entry.intended_procedure} /> : null}
         {entry.completion ? (
           <Note>
             Completed {when(entry.completion.at)}. Verified by Check results{' '}
@@ -315,6 +327,14 @@ export function CasesView({
               ))}
             </tbody>
           </table>
+          {/*
+            Opening copies this into the ledger too, and the caption above
+            promises what opening copies — so the Procedure the proposal names
+            for its first Run is on the screen here as well (ADR-0060 D-F).
+          */}
+          {proposal.intended_procedure ? (
+            <IntendedProcedure of={proposal.intended_procedure} />
+          ) : null}
           {surface.mode === 'served' &&
           surface.csrf_token !== undefined &&
           proposal.next_command.complete &&

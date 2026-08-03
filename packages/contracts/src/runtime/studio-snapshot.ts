@@ -301,10 +301,56 @@ export interface StudioDecision {
   readonly reason_code: string;
 }
 
+/**
+ * The Procedure a Case's author meant its first Run to use, **shown whole**
+ * (ADR-0060 D-F).
+ *
+ * ADR-0055 D-E's rule applied to a new target: the target is on the screen when
+ * the choice is made. A person recording a Case's acceptance sees the id, the
+ * version, whether the definition loads here, whether a Decision accepted it
+ * and which, whether it mutates, and its steps by executor — the same shape the
+ * committed-Procedure panel already renders, because it is the same question.
+ *
+ * Three of the fields are `null` or empty exactly when the definition does not
+ * load: a page that guessed at a shape it could not read would be inventing the
+ * thing a person is about to authorise.
+ */
+export interface StudioIntendedProcedure {
+  readonly id: string;
+  readonly version: string;
+  /** Whether the definition loads at this revision. Recorded intention, observed resolution. */
+  readonly resolves: boolean;
+  /** Whether the project's own tree commits a definition at that exact id and version. */
+  readonly committed: boolean;
+  /** The Decision that accepted it at this exact version, or `null`. */
+  readonly acceptance_decision_id: string | null;
+  readonly accepted_at: string | null;
+  /** `null` when the definition does not load here — never a guess. */
+  readonly mutating: boolean | null;
+  /** `null` when the definition does not load here. */
+  readonly publishes: boolean | null;
+  /** The definition's steps, whole; empty when it does not load. */
+  readonly steps: readonly StudioProposedProcedureStep[];
+  /** The register: an intention its author wrote down, and never a binding. */
+  readonly note: string;
+  /**
+   * Load-bearing, and it travels with the data so a renderer cannot drop it:
+   * accepting a Case that names a publishing Procedure **grants no publish**.
+   */
+  readonly no_grant_note: string;
+}
+
 export interface StudioCase {
   readonly case_id: string;
   readonly title: string;
   readonly intended_outcome: string;
+  /**
+   * What this Case's committed proposal named as the Procedure its first Run
+   * should use, or `null` when it named none (ADR-0060 D-B). It is an
+   * intention and never a binding: the Case has no Procedure, and once a Run
+   * has bound one, that Run is what names the Procedure a next attempt uses.
+   */
+  readonly intended_procedure: StudioIntendedProcedure | null;
   /** Recorded, and two facts stay two (rule 1). */
   readonly acceptance: string;
   readonly lifecycle: string;
@@ -604,6 +650,13 @@ export interface StudioCaseProposal {
   readonly location: string;
   readonly title: string;
   readonly intended_outcome: string;
+  /**
+   * The Procedure this proposal names for its first Run, or `null` (ADR-0060
+   * D-F). It is shown here for the same reason the completion conditions are:
+   * **opening copies it into the ledger**, and this panel's own caption
+   * promises what opening copies.
+   */
+  readonly intended_procedure: StudioIntendedProcedure | null;
   readonly completion_conditions: readonly StudioCompletionCondition[];
   readonly next_command: StudioNextCommand;
 }

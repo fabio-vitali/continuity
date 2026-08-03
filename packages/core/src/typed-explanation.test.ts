@@ -175,36 +175,31 @@ async function gather(ports: ApplicationPorts): Promise<StudioSnapshotInputs> {
       committedCaseProposals: await ports.artifacts.listCaseProposals(),
       committedSignalEnvelopes: await ports.artifacts.listSignalEnvelopes(),
       profileRescan: await deriveProfileRescan(session, ports.scanner),
-      // Whether each Procedure the page asks about declares a publish step,
-      // derived from the definitions exactly as the query derives it — every
-      // Run's, and every Procedure a Case's proposal named for its first Run
-      // (ADR-0057 D-C, ADR-0060 D-D). A definition that does not load
-      // contributes no entry, which is what "does not load here" means.
-      procedurePublishes: new Map(
-        (
-          await Promise.all(
-            [
-              ...new Set([
-                ...runs.map((run) => run.procedure),
-                ...(await Promise.all(cases.map((entry) => inspectCase(session, entry.caseId))))
-                  .map((record) => record.intendedProcedure)
-                  .filter((intended) => intended !== undefined)
-                  .map((intended) => `${intended.procedureId}@${intended.version}`),
-              ]),
-            ].map(async (ref): Promise<[string, boolean] | null> => {
-              const [id, version] = ref.split('@');
-              return ports.definitions
-                .loadProcedure(id ?? '', version ?? '')
-                .then((resolved): [string, boolean] => [
-                  ref,
-                  resolved.definition.steps.some((step) => step.executor === 'publish'),
-                ])
-                .catch(() => null);
-            }),
-          )
-        ).filter((entry): entry is [string, boolean] => entry !== null),
+      // Every Procedure the page asks about, resolved exactly as the query
+      // resolves it — each Run's, and each one a Case's proposal named for its
+      // first Run (ADR-0057 D-C, ADR-0060 D-D). `null` is the answer for a
+      // definition that does not load here, and it is a fact rather than an
+      // error.
+      procedureDefinitions: new Map(
+        await Promise.all(
+          [
+            ...new Set([
+              ...runs.map((run) => run.procedure),
+              ...(await Promise.all(cases.map((entry) => inspectCase(session, entry.caseId))))
+                .map((record) => record.intendedProcedure)
+                .filter((intended) => intended !== undefined)
+                .map((intended) => `${intended.procedureId}@${intended.version}`),
+            ]),
+          ].map(async (ref): Promise<[string, ProcedureDefinition | null]> => {
+            const [id, version] = ref.split('@');
+            return ports.definitions
+              .loadProcedure(id ?? '', version ?? '')
+              .then((resolved): [string, ProcedureDefinition | null] => [ref, resolved.definition])
+              .catch((): [string, ProcedureDefinition | null] => [ref, null]);
+          }),
+        ),
       ),
-      acceptedProcedureKeys: [...state.acceptedProcedures.keys()],
+      acceptedProcedures: state.acceptedProcedures,
       acceptedBriefKeys: [...state.acceptedBriefs.keys()],
       // What a continuation would carry for each Run, from the module the
       // command decides from (ADR-0050 D-H).

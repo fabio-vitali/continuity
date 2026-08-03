@@ -157,26 +157,35 @@ export const STUDIO_WORDING_RULES: readonly StudioWordingRule[] = [
       '"Confirm", "Ship", "Looks good", "Done", or any other word that names a feeling rather ' +
       'than a write. The choice within the act — the reason code, or the Signal a Case answers — ' +
       'is made with no default and no pre-selection, the control does not exist until it is ' +
-      'made, and the target is shown whole on the screen when it is: a Case’s conditions, a ' +
+      'made, and the target is shown whole on the screen when it is: a Case’s conditions **and ' +
+      'the Procedure its proposal names for its first Run, with that Procedure’s own steps**, a ' +
       'Procedure’s steps, a Brief’s text, a Profile proposal’s facts and diff, a Signal ' +
-      'envelope’s summary, source and subject. An act with no choice within it — Signal ' +
+      'envelope’s summary, source and subject. Where a Case names a Procedure that publishes, ' +
+      'the surface says in the same breath that accepting the Case **grants no publish**: the ' +
+      'grant is a separate, deliberate act at a terminal, and nothing on this page can give ' +
+      'one. An act with no choice within it — Signal ' +
       'recording, whose whole input is the committed file, or Run start, whose whole line the ' +
       'record proposed — offers its control plainly. A badge is a claim compressed until its ' +
       'qualifications are gone; a control is compressed harder still, because it is a claim a ' +
       'person is about to act on. (Amended in increment 32, when the acts the record proposes ' +
       'grew from one to five; in increment 33, when Signal recording entered as the second ' +
-      'control that records no Decision; and in increment 34, when Run start entered as the ' +
-      'third: the rule’s subject was always the labels, and the labels held.)',
+      'control that records no Decision; in increment 34, when Run start entered as the ' +
+      'third: the rule’s subject was always the labels, and the labels held; and in increment ' +
+      '37, when a Case’s proposal gained the Procedure its first Run is meant to use — a new ' +
+      'target for the shown-whole clause, and a new way for a reader to mistake an intention ' +
+      'for a permission.)',
   },
   {
     id: 14,
     title: 'An act this surface cannot perform is printed, not offered',
     rule:
       'A publish grant keeps its printed CLI line, exactly as in file mode, and so does every ' +
-      'Run start this surface may not perform: a first Run of a Case, whose Procedure a person ' +
-      'names — the record proposes only a template for it — and any Run whose plan would ' +
+      'Run start this surface may not perform: a first Run whose Procedure the record does not ' +
+      'name whole — no `intended_procedure` on the Case, or one that does not load here, or one ' +
+      'no Decision has accepted at that version — and any Run whose plan would ' +
       'publish, a continuation of a half-published one included. The page says why each is a ' +
-      'line and not a control: naming a Procedure is a choice this page never originates, and ' +
+      'line and not a control, and **which** of those states it is in: naming a Procedure is a ' +
+      'choice this page never originates, and ' +
       'work that reaches a provider is begun at a terminal, because a browser session’s ' +
       'authentication story is exactly what the unfired publish-grant trigger demands. An ' +
       'incomplete line never becomes a control, whatever else is true of it. (Amended in ' +
@@ -184,7 +193,12 @@ export const STUDIO_WORDING_RULES: readonly StudioWordingRule[] = [
       'Run start keeps its printed line unconditionally, and that a resumption is printed on the ' +
       'same footing. The printed line survives exactly where the bound keeps it — first Runs and ' +
       'publishing Runs — and a resumption is still a Run: one the record proposes and whose plan ' +
-      'performs no provider write is offered, and the publication-unsettled one is not.)',
+      'performs no provider write is offered, and the publication-unsettled one is not. Amended ' +
+      'again in increment 37: a first Run is no longer printed **unconditionally**. The bound ' +
+      'ADR-0057 D-C set was satisfied rather than excepted — the choice moved into a committed ' +
+      'file a person authored and a person accepted, and the page still originates nothing — so ' +
+      'the printed line survives exactly where the record still does not name the act whole, and ' +
+      'the sentence beside it says which of the three states that is.)',
   },
   {
     id: 15,

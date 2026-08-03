@@ -20,6 +20,7 @@ import type {
   StudioExternalRef,
   StudioFact,
   StudioFailure,
+  StudioIntendedProcedure,
   StudioNextCommand,
   StudioOpenSignal,
   StudioProcedure,
@@ -248,6 +249,29 @@ const RUN_START_PUBLISHES_NOTE =
   'browser session, whose authentication story is exactly what the unfired publish-grant ' +
   'trigger demands. The judgment that authorised it is recorded; the work is typed.';
 
+/**
+ * The register a Case's intended Procedure is shown in (ADR-0060 D-B, rule 13).
+ * It travels in the payload for the same reason every other qualification does:
+ * a renderer cannot drop it by forgetting it.
+ */
+const INTENDED_PROCEDURE_NOTE =
+  'What this Case’s committed proposal named as the Procedure its first Run should use — an ' +
+  'intention its author wrote down, accepted with the Case, and never a binding. The Case has ' +
+  'no Procedure: every Run binds its own, and once one has, that Run is what names the ' +
+  'Procedure a next attempt uses. It is not digest-pinned; what pins a definition is the ' +
+  'Decision that accepted it.';
+
+/**
+ * The sentence rule 13 makes load-bearing (ADR-0060 D-F): an intention that
+ * names a publishing Procedure is still not a permission to publish. It travels
+ * with the data so that the acceptance form cannot show the one without the
+ * other.
+ */
+const INTENDED_PROCEDURE_NO_GRANT_NOTE =
+  'Accepting this Case grants no publish. A permission to reach outside this machine is a ' +
+  'separate, deliberate `case accept --may-publish` at a terminal, and nothing on this page ' +
+  'can give one — naming a Procedure that publishes changes none of that.';
+
 /** The sentence a run-start control travels with: work, under a Decision already recorded. */
 const RUN_START_OFFERED_NOTE =
   'One control starts it here, in the serving process: starting a Run records run.started, ' +
@@ -408,14 +432,19 @@ export interface StudioSnapshotInputs {
    */
   readonly resumeReadiness: ReadonlyMap<string, ResumeReadiness>;
   /**
-   * Whether each Run's Procedure — keyed `id@version` — declares a publish
-   * step, from the definition as it loads now; an absent key means the
-   * definition does not load here. What it decides is which run-start lines
-   * are **offered** and which stay printed (ADR-0057 D-C): a plan that
-   * publishes is never an act on this surface, and the endpoint re-derives
-   * the same fact freshly before starting anything.
+   * Every Procedure this reading resolved, keyed `id@version`: each Run's, and
+   * each Procedure a Case's own proposal named for its first Run. `null` means
+   * the definition **does not load here**, which is a fact about the project
+   * and not an error (ADR-0034 D-L); an absent key means nothing asked.
+   *
+   * It carried only a `publishes` boolean until increment 37, which was
+   * everything the run-start bound needed (ADR-0057 D-C) and not enough for the
+   * shown-whole rule (ADR-0060 D-F): a Case's intended Procedure is rendered
+   * with its steps and its `mutating`, so the definition itself is the input
+   * and the publish answer is derived from it here, in one place, rather than
+   * carried beside it as a second fact that could disagree.
    */
-  readonly procedurePublishes: ReadonlyMap<string, boolean>;
+  readonly procedureDefinitions: ReadonlyMap<string, ProcedureDefinition | null>;
   /**
    * The committed artefacts the record may propose acts over (ADR-0055 D-D
    * clause 1; ADR-0056 D-B), read from the project's own tree behind the
@@ -433,8 +462,24 @@ export interface StudioSnapshotInputs {
    */
   readonly profileRescan: StudioProfileRescanInput | null;
   /** `id@version` keys the ledger has accepted, so a proposal never re-proposes one. */
-  readonly acceptedProcedureKeys: readonly string[];
+  readonly acceptedProcedures: ReadonlyMap<string, AcceptedProcedureFacts>;
   readonly acceptedBriefKeys: readonly string[];
+}
+
+/**
+ * What the ledger's acceptance of a Procedure recorded, keyed `id@version`.
+ *
+ * It was a list of **keys** until increment 37, because the only question
+ * anybody asked of it was whether an artefact had been accepted at all — a
+ * proposal is not proposed again once it has been. A Case's intended Procedure
+ * asks a second question (ADR-0060 D-F): **which Decision** accepted it, so a
+ * person deciding the Case can see the authority the pairing rests on. One
+ * input answers both rather than two inputs carrying the same fact at
+ * different resolutions.
+ */
+export interface AcceptedProcedureFacts {
+  readonly decisionId: string;
+  readonly acceptedAt: string;
 }
 
 /** What the rescan preview derived, reduced to what the composer needs. */
@@ -480,7 +525,7 @@ export function composeStudioSnapshot(inputs: StudioSnapshotInputs): StudioSnaps
           can: false,
           why: 'This page did not resolve whether it can be continued.',
         },
-        inputs.procedurePublishes,
+        inputs.procedureDefinitions,
       ),
     ];
   });
@@ -491,32 +536,20 @@ export function composeStudioSnapshot(inputs: StudioSnapshotInputs): StudioSnaps
     else runsByCase.set(run.case_id, [run]);
   }
 
-  // What the project's own tree commits and what the ledger has accepted, as
-  // sets over `id@version` — the two readings the first-Run sentence needs
-  // beside "does it load" (ADR-0060 D-D). Both are already inputs, gathered
-  // for the proposal derivations.
-  const committedProcedureKeys = new Set(
-    inputs.committedProcedures.map((artifact) =>
-      reviewedArtifactKey(artifact.definition.procedureId, artifact.definition.version),
-    ),
-  );
-  const acceptedProcedureKeys = new Set(inputs.acceptedProcedureKeys);
-
   // A Case with no inspection beside it is a caller error, not a page state:
   // the two lists are built from one another. It is dropped rather than
   // rendered from an empty object, which is what the untyped composer did.
   const cases = inputs.cases.flatMap((listed) => {
     const inspected = inspectedCaseById.get(listed.caseId);
     if (!inspected) return [];
-    const intended = inspected.intendedProcedure ?? null;
-    const ref = intended ? `${intended.procedureId}@${intended.version}` : null;
     return [
-      composeCase(listed, inspected, runsByCase.get(listed.caseId), inputs.procedurePublishes, {
-        intended: intended ? { id: intended.procedureId, version: intended.version } : null,
-        publishes: ref === null ? undefined : inputs.procedurePublishes.get(ref),
-        committed: ref !== null && committedProcedureKeys.has(ref),
-        accepted: ref !== null && acceptedProcedureKeys.has(ref),
-      }),
+      composeCase(
+        listed,
+        inspected,
+        runsByCase.get(listed.caseId),
+        inputs.procedureDefinitions,
+        readIntendedProcedure(inputs, inspected.intendedProcedure ?? null),
+      ),
     ];
   });
 
@@ -583,8 +616,15 @@ export interface StudioProposalInputs {
   readonly committedCaseProposals: readonly CommittedCaseProposalArtifact[];
   readonly committedSignalEnvelopes: readonly CommittedSignalEnvelopeArtifact[];
   readonly profileRescan: StudioProfileRescanInput | null;
-  readonly acceptedProcedureKeys: readonly string[];
+  readonly acceptedProcedures: ReadonlyMap<string, AcceptedProcedureFacts>;
   readonly acceptedBriefKeys: readonly string[];
+  /**
+   * The same map {@link StudioSnapshotInputs} carries, for the same reason: a
+   * committed Case proposal that names the Procedure its first Run should use
+   * shows it **whole**, because opening copies it into the ledger and this
+   * panel's own caption promises what opening copies (ADR-0060 D-F).
+   */
+  readonly procedureDefinitions: ReadonlyMap<string, ProcedureDefinition | null>;
 }
 
 /**
@@ -595,7 +635,7 @@ export interface StudioProposalInputs {
  * Case proposal the ledger has already opened proposes nothing.
  */
 function composeProposals(inputs: StudioProposalInputs): StudioProposals {
-  const acceptedProcedures = new Set(inputs.acceptedProcedureKeys);
+  const acceptedProcedures = inputs.acceptedProcedures;
   const acceptedBriefs = new Set(inputs.acceptedBriefKeys);
 
   const procedures: StudioProcedureProposal[] = inputs.committedProcedures
@@ -745,6 +785,10 @@ function composeProposals(inputs: StudioProposalInputs): StudioProposals {
       location: artifact.location,
       title: artifact.proposal.title,
       intended_outcome: artifact.proposal.intendedOutcome,
+      // Shown whole, because **opening copies it into the ledger** and this
+      // panel's caption promises exactly what opening copies (ADR-0060 D-F).
+      intended_procedure: readIntendedProcedure(inputs, artifact.proposal.intendedProcedure ?? null)
+        .shown,
       completion_conditions: artifact.proposal.completionConditions.map((condition) => ({
         id: condition.conditionId,
         statement: condition.statement,
@@ -897,7 +941,7 @@ function composeCase(
   listed: ListedCase,
   inspected: CaseInspection,
   runs: readonly StudioRun[] | undefined,
-  procedurePublishes: ReadonlyMap<string, boolean>,
+  procedureDefinitions: ReadonlyMap<string, ProcedureDefinition | null>,
   firstRun: FirstRunInputs,
 ): StudioCase {
   const conditions: StudioCompletionCondition[] = inspected.completionConditions.map(
@@ -931,6 +975,10 @@ function composeCase(
     case_id: listed.caseId,
     title: listed.title,
     intended_outcome: inspected.intendedOutcome,
+    // Shown whole beside the conditions, because the acceptance form opens
+    // both and the target of a choice is on the screen when it is made
+    // (ADR-0060 D-F, wording rule 13).
+    intended_procedure: firstRun.shown,
     acceptance: listed.acceptance,
     lifecycle: listed.lifecycle,
     created_at: listed.createdAt,
@@ -952,7 +1000,7 @@ function composeCase(
       : null,
     publish_grant: grant,
     decisions: [...decisions.values()],
-    next_command: caseNextCommand(listed, runs ?? [], procedurePublishes, firstRun),
+    next_command: caseNextCommand(listed, runs ?? [], procedureDefinitions, firstRun),
   };
 }
 
@@ -1005,12 +1053,88 @@ export interface FirstRunInputs {
   readonly committed: boolean;
   /** Whether the ledger holds an acceptance at that exact id and version. */
   readonly accepted: boolean;
+  /** The whole target, for the panel and the acceptance form (D-F). `null` when none is named. */
+  readonly shown: StudioIntendedProcedure | null;
+}
+
+/**
+ * Whether a resolved Procedure's plan performs a provider write — the one fact
+ * the run-start bound turns on (ADR-0057 D-C), derived here so that a
+ * definition and a claim about it can never disagree.
+ *
+ * `undefined` for a definition that does not load, and for one nothing asked
+ * about: both mean this reading has no answer, and a line with no answer stays
+ * printed.
+ */
+function declaresPublish(definition: ProcedureDefinition | null | undefined): boolean | undefined {
+  return definition == null
+    ? undefined
+    : definition.steps.some((step) => step.executor === 'publish');
+}
+
+/**
+ * **One answer for one named intention** (ADR-0060 D-D and D-F), asked by both
+ * panels that show one — the Case, and the committed proposal awaiting opening
+ * — and by the line derivation that decides whether the first Run is offered.
+ * They ask the same question of the same function, which is ADR-0043 D-B's
+ * discipline: a surface cannot show one answer while a line acts on another.
+ *
+ * Every `null` in the composed target is a fact about the record or the tree,
+ * never a guess: a definition that does not load contributes no steps, no
+ * `mutating` and no publish answer, and the page says it does not load.
+ */
+function readIntendedProcedure(
+  inputs: Pick<
+    StudioProposalInputs,
+    'committedProcedures' | 'acceptedProcedures' | 'procedureDefinitions'
+  >,
+  intended: { readonly procedureId: string; readonly version: string } | null,
+): FirstRunInputs {
+  if (!intended) {
+    return { intended: null, publishes: undefined, committed: false, accepted: false, shown: null };
+  }
+
+  const ref = reviewedArtifactKey(intended.procedureId, intended.version);
+  const definition = inputs.procedureDefinitions.get(ref) ?? null;
+  const committed = inputs.committedProcedures.some(
+    (artifact) =>
+      reviewedArtifactKey(artifact.definition.procedureId, artifact.definition.version) === ref,
+  );
+  const accepted = inputs.acceptedProcedures.get(ref);
+
+  return {
+    intended: { id: intended.procedureId, version: intended.version },
+    publishes: declaresPublish(definition),
+    committed,
+    accepted: accepted !== undefined,
+    shown: {
+      id: intended.procedureId,
+      version: intended.version,
+      resolves: definition !== null,
+      committed,
+      acceptance_decision_id: accepted?.decisionId ?? null,
+      accepted_at: accepted?.acceptedAt ?? null,
+      mutating: definition === null ? null : definition.mutating,
+      publishes: declaresPublish(definition) ?? null,
+      steps:
+        definition === null
+          ? []
+          : definition.steps.map((step) => ({
+              step_id: step.stepId,
+              title: step.title,
+              executor: step.executor,
+              check_ref: step.executor === 'check' ? `${step.checkId}@${step.checkVersion}` : null,
+            })),
+      note: INTENDED_PROCEDURE_NOTE,
+      no_grant_note: INTENDED_PROCEDURE_NO_GRANT_NOTE,
+    },
+  };
 }
 
 function caseNextCommand(
   listed: ListedCase,
   runs: readonly StudioRun[],
-  procedurePublishes: ReadonlyMap<string, boolean>,
+  procedureDefinitions: ReadonlyMap<string, ProcedureDefinition | null>,
   firstRun: FirstRunInputs,
 ): StudioNextCommand | null {
   const act = caseAct(listed);
@@ -1101,7 +1225,7 @@ function caseNextCommand(
     };
   }
   const ref = `${latest.procedure.id}@${latest.procedure.version}`;
-  const publishes = procedurePublishes.get(ref);
+  const publishes = declaresPublish(procedureDefinitions.get(ref));
   const offered = publishes === false;
   return {
     what:
@@ -1136,7 +1260,7 @@ function composeRun(
   caseTitles: ReadonlyMap<string, string>,
   publishConfirmedRunIds: ReadonlySet<string>,
   resumable: ResumeReadiness,
-  procedurePublishes: ReadonlyMap<string, boolean>,
+  procedureDefinitions: ReadonlyMap<string, ProcedureDefinition | null>,
 ): StudioRun {
   const decision = explanation.decision;
   const revision = explanation.sourceRevision;
@@ -1200,7 +1324,7 @@ function composeRun(
       truncated_record_count: explanation.diagnostics.truncatedRecordCount,
       verbosity_changes_truth: false,
     },
-    next_command: runNextCommand(listed, explanation.procedure, resumable, procedurePublishes),
+    next_command: runNextCommand(listed, explanation.procedure, resumable, procedureDefinitions),
   };
 }
 
@@ -1227,11 +1351,11 @@ function runNextCommand(
   listed: ListedRun,
   procedure: DecodedRunExplanation['procedure'],
   resumable: ResumeReadiness,
-  procedurePublishes: ReadonlyMap<string, boolean>,
+  procedureDefinitions: ReadonlyMap<string, ProcedureDefinition | null>,
 ): StudioNextCommand | null {
   const ref = `${procedure.id}@${procedure.version}`;
   const freshAttempt = `continuity run start --case ${listed.caseId} --procedure ${ref}`;
-  const publishes = procedurePublishes.get(ref);
+  const publishes = declaresPublish(procedureDefinitions.get(ref));
   // The seventh act's bound, on the Run panel's lines (ADR-0057 D-C): offered
   // exactly where the plan performs no provider write, printed with its
   // reason everywhere else — a continuation of a publishing Run publishes,
@@ -1508,6 +1632,37 @@ export async function deriveProfileRescan(
   };
 }
 
+/**
+ * Load each named Procedure, once, keeping "does not load here" as an answer
+ * rather than an error (ADR-0034 D-L): this is a read-only page, and a drifted
+ * or absent definition is a fact about the project it must be able to show.
+ */
+async function resolveProcedures(
+  definitions: ApplicationPorts['definitions'],
+  refs: Iterable<string>,
+): Promise<ReadonlyMap<string, ProcedureDefinition | null>> {
+  const resolved = new Map<string, ProcedureDefinition | null>();
+  for (const ref of new Set(refs)) {
+    if (resolved.has(ref)) continue;
+    const [id, version] = ref.split('@');
+    try {
+      resolved.set(ref, (await definitions.loadProcedure(id ?? '', version ?? '')).definition);
+    } catch {
+      resolved.set(ref, null);
+    }
+  }
+  return resolved;
+}
+
+/** The `id@version` of each named intention, skipping the Cases that name none. */
+function intendedProcedureRefs(
+  intentions: readonly ({ readonly procedureId: string; readonly version: string } | null)[],
+): readonly string[] {
+  return intentions.flatMap((intended) =>
+    intended ? [reviewedArtifactKey(intended.procedureId, intended.version)] : [],
+  );
+}
+
 export async function buildStudioSnapshot(
   session: ReadSession,
   options: StudioSnapshotOptions,
@@ -1543,27 +1698,15 @@ export async function buildStudioSnapshot(
   // `null` rather than an error: this is a read-only page, and a drifted or
   // absent definition is a fact about the project it must be able to show rather
   // than a reason to refuse to render (ADR-0034 D-L).
-  const definitions = new Map<string, ProcedureDefinition | null>();
   // Every Run's Procedure, and every Procedure a Case's own proposal named as
   // the one its first Run should use (ADR-0060 D-D). The second list is asked
-  // exactly the same question as the first — does it load, and does its plan
-  // publish — so the first-Run line and every later line are decided by one
-  // reading rather than by two that happen to agree.
-  const refs = new Set<string>(runs.map((run) => run.procedure));
-  for (const record of inspectedCases) {
-    const intended = record.intendedProcedure;
-    if (intended) refs.add(`${intended.procedureId}@${intended.version}`);
-  }
-  for (const ref of refs) {
-    if (definitions.has(ref)) continue;
-    const [id, version] = ref.split('@');
-    try {
-      const resolved = await ports.definitions.loadProcedure(id ?? '', version ?? '');
-      definitions.set(ref, resolved.definition);
-    } catch {
-      definitions.set(ref, null);
-    }
-  }
+  // exactly the same question as the first — does it load, does it mutate,
+  // does its plan publish — so the first-Run line and every later line are
+  // decided by one reading rather than by two that happen to agree.
+  const definitions = await resolveProcedures(ports.definitions, [
+    ...runs.map((run) => run.procedure),
+    ...intendedProcedureRefs(inspectedCases.map((record) => record.intendedProcedure ?? null)),
+  ]);
 
   // One answer per Run, **from the module the command decides from**, so a
   // printed line and a refusal cannot disagree (ADR-0050 D-H).
@@ -1578,19 +1721,6 @@ export async function buildStudioSnapshot(
         owner: session.state.cases.get(recorded.record.caseId),
         procedure: definitions.get(run.procedure) ?? null,
       }),
-    );
-  }
-
-  // Whether each Run's Procedure declares a publish step, from the definition
-  // as it loads now (ADR-0057 D-C): what decides which run-start lines are
-  // offered. An unloadable definition contributes no entry, and its lines
-  // stay printed.
-  const procedurePublishes = new Map<string, boolean>();
-  for (const [ref, definition] of definitions) {
-    if (definition === null) continue;
-    procedurePublishes.set(
-      ref,
-      definition.steps.some((step) => step.executor === 'publish'),
     );
   }
 
@@ -1622,13 +1752,13 @@ export async function buildStudioSnapshot(
     inspectedCases,
     explainedRuns,
     resumeReadiness: readiness,
-    procedurePublishes,
+    procedureDefinitions: definitions,
     committedProcedures,
     committedBriefs,
     committedCaseProposals,
     committedSignalEnvelopes,
     profileRescan,
-    acceptedProcedureKeys: [...session.state.acceptedProcedures.keys()],
+    acceptedProcedures: session.state.acceptedProcedures,
     acceptedBriefKeys: [...session.state.acceptedBriefs.keys()],
   });
 }
@@ -1682,16 +1812,26 @@ export async function readStudioProposals(
     const cases = await listCases(session);
     const inspectedCases: CaseInspection[] = [];
     for (const entry of cases) inspectedCases.push(await inspectCase(session, entry.caseId));
+    const committedCaseProposals = await ports.artifacts.listCaseProposals();
     return composeProposals({
       signals,
       inspectedCases,
       committedProcedures: await ports.artifacts.listProcedures(),
       committedBriefs: await ports.artifacts.listBriefs(),
-      committedCaseProposals: await ports.artifacts.listCaseProposals(),
+      committedCaseProposals,
       committedSignalEnvelopes: await ports.artifacts.listSignalEnvelopes(),
       profileRescan: await deriveProfileRescan(session, ports.scanner),
-      acceptedProcedureKeys: [...session.state.acceptedProcedures.keys()],
+      acceptedProcedures: session.state.acceptedProcedures,
       acceptedBriefKeys: [...session.state.acceptedBriefs.keys()],
+      // The proposal panel shows a named intention whole, so this reading
+      // resolves the ones the committed proposals name — and only those
+      // (ADR-0060 D-F).
+      procedureDefinitions: await resolveProcedures(
+        session.ports.definitions,
+        intendedProcedureRefs(
+          committedCaseProposals.map((artifact) => artifact.proposal.intendedProcedure ?? null),
+        ),
+      ),
     });
   });
 }
