@@ -393,10 +393,148 @@ decides nothing, the Checks decide. **Invariants 1, 2, 3** through the
 paperwork. **Invariant 7 is not exercised and has never been demonstrated; no
 report may present it as exercised.**
 
-## D-N. The paperwork, and the increment's one real act
+## D-N. What the acts did (implementation session, 2026-08-03)
 
-_Recorded verbatim in the sections the implementation session appends below._
+**The paperwork, from a real browser against the served page**, each act
+deliberate and once, with the packed artifact serving this repository: Signal
+`sig-29a541b84c1e` recorded from the committed envelope
+`.continuity/signals/increment-35.signal.json` (no Decision — capture is not
+judgment); Brief `project.increment-35@1.0.0` accepted (`dec-209e15403aa6`);
+Case `case-2a141be2eec7` opened from that Signal with eleven completion
+conditions (no Decision — opening is authorship) and accepted
+(`dec-aa5900d10a2b`, reason `outcome-agreed`, scope the Case alone).
+
+**This repository's own Profile moved, and both registers moved together.** The
+declared worker script became `claude -p --permission-mode acceptEdits --model
+"${CONTINUITY_WORKER_MODEL:-sonnet}"` — a consumer-side change to a consumer's
+own script, and how it defends itself when the variable is absent is the
+consumer's business, not the product's. One `continuity init` then proposed one
+review in which the **fact** moved (the script's text changed) and the
+**binding** moved (it gained `anthropic.claude-sonnet` at `high` effort, with
+its reason), and rule 18's two sentences said what each meant. Accepted as
+`prof-179c7f8c6fdb` under `dec-3513926c92db`, superseding `prof-4022810c02b8`.
+**That is invariant 8's change half, exercised on this repository for the first
+time**, and the scanner invented nothing: every value in it is one a person
+typed.
+
+**The real act: one delegated, publishing Run, and it took two attempts.** The
+delegated work is a bounded Studio slice this increment's own subject produced:
+the Project page rendered an **accepted** binding's four reviewed values and a
+**proposed** one's two, so a person accepting a rescan from the page could not
+see the environment it would hand over or the model tier a Run would supply.
+Two source-level assertions were authored into
+`tools/consumer-suite/usability.test.mjs`, red at the revision the Case opened
+against, and the change was bounded to `apps/studio/src/` by the scope Check —
+the declared suite that judges the work being outside the declared scope by
+construction. The ask is **not the owner's** and its Signal says so in its own
+summary: it was found while implementing this increment.
+
+Attempt 1, `run-bd45838eef45`, from the increment branch. The worker ran on the
+tier its binding declares, exited 0 — an observation that decided nothing — and
+Continuity observed the change itself: **1 file, +8 −0, `apps/studio/src/views/
+ProjectView.tsx`**. The boundary held. The declared suite ran in that clone with
+nothing installed and both new readings went from red to `ok`; the scope Check
+passed on the runner's own one-path list. The publish step pushed
+`refs/heads/continuity/candidate/run-bd45838eef45` — `415d58a6d7c3`, read back
+from the provider — and then: **`THE PULL REQUEST WAS NOT OPENED (HTTP 422:
+Validation Failed)`**.
+
+**The reason is a real constraint of the product, and it is new.** The base
+branch is not configurable: it is the branch the consumer repository's HEAD was
+on, because opening a candidate against anything else would silently retarget
+the change. That branch was `runtime/increment-35-…`, which this product may not
+push and nobody had — so the provider had no such ref and refused the pull
+request. The runner said exactly that, printed the compare URL, retried nothing,
+rolled nothing back, and did not delete the branch it had published. **This is
+the same family as increment 33's 403 and a different member of it**: there the
+credential could not do the act, here the act had no base. Both are facts only
+the real path produces, and neither is something a preflight can close from
+outside — the honest preflight is the act.
+
+Attempt 2, `run-d3704c201acc`, after local `main` was fast-forwarded to the
+increment head, which is the shape increment 33's landing used (`main` is
+pushed by nobody, and fast-forwarding it locally publishes nothing). One step
+was replayed from the origin Run's record and five were run here: the delegation
+was **restored from the durable candidate artifact**, so the worker's minutes
+were not paid twice, and every command was re-run and every Check re-evaluated.
+The candidate ref was **inherited, not minted**, so one human grant produced one
+branch across the interruption. It opened **pull request #2 against `main`**.
+`case-490c95ba979b` is complete on the record: every declared Check passed with
+Proof.
+
+**The base-branch observation, measured and not predicted.** The provider
+reported `120c175a338c` at `main`, that revision does not contain the candidate,
+and **42 commits already in this repository travel with it — no Check judged any
+of them.** Counting them is not verifying them. The candidate is built on
+`414acacd0393` and is the only commit on its branch that revision does not
+already have.
+
+**The honest close on that Run, in the words this record must not soften.** The
+record says `anthropic.claude-sonnet` at `high` effort was **requested**, and
+that `claude-sonnet-5` is what the runner put in the worker's environment. It
+does not say the worker ran on it. A person may open the retained worker stdout
+and read what the agent said about itself; the product asserts neither that
+account nor its own. **Nothing anywhere says what ran.**
 
 ## Mechanical deviations (implementation session, 2026-08-03)
 
-_Recorded at the close of the increment._
+Recorded per the operating contract. Each is mechanical; none is a design-level
+change.
+
+1. **The three new flags carry the `worker` vocabulary** — `--worker-model`,
+   `--worker-effort`, `--worker-model-justification` — which ADR-0026 D-D kept
+   out of the three bound flags beside them. What that rule refused is
+   untouched: a worker-only **review surface**, a second path by which a worker
+   binding is reviewed. Every flag still names its binding, and the three older
+   bounds still apply to every binding, `test` included. What is worker-named
+   here is a declaration **refused on `test` by name**, so it could never have
+   been a bound every binding shares — and a flag whose name differed from the
+   field it sets is the drift ADR-0041 D-D exists to end.
+2. **`ReviewedCommandBounds` carries the declaration as three flat fields**,
+   while the contract stores it as one nested object. That is what makes
+   `carryAcceptedBounds`' per-bound merge keep ADR-0026 D-E's property: a review
+   naming a tier leaves that binding's accepted effort and reason exactly as
+   they were, precisely as one naming a timeout leaves the output cap alone.
+3. **The catalog refusals fire in three places, not two.** D-D names acceptance
+   and Run time; `proposeProfile` and `rescanPreview` judge them too, because
+   ADR-0026 D-D's rule is that `init` and `init --accept` see the identical
+   proposal and refuse identically. At the rescan the blame rule is explicit: a
+   tier the human typed **this time** is thrown as their error, and one the
+   accepted Profile carried forward is reported as the drift it is, so a person
+   sees the state they need to fix rather than a refusal that hides it.
+4. **`ProfileAcceptPorts` gained `definitions`, and a type-level fixture
+   converted back to a negative.** `C10` filed profile acceptance as the example
+   of what a capability type _cannot_ separate — a poll held everything it
+   needed. It no longer does, because accepting a Profile now needs the shipped
+   catalog. `C10`'s finding is not overturned and is restated where the fixture
+   lives: a type separates two commands exactly when their port needs differ,
+   and what changed is the command's need. Type-level fixtures **33 → 34**, and
+   guard 13's clause stays where it is.
+5. **The Run used `project.delegate-verify-scope-publish@1.1.0`**, a new
+   Procedure version, rather than the `@1.0.0` the handoff names. A Procedure
+   pins its `brief_ref` by id **and** version, so a new Brief cannot travel
+   through an old Procedure. The steps are byte-identical apart from that one
+   reference, and the new version was accepted by a human like any other.
+6. **Guard 10 names its exempt positions in one list rather than skipping one
+   key inline.** `NON_BINDING_MODEL_POSITIONS` carries `requested` and
+   `worker_model` with the reason each is not a binding, and a test holds the
+   list to the field names the canonical schemas declare — so a rename is caught
+   rather than discovered. The guard's own description prints them.
+7. **`project-profile.schema.json` moved to an enum and the other two to a
+   `const`.** A Profile is decoded back out of every `profile.accepted` event,
+   so it must keep accepting `0.1.0` or the ledger stops reading; a proposal and
+   a diff are never persisted and never decoded, so each states one version, the
+   way the two inspection documents born in increment 32 do.
+8. **The `--serve` help still said the page cannot start a Run**, false since
+   increment 34. Corrected here as documentation currency rather than under the
+   correction slot, whose first bound is that the finding is about the
+   increment's own subject. It is the same class ADR-0057 deviation 6 recorded:
+   a claims check only checks what somebody thought to claim.
+9. **The correction slot was taken, once** — see its own heading in the closing
+   report. The acceptance summary named the three older bounds a review approved
+   and not the fourth, so a review that re-affirmed an already-accepted tier
+   would have recorded a Decision saying nothing about it. All four bounds hold.
+10. **Local `main` was fast-forwarded to the increment head** so attempt 2 had a
+    base branch the provider holds. It is increment 33's own shape, it publishes
+    nothing, and it needed the owner's permission in this session because the
+    harness refused the merge; he gave it. `main` is pushed by nobody.
