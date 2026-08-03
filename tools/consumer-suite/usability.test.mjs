@@ -438,3 +438,68 @@ test('a source-level reading: a Case names each of its Runs as a link a reader c
       'link from a Case has nothing to land on.',
   );
 });
+
+/**
+ * **The third leg of the navigation triangle.**
+ *
+ * Increment 33's pass linked a Case and its Runs to one another, and left the
+ * third relationship as text: a Case names the Signals it answers in
+ * `signal_ids`, printed as one comma-joined string, and the Signals view gives
+ * no Signal panel an id at all. On this record that is one Signal per increment
+ * and a Case for each, and a reader who wants the ask behind a Case copies an
+ * id and searches for it by hand.
+ *
+ * Read in two halves for the same reason the other two were: a link needs both
+ * ends. A page with the anchor and no target is a link that goes nowhere, which
+ * is worse than the text it replaced.
+ */
+test('a source-level reading: a Case names each Signal it answers as a link a reader can follow', () => {
+  const cases = read('apps/studio/src/views/CasesView.tsx');
+  const signals = read('apps/studio/src/views/SignalsView.tsx');
+
+  assert.ok(
+    !/signal_ids\.join\(/.test(cases),
+    'apps/studio/src/views/CasesView.tsx still renders `signal_ids.join(...)`: one comma-joined ' +
+      'string is a list a person reads and cannot follow. Each id the record holds can be its ' +
+      'own link.',
+  );
+  assert.match(
+    cases,
+    /signal_ids\.map\(/,
+    'apps/studio/src/views/CasesView.tsx never maps over `signal_ids`, so it renders nothing per ' +
+      'Signal and cannot link to one.',
+  );
+  assert.match(
+    signals,
+    /id=\{[^}]*signal_id[^}]*\}/,
+    'apps/studio/src/views/SignalsView.tsx gives no Signal panel an id derived from `signal_id`, ' +
+      'so a link from a Case has nothing to land on.',
+  );
+});
+
+/**
+ * **And the same relationship read from the other end.**
+ *
+ * The Signals view already derives which Signals are answered, from the Cases
+ * the record holds — it has the pairing in hand and prints none of it. A Signal
+ * that a Case answers can name that Case as a link, and the Case panels already
+ * carry the id such a link needs.
+ */
+test('a source-level reading: an answered Signal names the Case that answers it as a link a reader can follow', () => {
+  const signals = read('apps/studio/src/views/SignalsView.tsx');
+  const cases = read('apps/studio/src/views/CasesView.tsx');
+
+  const links = anchorTags(signals).filter((tag) => /case_id/.test(tag));
+  assert.ok(
+    links.length >= 1,
+    'apps/studio/src/views/SignalsView.tsx renders no <a> whose target is derived from a Case ' +
+      'id, so a reader looking at an answered Signal has to search for the Case that answers it ' +
+      `by hand. Its anchors are: ${anchorTags(signals).join(' | ') || '(none)'}.`,
+  );
+  assert.match(
+    cases,
+    /id=\{[^}]*case_id[^}]*\}/,
+    'apps/studio/src/views/CasesView.tsx gives no Case panel an id derived from `case_id`, so a ' +
+      'link from a Signal has nothing to land on.',
+  );
+});
