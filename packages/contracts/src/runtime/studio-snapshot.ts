@@ -73,6 +73,24 @@ export interface StudioSnapshotHeader {
    */
   readonly run_grouping: StudioRunGrouping;
   /**
+   * **Observed** (ADR-0062 D-5): whether a process held this project's run lock
+   * at the moment this document was produced.
+   *
+   * It is the first fact on the page that can change **without the record
+   * changing at all**, which is why rule 10's amendment exists and why it
+   * carries its own moment rather than borrowing {@link generated_at}. One
+   * `inspect()` inside the one document build: no timer, no watcher, no second
+   * reading.
+   *
+   * **What it is not, and the payload's own sentences say all of it.** It is a
+   * fact about the **project**, never about a Run — the run lock names a pid, a
+   * moment, a host and a command, and no Run id — so pairing it with any
+   * particular Run would be inference. A live pid is not proof a Run's own
+   * process survived: pid reuse after a crash is the residual the product
+   * already names. And reading this page records nothing and reclaims nothing.
+   */
+  readonly run_lock: StudioRunLock;
+  /**
    * The four reason codes a Decision may carry, each with its meaning in words
    * (ADR-0033 D-E).
    *
@@ -113,6 +131,51 @@ export interface StudioRunGrouping {
   readonly finished_label: string;
   /** What the page says when the record shows an ending for every Run it holds. */
   readonly none_pending: string;
+}
+
+/** What the run lock's own file recorded about whoever wrote it. */
+export interface StudioRunLockHolder {
+  readonly pid: number;
+  /** When that process took the lock, as the lock file records it. */
+  readonly taken_at: string;
+  /** The operation it named. It is never a Run id, and never resolves to one. */
+  readonly command: string;
+  readonly host: string;
+}
+
+/**
+ * One reading of this project's run lock, with the moment it was taken
+ * (ADR-0062 D-5).
+ *
+ * **Three states, because the port has three answers.** `LockPort.inspect`
+ * returns nothing, a holder whose process is alive, or a holder whose process
+ * is gone — and the third is not the first: a lock file naming a process that
+ * no longer exists is what a crashed Run leaves behind, and reporting it as
+ * "nothing held it" would throw away the one fact that makes that state
+ * visible.
+ */
+export interface StudioRunLock {
+  /**
+   * `none` — no lock file was there; `held` — one was, and its process was
+   * running; `stale` — one was, and its process was not.
+   */
+  readonly state: 'none' | 'held' | 'stale';
+  /** Absent exactly when {@link state} is `none`. */
+  readonly holder: StudioRunLockHolder | null;
+  /**
+   * When the reading was taken. Rule 10, amended: an observation of something
+   * outside the record carries its own moment, because it can change without
+   * the record changing and a page that stated it bare would be stating a live
+   * fact in a document about a moment that has passed.
+   */
+  readonly observed_at: string;
+  /** What was read, in words, with its moment in the sentence. */
+  readonly what: string;
+  /**
+   * What it does not mean: it names no Run, concludes nothing about what is
+   * executing, and nothing about reading this page changes it.
+   */
+  readonly note: string;
 }
 
 export interface StudioFact {

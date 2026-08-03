@@ -12,6 +12,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import App from '../src/App';
+import { when } from '../src/lib/format';
 import { SERVED_SURFACE_CAN, SERVED_SURFACE_CANNOT } from '@continuity/contracts/studio-capability';
 import {
   acceptedBriefSnapshot,
@@ -21,6 +22,7 @@ import {
   delegatedRunSnapshot,
   driftedProfileSnapshot,
   failedVerificationSnapshot,
+  heldRunLockSnapshot,
   intendedProcedureSnapshot,
   intendedPublishingProcedureSnapshot,
   interruptedRunSnapshot,
@@ -562,6 +564,104 @@ describe('rule 10, amended — the page never says what is happening now', () =>
     for (const snapshot of [await pendingRunSnapshot(), await interruptedRunSnapshot()]) {
       for (const surface of [FILE, SERVED]) {
         expect(renderPage(snapshot, surface).text().toLowerCase()).not.toContain('right now');
+      }
+    }
+  });
+});
+
+/**
+ * **The one fact the page reads from outside the record** (ADR-0062 D-5).
+ *
+ * It is the first claim on this page that can change with no event in between,
+ * so the assertions are about the three things that keep it honest: it is in
+ * the **observed** register, it is stated **with the moment it was read**, and
+ * it never becomes a statement about a Run.
+ */
+describe('rule 10, amended — an observation from outside the record carries its moment', () => {
+  /** The panel that carries the observation, found by its own chip. */
+  const runLockPanel = (view: ReturnType<typeof renderPage>['view']): string =>
+    [...view.container.querySelectorAll('.panel')].find((node) =>
+      (node.textContent ?? '').includes('this project’s run lock'),
+    )?.textContent ?? '';
+
+  it('states a live holder as observed, with its moment and its pid, in either mode', async () => {
+    const snapshot = await heldRunLockSnapshot();
+    expect(snapshot.snapshot.run_lock.state).toBe('held');
+    const holder = snapshot.snapshot.run_lock.holder;
+    expect(holder).not.toBeNull();
+
+    for (const surface of [FILE, SERVED]) {
+      const { view, text } = renderPage(snapshot, surface);
+      expect(text()).toContain(
+        'A process held this project’s run lock when this reading was taken',
+      );
+      // The moment, rendered — not left to the masthead, and not absent.
+      expect(text()).toContain('Read at');
+      expect(text()).toContain(when(snapshot.snapshot.run_lock.observed_at));
+      expect(text()).toContain(`pid ${holder?.pid}`);
+      // The register the fact belongs to, on the panel that carries it.
+      expect(runLockPanel(view)).toContain('observed');
+    }
+  });
+
+  it('says a lock whose process is gone is a state reading cannot cure', async () => {
+    const snapshot = await pendingRunSnapshot();
+    expect(snapshot.snapshot.run_lock.state).toBe('stale');
+
+    for (const surface of [FILE, SERVED]) {
+      const { text } = renderPage(snapshot, surface);
+      expect(text()).toContain('that process was not running when this reading was taken');
+      expect(text()).toContain('recorded interrupted by the next command that opens a write');
+      expect(text()).toContain('Reading this page records nothing and reclaims nothing');
+    }
+  });
+
+  it('says nothing held it when nothing did, and shows no holder', async () => {
+    const snapshot = await delegatedRunSnapshot();
+    expect(snapshot.snapshot.run_lock.state).toBe('none');
+    expect(snapshot.snapshot.run_lock.holder).toBeNull();
+
+    const { text } = renderPage(snapshot);
+    expect(text()).toContain('No process held this project’s run lock');
+    expect(text()).toContain('Read at');
+    expect(text()).not.toContain('Took the lock');
+  });
+
+  /**
+   * The cut, asserted as a cut (ADR-0062 D-10.4): the observation is never
+   * attributed to any particular Run. "One Run at a time" is a product rule, not
+   * a fact a lock carries, and pairing the two would be inference.
+   */
+  it('never turns the lock into a claim about a Run, in any state or either mode', async () => {
+    for (const snapshot of [
+      await heldRunLockSnapshot(),
+      await pendingRunSnapshot(),
+      await delegatedRunSnapshot(),
+    ]) {
+      const lock = snapshot.snapshot.run_lock;
+      const runIds = snapshot.runs.map((run) => run.run_id);
+      expect(runIds.length).toBeGreaterThan(0);
+
+      // The payload first: the observation carries no Run id, and its note says
+      // so rather than leaving a reader to notice.
+      expect(lock.note).toContain('never a Run');
+      for (const runId of runIds) expect(JSON.stringify(lock)).not.toContain(runId);
+
+      for (const surface of [FILE, SERVED]) {
+        const panel = runLockPanel(renderPage(snapshot, surface).view);
+        expect(panel.length).toBeGreaterThan(0);
+        for (const runId of runIds) expect(panel).not.toContain(runId);
+        for (const inference of ['run is running', 'run is executing', 'currently running']) {
+          expect(panel.toLowerCase()).not.toContain(inference);
+        }
+      }
+    }
+  });
+
+  it('makes none of rule 11’s forbidden claims while saying all of that', async () => {
+    for (const snapshot of [await heldRunLockSnapshot(), await pendingRunSnapshot()]) {
+      for (const surface of [FILE, SERVED]) {
+        expect(findForbiddenClaims(renderPage(snapshot, surface).text())).toEqual([]);
       }
     }
   });

@@ -155,6 +155,13 @@ const PORT_READS: Readonly<Record<string, readonly string[]>> = {
   // listing (ADR-0056 D-B), deliberately — a fourth reading on the same port.
   artifacts: ['listProcedures', 'listBriefs', 'listCaseProposals', 'listSignalEnvelopes'],
   scanner: ['scan'],
+  // The one thing a document reads from outside the record (ADR-0062 D-5, D-6).
+  // `inspect` and nothing else: `acquire` takes the lock a Run holds, and
+  // `reclaimIfStale` removes a dead one — the step a bystander takes *before*
+  // recording a Run interrupted — so a read that reached either would be a read
+  // with a write's consequences. Neither is on the narrowed type the build
+  // takes, and neither is here.
+  runLock: ['inspect'],
 };
 
 const PORT_WRITES: Readonly<Record<string, readonly string[]>> = {
@@ -298,9 +305,31 @@ function incoherences(snapshot: StudioSnapshot, eventCount: number): string[] {
   return problems;
 }
 
-/** The one field a second reading of the same record is allowed to move. */
-function withoutGeneratedAt(snapshot: StudioSnapshot): StudioSnapshot {
-  return { ...snapshot, snapshot: { ...snapshot.snapshot, generated_at: '' } };
+/**
+ * The moments a second reading of the same record is allowed to move — and
+ * since increment 39 there are **two** (ADR-0062 D-5).
+ *
+ * `generated_at` is when the document was stamped. `run_lock.observed_at` is
+ * when the run lock was read, and it is a separate field on purpose: the fact
+ * it stamps is the first on the page that can change with no event in between,
+ * and an observation that borrowed the document's moment would be claiming to
+ * have been read at a moment it was not.
+ *
+ * **What is deliberately still compared is the observation's own value.** The
+ * lock's state is outside the record and may genuinely differ between two
+ * readings, so blanking it here would be defensible — but every reading in this
+ * file runs against an in-process lock double under the test's own control, so
+ * comparing it is deterministic and is a stronger proof than skipping it.
+ */
+function withoutObservedMoments(snapshot: StudioSnapshot): StudioSnapshot {
+  return {
+    ...snapshot,
+    snapshot: {
+      ...snapshot.snapshot,
+      generated_at: '',
+      run_lock: { ...snapshot.snapshot.run_lock, observed_at: '' },
+    },
+  };
 }
 
 // --------------------------------------------------- one coherent document --
@@ -348,7 +377,7 @@ describe('C04: one document describes one moment', () => {
     // And the document is exactly the one built before the barrier fired: one
     // reading, one moment, every counter and every object from it.
     expect(incoherences(during, eventsBefore)).toEqual([]);
-    expect(withoutGeneratedAt(during)).toEqual(withoutGeneratedAt(before));
+    expect(withoutObservedMoments(during)).toEqual(withoutObservedMoments(before));
 
     // …while the next command, which opens its own reading, sees the new Run.
     const after = await readStudioSnapshot(walked.ports, OPTIONS);
@@ -375,7 +404,7 @@ describe('C04: one document describes one moment', () => {
       buildStudioSnapshot(session, OPTIONS, walked.ports),
     );
 
-    expect(withoutGeneratedAt(second)).toEqual(withoutGeneratedAt(first));
+    expect(withoutObservedMoments(second)).toEqual(withoutObservedMoments(first));
   });
 });
 
@@ -445,6 +474,23 @@ describe('C04: a snapshot read appends no event and writes no file', () => {
     expect(watched.called.has('evidence.put')).toBe(false);
   });
 
+  /**
+   * **The one lock method a document build may reach** (ADR-0062 D-6).
+   *
+   * A run-lock reading is not a write, so `PORT_WRITES` is the wrong instrument
+   * for it; what makes it safe is that exactly **one** of the port's three
+   * methods is declared readable. `acquire` takes the lock and `reclaimIfStale`
+   * removes a dead one — both are things a page must never do — and the
+   * negative control below keeps them reported.
+   */
+  it('declares the one lock method a read path may reach, and neither of the two that act', () => {
+    expect(portSurfaceViolations(new Set(['runLock.inspect']))).toEqual([]);
+    expect(portSurfaceViolations(new Set(['runLock.acquire', 'runLock.reclaimIfStale']))).toEqual([
+      'a snapshot read reached runLock.acquire, which no read path declares',
+      'a snapshot read reached runLock.reclaimIfStale, which no read path declares',
+    ]);
+  });
+
   it('reports a write through an allowed port as a violation, so the proof can fail', async () => {
     const walked = await walkedOpenProject();
     const watched = watchPorts(walked.ports);
@@ -463,7 +509,9 @@ describe('C04: a snapshot read appends no event and writes no file', () => {
     ]);
     // …and the observation the old proof made — which ports were touched — is
     // identical either way, which is why it had to become finer. `artifacts`
-    // and `scanner` joined the read surface in increment 32 (ADR-0055 D-D).
+    // and `scanner` joined the read surface in increment 32 (ADR-0055 D-D), and
+    // `runLock` in increment 39 — at exactly one method, which is a distinction
+    // this coarser list cannot make and the finer one above does (ADR-0062 D-6).
     const ports = new Set([...watched.called].map((call) => call.split('.')[0]));
     expect([...ports].sort()).toEqual(
       [
@@ -475,6 +523,7 @@ describe('C04: a snapshot read appends no event and writes no file', () => {
         'evidence',
         'ledger',
         'profiles',
+        'runLock',
         'scanner',
       ].sort(),
     );

@@ -114,6 +114,7 @@ export default function App({
           runs={snapshot.runs}
           actorNote={snapshot.snapshot.actor_note}
           grouping={snapshot.snapshot.run_grouping}
+          runLock={snapshot.snapshot.run_lock}
           surface={surface}
         />
         <SignalsView

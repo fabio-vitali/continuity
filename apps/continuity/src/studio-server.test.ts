@@ -917,11 +917,20 @@ describe('C04: one document, and a page that is never authority', () => {
 
     const served = snapshotOf(await handlerFor().handle(get('/')));
 
-    const withoutGeneratedAt = (document: Record<string, unknown>) => ({
-      ...document,
-      snapshot: { ...(document['snapshot'] as Record<string, unknown>), generated_at: '' },
-    });
-    expect(withoutGeneratedAt(served)).toEqual(withoutGeneratedAt(fileMode));
+    // Two moments a second reading is allowed to move, and no third
+    // (ADR-0062 D-5): when the document was stamped, and when the run lock was
+    // read. The observation's own **value** is left compared on purpose — it is
+    // what makes "one document, two modes" still a claim about every field
+    // these two readings could disagree on.
+    const withoutObservedMoments = (document: Record<string, unknown>) => {
+      const header = document['snapshot'] as Record<string, unknown>;
+      const runLock = header['run_lock'] as Record<string, unknown>;
+      return {
+        ...document,
+        snapshot: { ...header, generated_at: '', run_lock: { ...runLock, observed_at: '' } },
+      };
+    };
+    expect(withoutObservedMoments(served)).toEqual(withoutObservedMoments(fileMode));
   });
 
   /**

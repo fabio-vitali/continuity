@@ -175,6 +175,9 @@ async function gather(ports: ApplicationPorts): Promise<StudioSnapshotInputs> {
       committedCaseProposals: await ports.artifacts.listCaseProposals(),
       committedSignalEnvelopes: await ports.artifacts.listSignalEnvelopes(),
       profileRescan: await deriveProfileRescan(session, ports.scanner),
+      // The one reading from outside the record, gathered exactly as the query
+      // gathers it: one `inspect()`, with the moment it was taken (ADR-0062 D-5).
+      runLock: { observedAt: ports.clock.now(), inspected: await ports.runLock.inspect() },
       // Every Procedure the page asks about, resolved exactly as the query
       // resolves it — each Run's, and each one a Case's proposal named for its
       // first Run (ADR-0057 D-C, ADR-0060 D-D). `null` is the answer for a

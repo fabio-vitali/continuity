@@ -14,7 +14,7 @@ import {
   type runInferenceStep,
   type runPublishStep,
 } from './application/runs.js';
-import { type readStudioSnapshot } from './application/studio.js';
+import { type readStudioCaseAct, type readStudioSnapshot } from './application/studio.js';
 import { type pollTracker } from './application/tracker.js';
 import type { StudioSurfacePorts } from './capabilities.js';
 import type { ApplicationPorts } from './ports.js';
@@ -122,6 +122,45 @@ function studioReadReach(ports: StudioReadSurface): string {
   void ports.commands;
   // The positive control: the definitions a rendered Run's executors come from.
   return typeof ports.definitions.loadProcedure;
+}
+
+/**
+ * **The document build observes the run lock and can never take or clear one**
+ * (ADR-0062 D-6).
+ *
+ * Increment 39 gave the page one fact from outside the record: whether a
+ * process held this project's run lock at the moment the document was produced.
+ * The bound is the `Pick` on the sources parameter — `inspect` and nothing
+ * else — so a page that tried to acquire the lock, or to reclaim a dead one and
+ * thereby sweep a Run, does not compile. `reclaimIfStale` is the sharper of the
+ * two: it is what a bystander command uses **before** recording a Run
+ * interrupted, and a read that could call it would be a read with a write's
+ * consequences.
+ */
+function studioReadLockReach(ports: StudioReadSurface): string {
+  // @ts-expect-error - increment 39: a document build cannot take the run lock
+  void ports.runLock.acquire;
+  // @ts-expect-error - increment 39: a document build cannot reclaim a dead run lock
+  void ports.runLock.reclaimIfStale;
+  // The positive control: the one reading the page's observation is.
+  return typeof ports.runLock.inspect;
+}
+
+/**
+ * **And the two act preflights hold no lock port at all**, which is the other
+ * half of the same claim (ADR-0062 D-6).
+ *
+ * `readStudioCaseAct` and `readStudioRunStart` decide whether an act may
+ * proceed. They take `QueryPorts`, which has no lock member, so the surfaces
+ * that judge an act are structurally unable to observe process liveness — and
+ * a session that widened one of them to reach the lock would take this fixture
+ * down with it.
+ */
+function actPreflightHoldsNoLock(ports: Parameters<typeof readStudioCaseAct>[0]): string {
+  // @ts-expect-error - increment 39: an act preflight carries no lock port
+  void ports.runLock;
+  // The positive control: the replayed record every preflight answers from.
+  return typeof ports.ledger.replay;
 }
 
 // ---------------------------------------------------------- the executors --
@@ -370,6 +409,11 @@ describe('C10: capability claims match type-level reachability', () => {
 
   it('lets a Studio read load the definitions a page renders', () => {
     expect(studioReadReach(ports)).toBe('function');
+  });
+
+  it('lets a document build inspect the run lock, and an act preflight replay', () => {
+    expect(studioReadLockReach(ports)).toBe('function');
+    expect(actPreflightHoldsNoLock(ports)).toBe('function');
   });
 
   it('gives each executor the port its own work needs', () => {

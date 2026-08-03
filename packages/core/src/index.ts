@@ -111,6 +111,7 @@ export {
   type StudioRunStartRequest,
   type StudioProposalInputs,
   type StudioProposalSources,
+  type StudioRunLockReading,
   type StudioSnapshotInputs,
   type StudioSnapshotOptions,
 } from './application/studio.js';

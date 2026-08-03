@@ -1,6 +1,7 @@
 import type {
   StudioRun,
   StudioRunGrouping,
+  StudioRunLock,
   StudioStep,
   StudioSurface,
 } from '@continuity/contracts/runtime';
@@ -40,16 +41,26 @@ import {
  * three rows (rule 6), a pull request is an observed external fact with no
  * human review recorded (rule 7), and a delegated step carries its isolation
  * sentence whole (rule 8).
+ *
+ * **Rule 10, amended, is the newest of them and this view is where it bit**
+ * (ADR-0062). One fact here comes from outside the record and can change
+ * without the record changing: whether a process held this project's run lock
+ * at the moment the document was produced. It is rendered in the **observed**
+ * register, with the moment it was read, at **project** level — the lock names
+ * a process and never a Run — and nothing on this page concludes from it that
+ * any Run is executing.
  */
 export function RunsView({
   runs,
   actorNote,
   grouping,
+  runLock,
   surface,
 }: {
   runs: readonly StudioRun[];
   actorNote: string;
   grouping: StudioRunGrouping;
+  runLock: StudioRunLock;
   surface: StudioSurface;
 }) {
   /**
@@ -305,6 +316,30 @@ export function RunsView({
           {plural(runs.length, 'Run', 'Runs')} in the record.
         </p>
       </header>
+
+      <Panel as="div">
+        <span className="chips">
+          <Chip>this project’s run lock</Chip>
+          <Register of="observed" />
+        </span>
+        <Note tight>{runLock.what}</Note>
+        <KeyValues>
+          {/* Rule 10, amended: the observation is stated with the moment it was
+              taken, and the moment is its own field rather than a phrase inside
+              a sentence — so a rendering cannot show the fact without it. */}
+          <KeyValue label="Read at">{when(runLock.observed_at)}</KeyValue>
+          {runLock.holder ? (
+            <>
+              <KeyValue label="Process" mono>
+                pid {runLock.holder.pid} on {runLock.holder.host}
+              </KeyValue>
+              <KeyValue label="Took the lock">{when(runLock.holder.taken_at)}</KeyValue>
+              <KeyValue label="Named">{runLock.holder.command}</KeyValue>
+            </>
+          ) : null}
+        </KeyValues>
+        <Note>{runLock.note}</Note>
+      </Panel>
 
       {runs.length === 0 ? (
         <Empty>No Run has been started in this project yet.</Empty>

@@ -30,6 +30,7 @@ import type {
   StudioProject,
   StudioProposals,
   StudioRunGrouping,
+  StudioRunLock,
   StudioPublishFacts,
   StudioPublishGrant,
   StudioRun,
@@ -51,6 +52,8 @@ import type {
   CommittedCaseProposalArtifact,
   CommittedProcedureArtifact,
   CommittedSignalEnvelopeArtifact,
+  LockHolder,
+  LockPort,
 } from '../ports.js';
 import { renderDelegationDetails, renderPublicationRows } from '../explanation-text.js';
 import { runFromPageRefusal } from '../publication.js';
@@ -88,7 +91,15 @@ import {
  *   {@link ReadSession} its caller opened, and hands the results to the
  *   composer. It reads nothing else, and a test asserts that by observing which
  *   ports it touches: no command runner, no workspace, no tracker, no
- *   publication port, no model, no lock, and no append.
+ *   publication port, no model, and no append.
+ *
+ * **One clause of that list changed in increment 39, and every other clause is
+ * what it was** (ADR-0062 D-6). The build now *inspects* the run lock — one
+ * reading, inside the one document build — and it still **takes no lock, sweeps
+ * nothing and appends nothing**, which is why a short read command still
+ * succeeds while a Run executes (C3). The narrowed port on
+ * {@link StudioProposalSources} is what makes that a property rather than a
+ * promise: `acquire` and `reclaimIfStale` are not on the type.
  *
  * `listAcceptedBriefs` is the one input this list gained after the first
  * increment (ADR-0032 D-I). ADR-0031 deviation 5 left the Project view listing
@@ -232,6 +243,53 @@ const RUN_GROUPING = {
   finished_label: 'Finished Runs',
   none_pending: 'Every Run in this record has a recorded ending, and they are below.',
 } satisfies StudioRunGrouping;
+
+/**
+ * **The one thing this document reads from outside the record** (ADR-0062 D-5).
+ *
+ * The run lock is what the product itself asks when it needs to know whether a
+ * Run is live: `recordInterruptedRuns` records a `pending` Run interrupted
+ * exactly when no live holder has it. The page reads the same file, at one
+ * moment, and reports what it read — never what it concludes.
+ *
+ * **Every sentence below is anchored to a moment**, because the fact can change
+ * with no event in between; and none of them names a Run, because the lock does
+ * not.
+ *
+ * The moment itself is `observed_at` beside them rather than interpolated into
+ * them, for the same reason every other timestamp the page shows is a field: a
+ * surface renders a moment in a reader's own terms, and a sentence carrying a
+ * raw instant would also make two readings of one record differ in their prose
+ * — which is the property `C04` proves they do not.
+ */
+const RUN_LOCK_SENTENCES = {
+  none: 'No process held this project’s run lock when this reading was taken.',
+  held: 'A process held this project’s run lock when this reading was taken.',
+  stale:
+    'This project’s run lock recorded a holder, and that process was not running when this ' +
+    'reading was taken.',
+} as const;
+
+/**
+ * Rule 10, amended, and the three cuts ADR-0062 D-10 makes, in the payload so
+ * that no rendering can drop one.
+ */
+const RUN_LOCK_NOTE =
+  'One reading, at the moment named, and nothing here watches it. The run lock names a process, ' +
+  'a moment, a host and an operation — never a Run — so nothing on this page pairs it with one, ' +
+  'and a live process is not proof that a Run’s own process survived: a pid can be reused after ' +
+  'a crash. Reading this page records nothing and reclaims nothing.';
+
+/**
+ * The extra sentence a stale lock earns, and the honest half of D-5: the page
+ * can see the state and cannot cure it. It names **no command**, because there
+ * is none to name — the cure is a side effect of any write session, and
+ * inventing an instruction for it would invent an act the product does not have.
+ */
+const RUN_LOCK_STALE_NOTE =
+  'A Run the record shows no ending for, whose process is gone, is recorded interrupted by the ' +
+  'next command that opens a write session. Reading is not one, so this state can outlive any ' +
+  'number of page loads.';
 
 /**
  * Rule 14 (ADR-0033 D-K, D-F): why a line is printed rather than offered.
@@ -517,6 +575,23 @@ export interface StudioSnapshotInputs {
   /** `id@version` keys the ledger has accepted, so a proposal never re-proposes one. */
   readonly acceptedProcedures: ReadonlyMap<string, AcceptedProcedureFacts>;
   readonly acceptedBriefKeys: readonly string[];
+  /**
+   * What one reading of this project's run lock came to, and when it was taken
+   * (ADR-0062 D-5).
+   *
+   * It is an input rather than something the composer reads, for the reason
+   * every other input is: {@link composeStudioSnapshot} has no ports in it and
+   * can therefore reach no file by construction. Here that matters more than
+   * usual — this is the one input whose value is not a function of the record.
+   */
+  readonly runLock: StudioRunLockReading;
+}
+
+/** One `LockPort.inspect` answer, with the moment the reading was taken. */
+export interface StudioRunLockReading {
+  readonly observedAt: string;
+  /** Exactly what `inspect()` returned: `null`, or a holder and whether it is alive. */
+  readonly inspected: { readonly holder: LockHolder; readonly alive: boolean } | null;
 }
 
 /**
@@ -638,6 +713,7 @@ export function composeStudioSnapshot(inputs: StudioSnapshotInputs): StudioSnaps
       awaiting_count: awaitingCount,
       awaiting_note: AWAITING_NOTE,
       run_grouping: RUN_GROUPING,
+      run_lock: composeRunLock(inputs.runLock),
       decision_reasons: DECISION_REASON_CODES.map((code) => ({
         code,
         meaning: DECISION_REASON_MEANINGS[code],
@@ -658,6 +734,39 @@ export function composeStudioSnapshot(inputs: StudioSnapshotInputs): StudioSnaps
     cases,
     runs,
     proposals,
+  };
+}
+
+/**
+ * One `inspect()` answer, rendered into the three states and their sentences
+ * (ADR-0062 D-5).
+ *
+ * Nothing here decides anything: each branch says what was read and when, and
+ * the qualifications are appended rather than chosen between, so a rendering
+ * that showed only `what` would still be showing a fact and not a verdict.
+ */
+function composeRunLock(reading: StudioRunLockReading): StudioRunLock {
+  if (!reading.inspected) {
+    return {
+      state: 'none',
+      holder: null,
+      observed_at: reading.observedAt,
+      what: RUN_LOCK_SENTENCES.none,
+      note: RUN_LOCK_NOTE,
+    };
+  }
+  const { holder, alive } = reading.inspected;
+  return {
+    state: alive ? 'held' : 'stale',
+    holder: {
+      pid: holder.pid,
+      taken_at: holder.startedAt,
+      command: holder.command,
+      host: holder.host,
+    },
+    observed_at: reading.observedAt,
+    what: alive ? RUN_LOCK_SENTENCES.held : RUN_LOCK_SENTENCES.stale,
+    note: alive ? RUN_LOCK_NOTE : `${RUN_LOCK_NOTE} ${RUN_LOCK_STALE_NOTE}`,
   };
 }
 
@@ -1690,11 +1799,23 @@ export interface StudioSnapshotOptions {
  * `C04`'s work; this session gives it one reading to be coherent about.
  */
 /**
- * What the proposal derivations read beyond the session (ADR-0055 D-D clause
- * 1): the committed artefacts behind the artifacts port, and the deterministic
- * scanner the rescan preview runs. Both are readings; neither is authority.
+ * What a whole document reads beyond the session: the committed artefacts
+ * behind the artifacts port, the deterministic scanner the rescan preview runs
+ * (ADR-0055 D-D clause 1), and — since increment 39 — **one reading of the run
+ * lock** (ADR-0062 D-5, D-6). All three are readings; none is authority.
+ *
+ * **`runLock` is narrowed to `inspect`**, with `C10`'s own idiom — the one
+ * `RecordWritePorts` already uses for `workspace`. What that buys is stated
+ * rather than assumed: `acquire` would take the lock a Run holds, and
+ * `reclaimIfStale` would remove a dead one, which is the step a bystander takes
+ * **before** recording a Run interrupted. Neither is on this type, so a document
+ * build cannot do either, and the two act preflights — `readStudioCaseAct` and
+ * `readStudioRunStart` — take `QueryPorts` alone, which has no lock member at
+ * all. `capability-boundaries.test.ts` compiles both halves.
  */
-export type StudioProposalSources = Pick<ApplicationPorts, 'artifacts' | 'scanner'>;
+export type StudioProposalSources = Pick<ApplicationPorts, 'artifacts' | 'scanner'> & {
+  readonly runLock: Pick<LockPort, 'inspect'>;
+};
 
 /**
  * What one deterministic rescan came to, derived against the Profile the session
@@ -1859,6 +1980,15 @@ export async function buildStudioSnapshot(
   // snapshot's one-replay property holds (ADR-0055 D-D clause 1).
   const profileRescan = await deriveProfileRescan(session, sources.scanner);
 
+  // The one thing this document reads from outside the record (ADR-0062 D-5).
+  // Its moment is read here rather than borrowed from `generated_at`, because
+  // the fact can change with no event in between and an observation that does
+  // not carry its own moment is a live claim wearing a fact's clothes.
+  const runLock: StudioRunLockReading = {
+    observedAt: ports.clock.now(),
+    inspected: await sources.runLock.inspect(),
+  };
+
   return composeStudioSnapshot({
     generatedAt: ports.clock.now(),
     continuityVersion: options.continuityVersion,
@@ -1885,6 +2015,7 @@ export async function buildStudioSnapshot(
     profileRescan,
     acceptedProcedures: session.state.acceptedProcedures,
     acceptedBriefKeys: [...session.state.acceptedBriefs.keys()],
+    runLock,
   });
 }
 

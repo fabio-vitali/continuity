@@ -145,6 +145,9 @@ async function gather(ports: ApplicationPorts): Promise<StudioSnapshotInputs> {
       committedCaseProposals: await ports.artifacts.listCaseProposals(),
       committedSignalEnvelopes: await ports.artifacts.listSignalEnvelopes(),
       profileRescan: await deriveProfileRescan(session, ports.scanner),
+      // The one reading from outside the record, gathered exactly as the query
+      // gathers it: one `inspect()`, with the moment it was taken (ADR-0062 D-5).
+      runLock: { observedAt: ports.clock.now(), inspected: await ports.runLock.inspect() },
       // Every Procedure the page asks about, resolved exactly as the query
       // resolves it — each Run's, and each one a Case's proposal named for its
       // first Run (ADR-0057 D-C, ADR-0060 D-D). `null` is the answer for a
@@ -490,6 +493,13 @@ describe('the composer is pure, and the query reads and nothing else', () => {
     // (ADR-0055 D-D clause 1): the committed-artefact listings and the
     // deterministic rescan are what the proposal derivations read. Both are
     // readings — the artifacts port has no write, and a scan writes nothing.
+    //
+    // `runLock` joined it in increment 39 (ADR-0062 D-5, D-6), and this proof
+    // is at **port** granularity, so it cannot say the thing that makes that
+    // safe: exactly one of the port's three methods is reachable, and the two
+    // that act on the lock are absent from the type the build takes.
+    // `studio-snapshot.test.ts` is where that is decided, at method
+    // granularity; the writer lock stays forbidden below, unchanged.
     expect([...touched].sort()).toEqual(
       [
         'artifacts',
@@ -500,6 +510,7 @@ describe('the composer is pure, and the query reads and nothing else', () => {
         'evidence',
         'ledger',
         'profiles',
+        'runLock',
         'scanner',
       ].sort(),
     );
@@ -514,7 +525,6 @@ describe('the composer is pure, and the query reads and nothing else', () => {
       'tracker',
       'publication',
       'lock',
-      'runLock',
       'telemetry',
       'ids',
     ]) {
