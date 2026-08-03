@@ -1,0 +1,158 @@
+{
+  "title": "Increment 38 is complete: the selection a page may not make, and the drift it never showed",
+  "intended_outcome": "Every fact increment 38 can decide about itself holds, recorded with Proof in the immutable ledger. This Case answers the Signal recorded from the owner's own ask — envelope SIG-INCREMENT-38, fingerprint continuity:increment:38: if the page cannot fix a binding, it should at least stop pretending there is nothing wrong with one.\n\nTwo halves, and the first is a refusal. A binding selection is refused from the served page: permanently, with no trigger, for the values a person would type — a timeout, an output bound, an environment list, a worker's justification — because no state of the record ever forces a particular number, list or sentence, so the act is never proposed and there is no set to choose from; on a named trigger that has not fired for the ones a closed set would offer — a test script, a bound command, a worker's tier and effort — because those satisfy the second clause and fail the first: nothing in the record proposes a rebinding; and a third time for the worker declaration, which is all three or none and whose third part is prose, because you cannot carry a reason across a change of the thing it was a reason for.\n\nThe rule the refusal rests on, in one sentence: the record proposes the act, and the page chooses within it from a set the payload carried. Both halves, or the page originates. It is not new law — it is ADR-0055 D-D clauses 1 and 2 stated once, because three increments had each re-derived it from the same paragraph. A Profile acceptance stays one act, and the register distinction is about what a person must understand rather than what a person must separately approve. Two candidate files are refused by name, and the sharper of the two reasons is that a bound the bounded thing declares is not a bound.\n\nThe design brief's premise that this cut has its own trigger is corrected on the record: it was cut structurally in ADR-0055 D-D and is not among ADR-0033's four cut acts, so nothing enters or leaves the deferral ledger and no trigger's wording is rewritten.\n\nRefusing it produced the increment's code. The deterministic rescan can refuse, and until this increment the derivation collapsed that refusal into the same absence that means the rescan proposes no change: the page showed the accepted Profile as though all were well, while the CLI printed the refusal in full, the published diff schema described the property in its own words, and the same file three lines below carried the opposite rule for a Procedure. The panel now quotes the refusal verbatim and adds nothing, carries no register sentence because a refused scan has no diff to sort, and prints the terminal line with a blank in it — and the blank is exactly what a browser may not fill. It is the first panel identical in both modes by construction, because it offers nothing.",
+  "intended_procedure": {
+    "procedure_id": "project.increment-is-complete",
+    "version": "1.1.0"
+  },
+  "completion_conditions": [
+    {
+      "condition_id": "records-validate",
+      "statement": "The committed self-hosting records validate against the published schemas, and every closing assertion this increment's Run cites appears verbatim in the declared command's own report.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the committed self-hosting records validate against the published schemas"
+          }
+        },
+        {
+          "check_id": "official.citations-are-grounded",
+          "version": "1.0.0",
+          "params": {}
+        }
+      ]
+    },
+    {
+      "condition_id": "procedures-match-acceptance",
+      "statement": "Every committed project Procedure is valid, still hashes to the digest its acceptance recorded, and declares mutating exactly when it declares a publish step.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "every committed project Procedure is valid, declares mutating exactly when it publishes, and still matches its acceptance"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "cases-match-ledger",
+      "statement": "Every committed Case proposal matches the Case the ledger opened from it — this increment's own included.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "every committed Case proposal matches the Case the ledger opened from it"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "adr-present",
+      "statement": "The increment ADR — ADR-0061, the selection a page may not make, and the drift it never showed — is present and at the status this increment expects.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the increment ADR is present and at the status this increment expects"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "adr-phase-agree",
+      "statement": "The operating contract phase and the increment ADR name the same increment.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the operating contract phase and the increment ADR name the same increment"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "guards-pass",
+      "statement": "The boundary guards pass over the committed repository — nineteen of them, and guard 1 still at zero exceptions. This increment adds no twentieth, and the reason is stronger than usual: it adds no act at all, so nothing new is reached from the served surface, and guard 15's claim that the bundle constructs no domain payload is strengthened by a refusal to compose one.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the boundary guards pass over the committed repository"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "nothing-uncommitted-outside-continuity",
+      "statement": "Nothing outside .continuity is uncommitted in the working tree.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "nothing outside .continuity is uncommitted in the working tree"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "branch-not-published",
+      "statement": "The increment branch has no upstream and no tag at its head. That is why a delegated publishing Run here is started from main after a local fast-forward: the base a candidate is opened against is the branch HEAD is on, and the provider holds no other. The two provider writes this increment authorizes — one candidate branch under continuity/ and one pull request — are the product's own, made under a per-Case Decision recorded before the Run, and the merge is the owner's.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the increment branch has no upstream and no tag at its head"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "profile-matches-acceptance",
+      "statement": "The committed Project Profile still matches its acceptance. No Profile moves in this increment: what it builds is a rendering of what a rescan came to, never a change to what was accepted, so invariant 8's change half is not exercised and this condition says so by holding still.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the committed Project Profile still matches its acceptance"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "rescan-proposes-no-change",
+      "statement": "A fresh deterministic scan proposes no change to the accepted Project Profile, re-applying the accepted selections and the accepted bounds. This increment exercises invariant 8's propose half — a rescan that refuses is a diff, and one surface was not showing it — and this repository's own scan does not refuse, which is why the drift state is proved on a consumer fixture instead.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "a fresh deterministic scan proposes no change to the accepted Project Profile"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "ledger-history-append-only",
+      "statement": "Every committed ledger revision is a byte-prefix of its successor within its format epoch, across exactly one digest-linked seam.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "every committed ledger revision is a byte-prefix of its successor within its format epoch, across exactly one digest-linked seam"
+          }
+        }
+      ]
+    }
+  ]
+}
