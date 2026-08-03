@@ -362,3 +362,143 @@ increment.
 **Invariant 7 is not exercised and has never been demonstrated.** Nothing in the
 product observed the owner's merge of pull request #1, and entry 19's trigger is
 still unfired and not owner-fireable.
+
+## D-J. What the acts did (implementation session, 2026-08-03)
+
+**The paperwork, from a real browser against the served page**, each act
+deliberate and once: Signal `sig-4d5fa360531e` recorded from the committed
+envelope `.continuity/signals/increment-36.signal.json` and `sig-27552c6a6781`
+from `.continuity/signals/studio-answered-signals.signal.json` (no Decision —
+capture is not judgment); Brief `project.increment-36@1.0.0` accepted
+(`dec-ae3b059269f5`) and Brief `project.studio-answered-signals@1.0.0`
+(`dec-989d2225b740`); Procedure `project.delegate-verify-scope-publish@1.2.0`
+accepted (`dec-18940de4b919`); Case `case-30fdba47de2e` opened from the first
+Signal with **eleven** completion conditions and accepted (`dec-7467cede7f08`,
+reason `outcome-agreed`); Case `case-0e243be53b12` opened from the second with
+three.
+
+**One act is a line typed at a terminal, and the page says why it is.** The
+publish grant on `case-0e243be53b12` (`dec-65286c89f0e0`) cannot be recorded
+from the served surface: a click may not grant a permission to reach outside
+this machine, and the page's own masthead states that limit rather than hiding
+it.
+
+### Act 1 — the refusal, performed for real, and it is the increment's proof
+
+Started from `runtime/increment-36-the-base-a-candidate-is-opened-against`, a
+branch this product may not push and nobody has:
+
+```text
+exit code   2
+elapsed     824 ms
+ledger      767 lines before, 767 after
+worker      never spawned
+provider    read once, written to not at all
+```
+
+The sentence it printed is D-E's, and what it does **not** say is the point:
+there is no prediction anywhere in it about what `github.com` would have
+answered. **This is what increment 35 paid a coding agent's minutes to
+discover**, and it now costs 824 milliseconds and nothing else.
+
+### Act 2 — the local fast-forward, which publishes nothing
+
+`main` was fast-forwarded locally to the increment head so that act 3 had a base
+the provider holds. It is increment 33's and 35's own shape; `main` is pushed by
+nobody, and this act reached no provider at all.
+
+### Act 3 — one delegated, publishing Run, and it took one attempt
+
+Run `run-b6402cc6fa92`, attempt 1, 239 seconds. The delegated work is the
+owner's own standing direction applied to the one Studio view the first pass did
+not reach: _"ora sono presenti anche oggetti completati e fanno perdere il focus
+su oggetti 'hot'"_ — increment 33 answered that for Cases and Runs, and the
+Signals view still rendered every Signal at full height in one list. Two
+source-level assertions were authored into
+`tools/consumer-suite/usability.test.mjs`, **red at the revision the Case opened
+against**, and the change was bounded to `apps/studio/src/`.
+
+The worker ran on the tier its binding declares — `claude-sonnet-5` reached its
+environment — exited 0, which decided nothing, and Continuity observed the
+change itself: **2 files, +98 −55, `apps/studio/src/App.tsx` and
+`apps/studio/src/views/SignalsView.tsx`**. Both readings went from red to `ok`;
+the scope Check passed on the runner's own two-path list. The publish step
+pushed `refs/heads/continuity/candidate/run-b6402cc6fa92` — `bdb4c40d46d2`, read
+back from the provider — and **opened pull request #3 against `main`**.
+`case-0e243be53b12` is complete on the record: every declared Check passed with
+Proof.
+
+**The base-branch observation, measured and not predicted.** The provider
+reported `120c175a338c` at `main`, that revision does not contain the candidate,
+and **62 commits already in this repository travel with it — no Check judged any
+of them.** Counting them is not verifying them.
+
+**The honest close on that Run**, in the words this record must not soften: the
+record says `anthropic.claude-sonnet` at `high` effort was **requested**, and
+that `claude-sonnet-5` is what the runner put in the worker's environment. It
+does not say the worker ran on it. **Nothing anywhere says what ran.**
+
+### What the acts prove, and what they do not
+
+The refusal is proven **on the real path**, against a real provider, at exit 2
+with an empty ledger delta. What is **not** proven, and no report may imply
+otherwise: that any pull request would have failed. Continuity refused before
+asking, which is the whole design — the provider was never given the chance to
+answer, and its answer is not this product's to predict.
+
+## Mechanical deviations (implementation session, 2026-08-03)
+
+Recorded per the operating contract. Each is mechanical; none is a design-level
+change.
+
+1. **Scenario o's half-failure changed driver, and the reason is the
+   increment's own subject.** That scenario drove "pushed, and could not open
+   the pull request" with a base branch the provider does not hold — the state
+   D-A now refuses before anything is spent, so it can no longer reach the act
+   at all. It is driven by the **other member of that family** instead: the 403
+   ADR-0056 D-L measured, a credential that authenticates and may not act. The
+   person's remedial act changes with it — they give their own credential the
+   reach it lacked rather than pushing a branch — and that is increment 33's own
+   remedy, verbatim.
+2. **The declarative engine grew by five to carry the new scenario**, which is
+   how ADR-0040 D-B says the apparatus grows: a `delegation` fixture kind built
+   at test time, a `provider` in the setup, `accept-brief` and `accept-procedure`
+   steps, `may-publish` on `accept-case`, and a literal `proposalFile` on
+   `open-case` for a project that commits its own proposal. **Guard 19's bespoke
+   list is unchanged at 41** — the new scenario is declared, not written.
+3. **The two act-site proofs changed shape inside the increment, once.** At
+   checkpoint 2 each staged a single answer, because the act was then the only
+   moment the read happened; checkpoint 3 added the preflight's read and both
+   became the race — present at the preflight, gone at the act. Nothing was
+   weakened: they were restated for a reachability this increment created, in
+   the commit that created it.
+4. **The delegated ask is not the one the handoff sketched, and the handoff was
+   out of date.** It named "navigation, a hot-versus-completed filter, or
+   newest-first sorting — **none of which the page has today**". All three
+   landed in increment 33, and the declared suite's first three assertions were
+   green at this revision. The ask taken is the owner's **second** one applied
+   to the **Signals** view, the one view the first pass did not reach.
+5. **A new Procedure version, `@1.2.0`**, because a Procedure pins its
+   `brief_ref` by id **and** version, so a new Brief cannot travel through an
+   old Procedure. The steps are byte-identical apart from that one reference,
+   and a human accepted the new version like any other. Same shape as ADR-0058
+   deviation 5.
+6. **`StubPublication.baseBranchSha` answers a list, call by call, its last
+   entry repeating**, and learned a third answer, `'unreadable'`. That is what
+   lets a fixture stage the one race D-A leaves open without a second process:
+   the first answer is the preflight's, the second is the arm's.
+7. **The refusal's own test asserts what the sentence may not say**, not only
+   what it must. `would fail`, `would be rejected` and `would refuse` are pinned
+   as **absent**, because the hardest thing in this increment is the difference
+   between what was observed and what would happen, and a test checking only the
+   required words would pass on a sentence that also predicted somebody else's
+   server.
+8. **One e2e screenshot had to be told where to look.** The adopted slice made a
+   true statement about this repository's own record — every Signal here has a
+   Case opened from it — so the first article in the Signals region is inside a
+   closed disclosure, and the shot that framed it waited thirty seconds for
+   something that will never be visible. It opens the held-back group by its own
+   control when nothing is still asking. No assertion moved; the picture did.
+   It is the same class as ADR-0057 deviation 6 and ADR-0058 deviation 8: an
+   apparatus statement nobody thought to claim, found by the work rather than by
+   a check.
