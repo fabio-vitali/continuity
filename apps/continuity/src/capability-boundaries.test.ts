@@ -28,12 +28,16 @@ function servedReach(ports: ServedSurface): string {
   void ports.publication.pushCandidate;
   // @ts-expect-error - C10: the served surface cannot open a pull request
   void ports.publication.openPullRequest;
-  // @ts-expect-error - C10: the served surface runs no command
-  void ports.commands;
+  // The run capability joined the surface in increment 34 (ADR-0057 D-C):
+  // a page-started Run may run commands and invoke a model, because a
+  // reviewed Procedure and a recorded acceptance authorized exactly that work
+  // before the click. Two positive controls now, where until increment 34
+  // each was a negative fixture — the same conversion the scanner's line
+  // records below.
+  void ports.commands.run;
+  void ports.models.invoke;
   // @ts-expect-error - C10: the served surface reads no tracker
   void ports.tracker;
-  // @ts-expect-error - C10: the served surface invokes no model
-  void ports.models;
   // @ts-expect-error - C10: the served surface accepts no submitted answer
   void ports.submissions;
   // The scanner joined the read surface in increment 32 (ADR-0055 D-D clause

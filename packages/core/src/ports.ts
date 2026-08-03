@@ -160,6 +160,24 @@ export interface CommandRunOptions {
    * never through the environment.
    */
   readonly stdin?: string;
+  /**
+   * Variables Continuity **supplies** to this invocation, on top of the ones
+   * the reviewed `env_allowlist` hands over from the ambient environment
+   * (ADR-0058 D-C).
+   *
+   * There is exactly one caller and exactly one thing to supply: a delegation
+   * step, giving a worker the model tier and effort its binding declared. A
+   * `command` step supplies nothing, because a binding that declares a model
+   * can never be a `command_ref`. Absent — which is every invocation before a
+   * declaration exists, and every one after it where none does — the child's
+   * environment is byte-identical to what it always was.
+   *
+   * **The names are the product's own and the allowlist may not carry them**,
+   * so a supplied value can never be an ambient one wearing a reviewed name.
+   * Nothing here reaches `argv`: Continuity composes no command line and learns
+   * no vendor's flag spelling.
+   */
+  readonly supplied?: Readonly<Record<string, string>>;
 }
 
 export interface CommandRunnerPort {
@@ -913,6 +931,22 @@ export interface ReviewedCommandBounds {
    * a script that runs can compute anything the owner's user can compute.
    */
   readonly envAllowlist?: readonly string[];
+  /**
+   * The worker declaration's three parts, **flat and separately overridable**
+   * (ADR-0058 D-E). The persisted shape is one nested object, and it is nested
+   * there because that is what a review reads; here it is three fields for the
+   * same reason every other bound is one field — so that
+   * `carryAcceptedBounds`' per-bound merge keeps ADR-0026 D-E's property: an
+   * override that names a tier leaves that binding's reviewed effort and reason
+   * exactly as they were accepted.
+   *
+   * All three are assembled or none is. A selection with no named reason is
+   * what ADR-0007's cheapest-adequate rule refuses, and a reason with no
+   * selection reviews nothing, so the scanner refuses a partial triple by name.
+   */
+  readonly workerModelCatalogId?: string;
+  readonly workerModelEffort?: string;
+  readonly workerModelJustification?: string;
 }
 
 export interface ProjectScanOptions {

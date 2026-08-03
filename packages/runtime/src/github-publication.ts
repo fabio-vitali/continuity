@@ -177,11 +177,42 @@ export class GitHubPublicationSource implements PublicationPort {
 
   async remoteRefSha(target: PublicationTarget, ref: string): Promise<string | null> {
     assertCandidateRef(ref);
+    return this.#lsRemote(target, ref);
+  }
+
+  /**
+   * The base branch's own sha (ADR-0036 D-D), asked at **two** moments since
+   * ADR-0059 D-A: once in the preflight, before anything is spent, and once at
+   * the moment of publishing, where it always was.
+   *
+   * The ref is **not** a parameter: it is built here from the `baseBranch` the
+   * passed target itself resolved, so a caller cannot name one. `null` means the
+   * provider reports no ref there; a remote that could not be read **throws**,
+   * because "the provider reported no such branch" and "Continuity could not
+   * ask" are two different facts and everything downstream now decides on the
+   * difference (ADR-0059 D-C).
+   */
+  async baseBranchSha(target: PublicationTarget): Promise<string | null> {
+    return this.#lsRemote(target, assertBaseBranchRef(target));
+  }
+
+  /**
+   * **One discriminator, two reads, stated once** (ADR-0059 D-C).
+   *
+   * `--exit-code` answers 2 for "no matching ref" with empty stderr, which is a
+   * fact rather than a failure; an unreachable or refusing remote answers with
+   * stderr text, and that is a refusal a caller must be able to tell apart from
+   * an absent ref. Until increment 36 only the candidate-ref read held the
+   * distinction and the base-branch read collapsed both into `null` — while its
+   * own docstring claimed otherwise. It lives here so that a later change cannot
+   * move one read without the other.
+   *
+   * Which refs each caller may ask about stays each caller's own assertion: this
+   * method is reached only after one of them has run.
+   */
+  async #lsRemote(target: PublicationTarget, ref: string): Promise<string | null> {
     const remote = await this.#remoteUrl();
     const listed = await this.#git(['ls-remote', '--exit-code', '--', remote, ref]);
-    // `--exit-code` answers 2 for "no matching ref", which is a fact rather than
-    // a failure. Anything else is the remote refusing or being unreachable, and
-    // that is a refusal a caller must be able to tell apart from an absent ref.
     if (!listed.ok && listed.stdout.trim().length === 0) {
       const detail = bounded(listed.stderr);
       if (detail.length > 0) {
@@ -194,24 +225,6 @@ export class GitHubPublicationSource implements PublicationPort {
       }
       return null;
     }
-    const sha = listed.stdout.trim().split(/\s+/)[0] ?? '';
-    return /^[0-9a-f]{40,64}$/.test(sha) ? sha : null;
-  }
-
-  /**
-   * The base branch's own sha, read at the moment of publishing (ADR-0036 D-D).
-   *
-   * The ref is **not** a parameter: it is built here from the `baseBranch` the
-   * passed target itself resolved, so a caller cannot name one. `--exit-code`
-   * answers 2 for "no matching ref", which is a fact rather than a failure, and
-   * an unreadable remote is reported as unknown rather than as an absent branch:
-   * this read is an observation beside a publication and may never fail one.
-   */
-  async baseBranchSha(target: PublicationTarget): Promise<string | null> {
-    const ref = assertBaseBranchRef(target);
-    const remote = await this.#remoteUrl();
-    const listed = await this.#git(['ls-remote', '--exit-code', '--', remote, ref]);
-    if (!listed.ok && listed.stdout.trim().length === 0) return null;
     const sha = listed.stdout.trim().split(/\s+/)[0] ?? '';
     return /^[0-9a-f]{40,64}$/.test(sha) ? sha : null;
   }

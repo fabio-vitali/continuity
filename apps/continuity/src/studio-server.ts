@@ -13,9 +13,12 @@ import {
   previewProfile,
   readStudioCaseAct,
   readStudioProposals,
+  readStudioRunStart,
   readStudioSnapshot,
+  startRunCommand,
   submitSignal,
   type ProjectProcedureValidator,
+  type StudioRunStartRequest,
   type StudioSurfacePorts,
   type CommandEnvelope,
   type StudioSnapshotOptions,
@@ -28,9 +31,11 @@ import { assembleStudioPage, SERVED_MODE_NOTE } from './studio-page.js';
  * ADR-0056 D-B).
  *
  * `continuity studio --serve` binds **127.0.0.1 on a random port**, serves the
- * page and the six acts the record may propose — the Case acceptance
- * increment 25 admitted, the three artefact acceptances, Case opening, and
- * the recording of a committed Signal envelope — and writes no file at all.
+ * page and the seven acts the record may propose — the Case acceptance
+ * increment 25 admitted, the three artefact acceptances, Case opening, the
+ * recording of a committed Signal envelope, and the start of a Run whose
+ * complete line the record proposes and whose plan performs no provider
+ * write (ADR-0057 D-C) — and writes no file at all.
  * It is a foreground process: it starts in a terminal, prints what it is
  * doing to that terminal, and ends when the person ends it. Nothing detaches,
  * nothing is installed, nothing survives it.
@@ -45,7 +50,7 @@ import { assembleStudioPage, SERVED_MODE_NOTE } from './studio-page.js';
  * This is the only file in the product that may open a socket to listen on, and
  * guard 9 says so with an allowlist of exactly one. Guard 16 says the rest: what
  * it may import from the application layer is a short allowlist — the served
- * surface reaches **nothing that runs or publishes** — and it never names a
+ * surface reaches **nothing that publishes** — and it never names a
  * permission to publish. Every endpoint below calls the same application
  * command the CLI calls, and the record proposes, the page echoes, the server
  * re-derives (ADR-0055 D-D): the page constructs no domain payload, and the
@@ -61,16 +66,19 @@ import { assembleStudioPage, SERVED_MODE_NOTE } from './studio-page.js';
 export const STUDIO_SESSION_COOKIE = 'continuity_studio_session';
 
 /**
- * The eight exact routes, and there are no others (D-C, ADR-0055 D-D,
- * ADR-0056 D-B). No version prefix: they have one client, shipping in the
- * same binary, over a transport that dies with the process. The trigger for
- * versioning them is the same one the snapshot DTO carries — a second client
- * outside this repository.
+ * The nine exact routes, and there are no others (D-C, ADR-0055 D-D,
+ * ADR-0056 D-B, ADR-0057 D-C). No version prefix: they have one client,
+ * shipping in the same binary, over a transport that dies with the process.
+ * The trigger for versioning them is the same one the snapshot DTO carries —
+ * a second client outside this repository.
  *
  * Case opening lives under `/case/`, not `/decision/`, because opening records
  * no Decision: it is authorship, and the opened Case awaits its own acceptance
  * like every other (ADR-0055 D-D). Signal recording lives under `/signal/`
  * for the same reason: capture is not judgment, and no Decision is recorded.
+ * Run start lives under `/run/` for the same reason again: starting a Run
+ * records `run.started`, which is work under a Decision already recorded, and
+ * no Decision is recorded by the click (ADR-0057 D-C).
  */
 export const STUDIO_ROUTES = [
   'GET /?k=<token>',
@@ -81,6 +89,7 @@ export const STUDIO_ROUTES = [
   'POST /decision/profile-acceptance',
   'POST /case/opening',
   'POST /signal/recording',
+  'POST /run/start',
 ] as const;
 
 export const ACCEPTANCE_ROUTE = '/decision/case-acceptance';
@@ -89,6 +98,7 @@ export const BRIEF_ACCEPTANCE_ROUTE = '/decision/brief-acceptance';
 export const PROFILE_ACCEPTANCE_ROUTE = '/decision/profile-acceptance';
 export const CASE_OPENING_ROUTE = '/case/opening';
 export const SIGNAL_RECORDING_ROUTE = '/signal/recording';
+export const RUN_START_ROUTE = '/run/start';
 
 /**
  * The exact fields each form posts — an allowlist per endpoint, never a list
@@ -114,6 +124,20 @@ export const BRIEF_ACCEPTANCE_FIELDS = [
 export const PROFILE_ACCEPTANCE_FIELDS = ['csrf_token', 'proposal_digest', 'reason_code'] as const;
 export const CASE_OPENING_FIELDS = ['csrf_token', 'proposal_digest', 'signal_id'] as const;
 export const SIGNAL_RECORDING_FIELDS = ['csrf_token', 'envelope_digest'] as const;
+/**
+ * One route, one allowlist, two identities (ADR-0057 D-C): a fresh attempt
+ * names the Case and the Procedure ref the record proposed; a continuation
+ * names the Run it continues; the unused half travels empty, and a body
+ * naming both or neither refuses. There is no field for an actor, a Procedure
+ * choice, a reason code, a path, or anything that could grant or spend a
+ * publish.
+ */
+export const RUN_START_FIELDS = [
+  'csrf_token',
+  'case_id',
+  'procedure_ref',
+  'resume_run_id',
+] as const;
 
 const FORM_CONTENT_TYPE = 'application/x-www-form-urlencoded';
 
@@ -912,6 +936,105 @@ export function createStudioHandler(options: StudioHandlerOptions): StudioHandle
     }
   };
 
+  /**
+   * Run start (ADR-0057 D-C): the seventh act, and the first whose work
+   * outlives the request that started it — the residence the fired trigger
+   * anticipated. The record proposes; this endpoint echoes only the act's
+   * identity; `readStudioRunStart` re-derives freshly that the exact line is
+   * still proposed; and then `startRunCommand` — the same application command
+   * the CLI calls — re-derives authority under the lock exactly as it always
+   * has, with `publication: null` beside the ports, because the served run
+   * capability has no publication member: a plan that publishes is refused by
+   * name in core, before any lock.
+   *
+   * The 303 lands when `run.started` is durable, and the Run proceeds in this
+   * process; every later page load is a fresh snapshot showing the record as
+   * it is. Stopping the server while it executes interrupts it exactly as
+   * stopping a CLI `run start` does — the run lock names the process, and the
+   * next command sweeps.
+   */
+  const runStart = async (request: StudioRequest): Promise<StudioResponse> => {
+    const parsed = actPreflight(request, RUN_START_FIELDS);
+    if (!parsed.ok) return parsed.response;
+    const caseId = parsed.fields['case_id'] ?? '';
+    const procedureRef = parsed.fields['procedure_ref'] ?? '';
+    const resumeRunId = parsed.fields['resume_run_id'] ?? '';
+
+    const namesFresh = caseId !== '' || procedureRef !== '';
+    if (
+      namesFresh === (resumeRunId !== '') ||
+      (namesFresh && (caseId === '' || procedureRef === ''))
+    ) {
+      return refuse(400, 'That request names no single act', [
+        'A run start names exactly one act the record proposed: a fresh attempt, by its Case id ' +
+          'and the Procedure ref the record proposed together; or a continuation, by the Run it ' +
+          'continues. This body named both, neither, or half of one, so nothing was started and ' +
+          'nothing was recorded.',
+      ]);
+    }
+    const asked: StudioRunStartRequest = namesFresh
+      ? { kind: 'fresh', caseId, procedureRef }
+      : { kind: 'continuation', resumeRunId };
+    const at: RefusalTarget = namesFresh ? { caseId } : { proposalRef: resumeRunId };
+
+    const session = options.openSession();
+    // The reading below is a reading. Once the command is invoked, the run's
+    // own promise owns the session and shuts it down when the Run ends,
+    // however it ends — the Run outlives this request on purpose.
+    let sessionOwned = true;
+    try {
+      const act = await readStudioRunStart(session.ports, asked);
+      if (act.outcome === 'refuses') return await refusalPage(at, act.message);
+
+      const [procedureId, procedureVersion] = procedureRef.split('@');
+      const input =
+        asked.kind === 'fresh'
+          ? {
+              caseId,
+              procedureId: procedureId ?? '',
+              procedureVersion: procedureVersion ?? '',
+            }
+          : { resumeRunId };
+
+      sessionOwned = false;
+      const outcome = await new Promise<{ kind: 'started' } | { kind: 'refused'; error: unknown }>(
+        (resolve) => {
+          const execution = startRunCommand(
+            { ...session.ports, publication: null },
+            session.envelope,
+            input,
+            {
+              onStarted: (run) => {
+                options.print(
+                  `Started Run ${run.runId} from the page — Case ${run.caseId}, Procedure ` +
+                    `${run.procedureId}@${run.procedureVersion}. It runs in this process; ` +
+                    'stopping this command interrupts it exactly as it would a terminal Run.',
+                );
+                resolve({ kind: 'started' });
+              },
+            },
+          );
+          void execution
+            .then((result) => {
+              options.print(
+                `Run ${result.run.runId} ended: execution ${result.execution}, verification ` +
+                  `${result.verification}.`,
+              );
+              // A retry that landed on an already-recorded Run started nothing;
+              // resolving here answers it (the started hook never fired).
+              resolve({ kind: 'started' });
+            })
+            .catch((error: unknown) => resolve({ kind: 'refused', error }))
+            .finally(() => void session.shutdown());
+        },
+      );
+      if (outcome.kind === 'refused') return await domainRefusal(outcome.error, at);
+      return redirect();
+    } finally {
+      if (sessionOwned) await session.shutdown();
+    }
+  };
+
   /** Where a refusal belongs on the page: beside the Case or the proposal it refused. */
   interface RefusalTarget {
     readonly caseId?: string;
@@ -959,7 +1082,7 @@ export function createStudioHandler(options: StudioHandlerOptions): StudioHandle
       // is never joined to anything, never resolved, and never opened.
       if (!request.url.startsWith('/') || request.url.startsWith('//')) {
         return refuse(404, 'There is nothing at that address', [
-          'This server has eight addresses and no others.',
+          'This server has nine addresses and no others.',
         ]);
       }
       const url = new URL(request.url, origin);
@@ -1014,11 +1137,12 @@ export function createStudioHandler(options: StudioHandlerOptions): StudioHandle
         if (url.pathname === PROFILE_ACCEPTANCE_ROUTE) return profileAcceptance(request);
         if (url.pathname === CASE_OPENING_ROUTE) return caseOpening(request);
         if (url.pathname === SIGNAL_RECORDING_ROUTE) return signalRecording(request);
+        if (url.pathname === RUN_START_ROUTE) return runStart(request);
       }
 
       return refuse(404, 'There is nothing at that address', [
-        'This server has eight addresses and no others: the bootstrap link the command printed, ' +
-          'the page itself, and the six acts it can record.',
+        'This server has nine addresses and no others: the bootstrap link the command printed, ' +
+          'the page itself, and the seven acts it can perform.',
         'It serves no files and no directories, and no part of a request is ever read as a path ' +
           'on this machine.',
       ]);

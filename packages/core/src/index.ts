@@ -6,6 +6,9 @@
  */
 export {
   CONTINUITY_CREDENTIAL_VARIABLES,
+  CONTINUITY_WORKER_EFFORT,
+  CONTINUITY_WORKER_MODEL,
+  CONTINUITY_WORKER_VARIABLES,
   couldAuthenticateGit,
   isContinuitysOwn,
 } from './credentials.js';
@@ -101,8 +104,11 @@ export {
   deriveProfileRescan,
   readStudioCaseAct,
   readStudioProposals,
+  readStudioRunStart,
   readStudioSnapshot,
   type StudioCaseAct,
+  type StudioRunStartAct,
+  type StudioRunStartRequest,
   type StudioProposalInputs,
   type StudioProposalSources,
   type StudioSnapshotInputs,

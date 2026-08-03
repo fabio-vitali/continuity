@@ -4,7 +4,11 @@ import type {
   ProjectProfile,
   ProjectProfileProposal,
 } from '@continuity/contracts/runtime';
-import { canonicalJson, toRecord } from '@continuity/contracts/runtime';
+import {
+  canonicalJson,
+  CURRENT_PROJECT_PROFILE_VERSION,
+  toRecord,
+} from '@continuity/contracts/runtime';
 
 import { acceptProfile } from '../engine.js';
 import { UsageError } from '../errors.js';
@@ -19,6 +23,7 @@ import {
   type CommandEnvelope,
 } from './context.js';
 import { profileDigest, profileDriftError, requireAcceptedProfile } from './read-session.js';
+import { resolveWorkerModels } from './worker-model.js';
 
 /**
  * `continuity init` — scan and propose. It writes nothing: before acceptance
@@ -34,10 +39,37 @@ export async function proposeProfile(
 ): Promise<ProjectProfileProposal> {
   const span = ports.telemetry.startSpan('continuity.init.scan');
   try {
-    return await ports.scanner.scan(options);
+    const proposal = await ports.scanner.scan(options);
+    // A worker declaration's shape is the scanner's; whether the tier it names
+    // is one this build ships is not, because the scanner has no catalog and
+    // does not acquire one (ADR-0058 D-D). Judging it **here** rather than only
+    // at acceptance is what keeps ADR-0026 D-D's rule intact: `init` and
+    // `init --accept` see the identical proposal and refuse identically.
+    await assertWorkerModelsResolve(ports, proposal.commands, 'so nothing was proposed');
+    return proposal;
   } finally {
     span.end();
   }
+}
+
+/**
+ * The catalog half of a worker declaration, applied wherever a Profile's
+ * bindings are proposed or accepted (ADR-0058 D-D refusals 2, 3 and 5).
+ *
+ * It reads the catalog and throws the refusal by name. Nothing is resolved for
+ * use here — the value a Run supplies is resolved once, in the Run plan — so
+ * this is purely a gate.
+ */
+async function assertWorkerModelsResolve(
+  ports: Pick<ApplicationPorts, 'definitions'>,
+  commands: ProjectProfileProposal['commands'],
+  consequence: string,
+): Promise<void> {
+  // Read the catalog only when something declares a model, so a project with no
+  // worker binding resolves nothing and the ordinary path is unchanged.
+  if (!Object.values(commands).some((spec) => spec.workerModel !== undefined)) return;
+  const catalog = (await ports.definitions.loadModelCatalog()).definition;
+  resolveWorkerModels(commands, catalog, consequence);
 }
 
 /**
@@ -68,6 +100,20 @@ export function carryAcceptedBounds(
       timeoutMs: spec.timeoutMs,
       maxOutputBytes: spec.maxOutputBytes,
       envAllowlist: [...spec.envAllowlist],
+      // The worker declaration is carried in its **three parts** rather than as
+      // the one object the contract stores it in, and that is what makes the
+      // per-bound override work: a review naming a tier leaves the accepted
+      // effort and reason alone, exactly as one naming a timeout leaves the
+      // output cap alone (ADR-0026 D-E, extended in ADR-0058 D-E). A binding
+      // that declared nothing carries nothing, so the ordinary case is
+      // byte-identical to what it was.
+      ...(spec.workerModel === undefined
+        ? {}
+        : {
+            workerModelCatalogId: spec.workerModel.selection.catalogId,
+            workerModelEffort: spec.workerModel.selection.effort,
+            workerModelJustification: spec.workerModel.justification,
+          }),
       ...(explicit?.[name] ?? {}),
     };
   }
@@ -99,7 +145,17 @@ export interface ProfilePreview {
  * proposal from it (ADR-0055 D-D clause 1) — and a preview is a reading, so
  * the type says it can be nothing else.
  */
-export type ProfilePreviewPorts = RecordReadPorts & Pick<ApplicationPorts, 'scanner' | 'telemetry'>;
+export type ProfilePreviewPorts = RecordReadPorts &
+  Pick<ApplicationPorts, 'definitions' | 'scanner' | 'telemetry'>;
+
+/**
+ * What the rescan half needs on its own: the deterministic scanner, and the
+ * definitions the shipped Model Catalog is read from. The catalog joined it in
+ * increment 35, because a rescan re-applies a binding's accepted worker
+ * declaration and a declaration that no longer resolves is drift a person must
+ * see (ADR-0058 D-D).
+ */
+export type ProfileRescanPorts = Pick<ApplicationPorts, 'definitions' | 'scanner'>;
 
 /**
  * `continuity init`, rescan-aware: with no accepted profile this is the first
@@ -133,7 +189,7 @@ export async function previewProfile(
     // The comparison basis is the accepted profile, drift-checked: a
     // hand-edited file cannot decide what a rescan changed.
     const accepted = await requireAcceptedProfile(ports);
-    return rescanPreview(ports.scanner, accepted, options);
+    return rescanPreview(ports, accepted, options);
   } finally {
     span.end();
   }
@@ -147,7 +203,7 @@ export async function previewProfile(
  * snapshot's one-replay property is an executed counter, not a convention.
  */
 export async function rescanPreview(
-  scanner: ApplicationPorts['scanner'],
+  ports: ProfileRescanPorts,
   accepted: ProjectProfile,
   options: ProjectScanOptions = {},
 ): Promise<ProfilePreview> {
@@ -167,13 +223,13 @@ export async function rescanPreview(
   // reviewed configuration. An explicit flag overrides, per binding and per
   // bound, and the diff then shows what moved.
   const commandBounds = carryAcceptedBounds(accepted, options.commandBounds);
+  let proposal: ProjectProfileProposal;
   try {
-    const proposal = await scanner.scan({
+    proposal = await ports.scanner.scan({
       testScript: testScript.name,
       ...(bindCommands.length === 0 ? {} : { bindCommands }),
       commandBounds,
     });
-    return { proposal, diff: diffProfile({ accepted, proposal }), testScript };
   } catch (error) {
     if (!(error instanceof UsageError)) throw error;
     // Blame assignment: a refusal of what the human just typed is a usage
@@ -193,7 +249,7 @@ export async function rescanPreview(
       ]),
     ];
     if (options.testScript !== undefined || probeBinds.length > 0 || explicitBounds.length > 0) {
-      await scanner.scan({
+      await ports.scanner.scan({
         ...(options.testScript === undefined ? {} : { testScript: options.testScript }),
         ...(probeBinds.length === 0 ? {} : { bindCommands: probeBinds }),
         ...(options.commandBounds === undefined ? {} : { commandBounds: options.commandBounds }),
@@ -205,6 +261,36 @@ export async function rescanPreview(
       testScript,
     };
   }
+
+  // The catalog half, judged after the scan and with its own blame rule
+  // (ADR-0058 D-D). The scanner has no catalog, so its probe cannot tell these
+  // two apart: a tier the human named **this time** is their error and is
+  // thrown, exactly as a bad timeout is; a tier the accepted Profile carried
+  // forward is drift, and drift is reported as the diff a person must resolve
+  // rather than as a refusal that hides the state they need to see.
+  try {
+    await assertWorkerModelsResolve(ports, proposal.commands, 'so nothing was proposed');
+  } catch (error) {
+    if (!(error instanceof UsageError) || reviewsAWorkerModel(options.commandBounds)) throw error;
+    return {
+      proposal: null,
+      diff: diffProfile({ accepted, proposal: null, scanRefusal: error.message }),
+      testScript,
+    };
+  }
+  return { proposal, diff: diffProfile({ accepted, proposal }), testScript };
+}
+
+/** Whether this review typed any part of a worker declaration. */
+function reviewsAWorkerModel(
+  bounds: Readonly<Record<string, ReviewedCommandBounds>> | undefined,
+): boolean {
+  return Object.values(bounds ?? {}).some(
+    (reviewed) =>
+      reviewed.workerModelCatalogId !== undefined ||
+      reviewed.workerModelEffort !== undefined ||
+      reviewed.workerModelJustification !== undefined,
+  );
 }
 
 export interface AcceptProfileResult {
@@ -253,6 +339,12 @@ export async function acceptProfileProposal(
 ): Promise<AcceptProfileResult> {
   const reasonCode = assertDecisionReasonCode(input.reasonCode);
   assertModeSupported(input.proposal.mode);
+  // The second of the two places a worker declaration is judged against the
+  // catalog (ADR-0058 D-D). Accepting is when a declaration becomes authority,
+  // and the third place is where a Run resolves its bindings — the same pattern
+  // the `worker_ref` refusals use, and for the same reason: a later build's
+  // catalog may have moved underneath what a Profile still names.
+  await assertWorkerModelsResolve(ports, input.proposal.commands, 'so nothing was accepted');
 
   return withWriteSession(ports, envelope, 'continuity.init.accept', undefined, async (session) => {
     const existing = session.state.profile;
@@ -288,7 +380,7 @@ export async function acceptProfileProposal(
     const at = session.context.at;
 
     const profile: ProjectProfile = {
-      schemaVersion: '0.1.0',
+      schemaVersion: CURRENT_PROJECT_PROFILE_VERSION,
       profileId,
       projectName: input.proposal.projectName,
       mode: input.proposal.mode,
@@ -347,6 +439,21 @@ export async function acceptProfileProposal(
               reviewed.envAllowlist === undefined
                 ? ''
                 : `environment handed over: ${spec.envAllowlist.join(', ')}`,
+              // The fourth reviewed bound, named for the same reason as the
+              // three above: a Decision records what a review approved, not
+              // merely that bytes moved. Without it a review that re-affirmed an
+              // already-accepted tier recorded a Decision saying nothing about
+              // it — no diff, because nothing moved, and no reviewed clause
+              // either. Wording rule 19 governs the phrasing: requested.
+              reviewed.workerModelCatalogId === undefined &&
+              reviewed.workerModelEffort === undefined &&
+              reviewed.workerModelJustification === undefined
+                ? ''
+                : spec.workerModel === undefined
+                  ? ''
+                  : `worker model requested ${spec.workerModel.selection.catalogId} at ` +
+                    `${spec.workerModel.selection.effort} effort, because: ` +
+                    spec.workerModel.justification,
             ].filter(Boolean);
             return parts.length === 0
               ? ''

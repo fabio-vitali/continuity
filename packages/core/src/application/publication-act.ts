@@ -284,6 +284,33 @@ export async function actOnPublication(
     };
   }
 
+  // **The same rule as the preflight's, at the only other moment it can be
+  // asked** (ADR-0059 D-A). The answer is one read above, so it costs nothing
+  // here, and after the preflight this branch is reachable only in a race — the
+  // base branch deleted between the two. `undefined` is *unknown* and never
+  // fails a publication (ADR-0036 D-D); `sha: null` is the provider saying it
+  // has no such ref, and Continuity does not ask it to open a pull request
+  // against a base it has just observed to be absent.
+  //
+  // What it leaves is the state `C08` and `C09` already handle: a non-null
+  // `remoteRefSha` with no pull request is `unsettledPublication`, so the Run
+  // fails closed, the candidate is unreconciled, a fresh Run of the Case is
+  // refused by name, and a continuation settles it once the base is there.
+  if (existing.held === 'absent' && baseBranch?.sha === null) {
+    return {
+      result: {
+        intent,
+        act: { push, pullRequest: { attempted: false } },
+        observed: withBase({ alreadyHeld: { branch: branch.held, pullRequest: existing.held } }),
+      },
+      settled: false,
+      action:
+        `Publish ${identity.ref} to ${identity.target.host}/${identity.target.container}: the ` +
+        `branch is on the provider, ${identity.target.host} reported no ref at ` +
+        `refs/heads/${identity.baseBranch}, so no pull request was opened.`,
+    };
+  }
+
   let pullRequestAct: PublicationResult['act']['pullRequest'] = { attempted: false };
   let observedPullRequest: PublicationResult['observed']['pullRequest'];
   if (existing.held === 'matching' && existing.pullRequest !== null) {

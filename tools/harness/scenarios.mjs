@@ -18,10 +18,19 @@
 import {
   AGENT_CASE,
   CASE,
+  DELEGATION_BRIEF_PATH,
+  DELEGATION_TAP_SCRIPT,
+  DELEGATION_WORKER_SCRIPT,
   MULTI_CASE_PROCEDURE,
   MULTI_CASE_PROPOSAL,
+  PUBLISH_CONTAINER,
+  PUBLISH_PROCEDURE,
+  PUBLISH_PROCEDURE_REF,
   SIGNAL_ENVELOPE,
   TEST_NAME,
+  TRACKER_CONTAINER,
+  TRACKER_ISSUES,
+  TRACKER_PULL_REQUEST,
 } from './consumer-harness.mjs';
 
 /**
@@ -242,6 +251,129 @@ export const ENGINE_SCENARIOS = [
       trueConditions: ['rejects', 'sums'],
       secondExit: 0,
       secondVerification: 'passed',
+    },
+  },
+
+  /**
+   * The resident poll (ADR-0057 D-A): §6 step 4's second half, packaging. One
+   * short command, fired on an interval in the foreground, against a real
+   * loopback tracker, until the drive stops it the way a person's Ctrl-C
+   * would. The first firing records both asks; every later firing observes
+   * the same asks again and records nothing new — which is the whole of what
+   * a schedule may do unattended, and why this is the one command that got
+   * one.
+   *
+   * Driven in assert mode only. The demo's timer story is scenario R's — the
+   * crontab line, the exit codes, the bound — and the resident form is that
+   * story with the timer packaged; a second telling would narrate the same
+   * facts, so no demo ending is added for it (ADR-0057 D-E).
+   */
+  {
+    id: 'x',
+    consumerTitle: 'the resident poll: one short command on an interval, until a person stops it',
+    demoId: null,
+    demoHeadline: null,
+    setup: {
+      overlay: null,
+      commitMessage: 'tiny-orders fixture',
+      tracker: {
+        container: TRACKER_CONTAINER,
+        issues: TRACKER_ISSUES,
+        pullRequest: TRACKER_PULL_REQUEST,
+      },
+    },
+    drive: [
+      { kind: 'accept-profile', as: 'accepted', reason: 'reviewed-and-accepted' },
+      { kind: 'read-ledger', as: 'ledgerBefore' },
+      {
+        kind: 'poll-resident',
+        as: 'resident',
+        container: TRACKER_CONTAINER,
+        everySeconds: 5,
+        firings: 2,
+      },
+      { kind: 'read-ledger', as: 'ledgerAfter' },
+      { kind: 'porcelain', as: 'touched' },
+    ],
+    narration: { difference: null, tellTheSetup: false, tellTheCase: false },
+    expected: {
+      exit: 0,
+      firings: 2,
+      firstFiringEvents: ['signal.captured', 'signal.captured'],
+      laterFiringEvents: ['signal.deduplicated', 'signal.deduplicated'],
+    },
+  },
+
+  /**
+   * The base a candidate is opened against (ADR-0059 D-A, D-D). A publishing
+   * Run whose base branch nobody has put on the provider refuses **before
+   * anything is spent** — no worker, nothing appended, nothing written to the
+   * provider — where until increment 36 it spent a coding agent's minutes,
+   * pushed a branch, and only then discovered it.
+   *
+   * The state is **driven rather than forced**: the provider's repository is
+   * real and empty, because the person never pushed their branch to it, which
+   * is exactly the state increment 35's own real Run was in.
+   *
+   * Driven in assert mode only. The demo already tells the publishing story
+   * (scenario Q) and a refusal that costs nothing is not an ending; what this
+   * scenario is for is the exit code, the empty ledger, and the untouched
+   * provider, which are assertions rather than narration.
+   */
+  {
+    id: 'y',
+    consumerTitle: 'the base a candidate is opened against, before anything is spent',
+    demoId: null,
+    demoHeadline: null,
+    setup: {
+      fixture: 'delegation',
+      overlay: null,
+      commitMessage: 'commit the Procedure that delegates, verifies, and publishes',
+      procedure: PUBLISH_PROCEDURE,
+      // Real, and empty: nobody pushed a branch here.
+      provider: { container: PUBLISH_CONTAINER, pushBaseBranch: false },
+    },
+    drive: [
+      {
+        kind: 'accept-profile',
+        as: 'accepted',
+        reason: 'reviewed-and-accepted',
+        testScript: DELEGATION_TAP_SCRIPT,
+        bindCommand: DELEGATION_WORKER_SCRIPT,
+        commandTimeout: `${DELEGATION_WORKER_SCRIPT}=900000`,
+      },
+      { kind: 'accept-brief', path: DELEGATION_BRIEF_PATH, reason: 'reviewed-and-accepted' },
+      { kind: 'accept-procedure', definition: PUBLISH_PROCEDURE, reason: 'reviewed-and-accepted' },
+      { kind: 'submit-signal', as: 'submitted', envelope: SIGNAL_ENVELOPE },
+      {
+        kind: 'open-case',
+        as: 'opened',
+        signal: 'submitted',
+        proposalFile: '.continuity/cases/level1.case.json',
+      },
+      {
+        kind: 'accept-case',
+        as: 'granted',
+        case: 'opened',
+        reason: 'outcome-agreed',
+        mayPublish: true,
+      },
+      { kind: 'read-ledger', as: 'ledgerBefore' },
+      { kind: 'start-run', as: 'refused', case: 'opened', procedure: PUBLISH_PROCEDURE_REF },
+      { kind: 'read-ledger', as: 'ledgerAfter' },
+      { kind: 'porcelain', as: 'touched', expand: true },
+    ],
+    narration: { difference: null, tellTheSetup: false, tellTheCase: false },
+    expected: {
+      exit: 2,
+      refusalNeedles: [
+        'reports no ref at refs/heads/main',
+        'silently retarget the change',
+        'will not spend',
+        'Nothing ran, and nothing was recorded.',
+      ],
+      // What it must never say: a prediction about somebody else's server.
+      forbiddenNeedles: ['would fail', 'would be rejected', 'would refuse'],
     },
   },
 ];

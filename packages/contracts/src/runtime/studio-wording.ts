@@ -149,32 +149,42 @@ export const STUDIO_WORDING_RULES: readonly StudioWordingRule[] = [
     id: 13,
     title: 'A control names the act it records, never the judgment it represents',
     rule:
-      'Every control that records a Decision reads "Record this Decision"; the two controls ' +
+      'Every control that records a Decision reads "Record this Decision"; the three controls ' +
       'that record no Decision read the write each performs — Case opening, which is authorship ' +
-      'and not acceptance, reads "Open this Case", and Signal recording, which is capture and ' +
-      'not judgment, reads "Record this Signal". No control may read "Approve", "Accept", "OK", ' +
+      'and not acceptance, reads "Open this Case"; Signal recording, which is capture and not ' +
+      'judgment, reads "Record this Signal"; and Run start, which is work under a Decision ' +
+      'already recorded, reads "Start this Run". No control may read "Approve", "Accept", "OK", ' +
       '"Confirm", "Ship", "Looks good", "Done", or any other word that names a feeling rather ' +
       'than a write. The choice within the act — the reason code, or the Signal a Case answers — ' +
       'is made with no default and no pre-selection, the control does not exist until it is ' +
       'made, and the target is shown whole on the screen when it is: a Case’s conditions, a ' +
       'Procedure’s steps, a Brief’s text, a Profile proposal’s facts and diff, a Signal ' +
       'envelope’s summary, source and subject. An act with no choice within it — Signal ' +
-      'recording, whose whole input is the committed file — offers its control plainly. A badge ' +
-      'is a claim compressed until its qualifications are gone; a control is compressed harder ' +
-      'still, because it is a claim a person is about to act on. (Amended in increment 32, when ' +
-      'the acts the record proposes grew from one to five, and in increment 33, when Signal ' +
-      'recording entered as the second control that records no Decision: the rule’s subject was ' +
-      'always the labels, and the labels held.)',
+      'recording, whose whole input is the committed file, or Run start, whose whole line the ' +
+      'record proposed — offers its control plainly. A badge is a claim compressed until its ' +
+      'qualifications are gone; a control is compressed harder still, because it is a claim a ' +
+      'person is about to act on. (Amended in increment 32, when the acts the record proposes ' +
+      'grew from one to five; in increment 33, when Signal recording entered as the second ' +
+      'control that records no Decision; and in increment 34, when Run start entered as the ' +
+      'third: the rule’s subject was always the labels, and the labels held.)',
   },
   {
     id: 14,
     title: 'An act this surface cannot perform is printed, not offered',
     rule:
-      'A publish grant and a Run start keep their printed CLI line, exactly as in file mode, and ' +
-      'the page says why it is a line and not a control: this surface records a judgment, it ' +
-      'does not perform work, and it does not authorise an effect outside this machine. An ' +
-      'incomplete line never becomes a control, whatever else is true of it. **A resumption is a ' +
-      'Run**, so its line is printed on exactly the same footing and for exactly the same reason.',
+      'A publish grant keeps its printed CLI line, exactly as in file mode, and so does every ' +
+      'Run start this surface may not perform: a first Run of a Case, whose Procedure a person ' +
+      'names — the record proposes only a template for it — and any Run whose plan would ' +
+      'publish, a continuation of a half-published one included. The page says why each is a ' +
+      'line and not a control: naming a Procedure is a choice this page never originates, and ' +
+      'work that reaches a provider is begun at a terminal, because a browser session’s ' +
+      'authentication story is exactly what the unfired publish-grant trigger demands. An ' +
+      'incomplete line never becomes a control, whatever else is true of it. (Amended in ' +
+      'increment 34, when Run start entered on its fired trigger: until then this rule said a ' +
+      'Run start keeps its printed line unconditionally, and that a resumption is printed on the ' +
+      'same footing. The printed line survives exactly where the bound keeps it — first Runs and ' +
+      'publishing Runs — and a resumption is still a Run: one the record proposes and whose plan ' +
+      'performs no provider write is offered, and the publication-unsettled one is not.)',
   },
   {
     id: 15,
@@ -239,6 +249,22 @@ export const STUDIO_WORDING_RULES: readonly StudioWordingRule[] = [
       'the review — and it never claims that a bound command’s script still does what a fact ' +
       'says, because Continuity runs the command by **name** and never reads what the script ' +
       'became.',
+  },
+  {
+    id: 19,
+    title: 'A surface showing a delegated worker’s model says what was asked for, never what ran',
+    rule:
+      'A worker’s model and effort are a reviewed declaration the runner supplied to the ' +
+      'invocation. Continuity is not the caller of that model, receives no report of it, and ' +
+      'verifies nothing. A surface names the tier and the effort and says they were ' +
+      '**requested**; it never says the worker used them, ran on them, or was that model, and it ' +
+      'never labels them "reported" — nothing reported anything, which is weaker than the ' +
+      'inference path and is the difference worth naming: an externally answered step at least ' +
+      'carries a self-reported model id, and a delegated worker carries none, because nothing it ' +
+      'prints is ever read back. It never prints the catalog entry’s own label, which describes ' +
+      'an answer channel — a live call billed to an API account — that is not in play: a ' +
+      'delegated worker is billed to its own subscription and makes no such call. The tier id, ' +
+      'the effort, and the sentence above are what a surface has.',
   },
 ];
 
@@ -372,6 +398,14 @@ export const OPENING_CONTROL_LABEL = 'Open this Case';
  * no authority.
  */
 export const SIGNAL_CONTROL_LABEL = 'Record this Signal';
+
+/**
+ * The third control that records no Decision (ADR-0057 D-C): starting a Run
+ * records `run.started`, which is work under a Decision already recorded —
+ * the page grants nothing, and the Run it starts is one whose complete line
+ * the record itself proposed and whose plan performs no provider write.
+ */
+export const RUN_START_CONTROL_LABEL = 'Start this Run';
 
 export const FORBIDDEN_CONTROL_LABELS: readonly string[] = [
   'approve',

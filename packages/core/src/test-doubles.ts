@@ -12,6 +12,7 @@ import type {
   DomainEvent,
   EvidenceReference,
   ModelCatalog,
+  ModelSelection,
   PendingEvent,
   ProcedureDefinition,
   ProjectProfile,
@@ -866,7 +867,7 @@ export class StubCheckEvaluator implements CheckEvaluatorPort {
 }
 
 export const PROPOSAL: ProjectProfileProposal = {
-  schemaVersion: '0.1.0',
+  schemaVersion: '0.2.0',
   projectName: 'tiny-orders',
   mode: 'observe',
   facts: [
@@ -930,11 +931,44 @@ export class BoundsHonouringScanner implements ProjectScannerPort {
             timeoutMs: reviewed?.timeoutMs ?? 120000,
             maxOutputBytes: reviewed?.maxOutputBytes ?? 1048576,
             envAllowlist: [...(reviewed?.envAllowlist ?? ['PATH', 'HOME', 'LANG'])],
+            // The worker declaration has no default: a binding nobody declared
+            // one for carries none. The real scanner refuses a partial triple;
+            // this double assembles what it is given, because what it stands in
+            // for here is the carry, not the shape refusal.
+            ...(reviewed?.workerModelCatalogId === undefined ||
+            reviewed.workerModelEffort === undefined ||
+            reviewed.workerModelJustification === undefined
+              ? {}
+              : {
+                  workerModel: {
+                    selection: {
+                      catalogId: reviewed.workerModelCatalogId,
+                      effort: reviewed.workerModelEffort as ModelSelection['effort'],
+                    },
+                    justification: reviewed.workerModelJustification,
+                  },
+                }),
           },
         ];
       }),
     ) as ProjectProfileProposal['commands'];
     return { ...PROPOSAL, commands };
+  }
+}
+
+/**
+ * `StubDefinitions`, counting the catalog reads it answers.
+ *
+ * A Profile with no worker declaration must resolve no catalog at all: the
+ * ordinary path is unchanged, and "unchanged" is an executed count rather than
+ * a claim about a code path (ADR-0058 D-D).
+ */
+export class CountingDefinitions extends StubDefinitions {
+  catalogReads = 0;
+
+  override async loadModelCatalog() {
+    this.catalogReads += 1;
+    return super.loadModelCatalog();
   }
 }
 
@@ -994,8 +1028,15 @@ export class StubPublication implements PublicationPort {
        * can say about it (ADR-0036 D-D). The default is the ordinary case a
        * fixture stages: the base branch already contains the base revision, so
        * nothing else travels with the candidate.
+       *
+       * `'unreadable'` is the third answer this read learned to give in
+       * increment 36 (ADR-0059 D-C) — a remote that could not be asked, which is
+       * not an absent branch. **A list is answered call by call, its last entry
+       * repeating**, which is how a fixture stages the one race the preflight
+       * leaves open: readable when the Run started, gone by the time it acts.
        */
-      readonly baseBranchSha?: string | null;
+      readonly baseBranchSha?:
+        string | null | 'unreadable' | readonly (string | null | 'unreadable')[];
       readonly baseBranchRelation?: BaseBranchRelation;
     } = {},
   ) {}
@@ -1021,8 +1062,36 @@ export class StubPublication implements PublicationPort {
     return this.remoteRefs.get(ref) ?? null;
   }
 
+  /** How many times the base branch has been read: the preflight, then the act. */
+  baseBranchReads = 0;
+  /** What every later read answers, once a person has put the branch there. */
+  #stagedBaseBranch: string | null | 'unreadable' | undefined;
+
+  /**
+   * The person's own act: the base branch is on the provider from now on. It
+   * replaces the staged sequence rather than extending it, because what a person
+   * did to their remote is not one more answer in a queue.
+   */
+  stageBaseBranch(sha: string | null): void {
+    this.#stagedBaseBranch = sha;
+  }
+
   async baseBranchSha(_target: PublicationTarget): Promise<string | null> {
-    return this.options.baseBranchSha === undefined ? 'f'.repeat(40) : this.options.baseBranchSha;
+    this.baseBranchReads += 1;
+    if (this.#stagedBaseBranch !== undefined) {
+      if (this.#stagedBaseBranch === 'unreadable') {
+        throw new UsageError('The remote at github.com could not be read for octo/tiny-orders.');
+      }
+      return this.#stagedBaseBranch;
+    }
+    const staged =
+      this.options.baseBranchSha === undefined ? 'f'.repeat(40) : this.options.baseBranchSha;
+    const answers = Array.isArray(staged) ? staged : [staged as string | null | 'unreadable'];
+    const answer = answers[Math.min(this.baseBranchReads - 1, answers.length - 1)] ?? null;
+    if (answer === 'unreadable') {
+      throw new UsageError('The remote at github.com could not be read for octo/tiny-orders.');
+    }
+    return answer;
   }
 
   async baseBranchRelation(

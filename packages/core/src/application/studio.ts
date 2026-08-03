@@ -50,6 +50,7 @@ import type {
   CommittedSignalEnvelopeArtifact,
 } from '../ports.js';
 import { renderDelegationDetails, renderPublicationRows } from '../explanation-text.js';
+import { runFromPageRefusal } from '../publication.js';
 import { summarizeProfileDiff } from '../profile-diff.js';
 import { rescanPreview } from './onboarding.js';
 import { reviewedArtifactKey } from '../reviewed-artifact.js';
@@ -221,10 +222,38 @@ const REPLAYED_STEP_NOTE =
   'own Check, against the report this Run produced — a carried answer is never carried ' +
   'verification.';
 
+/**
+ * Amended in increment 34, when Run start entered on its fired trigger
+ * (ADR-0057 D-B, D-C): until then this note ended "A Run is begun at a
+ * terminal", full stop, and that stopped being true. It now travels only on
+ * the run-start lines the page still may not offer, and says which those are.
+ */
 const RUN_START_PRINTED_ONLY_NOTE =
-  'This line is printed, never offered as a control. This surface records a judgment; it does ' +
-  'not perform work, and it does not authorise an effect outside this machine. A Run is begun at ' +
-  'a terminal.';
+  'This line is printed, never offered as a control. A Run is started from this page only ' +
+  'where the record proposes its complete line and its Procedure loads to say the plan ' +
+  'performs no provider write; this line is missing one of those, and the sentence beside it ' +
+  'says which.';
+
+/**
+ * The heart of the increment-34 design (ADR-0057 D-C bound 1): a Run whose
+ * plan publishes stays a typed line, and the reason is on the page. The
+ * command holds the same bound by capability and refuses by name before any
+ * lock; this is the derivation's half, so the page never offers what the
+ * endpoint would refuse.
+ */
+const RUN_START_PUBLISHES_NOTE =
+  'This line is printed, never offered as a control: the Run it starts would publish — its ' +
+  'Procedure declares a publish step — and work that reaches a provider is begun at a ' +
+  'terminal. Starting it from a browser would let a click initiate a provider write from a ' +
+  'browser session, whose authentication story is exactly what the unfired publish-grant ' +
+  'trigger demands. The judgment that authorised it is recorded; the work is typed.';
+
+/** The sentence a run-start control travels with: work, under a Decision already recorded. */
+const RUN_START_OFFERED_NOTE =
+  'One control starts it here, in the serving process: starting a Run records run.started, ' +
+  'which is work, not judgment — it runs under the Decision already recorded for this Case, ' +
+  'and nothing on this page grants anything. Its plan performs no provider write; the server ' +
+  're-derives that freshly, and everything the command refuses, it still refuses.';
 
 // ---------------------------------------------- what the record proposes --
 
@@ -317,6 +346,15 @@ export interface StudioSnapshotInputs {
    */
   readonly resumeReadiness: ReadonlyMap<string, ResumeReadiness>;
   /**
+   * Whether each Run's Procedure — keyed `id@version` — declares a publish
+   * step, from the definition as it loads now; an absent key means the
+   * definition does not load here. What it decides is which run-start lines
+   * are **offered** and which stay printed (ADR-0057 D-C): a plan that
+   * publishes is never an act on this surface, and the endpoint re-derives
+   * the same fact freshly before starting anything.
+   */
+  readonly procedurePublishes: ReadonlyMap<string, boolean>;
+  /**
    * The committed artefacts the record may propose acts over (ADR-0055 D-D
    * clause 1; ADR-0056 D-B), read from the project's own tree behind the
    * artifacts port.
@@ -380,6 +418,7 @@ export function composeStudioSnapshot(inputs: StudioSnapshotInputs): StudioSnaps
           can: false,
           why: 'This page did not resolve whether it can be continued.',
         },
+        inputs.procedurePublishes,
       ),
     ];
   });
@@ -396,7 +435,9 @@ export function composeStudioSnapshot(inputs: StudioSnapshotInputs): StudioSnaps
   const cases = inputs.cases.flatMap((listed) => {
     const inspected = inspectedCaseById.get(listed.caseId);
     if (!inspected) return [];
-    return [composeCase(listed, inspected, runsByCase.get(listed.caseId))];
+    return [
+      composeCase(listed, inspected, runsByCase.get(listed.caseId), inputs.procedurePublishes),
+    ];
   });
 
   const proposals = composeProposals(inputs);
@@ -661,6 +702,15 @@ function composeCommands(commands: Readonly<Record<string, CommandSpec>>): Studi
     max_output_bytes: spec.maxOutputBytes,
     env_allowlist: [...spec.envAllowlist],
     role: name === 'test' ? 'test' : 'bound',
+    ...(spec.workerModel === undefined
+      ? {}
+      : {
+          worker_model: {
+            catalog_id: spec.workerModel.selection.catalogId,
+            effort: spec.workerModel.selection.effort,
+            justification: spec.workerModel.justification,
+          },
+        }),
   }));
 }
 
@@ -767,6 +817,7 @@ function composeCase(
   listed: ListedCase,
   inspected: CaseInspection,
   runs: readonly StudioRun[] | undefined,
+  procedurePublishes: ReadonlyMap<string, boolean>,
 ): StudioCase {
   const conditions: StudioCompletionCondition[] = inspected.completionConditions.map(
     (condition) => ({
@@ -820,7 +871,7 @@ function composeCase(
       : null,
     publish_grant: grant,
     decisions: [...decisions.values()],
-    next_command: caseNextCommand(listed, runs ?? []),
+    next_command: caseNextCommand(listed, runs ?? [], procedurePublishes),
   };
 }
 
@@ -856,7 +907,11 @@ export function caseAct(listed: ListedCase): StudioActKind | null {
   return listed.acceptance === 'proposed' ? 'case-acceptance' : null;
 }
 
-function caseNextCommand(listed: ListedCase, runs: readonly StudioRun[]): StudioNextCommand | null {
+function caseNextCommand(
+  listed: ListedCase,
+  runs: readonly StudioRun[],
+  procedurePublishes: ReadonlyMap<string, boolean>,
+): StudioNextCommand | null {
   const act = caseAct(listed);
   if (act !== null) {
     return {
@@ -867,8 +922,8 @@ function caseNextCommand(listed: ListedCase, runs: readonly StudioRun[]): Studio
         'Accepting records the human-floor Decision that authorises work on this Case. The reason ' +
         'code is yours to choose from the four the CLI lists, and a publish grant is a separate, ' +
         'deliberate `--may-publish` you add yourself.',
-      // The one act (D-F). It is a pure ledger append, it is instantaneous, and
-      // its whole substance is a human judgment — which is exactly why the
+      // The judgment act (D-F). It is a pure ledger append, it is instantaneous,
+      // and its whole substance is a human judgment — which is exactly why the
       // Decision behind it may be recorded from a second surface without the
       // floor moving. A grant is never part of it, on any surface.
       act,
@@ -879,6 +934,10 @@ function caseNextCommand(listed: ListedCase, runs: readonly StudioRun[]): Studio
 
   const latest = runs.at(-1);
   if (!latest) {
+    // A first Run stays terminal, deliberately (ADR-0057 D-C): the record
+    // does not name which Procedure it chooses, and the human's naming of it
+    // is §6 step 4's own human floor. A page that offered the choice would
+    // originate the act's substance in the browser.
     return {
       what: 'This Case is accepted and no Run has been started under it.',
       command: `continuity run start --case ${listed.caseId} --procedure <id@version>`,
@@ -891,18 +950,33 @@ function caseNextCommand(listed: ListedCase, runs: readonly StudioRun[]): Studio
       printed_only_note: RUN_START_PRINTED_ONLY_NOTE,
     };
   }
+  const ref = `${latest.procedure.id}@${latest.procedure.version}`;
+  const publishes = procedurePublishes.get(ref);
+  const offered = publishes === false;
   return {
     what:
       latest.verification === 'passed'
         ? 'This Case is accepted, its latest Run verified, and it is still open.'
         : 'This Case is accepted and its latest Run did not verify it.',
-    command: `continuity run start --case ${listed.caseId} --procedure ${latest.procedure.id}@${latest.procedure.version}`,
+    command: `continuity run start --case ${listed.caseId} --procedure ${ref}`,
     complete: true,
     note:
       'A fresh attempt, bound to the Procedure the latest Run used. It runs under the Decision ' +
-      'already recorded for this Case; nothing here grants anything new.',
-    act: null,
-    printed_only_note: RUN_START_PRINTED_ONLY_NOTE,
+      `already recorded for this Case; nothing here grants anything new. ${
+        offered ? RUN_START_OFFERED_NOTE : ''
+      }`.trimEnd(),
+    // The seventh act (ADR-0057 D-C): offered exactly where the record
+    // proposes the complete line and the Procedure's plan performs no
+    // provider write; printed with its reason everywhere else.
+    act: offered ? 'run-start' : null,
+    printed_only_note: offered
+      ? null
+      : publishes === true
+        ? RUN_START_PUBLISHES_NOTE
+        : RUN_START_PRINTED_ONLY_NOTE,
+    ...(offered
+      ? { run_start: { case_id: listed.caseId, procedure_ref: ref, resume_run_id: null } }
+      : {}),
   };
 }
 
@@ -912,6 +986,7 @@ function composeRun(
   caseTitles: ReadonlyMap<string, string>,
   publishConfirmedRunIds: ReadonlySet<string>,
   resumable: ResumeReadiness,
+  procedurePublishes: ReadonlyMap<string, boolean>,
 ): StudioRun {
   const decision = explanation.decision;
   const revision = explanation.sourceRevision;
@@ -975,7 +1050,7 @@ function composeRun(
       truncated_record_count: explanation.diagnostics.truncatedRecordCount,
       verbosity_changes_truth: false,
     },
-    next_command: runNextCommand(listed, explanation.procedure, resumable),
+    next_command: runNextCommand(listed, explanation.procedure, resumable, procedurePublishes),
   };
 }
 
@@ -1002,8 +1077,17 @@ function runNextCommand(
   listed: ListedRun,
   procedure: DecodedRunExplanation['procedure'],
   resumable: ResumeReadiness,
+  procedurePublishes: ReadonlyMap<string, boolean>,
 ): StudioNextCommand | null {
-  const freshAttempt = `continuity run start --case ${listed.caseId} --procedure ${procedure.id}@${procedure.version}`;
+  const ref = `${procedure.id}@${procedure.version}`;
+  const freshAttempt = `continuity run start --case ${listed.caseId} --procedure ${ref}`;
+  const publishes = procedurePublishes.get(ref);
+  // The seventh act's bound, on the Run panel's lines (ADR-0057 D-C): offered
+  // exactly where the plan performs no provider write, printed with its
+  // reason everywhere else — a continuation of a publishing Run publishes,
+  // so the publication-unsettled one stays terminal.
+  const offerable = publishes === false;
+  const printedOnly = publishes === true ? RUN_START_PUBLISHES_NOTE : RUN_START_PRINTED_ONLY_NOTE;
   if (!resumable.can) {
     if (listed.execution !== 'interrupted') return null;
     // Never silence, and never a disabled control: the line is the fresh
@@ -1017,9 +1101,12 @@ function runNextCommand(
       note:
         'A new attempt of the same Case, bound to the same Procedure version this Run recorded. ' +
         'The interrupted Run stays in the ledger exactly as it is, and a fresh attempt redoes ' +
-        'every step it recorded.',
-      act: null,
-      printed_only_note: RUN_START_PRINTED_ONLY_NOTE,
+        `every step it recorded. ${offerable ? RUN_START_OFFERED_NOTE : ''}`.trimEnd(),
+      act: offerable ? 'run-start' : null,
+      printed_only_note: offerable ? null : printedOnly,
+      ...(offerable
+        ? { run_start: { case_id: listed.caseId, procedure_ref: ref, resume_run_id: null } }
+        : {}),
     };
   }
   const answers =
@@ -1045,9 +1132,12 @@ function runNextCommand(
       'command is re-run and every Check is re-evaluated, so no verification is carried across. ' +
       'The Case and the Procedure version come from this Run’s own record, and it runs under the ' +
       'Case’s latest Decision. A fresh attempt is still available, and redoes everything:\n' +
-      `  ${freshAttempt}`,
-    act: null,
-    printed_only_note: RUN_START_PRINTED_ONLY_NOTE,
+      `  ${freshAttempt}${offerable ? `\n${RUN_START_OFFERED_NOTE}` : ''}`,
+    act: offerable ? 'run-start' : null,
+    printed_only_note: offerable ? null : printedOnly,
+    ...(offerable
+      ? { run_start: { case_id: null, procedure_ref: null, resume_run_id: listed.runId } }
+      : {}),
   };
 }
 
@@ -1256,7 +1346,10 @@ export async function deriveProfileRescan(
   session: ReadSession,
   scanner: ApplicationPorts['scanner'],
 ): Promise<StudioProfileRescanInput | null> {
-  const preview = await rescanPreview(scanner, session.profile);
+  const preview = await rescanPreview(
+    { scanner, definitions: session.ports.definitions },
+    session.profile,
+  );
   if (preview.proposal === null || preview.diff === null || !preview.diff.changed) return null;
   return {
     proposal: preview.proposal,
@@ -1328,6 +1421,19 @@ export async function buildStudioSnapshot(
     );
   }
 
+  // Whether each Run's Procedure declares a publish step, from the definition
+  // as it loads now (ADR-0057 D-C): what decides which run-start lines are
+  // offered. An unloadable definition contributes no entry, and its lines
+  // stay printed.
+  const procedurePublishes = new Map<string, boolean>();
+  for (const [ref, definition] of definitions) {
+    if (definition === null) continue;
+    procedurePublishes.set(
+      ref,
+      definition.steps.some((step) => step.executor === 'publish'),
+    );
+  }
+
   // The committed artefacts, read behind the artifacts port; and the pending
   // Profile proposal, by the same deterministic rescan the CLI previews —
   // against the Profile this session already resolved, so the snapshot's
@@ -1356,6 +1462,7 @@ export async function buildStudioSnapshot(
     inspectedCases,
     explainedRuns,
     resumeReadiness: readiness,
+    procedurePublishes,
     committedProcedures,
     committedBriefs,
     committedCaseProposals,
@@ -1450,5 +1557,117 @@ export async function readStudioCaseAct(ports: QueryPorts, caseId: string): Prom
     if (!listed) return { outcome: 'unknown-case' };
     const act = caseAct(listed);
     return act === null ? { outcome: 'no-act' } : { outcome: 'proposes', act };
+  });
+}
+
+/**
+ * What the run-start endpoint asks the record before it acts (ADR-0057 D-C
+ * clause 3): is the exact requested line still one the record proposes?
+ *
+ * `proposes` or a refusal with the product's own sentence — the same facts the
+ * page's own lines are derived from, read freshly. **It is a reading, and a
+ * reading is never authority**: `startRunCommand` re-derives everything under
+ * the lock exactly as it always has, and the no-publication bound fires there
+ * too, by capability, before any lock. What this buys is a refusal that names
+ * what moved — a Case that completed, a latest Run whose Procedure moved, a
+ * continuation the command no longer allows — before anything is started.
+ */
+export type StudioRunStartRequest =
+  | { readonly kind: 'fresh'; readonly caseId: string; readonly procedureRef: string }
+  | { readonly kind: 'continuation'; readonly resumeRunId: string };
+
+export type StudioRunStartAct =
+  { readonly outcome: 'proposes' } | { readonly outcome: 'refuses'; readonly message: string };
+
+const RUN_START_ONLY_PROPOSED =
+  'This surface can only start a Run the record itself proposes, so nothing was started and ' +
+  'nothing was recorded.';
+
+export async function readStudioRunStart(
+  ports: QueryPorts,
+  request: StudioRunStartRequest,
+): Promise<StudioRunStartAct> {
+  return withReadSession(ports, async (session): Promise<StudioRunStartAct> => {
+    const refuse = (why: string): StudioRunStartAct => ({
+      outcome: 'refuses',
+      message: `${why} ${RUN_START_ONLY_PROPOSED}`,
+    });
+    const publishesNow = async (id: string, version: string): Promise<boolean | null> => {
+      try {
+        const resolved = await session.ports.definitions.loadProcedure(id, version);
+        return resolved.definition.steps.some((step) => step.executor === 'publish');
+      } catch {
+        return null;
+      }
+    };
+
+    if (request.kind === 'fresh') {
+      const caseState = session.state.cases.get(request.caseId);
+      if (!caseState) return refuse(`There is no Case ${request.caseId} in this record.`);
+      if (caseState.acceptance !== 'accepted') {
+        return refuse(
+          `Case ${request.caseId} is awaiting its acceptance, so what the record proposes for ` +
+            'it is the acceptance, not a Run.',
+        );
+      }
+      if (caseState.lifecycle !== 'open') {
+        return refuse(`Case ${request.caseId} is completed, so no further Run is proposed for it.`);
+      }
+      const latestRunId = caseState.runIds.at(-1);
+      const latest = latestRunId === undefined ? undefined : session.state.runs.get(latestRunId);
+      if (!latest) {
+        return refuse(
+          `No Run of Case ${request.caseId} has chosen a Procedure yet, so the record proposes ` +
+            'only a template: a first Run names its Procedure, and naming it is yours, at a ' +
+            'terminal.',
+        );
+      }
+      const proposedRef = `${latest.record.procedureId}@${latest.record.procedureVersion}`;
+      if (proposedRef !== request.procedureRef) {
+        return refuse(
+          `The latest Run of Case ${request.caseId} used ${proposedRef}, and this page proposed ` +
+            `${request.procedureRef}. Re-open the page and read the record as it is now.`,
+        );
+      }
+      const publishes = await publishesNow(
+        latest.record.procedureId,
+        latest.record.procedureVersion,
+      );
+      if (publishes === null) {
+        return refuse(`${proposedRef} does not load here, so nothing can be bound to it.`);
+      }
+      if (publishes) {
+        return { outcome: 'refuses', message: runFromPageRefusal(proposedRef) };
+      }
+      return { outcome: 'proposes' };
+    }
+
+    const run = session.state.runs.get(request.resumeRunId);
+    if (!run) return refuse(`There is no Run ${request.resumeRunId} in this record.`);
+    const ref = `${run.record.procedureId}@${run.record.procedureVersion}`;
+    const publishes = await publishesNow(run.record.procedureId, run.record.procedureVersion);
+    if (publishes === true) {
+      // A continuation of a publishing Run publishes — the
+      // publication-unsettled case included — so it stays terminal under the
+      // same bound, with the same reason (ADR-0057 D-C).
+      return { outcome: 'refuses', message: runFromPageRefusal(ref) };
+    }
+    const readiness = resumeReadiness({
+      run,
+      owner: session.state.cases.get(run.record.caseId),
+      procedure:
+        publishes === null
+          ? null
+          : (
+              await session.ports.definitions.loadProcedure(
+                run.record.procedureId,
+                run.record.procedureVersion,
+              )
+            ).definition,
+    });
+    if (!readiness.can) {
+      return refuse(`Run ${request.resumeRunId} cannot be continued. ${readiness.why}`);
+    }
+    return { outcome: 'proposes' };
   });
 }

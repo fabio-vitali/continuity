@@ -54,16 +54,33 @@ const STDIO_SETTLE_MS = 1000;
  */
 const TERMINATES_PROCESS_GROUP = process.platform !== 'win32';
 
-function allowlistedEnv(
+/**
+ * The child's whole environment: the reviewed allowlist, read from the ambient
+ * environment by name, plus whatever this invocation **supplies**.
+ *
+ * The two are different in kind and the code keeps them apart. The allowlist
+ * says which of the operator's own variables are handed over, and Continuity
+ * never reads or records a value. The supplied set is Continuity's own — today
+ * a worker's declared model tier and effort (ADR-0058 D-C) — and the scanner
+ * refuses an allowlist that names one of them, so the ambient environment can
+ * never masquerade as a reviewed declaration and this merge cannot be a
+ * collision.
+ *
+ * Neither reaches `argv`. Composing a command line from a supplied value would
+ * mean learning one vendor's flag spelling, and the mapping stays the
+ * consumer's own script forever.
+ */
+function childEnv(
   spec: CommandSpec,
   source: Readonly<Record<string, string | undefined>>,
+  supplied: Readonly<Record<string, string>> | undefined,
 ): Record<string, string> {
   const env: Record<string, string> = {};
   for (const name of spec.envAllowlist) {
     const value = source[name];
     if (value !== undefined) env[name] = value;
   }
-  return env;
+  return { ...env, ...supplied };
 }
 
 /** Accumulate a stream up to a hard cap, then keep draining without keeping more. */
@@ -129,7 +146,7 @@ export class ChildProcessCommandRunner implements CommandRunnerPort {
     return new Promise<CommandOutcome>((resolve, reject) => {
       const child = spawn(command, args, {
         cwd: options.cwd ?? this.#cwd,
-        env: allowlistedEnv(spec, this.#env),
+        env: childEnv(spec, this.#env, options.supplied),
         shell: false,
         // A worker is given its Brief on stdin and nothing else; a command
         // step is given nothing at all, exactly as before.

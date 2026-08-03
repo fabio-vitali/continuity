@@ -1,5 +1,6 @@
 import type {
   Case,
+  CommandSpec,
   Decision,
   DomainEvent,
   PendingEvent,
@@ -45,6 +46,7 @@ import { publishGrantSentence, readPublishGrant } from './publication.js';
 import {
   AGENT_PROCEDURE,
   BoundsHonouringScanner,
+  CountingDefinitions,
   CASE_DECISION,
   CONTEXT,
   countingIds,
@@ -1716,6 +1718,78 @@ describe('the delegation executor: work Continuity did not specify, judged by Ch
       ...(diffOut === undefined ? {} : { diffOut }),
     });
 
+  /**
+   * **The supply, at the arm that performs it** (ADR-0058 D-C, D-F).
+   *
+   * `delegated-workspace.test.ts` proves the value arrives at a real process
+   * and that no argv moves; this proves the arm decides to supply it, decides
+   * from the binding the Run is about to execute, and records what it asked
+   * for. The Brief's own rule is asserted beside it, unchanged: it travels on
+   * stdin and the environment carries only the declaration.
+   */
+  const DECLARING_WORKER: CommandSpec = {
+    ...WORKER_COMMAND,
+    workerModel: {
+      selection: { catalogId: 'anthropic.claude-haiku-4-5', effort: 'low' },
+      justification: 'The cheapest tier that has finished this Brief unaided.',
+    },
+  };
+
+  const declaringProject = (overrides: TestPortsOverrides = {}) =>
+    delegatingProject({
+      scanner: new StubScanner({
+        ...PROPOSAL,
+        commands: { ...PROPOSAL.commands, worker: DECLARING_WORKER },
+      }),
+      ...overrides,
+    });
+
+  it('supplies the reviewed tier to the worker, and records what it asked for', async () => {
+    const commands = new StubCommandRunner();
+    const ports = await declaringProject({ commands });
+    const { case: opened } = await walkToAcceptedCase(ports);
+
+    const result = await startDelegatedRun(ports, opened.caseId);
+    expect(result.execution).toBe('succeeded');
+
+    // What the worker's invocation was given: the two named variables, and the
+    // Brief still on stdin.
+    const invocation = commands.invocations.find((call) => call.options.stdin !== undefined);
+    expect(invocation?.options.supplied).toEqual({
+      CONTINUITY_WORKER_MODEL: 'claude-haiku-4-5',
+      CONTINUITY_WORKER_EFFORT: 'low',
+    });
+    expect(invocation?.options.stdin).toContain('stand-in');
+
+    // What the record says: the tier a human accepted, the effort, and the
+    // concrete id the runner supplied — recorded rather than re-derived, so a
+    // reader never depends on which catalog a later build ships.
+    const delegation = result.steps.find((step) => step.executor === 'delegation');
+    expect(delegation?.delegationResult?.workerModel).toEqual({
+      catalogId: 'anthropic.claude-haiku-4-5',
+      effort: 'low',
+      wireModelId: 'claude-haiku-4-5',
+    });
+    // And nothing says what ran. The reason a person wrote for the binding
+    // stays in the Profile, and no execution is recorded for a step that
+    // executed no model.
+    expect(JSON.stringify(delegation)).not.toContain('cheapest tier');
+    expect(delegation?.execution).toBeUndefined();
+  });
+
+  it('supplies nothing, and records nothing, when the binding declares nothing', async () => {
+    const commands = new StubCommandRunner();
+    const ports = await delegatingProject({ commands });
+    const { case: opened } = await walkToAcceptedCase(ports);
+
+    const result = await startDelegatedRun(ports, opened.caseId);
+
+    const invocation = commands.invocations.find((call) => call.options.stdin !== undefined);
+    expect(invocation?.options.supplied).toBeUndefined();
+    const delegation = result.steps.find((step) => step.executor === 'delegation');
+    expect(delegation?.delegationResult?.workerModel).toBeUndefined();
+  });
+
   it('runs the worker in a clone, observes the diff itself, and lets the Checks decide', async () => {
     const commands = new StubCommandRunner();
     const workspace = new StubWorkspace({
@@ -1874,7 +1948,7 @@ describe('the delegation executor: work Continuity did not specify, judged by Ch
 });
 
 describe('a worker binding is reviewed as a worker, and refuses to be anything else', () => {
-  const profileWith = (commands: Record<string, unknown>) => ({
+  const profileWith = (commands: Readonly<Record<string, CommandSpec>>) => ({
     ...PROPOSAL.commands,
     ...commands,
   });
@@ -1923,6 +1997,219 @@ describe('a worker binding is reviewed as a worker, and refuses to be anything e
         'so the Run cannot start',
       ),
     ).not.toThrow();
+  });
+
+  /**
+   * The fourth refusal (ADR-0058 D-D). With the third — one name is a worker or
+   * a command, never both — it makes the declaration **total**: a binding that
+   * declares a model can only ever be a worker. That is what lets the supply
+   * rule stay one sentence, and it is why a `command` step never supplies
+   * anything: there is no such step to supply to.
+   */
+  const DECLARING_WORKER: CommandSpec = {
+    ...WORKER_COMMAND,
+    workerModel: {
+      selection: { catalogId: 'anthropic.claude-haiku-4-5', effort: 'low' },
+      justification: 'The cheapest tier the fixture needs.',
+    },
+  };
+
+  it('refuses a command_ref naming a binding that declares a worker model', () => {
+    const runsTheWorker = {
+      ...DELEGATION_PROCEDURE,
+      steps: DELEGATION_PROCEDURE.steps.filter((step) => step.executor !== 'delegation'),
+    };
+    expect(() =>
+      assertWorkerRefsBound(
+        runsTheWorker,
+        profileWith({ test: DECLARING_WORKER }),
+        'so it was not accepted',
+      ),
+    ).toThrow(/whose accepted binding declares a worker model/);
+    expect(() =>
+      assertWorkerRefsBound(
+        runsTheWorker,
+        profileWith({ test: DECLARING_WORKER }),
+        'so it was not accepted',
+      ),
+    ).toThrow(/Continuity supplies nothing to/);
+  });
+
+  it('accepts a declaring binding a Procedure delegates to, which is the whole point', () => {
+    expect(() =>
+      assertWorkerRefsBound(
+        DELEGATION_PROCEDURE,
+        profileWith({ worker: DECLARING_WORKER }),
+        'so the Run cannot start',
+      ),
+    ).not.toThrow();
+  });
+});
+
+/**
+ * **The worker declaration meets the catalog** (ADR-0058 D-B, D-D refusals 2, 3
+ * and 5).
+ *
+ * The scanner judges shape; these three need the Model Catalog, which the
+ * scanner does not have and does not acquire. They fire where the Profile is
+ * proposed and accepted, and again where a Run resolves its bindings — the same
+ * two-place pattern the `worker_ref` refusals use, and here it is three places
+ * because ADR-0026 D-D's rule holds too: `init` and `init --accept` see the
+ * identical proposal and refuse identically.
+ *
+ * The entry is read for its identity and its `wire_model_id`, and never for its
+ * channel. `recorded.no-model-invoked` and `external.agent-supplied` are refused
+ * **because they resolve to no concrete model**, not because of how they are
+ * answered — which is why the refusal is stated as the rule and a future entry
+ * inherits it.
+ */
+describe('a worker declaration is resolved against the shipped catalog', () => {
+  const declaring = (extra: Record<string, string> = {}) => ({
+    workerModelCatalogId: 'anthropic.claude-haiku-4-5',
+    workerModelEffort: 'low',
+    workerModelJustification: 'The cheapest tier the fixture needs.',
+    ...extra,
+  });
+
+  const proposeWith = async (extra: Record<string, string> = {}) => {
+    const ports = createTestPorts({ scanner: new BoundsHonouringScanner(['test']) });
+    const options = {
+      bindCommands: ['delegated-worker'],
+      commandBounds: { 'delegated-worker': declaring(extra) },
+    };
+    return { ports, options, proposal: await proposeProfile(ports, options) };
+  };
+
+  it('resolves a tier the catalog lists, at an effort it supports', async () => {
+    const { proposal } = await proposeWith();
+    expect(proposal.commands['delegated-worker']?.workerModel).toEqual({
+      selection: { catalogId: 'anthropic.claude-haiku-4-5', effort: 'low' },
+      justification: 'The cheapest tier the fixture needs.',
+    });
+  });
+
+  it('refuses a tier the catalog does not list, naming the ones it does', async () => {
+    await expect(proposeWith({ workerModelCatalogId: 'openai.some-model' })).rejects.toThrow(
+      /Model Catalog does not list/,
+    );
+    await expect(proposeWith({ workerModelCatalogId: 'openai.some-model' })).rejects.toThrow(
+      /anthropic\.claude-haiku-4-5/,
+    );
+  });
+
+  it('refuses an effort the entry does not support, naming the ones it does', async () => {
+    await expect(proposeWith({ workerModelEffort: 'max' })).rejects.toThrow(
+      /asks anthropic\.claude-haiku-4-5 for "max" effort/,
+    );
+    await expect(proposeWith({ workerModelEffort: 'max' })).rejects.toThrow(/Supported: low/);
+  });
+
+  it('refuses an entry that resolves to no concrete model, by the rule and not by the id', async () => {
+    for (const catalogId of ['recorded.no-model-invoked', 'external.agent-supplied']) {
+      await expect(proposeWith({ workerModelCatalogId: catalogId }), catalogId).rejects.toThrow(
+        /declares no.*concrete model/s,
+      );
+      await expect(proposeWith({ workerModelCatalogId: catalogId }), catalogId).rejects.toThrow(
+        /a delegated worker answers no/,
+      );
+    }
+  });
+
+  it('refuses the same thing at acceptance, because that is when it becomes authority', async () => {
+    const { ports } = await proposeWith();
+    // A proposal that resolved when it was made, offered to an acceptance whose
+    // catalog no longer lists it: the shape a later build produces, and the
+    // reason the refusal is in two places rather than one.
+    const drifted = {
+      ...PROPOSAL,
+      commands: {
+        ...PROPOSAL.commands,
+        'delegated-worker': {
+          ...WORKER_COMMAND,
+          workerModel: {
+            selection: { catalogId: 'anthropic.claude-opus', effort: 'high' as const },
+            justification: 'A tier a later catalog would ship.',
+          },
+        },
+      },
+    };
+    await expect(
+      acceptProfileProposal(ports, TEST_ENVELOPE, {
+        proposal: drifted,
+        reasonCode: 'reviewed-and-accepted',
+      }),
+    ).rejects.toThrow(/Model Catalog does not list/);
+    await expect(
+      acceptProfileProposal(ports, TEST_ENVELOPE, {
+        proposal: drifted,
+        reasonCode: 'reviewed-and-accepted',
+      }),
+    ).rejects.toThrow(/so nothing was accepted/);
+  });
+
+  /**
+   * **The correction slot** (development-loop.md §"Standing decisions" 5.2),
+   * taken on a gap this increment's own real act surfaced.
+   *
+   * ADR-0026 D-D made the acceptance summary name the bounds a review approved,
+   * "and only the ones the human reviewed this time" — so that a Decision
+   * records what was reviewed and not merely that bytes moved. The worker
+   * declaration is a reviewed bound and was not in that list, so a review that
+   * re-affirmed an already-accepted tier would have recorded a Decision saying
+   * nothing about it: no diff, because nothing moved, and no reviewed-bounds
+   * clause either. The diff clause covered the first declaration and hid the
+   * hole behind it.
+   *
+   * Its four bounds hold: the finding is about this increment's own subject, it
+   * moves no contract version, it opens with the fail-first proof below, and it
+   * is reported under its own heading.
+   */
+  it('names the reviewed worker model in the acceptance summary, even when nothing moved', async () => {
+    const reviewed = {
+      workerModelCatalogId: 'anthropic.claude-haiku-4-5',
+      workerModelEffort: 'low',
+      workerModelJustification: 'The cheapest tier the fixture needs.',
+    };
+    const ports = createTestPorts({ scanner: new BoundsHonouringScanner(['test']) });
+    const options = {
+      bindCommands: ['delegated-worker'],
+      commandBounds: { 'delegated-worker': reviewed },
+    };
+    const proposal = await proposeProfile(ports, options);
+    const first = await acceptProfileProposal(ports, TEST_ENVELOPE, {
+      proposal,
+      reasonCode: 'reviewed-and-accepted',
+      ...options,
+    });
+    expect(first.decision.summary).toContain(
+      'The reviewed bounds for "delegated-worker": worker model requested ' +
+        'anthropic.claude-haiku-4-5 at low effort',
+    );
+    expect(first.decision.summary).toContain('The cheapest tier the fixture needs.');
+
+    // A review that names only the timeout says only the timeout: the summary
+    // states what this review approved, not what it left alone.
+    const timeoutOnly = { 'delegated-worker': { timeoutMs: 900_000 } };
+    const rescanned = await previewProfile(ports, { commandBounds: timeoutOnly });
+    const again = await acceptProfileProposal(ports, TEST_ENVELOPE, {
+      proposal: rescanned.proposal ?? proposal,
+      reasonCode: 'reviewed-and-accepted',
+      commandBounds: timeoutOnly,
+    });
+    expect(again.decision.summary).toContain('timeout 900000 ms');
+    expect(again.decision.summary).not.toContain('worker model requested');
+  });
+
+  it('reads the catalog only when something declares a model', async () => {
+    const definitions = new CountingDefinitions();
+    const ports = createTestPorts({ definitions, scanner: new BoundsHonouringScanner(['test']) });
+    await proposeProfile(ports, { bindCommands: ['delegated-worker'] });
+    expect(definitions.catalogReads).toBe(0);
+    await proposeProfile(ports, {
+      bindCommands: ['delegated-worker'],
+      commandBounds: { 'delegated-worker': declaring() },
+    });
+    expect(definitions.catalogReads).toBe(1);
   });
 });
 
@@ -1988,6 +2275,78 @@ describe('the rescan carries reviewed bounds forward', () => {
       maxOutputBytes: 1_048_576,
       envAllowlist: ['PATH', 'HOME', 'LANG'],
     });
+  });
+
+  /**
+   * **The same trap, sprung on the new bound** (ADR-0058 D-E). ADR-0026 D-E
+   * fixed this for the other three, and a fourth bound that the carry does not
+   * know about fails exactly the same way: an unchanged rescan would propose
+   * reverting an accepted declaration to nothing, the self-hosting fact
+   * `rescan-proposes-no-change` would go red, and invariant 8 would be inverted
+   * — the scanner silently rewriting reviewed configuration.
+   */
+  const DECLARED = {
+    workerModelCatalogId: 'anthropic.claude-haiku-4-5',
+    workerModelEffort: 'low',
+    workerModelJustification: 'The cheapest tier that has finished this Brief unaided.',
+  };
+
+  async function projectWithDeclaredWorker() {
+    const scanner = new BoundsHonouringScanner(['test']);
+    const ports = createTestPorts({ scanner });
+    const reviewed = { ...REVIEWED, ...DECLARED };
+    const proposal = await proposeProfile(ports, {
+      bindCommands: ['delegated-worker'],
+      commandBounds: { 'delegated-worker': reviewed },
+    });
+    await acceptProfileProposal(ports, TEST_ENVELOPE, {
+      proposal,
+      reasonCode: 'reviewed-and-accepted',
+      bindCommands: ['delegated-worker'],
+      commandBounds: { 'delegated-worker': reviewed },
+    });
+    return { ports, scanner };
+  }
+
+  it('proposes no change on an unchanged rescan of a declared worker model', async () => {
+    const { ports } = await projectWithDeclaredWorker();
+
+    const preview = await previewProfile(ports);
+
+    expect(preview.diff?.commands).toEqual([]);
+    expect(preview.diff?.changed).toBe(false);
+    expect(preview.proposal?.commands['delegated-worker']?.workerModel).toEqual({
+      selection: { catalogId: 'anthropic.claude-haiku-4-5', effort: 'low' },
+      justification: 'The cheapest tier that has finished this Brief unaided.',
+    });
+  });
+
+  it('re-applies the accepted declaration to the rescan, in the three parts it is reviewed in', async () => {
+    const { ports, scanner } = await projectWithDeclaredWorker();
+    await previewProfile(ports);
+
+    expect(scanner.seen.at(-1)?.commandBounds?.['delegated-worker']).toEqual({
+      ...REVIEWED,
+      ...DECLARED,
+    });
+    // And nothing is invented for a binding that declared none.
+    expect(scanner.seen.at(-1)?.commandBounds?.['test']?.workerModelCatalogId).toBeUndefined();
+  });
+
+  it('lets one part of the declaration move while the other two stay accepted', async () => {
+    const { ports } = await projectWithDeclaredWorker();
+
+    // The property ADR-0026 D-E named for the other bounds, extended: a review
+    // that names a tier leaves the effort and the reason exactly as accepted.
+    // It is why the declaration is three flat bounds here and one nested object
+    // in the contract.
+    const preview = await previewProfile(ports, {
+      commandBounds: { 'delegated-worker': { workerModelEffort: 'low' } },
+    });
+    expect(preview.diff?.changed).toBe(false);
+    expect(preview.proposal?.commands['delegated-worker']?.workerModel?.justification).toBe(
+      'The cheapest tier that has finished this Brief unaided.',
+    );
   });
 
   it('lets an explicit flag override the carried-forward bound, and shows it moving', async () => {
@@ -2869,7 +3228,11 @@ describe('a resumed Run continues the one it names, and carries only a recorded 
     expect(validateRecord('run-explanation.schema.json', toRecord(explanation))).toEqual({
       valid: true,
     });
-    expect(explanation.schemaVersion).toBe('0.6.0');
+    // The literal moved to 0.7.0 in increment 34, when the candidate identity
+    // entered the delegation details (ADR-0057 D-D), and to 0.8.0 in increment
+    // 35, when what a worker binding asked for did (ADR-0058 D-I); what this
+    // pins is unchanged.
+    expect(explanation.schemaVersion).toBe('0.8.0');
     expect(explanation.resumesRunId).toBe(priorRunId);
     const marked = explanation.steps.filter((step) => step.replayedFrom !== undefined);
     expect(marked).toHaveLength(1);
@@ -2904,7 +3267,11 @@ describe('the structured Run explanation', () => {
 
     const validation = validate(explanation);
     expect(validation, JSON.stringify(validation)).toMatchObject({ valid: true });
-    expect(explanation.schemaVersion).toBe('0.6.0');
+    // The literal moved to 0.7.0 in increment 34, when the candidate identity
+    // entered the delegation details (ADR-0057 D-D), and to 0.8.0 in increment
+    // 35, when what a worker binding asked for did (ADR-0058 D-I); what this
+    // pins is unchanged.
+    expect(explanation.schemaVersion).toBe('0.8.0');
     // No FeedbackGuard exists, so no report about one is emitted (ADR-0009).
     expect(explanation).not.toHaveProperty('feedbackSafety');
     expect(explanation.diagnostics).toMatchObject({

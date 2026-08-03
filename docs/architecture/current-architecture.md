@@ -64,7 +64,7 @@ becomes the first.
 | State and evidence              | `packages/storage` (the ledger, the profile store, evidence, diagnostics, the lock)                                     |
 
 **No local HTTP/OpenAPI surface and no MCP surface exist**; the fifth row is a
-CLI, a written page, and a loopback server with three exact routes. **No SQLite
+CLI, a written page, and a loopback server with nine exact routes. **No SQLite
 projection exists**; the sixth row's read model is replay. When the package
 layout changes, a row here changes with it — that is this document's standing
 maintenance obligation, so the mapping costs no new rule.
@@ -89,8 +89,8 @@ state. Nothing is written anywhere else.
 events that transition appended, behind a header line that carries the digest of
 the format-1 file it was converted from. The reader schema-validates before
 writing, enforces `seq` contiguity, truncates only a torn tail, and refuses
-interior corruption. On this repository: 647 transition lines, 880 events, `seq`
-1..880 contiguous, one digest-linked conversion seam — **a pair that is checked,
+interior corruption. On this repository: 757 transition lines, 1064 events, `seq`
+1..1064 contiguous, one digest-linked conversion seam — **a pair that is checked,
 not stated**: `tools/self-host/doc-claims.test.ts` replays the ledger and
 compares it against this sentence.
 
@@ -113,8 +113,14 @@ chain, and says so.
 
 ## 3. Process model
 
-Short-lived foreground commands. No daemon, no resident process, no detached
-execution, no queue, no scheduler.
+Short-lived foreground commands, and two foreground residents a person watches
+and stops: `continuity studio --serve`, and `continuity poll --every` — the
+same poll fired once per interval, each firing its own outcome under the same
+exit codes (ADR-0057 D-A). A Run started from the served page proceeds in the
+serving process — the first work that outlives the request that started it.
+No detached execution, no queue, no chooser, no unattended schedule of the
+product's own: scheduling `run start` stays the operator's crontab, and the
+human names the Case and the Procedure.
 
 **Two locks, the same mechanism in two instances.**
 
@@ -273,7 +279,9 @@ is how the publish arm observes what the provider already holds before it acts
 run git in the operator's own repository — `config --get remote.origin.url`,
 `symbolic-ref`, and one bounded ancestry question — and reach no provider at all.
 The enumeration is spelled out so the next reader can check it rather than count
-it.
+it. Since increment 36 the base-branch read is **asked at two moments** — once in
+the preflight, before anything is spent, and once one line before the pull
+request — which is one read asked twice rather than a fifth (ADR-0059 D-D).
 
 Credentials are read at the moment of use from `~/.config/continuity/`
 (`github-token` for reads, `github-publish-token` for writes) and never appear in
@@ -302,7 +310,7 @@ nothing, checks out nothing, and changes no record (ADR-0052 D-G).
 
 - **file mode** writes one self-contained page — read-only, no server;
 - **served mode** (`--serve`) is a foreground loopback server on a random port
-  with eight exact routes, a one-time in-memory bootstrap, a `HttpOnly;
+  with nine exact routes, a one-time in-memory bootstrap, a `HttpOnly;
 SameSite=Strict` session, exact `Origin`/`Host` and `Sec-Fetch-Site` checks, a
   CSRF field, a per-endpoint field allowlist, a hash-based CSP, and no CORS
   header.
@@ -327,19 +335,26 @@ committed Signal envelope under `.continuity/signals/` whose fingerprint the
 ledger has not captured, each carried whole so the target is on the screen
 when the choice is made.
 
-Served Studio performs **six acts** (ADR-0055 D-C, D-D; ADR-0056 D-B): the
-Decision that accepts a Case, a Procedure, a Brief, or a Profile, the opening
-of a Case from a committed proposal, and the recording of a committed Signal
-envelope — each through the same application command the CLI calls, each
-deliberately narrower. No endpoint has a parameter that could carry a publish
-grant, an actor, or domain content; the artefact's bytes come from the
-project's own tree behind ports, never from a request; the Profile is
-accepted **as proposed**, with the CLI's selections staying terminal work;
-Case opening records **no Decision**, because opening is authorship and the
-opened Case awaits its own acceptance like every other; and Signal recording
-records none either — capture is not judgment, and the Signal enters
-validated, deduplicated, and with no authority, through the same one ingress
-the CLI uses. Every act's authority is judged twice: locklessly before the
+Served Studio performs **seven acts** (ADR-0055 D-C, D-D; ADR-0056 D-B;
+ADR-0057 D-C): the Decision that accepts a Case, a Procedure, a Brief, or a
+Profile, the opening of a Case from a committed proposal, the recording of a
+committed Signal envelope, and the start of a Run whose complete line the
+record proposes and whose plan performs no provider write — each through the
+same application command the CLI calls, each deliberately narrower. No
+endpoint has a parameter that could carry a publish grant, an actor, or
+domain content; the artefact's bytes come from the project's own tree behind
+ports, never from a request; the Profile is accepted **as proposed**, with
+the CLI's selections staying terminal work; Case opening records **no
+Decision**, because opening is authorship and the opened Case awaits its own
+acceptance like every other; Signal recording records none either — capture
+is not judgment, and the Signal enters validated, deduplicated, and with no
+authority, through the same one ingress the CLI uses; and Run start records
+none — starting a Run records `run.started`, which is work under a Decision
+already recorded, its 303 lands when that event is durable, and the Run
+proceeds in the serving process. The served run capability has **no
+publication member**, and a plan that publishes is refused by name before
+any lock, in core, with the sentence composed beside every other publish
+sentence. Every act's authority is judged twice: locklessly before the
 lock is taken, from a fresh derivation of what the record proposes, and again
 **under the writer lock** from the writer's own replay — so an acceptance, an
 opening or a recording that arrived in between is refused rather than
@@ -379,15 +394,15 @@ still decode.
 
 | Contract             | Version                    |
 | -------------------- | -------------------------- |
-| Event envelope       | 0.11.0                     |
-| Run explanation      | 0.6.0                      |
+| Event envelope       | 0.12.0                     |
+| Run explanation      | 0.8.0                      |
 | Signal inspection    | 0.1.0                      |
 | Case inspection      | 0.1.0                      |
 | Procedure definition | 0.4.0                      |
 | Check definition     | 0.3.0                      |
-| Project Profile      | 0.1.0                      |
-| Profile proposal     | 0.1.0                      |
-| Profile diff         | 0.1.0                      |
+| Project Profile      | 0.2.0                      |
+| Profile proposal     | 0.2.0                      |
+| Profile diff         | 0.2.0                      |
 | Semantic convention  | `continuity.semconv/0.4.0` |
 
 `pnpm contracts:check` refuses drift between the schemas and the generated,

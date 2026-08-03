@@ -17,7 +17,8 @@
   ],
   "properties": {
     "schema_version": {
-      "const": "0.1.0"
+      "description": "What this schema ACCEPTS; `CURRENT_PROJECT_PROFILE_VERSION` states what this runtime WRITES — the same separation `event-envelope.schema.json` has always had. 0.2.0 is purely additive and is one optional object on a bound command: the model tier and effort a human reviewed for a binding used as a delegated worker (ADR-0058 D-A). It is an enum rather than a `const` because a Profile is DECODED BACK: every `profile.accepted` event carries the Profile it accepted (ADR-0024 D-F), so a shape that stopped accepting 0.1.0 would take the ledger with it. Nothing froze, no Profile was converted, and an accepted 0.1.0 file still loads at the digest its acceptance pinned.",
+      "enum": ["0.1.0", "0.2.0"]
     },
     "profile_id": {
       "$ref": "./common.schema.json#/$defs/entity_id"

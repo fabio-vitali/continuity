@@ -5,7 +5,8 @@
 // and the two share no comparison, no helper that decides anything, and no
 // oracle. They share observations and expectation values, which is what lets
 // them disagree — and a proof in the ladder demonstrates that they do.
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 import { AGENT_OBJECTIVE, createValidator, workspaceRoot } from '../harness/consumer-harness.mjs';
 
@@ -217,7 +218,9 @@ export function assertWalkScenario(scenario, observation, check) {
     validate('run-explanation.schema.json', explanation) === null,
     String(validate('run-explanation.schema.json', explanation)),
   );
-  check('the explanation is at schema_version 0.6.0', explanation.schema_version === '0.6.0');
+  // The literal moved to 0.7.0 in increment 34 (ADR-0057 D-D) and to 0.8.0 in
+  // increment 35 (ADR-0058 D-I); what this pins is unchanged.
+  check('the explanation is at schema_version 0.8.0', explanation.schema_version === '0.8.0');
   check(
     'the explanation omits feedback_safety, because no FeedbackGuard exists',
     !('feedback_safety' in explanation),
@@ -422,5 +425,138 @@ export function assertVerdictIndependence(scenario, observation, check, narrateS
     'corrupting the observed reason code fails the demo verdict and leaves the consumer verdict green',
     reasonVerdicts.demo > 0 && reasonVerdicts.consumer === 0,
     `demo ${reasonVerdicts.demo}, consumer ${reasonVerdicts.consumer}`,
+  );
+}
+
+/**
+ * The resident poll (ADR-0057 D-A): the ladder's own verdicts over what the
+ * engine observed of a foreground `poll --every` against a real loopback
+ * tracker — the exit when a person stops it, the per-firing outcome lines, and
+ * a ledger whose whole resident footprint is signal events: recorded once,
+ * deduplicated on every later firing.
+ */
+export function assertResidentPollScenario(scenario, observation, check) {
+  const expected = scenario.expected;
+  const resident = observation.steps.resident;
+
+  check(
+    'the resident poll exits 0 when the person stops it — stopping a schedule is not a failure',
+    resident.status === expected.exit,
+    `status ${resident.status}, signal ${resident.signal}\n${resident.stderr}`,
+  );
+  check(
+    'it fired at least the declared number of times before it was stopped',
+    resident.firingsObserved >= expected.firings,
+    resident.stdout,
+  );
+  check(
+    'each firing printed its own outcome line naming exit code 0 — the same exit contract, read off a line',
+    (resident.stdout.match(/ended with exit code 0/g) ?? []).length >= expected.firings,
+    resident.stdout,
+  );
+  check(
+    'the banner says nothing detaches and nothing is installed',
+    resident.stdout.includes('Nothing detaches, nothing is installed'),
+    resident.stdout,
+  );
+  check(
+    'each firing rendered the poll readout a single poll prints',
+    (resident.stdout.match(/Nothing was opened, accepted, or authorized/g) ?? []).length >=
+      expected.firings,
+    resident.stdout,
+  );
+  check(
+    'stopping says what a stopped schedule leaves behind: nothing scheduled anywhere',
+    resident.stdout.includes('Nothing is scheduled anywhere'),
+    resident.stdout,
+  );
+
+  // The ledger. The first firing recorded both asks as Signals; every later
+  // firing observed the same asks and appended one deduplication note per open
+  // ask (increment 30's finding, now driven rather than discovered) — and
+  // nothing else at all entered the record while the process was resident.
+  const delta = observation.steps.ledgerAfter
+    .slice(observation.steps.ledgerBefore.length)
+    .map((event) => event.type);
+  const expectedDelta = [
+    ...expected.firstFiringEvents,
+    ...Array.from(
+      { length: resident.firingsObserved - 1 },
+      () => expected.laterFiringEvents,
+    ).flat(),
+  ];
+  check(
+    'the whole resident footprint is signal events: recorded once, observed-again after',
+    JSON.stringify(delta) === JSON.stringify(expectedDelta),
+    delta.join(', '),
+  );
+
+  // Nothing was installed anywhere, by the process or by the scenario: the
+  // consumer's tree gained `.continuity/` paths and nothing else.
+  const touched = observation.steps.touched;
+  check(
+    'git status in the consumer lists only .continuity/ paths after the resident run',
+    touched.length > 0 && touched.every((path) => path.startsWith('.continuity')),
+    touched.join(', '),
+  );
+}
+
+/**
+ * The base a candidate is opened against (ADR-0059): the ladder's own verdicts
+ * over what the engine observed of a publishing Run whose base branch nobody
+ * put on the provider.
+ *
+ * What is being judged is a **refusal**, so almost everything worth asserting is
+ * an absence: no worker ran, no event was appended, and the provider was neither
+ * pushed to nor asked for a pull request. The one presence is the sentence, and
+ * what it may not say is judged as carefully as what it must.
+ */
+export function assertBaseBranchPreflightScenario(scenario, observation, check) {
+  const expected = scenario.expected;
+  const refused = observation.steps.refused;
+
+  check(
+    'a publishing Run whose base branch the provider does not hold refuses at exit 2',
+    refused.status === expected.exit,
+    `exit ${refused.status}: ${refused.stderr.trim().slice(0, 200)}`,
+  );
+  check(
+    'it says what it observed, why the base is not configurable, and what the person may do',
+    expected.refusalNeedles.every((needle) => refused.stderr.includes(needle)),
+    refused.stderr.trim(),
+  );
+  check(
+    'and it predicts nothing about what the provider would have answered',
+    expected.forbiddenNeedles.every((needle) => !refused.stderr.includes(needle)),
+    refused.stderr.trim(),
+  );
+
+  const delta = observation.steps.ledgerAfter.slice(observation.steps.ledgerBefore.length);
+  check(
+    'the ledger did not move across it: a refusal records nothing',
+    delta.length === 0,
+    delta.map((event) => event.type).join(', '),
+  );
+
+  // The provider is the judge of what reached it, exactly as it is everywhere
+  // else: no branch, no pull request, and no request of any kind but the read
+  // that refused.
+  const provider = observation.provider;
+  check(
+    'the provider holds nothing at all — no branch was pushed and no pull request opened',
+    provider.branches(scenario.setup.provider.container).length === 0 &&
+      provider.pulls().length === 0,
+    provider.branches(scenario.setup.provider.container).join(', '),
+  );
+  check(
+    'and no work was delegated: the level-1 fact the worker would have fixed is untouched',
+    readFileSync(join(observation.consumer, 'level-1', 'facts.mjs'), 'utf8').includes('facts: 3'),
+  );
+
+  const touched = observation.steps.touched;
+  check(
+    'the consumer’s tree holds nothing but .continuity/ after the refusal',
+    touched.every((path) => path.startsWith('.continuity')),
+    touched.join(', '),
   );
 }

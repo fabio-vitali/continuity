@@ -1402,7 +1402,7 @@ describe('the three planes stay separate', () => {
     // `canonical-schemas.test.ts` amends its own: what it pins is that a Run
     // writes the current version, and a move that did not mean to happen fails
     // here rather than passing quietly.
-    expect(ledgers[0]).toContain('"schema_version":"0.11.0"');
+    expect(ledgers[0]).toContain('"schema_version":"0.12.0"');
     expect(new Set(ledgers.map(withoutExecutionTiming)).size).toBe(1);
   }, 120000);
 
@@ -1788,12 +1788,14 @@ describe('the inference surface: brief, submit, and the Run that consumes it', (
 
     // Provenance display lives on `inspect case`, which reads the ledger and
     // carries its labels with it, and the explanation still says nothing about
-    // it. The version literal moved to 0.6.0 in `C11` for a reason that has
-    // nothing to do with an answer's provenance: every step carries its own
-    // typed facts (ADR-0050). What this pins is unchanged.
+    // it. The version literal moved to 0.6.0 in `C11`, to 0.7.0 in increment 34
+    // (the candidate identity on the delegation details, ADR-0057 D-D) and to
+    // 0.8.0 in increment 35 (what a worker binding asked for, ADR-0058 D-I) —
+    // none of the three has anything to do with an answer's provenance. What
+    // this pins is unchanged.
     await cli(['inspect', 'run', result.run.run_id]);
     const explanation = JSON.parse(stdout());
-    expect(explanation.schema_version).toBe('0.6.0');
+    expect(explanation.schema_version).toBe('0.8.0');
     expect(JSON.stringify(explanation.steps)).not.toContain('provenance');
     // And the wire form is `snake_case`, as every exchanged record is: one
     // conversion, at the CLI's own edge (ADR-0050 D-E).
@@ -2269,6 +2271,113 @@ describe('the front door refuses before it reads', () => {
     expect(stderr()).toContain('CONTINUITY_GITHUB_API_BASE');
     expect(stderr()).toContain('https://');
     expect(stderr()).toContain('Nothing was read');
+  });
+});
+
+/**
+ * The resident form (ADR-0057 D-A): `--every <seconds>` fires the same poll in
+ * the foreground once per interval, each firing printing its own outcome under
+ * the same exit contract, until the person stops the process. The loop's
+ * mechanics are proven here without a tracker — every firing below refuses
+ * before a request is built, which is exactly the honest case the loop must
+ * survive without a counter or an escalation. The path that reads a real
+ * loopback tracker across firings is the consumer chain's (scenario g).
+ */
+describe('poll --every: the resident process, foreground only', () => {
+  /** No credential in this process's environment, whatever the machine carries. */
+  const noCredential = {
+    env: { ...process.env, CONTINUITY_GITHUB_TOKEN: '', GITHUB_TOKEN: '' },
+  };
+
+  /**
+   * A resident run the test stops after `waits` intervals have been waited
+   * out. The interrupt resolves inside the wait, exactly where a person's
+   * Ctrl-C lands while the process sleeps.
+   */
+  function stopAfter(waits: number): Partial<CliDependencies> {
+    let release!: () => void;
+    const interrupted = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let waited = 0;
+    return {
+      awaitInterrupt: () => interrupted,
+      waitBetweenFirings: async (_ms: number, until: Promise<void>) => {
+        waited += 1;
+        if (waited >= waits) {
+          release();
+          await until;
+        }
+      },
+    };
+  }
+
+  it('names the flag in the help text, with the floor and the foreground promise', async () => {
+    await cli(['--help']);
+    expect(stdout()).toContain('--every <seconds>');
+    expect(stdout()).toContain('at least 5 seconds');
+    expect(stdout()).toContain('FOREGROUND');
+  });
+
+  it('refuses an interval that is not a whole number of seconds', async () => {
+    const code = await cli(['poll', 'octo/tiny-orders', '--every', 'soon'], noCredential);
+    expect(code).toBe(2);
+    expect(stderr()).toContain('--every');
+    expect(stderr()).toContain('whole number of seconds');
+  });
+
+  it('refuses an interval below the floor, naming it', async () => {
+    const code = await cli(['poll', 'octo/tiny-orders', '--every', '4'], noCredential);
+    expect(code).toBe(2);
+    expect(stderr()).toContain('at least 5');
+  });
+
+  it('refuses --format json beside it, because they are two different acts', async () => {
+    const code = await cli(
+      ['poll', 'octo/tiny-orders', '--every', '5', '--format', 'json'],
+      noCredential,
+    );
+    expect(code).toBe(2);
+    expect(stderr()).toContain('--format json');
+    expect(stderr()).toContain('--every');
+  });
+
+  it('fires per interval, prints each outcome, survives a failing firing, and exits 0 when stopped', async () => {
+    await cli(['init', '--accept', '--reason', 'reviewed-and-accepted']);
+    const code = await cli(['poll', 'octo/tiny-orders', '--every', '5'], {
+      ...noCredential,
+      ...stopAfter(2),
+    });
+    expect(code).toBe(0);
+    // Two firings, each refusing exactly as a single poll would. The loop does
+    // not stop on a failing firing, and there is no counter and no escalation:
+    // the next fires on schedule.
+    expect((stderr().match(/CONTINUITY_GITHUB_TOKEN/g) ?? []).length).toBeGreaterThanOrEqual(2);
+    // Each firing's closing line names the code the same poll would have
+    // exited with alone — the same exit contract, read off a line instead.
+    expect(stdout()).toContain('firing 1 ended with exit code 2');
+    expect(stdout()).toContain('firing 2 ended with exit code 2');
+    // Stopping is the person's, and the closing line says what a stopped
+    // schedule leaves behind: nothing.
+    expect(stdout()).toContain('Stopped after 2 firings');
+    expect(stdout()).toContain('Nothing is scheduled anywhere');
+    // The failing firings recorded nothing.
+    const ledger = await readFile(join(root, '.continuity', 'ledger', 'events.jsonl'), 'utf8');
+    expect(ledgerEvents(ledger).some((event) => String(event.type).startsWith('signal'))).toBe(
+      false,
+    );
+  });
+
+  it('the banner states the interval and that nothing detaches or is installed', async () => {
+    await cli(['init', '--accept', '--reason', 'reviewed-and-accepted']);
+    const code = await cli(['poll', 'octo/tiny-orders', '--every', '300'], {
+      ...noCredential,
+      ...stopAfter(1),
+    });
+    expect(code).toBe(0);
+    expect(stdout()).toContain('every 300 s');
+    expect(stdout()).toContain('Nothing detaches, nothing is installed');
+    expect(stdout()).toContain('Stopped after 1 firing.');
   });
 });
 

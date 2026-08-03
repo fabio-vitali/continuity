@@ -1,0 +1,46 @@
+{
+  "title": "The Studio Signals view holds answered asks back, and says how many",
+  "intended_outcome": "The Signals view derives two groups instead of one: the Signals still asking, and the Signals a Case was opened from. The answered ones go inside a disclosure whose own label carries the count, so the page says what it is holding back and offers the whole record — the same shape the Cases and Runs views already have, on the one view the first pass did not reach.\n\nAnswered is read off the record and never guessed. A Signal carries no field saying it was answered; what says so is a Case naming it in signal_ids, which is a fact a person recorded when they opened that Case. So the view is handed the Cases and derives the group from them, and no rendering invents a state the record does not hold.\n\nThe change is delegated to this repository's own declared worker, which runs on the model tier its binding declares. What the record will say about that is what was asked for, and nothing anywhere will say what the agent ran on.",
+  "completion_conditions": [
+    {
+      "condition_id": "answered-signals-held-back",
+      "statement": "The declared assertion \"a source-level reading: the Signals view holds answered Signals back, says how many, and offers them whole\" passes. It reads apps/studio/src/views/SignalsView.tsx for two named filtered groups and a disclosure label carrying the answered count, and is red at the revision this Case opened against.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "a source-level reading: the Signals view holds answered Signals back, says how many, and offers them whole"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "answered-comes-from-the-record",
+      "statement": "The declared assertion \"a source-level reading: the Signals view derives \\\"answered\\\" from the Cases the record holds\" passes. It reads that the view names cases and signal_ids and that App.tsx hands it the Cases, so the group is derived from a fact a person recorded rather than from a guess a rendering composed. It is red at the revision this Case opened against.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "a source-level reading: the Signals view derives \"answered\" from the Cases the record holds"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "declared-scope",
+      "statement": "The delegated change landed under apps/studio/src/ and nowhere else — in particular not in the declared suite that judges it, which the worker may read and may not change. The Check reads where the change landed and never whether the ask was answered.",
+      "checks": [
+        {
+          "check_id": "official.change-matches-declared-scope",
+          "version": "1.0.0",
+          "params": {
+            "must_change": ["apps/studio/src/"],
+            "may_change": []
+          }
+        }
+      ]
+    }
+  ]
+}

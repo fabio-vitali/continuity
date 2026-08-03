@@ -257,6 +257,38 @@ design-level change.
    four-act snapshot, whose assertions "no control exists until the choice
    is made" are true of acts that carry a choice and would be false of one
    that carries none.
+5. **The completion Case was opened and accepted from the page with the
+   delegated one**, not after the landing as D-I's ordering implies, and the
+   reason is a coupling nobody had noticed. Committing a publishing Procedure
+   makes the self-hosting fact "every committed project Procedure is valid,
+   **non-mutating**, and still matches its acceptance" false **by its own
+   name**, so the name has to change; and `doc-claims.test.ts` requires every
+   `test_name` the **latest committed increment Case** declares to be an
+   assertion the lane publishes, while `increment-facts.test.ts` requires every
+   committed Case proposal to match a Case the ledger opened. Those three hold
+   together only if the rename, the increment-33 Case file and the ledger's
+   `case.opened` for it all land in one commit. Nothing about the Case moved —
+   its conditions and its outcome are what they would have been — and its Run
+   still ran last.
+6. **The delegating Procedure's command step names `consumer-suite:tap`**, not
+   the role-named `test` binding, which stays the vitest slice the completion
+   Procedure runs. D-C's reasoning requires it: a delegated Run's command runs
+   in a clone with nothing installed.
+7. **`carryAcceptedBounds` is exported from `@continuity/core`** and applied by
+   the self-hosting rescan fact. That fact derived the accepted _selections_ and
+   not the accepted _bounds_, so the first binding reviewed at anything but the
+   defaults — the worker's 1,800,000 ms timeout and its `USER` entry — made it
+   report a diff the real rescan does not propose. Observed failing first, on
+   this repository, naming the timeout and the environment. One derivation,
+   applied by the command and by the fact that speaks for it (ADR-0041 D-D).
+8. **The correction slot was used once** (`development-loop.md` §"Standing
+   decisions" 5.2). The committed-ledger-history fact spawned one `git show`
+   per committed revision; at 47 revisions, with the rest of `test:tap` beside
+   it, `spawnSync` returned `status: null` — a child that never ran — in **two
+   runs out of six**. It reads every revision through one `git cat-file
+--batch` child now, slicing by the byte length the batch header states. Six
+   of six green afterwards; 1,100 ms → 160 ms. It asserts exactly what it
+   asserted and its falsifiability tests are untouched.
 
 ## D-K. What this increment does not prove, said every time
 
@@ -268,3 +300,121 @@ unobserved. The honest limit after this increment: **a person who will not
 operate a CLI can record a committed ask, accept every artefact, open every
 Case, and accept every unpublishing Case from the page — and still cannot
 start the work, grant a publish, or select a binding.**
+
+## D-L. What the landing actually did, recorded here because D-D predicted only half of it
+
+Run `run-1420329cba38`, attempt 1, from local `main` fast-forwarded to
+`0f0cff4485`. The worker ran 8 min 22 s on the subscription route the
+development loop prefers, exited 0 — an observation that decided nothing — and
+Continuity observed the change itself: 4 files, +439 −369, all under
+`apps/studio/src/`. The declared consumer suite ran in that clone in 274 ms with
+nothing installed, and its three source-level readings went from red to `ok`.
+The scope Check passed on the runner's own list of four paths.
+
+**The publish step got half of what it authorised.** It pushed
+`refs/heads/continuity/candidate/run-1420329cba38` — `efea475e7d59`, read back
+from the provider — and then: `THE PULL REQUEST WAS NOT OPENED (HTTP 403:
+Resource not accessible by personal access token)`. The provider's own response
+header names what is missing: `x-accepted-github-permissions:
+pull_requests=write`.
+
+**The two credentials stayed apart, and that is why only half the effect
+landed.** `github-publication.ts` states the design as a fact about the code:
+the push carries **no Continuity credential at all** — git authenticates the way
+the operator already pushes, and `git.ts` strips every credential Continuity
+reads from the git child's environment — while the pull request reads
+`CONTINUITY_GITHUB_PUBLISH_TOKEN` and nothing else. So the push succeeded on the
+operator's own git credential, and the pull request failed on the reviewed
+publish token, which is scoped to a repository list that does not include this
+one. The token's **permissions** were never the problem: it holds Pull requests:
+read and write. Its **repository access** does. Measured after the fact, by the
+one probe that discriminates on a public repository — an empty-body `POST
+/pulls`, which creates nothing under any outcome: `403` on
+`fabio-vitali/continuity`, `422` on the repository the token does list. The
+product's own refusal sentence had already said what such a token needs, and
+said it exactly: _"a fine-grained token scoped to that repository, with Pull
+requests: read and write, and nothing else. It never needs write access to
+contents."_
+
+Four things are worth recording about that, because none of them was designed
+for this increment and all four held:
+
+1. **The product refused to guess.** Nothing was retried, nothing was rolled
+   back, and it does not delete a branch it published. It recorded the
+   half-applied effect, said the Case is not complete, and printed the
+   continuation — `continuity run start --resume run-1420329cba38` — with the
+   sentence that the grant is not spent twice by finishing it. That is `C08`'s
+   reconciliation arm and `C09`'s candidate-ref inheritance, exercised for the
+   first time by something other than a test.
+2. **The base-branch observation held exactly as D-D said it would**, and it is
+   the one number this increment predicted and met: the provider reported
+   `4bdb739dc0ae` at `main`, that revision does not contain the candidate, and
+   **398 commits already in this repository travel with it — no Check judged any
+   of them.** Counting them is not verifying them.
+3. **The gap between "the token authenticates" and "the token may do this" is
+   not one a preflight can close from outside.** The read-only preflight this
+   increment ran — repository readable, pull-request list readable, `ls-remote`
+   authenticating — is satisfied by a credential that cannot open a pull
+   request, because on a public repository those reads need no permission at
+   all. Worse: `GET /repos/{owner}/{repo}` returns a `permissions` block, and on
+   a repository its owner administers that block reads `push: true` **whatever
+   the token's own grants are** — it describes the account's role, not the
+   credential's. This session read it as evidence and it was not. The honest
+   preflight is the act.
+4. **The two-credential design is what made the failure legible.** Because the
+   push and the pull request use different credentials by construction, the
+   403 named exactly one power on exactly one repository. Had one credential
+   carried both, the same misconfiguration would have failed the push instead —
+   earlier, with nothing published, and with no way to tell which permission
+   was missing.
+
+The candidate is adopted into the increment branch and the eight lanes judge it;
+the published tree is untouched and nothing was re-pushed.
+
+**The other half landed the same day.** The owner added this repository to the
+publish token's repository-access list — the permissions needed no change — and
+the probe that had returned `403` returned `422`. Run `run-993689d8a218`,
+**attempt 2**, continued `run-1420329cba38` and opened **pull request #1 against
+`main`**. Every clause the continuation design promised held, and this is the
+first time any of them held outside a test:
+
+- **the interrupted Run stayed exactly as it was**, and the continuation is its
+  own Run with its own record (ADR-0034);
+- **one step was replayed and six were run here.** The delegation was
+  **restored from the durable candidate artifact** its record names, so the
+  worker's eight minutes were not paid twice — and every command was re-run and
+  every Check re-evaluated, so no verification was carried across: what attempt
+  2 says the Checks said, it saw itself (ADR-0046, ADR-0048);
+- **the candidate ref was inherited, not minted.** Attempt 2 published to
+  `refs/heads/continuity/candidate/run-1420329cba38` — the **origin Run's**
+  identity — and the `ls-remote` preflight found the ref already there, so one
+  human grant produced one branch across an interruption rather than two
+  (ADR-0048, and the rule build-order step 8 stated before it was built);
+- **the grant was not spent twice**, and the readout says so in the same words
+  it used the first time.
+
+The base-branch observation is unchanged and unchangeable by anything the
+product does: the provider still reported `4bdb739dc0ae` at `main`, and **398
+commits travel with the candidate that no Check judged**. Curing that is the
+owner's own act, and merging this pull request is it.
+
+`case-333322a11bc4` is therefore complete on the record: every declared Check
+passed with Proof, the three source-level readings and the scope Check among
+them.
+
+**The owner merged it, and the product does not know.** Pull request #1 was
+merged on 2026-08-02 at 16:31 UTC as merge commit `120c175`, whose tree is
+byte-identical to the candidate's (`b80b1821…`), so `origin/main` now contains
+`efea475` and the base branch is current for the first time since 2026-07-22.
+Measured, not predicted: the increment branch holds **11** commits `origin/main`
+does not, where it held 398 before the merge, and `origin/main` holds one the
+branch does not — the merge commit itself.
+
+**None of that is a fact this product holds.** No event was appended, no Check
+ran, no Case moved, and nothing observed the merge: it was learned by a human
+reading a provider, and it is written here in a decision record rather than in
+the ledger for exactly that reason. **Invariant 7 is still never demonstrated**,
+deferral entry 19's trigger is still unfired and still not owner-fireable, and
+the sentence D-J and D-K state stands unchanged and unqualified — the merge is
+unobserved. A later session that finds `origin/main` current must not read that
+as the product having noticed anything.

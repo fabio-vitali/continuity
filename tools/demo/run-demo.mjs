@@ -167,17 +167,17 @@ function wrap(text, indent) {
  * in `tools/harness/scenarios.mjs` and executed by the engine, and the story and
  * the verdicts below it are this ladder's own.
  */
-function playScenarioViaEngine(scenarioId, tarball) {
+async function playScenarioViaEngine(scenarioId, tarball) {
   const declared = engineScenario(scenarioId);
-  const observation = driveScenario(declared, { tarball, mode: 'narrate' });
+  const observation = await driveScenario(declared, { tarball, mode: 'narrate' });
   narrateWalkScenario(declared, observation, { say, expect, wrap });
   observation.dispose();
 }
 
 /** The engine driver for the multi-condition scenario (ADR-0040 D-E). */
-function playMultiConditionViaEngine(tarball) {
+async function playMultiConditionViaEngine(tarball) {
   const declared = engineScenario('f');
-  const observation = driveScenario(declared, { tarball, mode: 'narrate' });
+  const observation = await driveScenario(declared, { tarball, mode: 'narrate' });
   narrateMultiConditionScenario(declared, observation, { say, expect, wrap });
   observation.dispose();
 }
@@ -1709,6 +1709,16 @@ function playScenarioN(tarball) {
     DELEGATION_TAP_SCRIPT,
     '--bind-command',
     DELEGATION_WORKER_SCRIPT,
+    // The declaration a person reviews for a worker, and the point of this
+    // increment on the demo path: the tier and the effort a Run will supply,
+    // with the reason they chose them. The fixture worker below runs no model
+    // and ignores both, which is exactly what makes this honest to narrate.
+    '--worker-model',
+    `${DELEGATION_WORKER_SCRIPT}=anthropic.claude-haiku-4-5`,
+    '--worker-effort',
+    `${DELEGATION_WORKER_SCRIPT}=low`,
+    '--worker-model-justification',
+    `${DELEGATION_WORKER_SCRIPT}=The cheapest tier the catalog lists, for a Brief that names one file.`,
     '--format',
     'json',
   ]);
@@ -1799,17 +1809,32 @@ function playScenarioN(tarball) {
   say();
   say('  A person accepted four things, and Continuity chose none of them:');
   say(
-    `    the profile binding the worker  — ${DELEGATION_WORKER_SCRIPT}, ${profile.commands?.[DELEGATION_WORKER_SCRIPT]?.timeout_ms} ms, ${profile.commands?.[DELEGATION_WORKER_SCRIPT]?.max_output_bytes} bytes`,
+    `    the profile binding the worker  — ${DELEGATION_WORKER_SCRIPT}, ${profile.commands?.[DELEGATION_WORKER_SCRIPT]?.timeout_ms} ms, ${profile.commands?.[DELEGATION_WORKER_SCRIPT]?.max_output_bytes} bytes,`,
+  );
+  say(
+    `                                       requested model ${profile.commands?.[DELEGATION_WORKER_SCRIPT]?.worker_model?.selection?.catalog_id} at ` +
+      `${profile.commands?.[DELEGATION_WORKER_SCRIPT]?.worker_model?.selection?.effort} effort`,
   );
   say(`    the Brief the worker is given   — ${brief.bytes} bytes, pinned at ${brief.digest}`);
   say(`    the Procedure that names both   — ${DELEGATION_PROCEDURE_REF}`);
   say(`    the Decision authorising the Run — Case ${caseId}`);
   say(
     wrap(
-      'Continuity never names a coding agent, a vendor, or a model for delegated work. The ' +
+      'Continuity **chooses** no coding agent, no vendor and no model for delegated work. The ' +
         'worker is a command the project declared and a person bound; the Brief is Markdown the ' +
         'project committed and a person read. Edit either afterwards and the next Run refuses, ' +
         'naming the drift.',
+      '    ',
+    ),
+  );
+  say();
+  say(
+    wrap(
+      'That clause used to end at "never names ... a model", and it stops there today because ' +
+        'the person who bound this command declared one. A model tier is a reviewed value on a ' +
+        'binding now: Continuity puts it in the worker\u2019s environment before the process ' +
+        'starts, composes no command line from it, and learns no vendor\u2019s flag spelling. ' +
+        'What it still never does is choose one.',
       '    ',
     ),
   );
@@ -1827,6 +1852,11 @@ function playScenarioN(tarball) {
   );
   say('    it never asked the worker what it had changed, and read nothing it printed;');
   say(
+    `    it put ${delegation?.worker_model?.wire_model_id} and ${delegation?.worker_model?.effort} effort in the worker's environment, ` +
+      'and the worker',
+  );
+  say('      ignored both, because it is a fixture that runs no model;');
+  say(
     `    the project's own declared suite then ran ${commandStep?.workspace === 'delegated-workspace' ? 'in that same clone' : 'somewhere else'}, ` +
       `and the three declared`,
   );
@@ -1842,6 +1872,19 @@ function playScenarioN(tarball) {
         'your own user, and nothing stopped it from going anywhere on this machine. Continuity ' +
         'does not claim otherwise: what it can do is notice, and it does, on every delegated ' +
         'run.',
+      '  ',
+    ),
+  );
+  say();
+  say(
+    wrap(
+      'That last line is the honest one, and it is why this scenario declares a model at all. ' +
+        `The record says ${delegation?.worker_model?.catalog_id} was **requested**; it does not say the worker ran on it, ` +
+        'because nothing can. Continuity started a process and the process calls its own model ' +
+        'on its own account, billed where that agent is billed. Your script decides whether to ' +
+        'read the variable, and a script that ignores it — like this one — is not something the ' +
+        'product can see. There is not even a report to disbelieve: nothing a delegated worker ' +
+        'prints is ever read back.',
       '  ',
     ),
   );
@@ -2666,10 +2709,13 @@ async function playScenarioR(tarball) {
       wrap(
         'Everything so far had a person at the keyboard, typing one command and waiting for it. ' +
           'This one is about what happens when nobody is waiting — and the first honest thing to ' +
-          'say is that Continuity still automates nothing. It has no scheduler, no background ' +
-          'process, and nothing in it that picks work to do. What changed is narrower and it is ' +
-          'the thing that was actually in the way: a run used to hold the whole project while it ' +
-          'ran, so anything else you asked for was turned away until it finished.',
+          'say is that Continuity still automates nothing: nothing in it picks work to do, no ' +
+          'process detaches, and nothing survives the terminal that shows it. (The one resident ' +
+          'form it ships — the intake poll fired on an interval, in the foreground, while you ' +
+          'watch — observes and proposes, which is the whole of what a schedule may do ' +
+          'unattended.) What changed is narrower and it is the thing that was actually in the ' +
+          'way: a run used to hold the whole project while it ran, so anything else you asked ' +
+          'for was turned away until it finished.',
         '  ',
       ),
     );
@@ -3439,11 +3485,15 @@ async function playScenarioT(tarball) {
     say();
     say(
       wrap(
-        'And the honest limit, said plainly and in the same breath: **somebody who will not use ' +
-          'a command line can now give Continuity the judgment it asks them for — and still ' +
-          'cannot start the work.** A run is begun at a terminal, and so is every acceptance of ' +
-          'a recipe, a brief or a profile. That is half of a door, and calling it a whole one ' +
-          'would be the kind of claim this product exists to refuse.',
+        'And the honest limit, as this scenario first told it: somebody who will not use a ' +
+          'command line could give Continuity the judgment it asks them for — and still could ' +
+          'not start the work. **That limit has since narrowed, act by act**: the acceptances, ' +
+          'Case opening, a committed ask, and — where the record proposes the complete line ' +
+          'and the plan reaches no provider — starting the work itself. What is still typed at ' +
+          'a terminal: a first run of a case, whose recipe a person names; any run that would ' +
+          'publish; every permission to reach outside this machine; and the selection of a ' +
+          'binding. Each edge that remains is named rather than smoothed, which is the kind of ' +
+          'claim this product exists to make.',
         '  ',
       ),
     );
@@ -3471,9 +3521,15 @@ async function playScenarioT(tarball) {
       decision.scope.length === 1 && decision.scope[0] === `case:${caseId}`,
     );
     expect(
-      'scenario T keeps a run a printed line rather than a control',
+      // Amended in increment 34 (ADR-0057 D-C): what stays printed is a
+      // FIRST run — the record proposes only a template, and naming the
+      // recipe is a person's — and the note says which run starts can be
+      // started from the page instead of "a Run is begun at a terminal".
+      'scenario T keeps a first run a printed line rather than a control',
       afterCase.next_command.act === null &&
-        afterCase.next_command.printed_only_note.includes('does not perform work'),
+        afterCase.next_command.printed_only_note.includes(
+          'only where the record proposes its complete line',
+        ),
     );
     expect('scenario T exits 0 when the person stops it', stopped.status === 0);
     expect(
@@ -4622,8 +4678,8 @@ async function playScenarioY(tarball) {
           'what happened. This one was not. The three commands below were started by a line in ' +
           'a scheduler, on a machine with nobody logged in front of it, and the first honest ' +
           'thing to say is the same one scenario R said: **Continuity automates nothing.** It ' +
-          'has no scheduler of its own, it did not write the line, it cannot read the line, and ' +
-          'it does not know a line exists.',
+          'did not write the line, it cannot read the line, and it does not know a line exists ' +
+          '— an unattended schedule is always the operator\u2019s own.',
         '  ',
       ),
     );
@@ -4794,10 +4850,10 @@ try {
 
   // Scenarios A–D and G are declared, not written: one row each in
   // `tools/harness/scenarios.mjs`, driven by the engine, told here.
-  for (const id of ['a', 'b', 'c', 'd']) playScenarioViaEngine(id, tarball);
+  for (const id of ['a', 'b', 'c', 'd']) await playScenarioViaEngine(id, tarball);
   playScenarioE(tarball);
   playScenarioF(tarball);
-  playMultiConditionViaEngine(tarball);
+  await playMultiConditionViaEngine(tarball);
   playScenarioH(tarball);
   playScenarioI(tarball);
   playScenarioJ(tarball);

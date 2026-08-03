@@ -50,44 +50,71 @@ operator actually asks:
 In **file mode** it records nothing: there is no button, no form, and no control
 of any kind.
 
-In **served mode** it has exactly one control, and it records exactly one thing:
-the **Decision that accepts a Case** the record already shows as awaiting one.
-That is the same act `continuity case accept <case-id> --reason <code>` performs,
-through the same application command, and the floor did not move — you still name
-the target and still name why. What changed is the input device:
+In **served mode** it performs seven acts, and only where the record itself
+already shows one of them awaiting a person: the **Decision that accepts a
+Case**, a **Procedure**, a **Brief** or a **Profile**; the **opening of a Case**
+from a committed proposal; the **recording of a committed Signal envelope** the
+ledger has not captured; and the **start of a Run** whose complete line the
+record proposes and whose plan performs no provider write. Each is the same act
+the matching CLI command performs, through the same application command, and the
+floor did not move — you still name the target and still name why. What changed
+is the input device:
 
 - the **target is shown, not typed**, and the page shows more of it than a
-  terminal does: the Case's id, its title, its intended outcome, and every
+  terminal does: for a Case, its id, its title, its intended outcome, and every
   completion condition with the Checks that decide it, all on the screen when you
-  choose;
+  choose; for an artefact, the bytes an acceptance would pin;
 - the **reason is chosen from four, with none selected in advance**, and the
   control does not exist at all until you have chosen one;
-- the **control names the act it records** — _"Record this Decision"_ — and never
-  the judgment it represents.
+- the **control names the act it records** — _"Record this Decision"_, or, for
+  the three acts that record no Decision, _"Open this Case"_, _"Record this
+  Signal"_ and _"Start this Run"_ — and never the judgment it represents;
+- **the page constructs no domain payload.** It echoes what a query derived and
+  sends only the act's identity; the server reads the bytes from the project's
+  own tree, re-derives the same fact from a freshly replayed ledger, and refuses
+  in the product's own words when the record no longer proposes the act.
 
-**What it may never do, on any surface, in any mode:** start a Run, grant a
-permission to publish, accept a Procedure, a Brief or a Profile, record a Signal,
-or reach a provider. Where the record shows one of those awaiting a person, the
-page prints the CLI line and says **why** it is a line rather than a control.
+Three of those record **no Decision**, and the difference is not a
+technicality: opening a Case is authorship, and the opened Case awaits its own
+acceptance like every other; recording a Signal is capture, and the Signal
+enters validated, deduplicated by fingerprint, and with no authority at all;
+and starting a Run — the seventh act, on its fired trigger (ADR-0057 D-C) —
+records `run.started`, which is work under a Decision already recorded. The
+control exists only where the record proposes the complete line and the plan
+performs no provider write; one click starts the Run in the process serving the
+page, the redirect lands when `run.started` is durable, and every later page
+load is a fresh snapshot — there are no live updates, and the person refreshes.
 
-**Continuing an interrupted Run is one of those, and it is worth being precise
-about why** (increment 26). Since ADR-0034 a Run whose process died can be
-continued — that mechanism is real, and the page will now print
-`continuity run start --resume <run-id>` where the record holds something a
-continuation can carry. That includes a Run whose Procedure delegates or
-publishes: the delegation is restored from the durable candidate artifact its
-record names, and the publication is reconciled under the origin Run's own
-identity (ADR-0048). It is still a **printed line and never a control**, and
-the reason is not that the semantics are missing: it is that **a continuation is
-a Run, and a Run is work rather than a Decision.** Where a Run cannot be
-continued — its record holds nothing a continuation could carry, or its
-delegation step names no candidate — the page prints the fresh-attempt line
-instead and says **why**. Never a disabled control, and never silence.
+**What it may never do, on any surface, in any mode:** grant a permission to
+publish, start or continue any Run whose plan would publish, name the Procedure
+of a first Run, select a binding, or reach a provider. Where the record shows
+one of those awaiting a person, the page prints the CLI line and says **why**
+it is a line rather than a control.
+
+**Continuing an interrupted Run is worth being precise about** (increments 26
+and 34). Since ADR-0034 a Run whose process died can be continued, and the page
+prints `continuity run start --resume <run-id>` where the record holds
+something a continuation can carry. Where that continuation's plan performs no
+provider write, it is offered as a control like any other run start — a
+continuation is a NEW Run that names the one it continues, and the control
+reads "Start this Run". A continuation of a **publishing** Run — the
+half-published case included — publishes, so it stays a printed line with the
+reason beside it: the delegation would be restored from the durable candidate
+artifact and the publication reconciled under the origin Run's identity
+(ADR-0048), and work that reaches a provider is begun at a terminal. Where a
+Run cannot be continued at all, the page prints the fresh-attempt line instead
+and says **why**. Never a disabled control, and never silence.
 
 That is the honest limit of this surface, and it is worth stating before
-reviewing it: **somebody who will not use a command line can now give Continuity
-the judgment it asks them for — and still cannot start the work.** A Run is begun
-at a terminal, and so is every acceptance of a Procedure, a Brief or a Profile.
+reviewing it: **somebody who will not use a command line can record a committed
+ask, accept every artefact, open and accept every Case, and start and continue
+the work — any Run whose complete line the record proposes and whose plan
+performs no provider write. They still cannot grant a publish, start or
+continue a publishing Run, or select a binding.** A page-started Run may still
+run commands, invoke a model, or pay a worker — a reviewed Procedure and a
+recorded acceptance authorized exactly that work before the click; what it can
+never do is publish. Every permission to reach outside this machine is begun at
+a terminal, and so is a first Run, whose Procedure a person names.
 
 **And one thing the served mode does not claim.** The machinery that lets your
 browser reach it — a one-time key, a session cookie the browser will not send

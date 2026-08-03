@@ -83,6 +83,60 @@
           "submitted_at": "2026-08-01T21:58:44.817Z"
         }
       }
+    },
+    "case-0f08b638455c": {
+      "Name the assertions in the declared test report that stand behind this increment's closing claims.": {
+        "answer": {
+          "cited_assertions": [
+            "every committed project Procedure is valid, declares mutating exactly when it publishes, and still matches its acceptance",
+            "a fresh deterministic scan proposes no change to the accepted Project Profile",
+            "the increment branch has no upstream and no tag at its head",
+            "the boundary guards pass over the committed repository",
+            "every committed Case proposal matches the Case the ledger opened from it"
+          ]
+        },
+        "provenance": {
+          "submitted_by": "human:fabiovitali",
+          "reported_model_id": "anthropic.claude-fable",
+          "submitted_at": "2026-08-02T13:45:51.606Z"
+        }
+      }
+    },
+    "case-10c08b895e51": {
+      "Name the assertions in the declared test report that stand behind this increment's closing claims.": {
+        "answer": {
+          "cited_assertions": [
+            "the committed self-hosting records validate against the published schemas",
+            "the increment ADR is present and at the status this increment expects",
+            "the operating contract phase and the increment ADR name the same increment",
+            "the boundary guards pass over the committed repository",
+            "the increment branch has no upstream and no tag at its head"
+          ]
+        },
+        "provenance": {
+          "submitted_by": "human:fabiovitali",
+          "reported_model_id": "claude-fable-5",
+          "submitted_at": "2026-08-03T08:52:53.379Z"
+        }
+      }
+    },
+    "case-2a141be2eec7": {
+      "Name the assertions in the declared test report that stand behind this increment's closing claims.": {
+        "answer": {
+          "cited_assertions": [
+            "the increment ADR is present and at the status this increment expects",
+            "the operating contract phase and the increment ADR name the same increment",
+            "every committed Case proposal matches the Case the ledger opened from it",
+            "a fresh deterministic scan proposes no change to the accepted Project Profile",
+            "every stated guard, wording-rule and deferral-entry population is the real one"
+          ]
+        },
+        "provenance": {
+          "submitted_by": "human:fabiovitali",
+          "reported_model_id": "claude-opus-5[1m]",
+          "submitted_at": "2026-08-03T13:31:52.390Z"
+        }
+      }
     }
   }
 }

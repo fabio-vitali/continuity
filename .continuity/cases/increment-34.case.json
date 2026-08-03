@@ -1,0 +1,154 @@
+{
+  "title": "Increment 34 is complete: the resident process, and Run start from the page",
+  "intended_outcome": "Every fact increment 34 can decide about itself holds, recorded with Proof in the immutable ledger. This Case answers the Signal recorded from the owner's own ask — envelope SIG-INCREMENT-34, fingerprint continuity:increment:34, his words verbatim: \"we'll complete the Studio with Continuity feature.\" — the arc selection of 2026-08-01 (ADR-0054 D-A item 1), whose recorded destination this increment reaches: every act except the publish grant.\n\nThe resident process arrived first, as §6 step 4's own words bound it — packaging, not architecture: one interval flag on the intake verb, continuity poll --every, firing the same poll in the foreground once per interval until the person stops it, each firing printing its own outcome under the same exit codes. Its arrival is what fired Run start's recorded trigger — the increment in which a resident process exists — and the observation preceded the admission in the record and in the history.\n\nRun start then entered as the seventh served act, under the same three clauses as every act before it: the record proposes exactly the complete run-start lines the snapshot already derives, the page echoes only the act's identity, and the server re-derives freshly before startRunCommand — the same application command the CLI calls — re-derives authority under the lock. A first Run of a Case stays terminal, its Procedure a person's to name; a Run whose plan publishes is refused from that surface by name, before any lock, held by a run capability with no publication member and by guard 16's narrowed claim. The candidate-identity sentence landed with the increment's only contract move, run explanation 0.6.0 to 0.7.0, purely additive.\n\nThis Case's own second attempt is the increment's real act: started from the served page, one click, the Run proceeding in the serving process — the first work on this record to outlive the request that started it. Attempt 1 ran at a terminal and failed honestly, because a first Run is terminal by design and the closing claims were not yet on the record.",
+  "completion_conditions": [
+    {
+      "condition_id": "records-validate",
+      "statement": "The committed self-hosting records validate against the published schemas, and every closing assertion this increment's Run cites appears verbatim in the declared command's own report.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the committed self-hosting records validate against the published schemas"
+          }
+        },
+        {
+          "check_id": "official.citations-are-grounded",
+          "version": "1.0.0",
+          "params": {}
+        }
+      ]
+    },
+    {
+      "condition_id": "procedures-match-acceptance",
+      "statement": "Every committed project Procedure is valid, still hashes to the digest its acceptance recorded, and declares mutating exactly when it declares a publish step.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "every committed project Procedure is valid, declares mutating exactly when it publishes, and still matches its acceptance"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "cases-match-ledger",
+      "statement": "Every committed Case proposal matches the Case the ledger opened from it — this increment's own included.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "every committed Case proposal matches the Case the ledger opened from it"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "adr-present",
+      "statement": "The increment ADR — ADR-0057, the resident process and Run start from the page — is present and at the status this increment expects.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the increment ADR is present and at the status this increment expects"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "adr-phase-agree",
+      "statement": "The operating contract phase and the increment ADR name the same increment.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the operating contract phase and the increment ADR name the same increment"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "guards-pass",
+      "statement": "The boundary guards pass over the committed repository — nineteen of them, and guard 1 still at zero exceptions. This increment adds no twentieth guard: guard 16's claim narrowed deliberately with the admission — the served surface reaches nothing that publishes — its allowlist grew by the run-start entries, and the never-names-a-publish clause did not move.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the boundary guards pass over the committed repository"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "nothing-uncommitted-outside-continuity",
+      "statement": "Nothing outside .continuity is uncommitted in the working tree.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "nothing outside .continuity is uncommitted in the working tree"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "branch-not-published",
+      "statement": "The increment branch has no upstream and no tag at its head. This increment performs no provider write of any kind: the standing grant is not exercised, provider reads only, and the session pushes nothing.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the increment branch has no upstream and no tag at its head"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "profile-matches-acceptance",
+      "statement": "The committed Project Profile still matches its acceptance. No Profile change was needed: the resident interval is a flag on the intake verb, not a binding.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the committed Project Profile still matches its acceptance"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "rescan-proposes-no-change",
+      "statement": "A fresh deterministic scan proposes no change to the accepted Project Profile, re-applying the accepted selections.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "a fresh deterministic scan proposes no change to the accepted Project Profile"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "ledger-history-append-only",
+      "statement": "Every committed ledger revision is a byte-prefix of its successor within its format epoch, across exactly one digest-linked seam.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "every committed ledger revision is a byte-prefix of its successor within its format epoch, across exactly one digest-linked seam"
+          }
+        }
+      ]
+    }
+  ]
+}

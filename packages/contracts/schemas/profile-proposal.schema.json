@@ -7,7 +7,8 @@
   "required": ["schema_version", "project_name", "mode", "facts", "commands"],
   "properties": {
     "schema_version": {
-      "const": "0.1.0"
+      "description": "A `const` rather than an enum, because a proposal is never persisted and never decoded back: it is derived fresh on every scan, exactly as the two inspection documents are. It moves to 0.2.0 with the Project Profile it proposes, because it carries the same `CommandSpec` and that is where the worker declaration lives (ADR-0058 D-K).",
+      "const": "0.2.0"
     },
     "project_name": {
       "type": "string",

@@ -139,7 +139,7 @@
         "worker_ref": {
           "type": "string",
           "pattern": "^[a-z][a-z0-9:._-]*$",
-          "description": "The reviewed bound command the consumer declared as its worker. Continuity named no agent, vendor, or model."
+          "description": "The reviewed bound command the consumer declared as its worker. Continuity chooses no agent, no vendor and no model; the reviewed binding may declare a model tier that a human accepted and the runner supplied, and nothing verifies what ran. (Until 2026-08-03 this sentence read \"Continuity named no agent, vendor, or model\", which was true of every delegation recorded before then and stopped being the whole truth when a binding could carry a declaration — ADR-0058 D-F.)"
         },
         "brief": {
           "description": "The accepted Brief the worker was given on stdin, pinned by the digest its acceptance recorded.",
@@ -260,6 +260,27 @@
             },
             "unchanged": {
               "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        },
+        "worker_model": {
+          "description": "The model tier and effort the reviewed binding declared, and the concrete model id the runner put in this worker's environment (ADR-0058 D-F). Added at envelope 0.12.0 and OPTIONAL: absent means this binding declared no model — which is the ordinary case and the only case before this version existed. Absence travels, and is the honest answer rather than a gap a decoder fills.\n\nIT IS WHAT WAS ASKED FOR, AND NOTHING HERE SAYS WHAT RAN. Continuity spawned the consumer's own declared command and is not the caller of any model; the process called its own model on its own account. The consumer's script decides whether to read the supplied value at all, and a script that ignores it is not a defect Continuity can see. This is weaker than the inference path and the difference is worth naming: an externally answered inference step at least carries a self-reported model id, labelled \"reported, not verified\"; a delegated worker reports nothing, because nothing it prints is ever read back (ADR-0025 D-B).\n\nThe reason the person wrote for the binding is deliberately NOT here. It is a reviewed reason for a binding rather than an observation of a Run, it lives in the Profile where it was accepted, and a second copy in the ledger could disagree with the accepted one. Nor is there a `StepExecution`, a `selected_by`, a usage figure, a catalog snapshot or a cost: a delegation step executes no model, so Continuity selected nothing and invoked nothing, and every one of those absences is a decision rather than an omission.\n\nA continuation carries this object VERBATIM from the Run it continues, never re-derived from whatever the Profile says now: the restore invokes no worker, so re-deriving would be a claim about a moment that has passed.",
+          "type": "object",
+          "required": ["catalog_id", "effort", "wire_model_id"],
+          "properties": {
+            "catalog_id": {
+              "$ref": "./common.schema.json#/$defs/definition_id",
+              "description": "The catalog TIER a human reviewed and accepted on the binding — a tier, never a generation (ADR-0017 D1)."
+            },
+            "effort": {
+              "$ref": "./common.schema.json#/$defs/effort",
+              "description": "The effort that binding declared, supplied beside the model id."
+            },
+            "wire_model_id": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The concrete model id the runner put in `CONTINUITY_WORKER_MODEL`, read from the tier's `answered_via.wire_model_id` at the moment of the invocation. It is RECORDED rather than re-derived so that reading this record never depends on which catalog a later build ships."
             }
           },
           "additionalProperties": false

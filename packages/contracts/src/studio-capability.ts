@@ -26,19 +26,30 @@
  * their trigger, and they moved to the other half (ADR-0055 D-C). Until
  * increment 33 it also said "cannot record a Signal"; the structural admission
  * — the ask lives in a committed envelope file, and the page constructs no
- * part of it — moved that act to the other half too (ADR-0056 D-B).
+ * part of it — moved that act to the other half too (ADR-0056 D-B). Until
+ * increment 34 it began "cannot start a Run"; Run start entered on its fired
+ * trigger (ADR-0057 D-B, D-C), and what remains here is exactly the bound
+ * that kept it out: nothing on this surface reaches outside this machine.
  */
 export const SERVED_SURFACE_CANNOT =
-  'cannot start a Run and cannot authorise an effect outside this machine';
+  'cannot start a first Run of a Case, whose Procedure a person names at a terminal; cannot ' +
+  'start or continue any Run whose plan would publish; and cannot grant, spend, or authorise ' +
+  'any effect outside this machine';
 
 /**
  * What it **can** record. Held beside the refusals so that a surface cannot
  * state one half without the other. Opening a Case records no Decision —
- * opening is authorship, and the opened Case awaits its own acceptance — and
- * recording a committed Signal envelope records none either: capture is not
- * judgment, and the Signal enters with no authority.
+ * opening is authorship, and the opened Case awaits its own acceptance —
+ * recording a committed Signal envelope records none either — capture is not
+ * judgment, and the Signal enters with no authority — and starting a Run
+ * records `run.started`, which is work under a Decision already recorded:
+ * nothing on the page grants anything, and only a Run whose complete line the
+ * record proposes, and whose plan performs no provider write, can be started
+ * from it (ADR-0057 D-C).
  */
 export const SERVED_SURFACE_CAN =
   'the Decision that accepts a Case, a Procedure, a Brief or a Profile you have read, the ' +
-  'opening of a Case from a committed proposal, and the recording of a committed Signal ' +
-  'envelope the ledger has not captured';
+  'opening of a Case from a committed proposal, the recording of a committed Signal envelope ' +
+  'the ledger has not captured, and the start of a Run the record itself proposes whole — a ' +
+  'fresh attempt of an accepted open Case, or a continuation — where its plan performs no ' +
+  'provider write';

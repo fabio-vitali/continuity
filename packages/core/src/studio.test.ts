@@ -142,6 +142,19 @@ async function gather(ports: ApplicationPorts): Promise<StudioSnapshotInputs> {
       committedCaseProposals: await ports.artifacts.listCaseProposals(),
       committedSignalEnvelopes: await ports.artifacts.listSignalEnvelopes(),
       profileRescan: await deriveProfileRescan(session, ports.scanner),
+      // Whether each Run's Procedure declares a publish step, derived from
+      // the definitions exactly as the query derives it (ADR-0057 D-C).
+      procedurePublishes: new Map(
+        await Promise.all(
+          [...new Set(runs.map((run) => run.procedure))].map(
+            async (ref): Promise<[string, boolean]> => {
+              const [id, version] = ref.split('@');
+              const resolved = await ports.definitions.loadProcedure(id ?? '', version ?? '');
+              return [ref, resolved.definition.steps.some((step) => step.executor === 'publish')];
+            },
+          ),
+        ),
+      ),
       acceptedProcedureKeys: [...state.acceptedProcedures.keys()],
       acceptedBriefKeys: [...state.acceptedBriefs.keys()],
       // What a continuation would carry for each Run, decided by the module the
@@ -282,10 +295,15 @@ describe('the Studio snapshot is a reading of the record', () => {
     );
     expect(accepted.cases[0]?.next_command?.complete).toBe(false);
     expect(accepted.cases[0]?.next_command?.command).toContain('<id@version>');
-    // A Run is work, not a judgment: this line stays printed, on every surface.
+    // A first Run stays terminal (ADR-0057 D-C): the record does not name
+    // which Procedure it chooses, so this line stays printed on every
+    // surface, and the note says a Run the record proposes whole is offered.
+    // (Amended in increment 34: the note used to end "A Run is begun at a
+    // terminal", which stopped being true when Run start entered on its
+    // fired trigger.)
     expect(accepted.cases[0]?.next_command?.act).toBeNull();
     expect(accepted.cases[0]?.next_command?.printed_only_note).toContain(
-      'records a judgment; it does not perform work',
+      'A Run is started from this page only where the record proposes its complete line',
     );
     expect(accepted.cases[0]?.next_command?.note).toContain('template');
 

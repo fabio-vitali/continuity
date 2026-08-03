@@ -1,0 +1,18 @@
+{
+  "specversion": "1.0",
+  "id": "SIG-STUDIO-ANSWERED-SIGNALS",
+  "source": "/continuity/owner",
+  "type": "usability.requested",
+  "time": "2026-08-03T12:00:00.000Z",
+  "subject": "the Studio Signals view: answered asks among the ones still asking",
+  "datacontenttype": "application/json",
+  "correlationid": "corr-studio-answered-signals",
+  "causationid": "corr-studio-answered-signals",
+  "traceparent": "00-b7c8d9e0f1a2334455667788990aabbc-f0a1b2c3d4e56f70-01",
+  "data": {
+    "summary": "The owner's standing direction, in his own words: \"ora sono presenti anche oggetti completati e fanno perdere il focus su oggetti 'hot'\" — completed objects sit among the live ones and take the attention away from them. Increment 33 answered that for the Cases and Runs views. The Signals view still renders every Signal at full height in one list, and a Signal a Case was opened from is exactly the answered object the ask is about. This ask is the owner's; the view it names is the one the first pass did not reach.",
+    "fingerprint": "continuity:studio:answered-signals-2026-08-03",
+    "mutation_authority": false,
+    "evidence_refs": []
+  }
+}

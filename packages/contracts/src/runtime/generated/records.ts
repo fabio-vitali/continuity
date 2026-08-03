@@ -4,7 +4,7 @@
 /* eslint-disable @typescript-eslint/no-empty-object-type */
 
 /**
- * One accepted domain event. The ledger persists one transition per line — the complete list of envelopes one append accepted — and `seq` is assigned by the ledger and is monotonic across transitions (ADR-0024 D-B). The vocabulary is scoped by version: an event validates against the shape its own epoch wrote, so historical events stay valid forever without the current vocabulary having to admit retired names. The rule that decides whether a shape is frozen or widened (ADR-0025): a change that retires or alters an existing field freezes the old shape as its own `-through-<version>` schema; a purely additive change widens the current shape's version range instead, because nothing becomes unreadable and nothing retired becomes writable. 0.5.0 is additive throughout — `brief.accepted`, the `delegation` executor, and the fields a delegated run records. 0.6.0 is additive too, and is one field: the optional `external_ref` a polled Signal carries (ADR-0028 D-D). By the rule above it moves the version because `envelope_signal_captured` is version-ranged and reaches it; because nothing is retired or altered, no shape freezes and every writable range simply widens. 0.7.0 is additive again and is the minimal external effect (ADR-0029 D-F): a `publish` executor value, the optional `publication_result` carrying an effect's three facts, and one further `effects[].type` value, all reachable from `envelope_run_step_completed`, whose `schema_version` is version-ranged. The same rule fires, the same way: nothing is retired or altered, so no shape freezes and every writable range widens once more. 0.8.0 is additive again and is durable Run resumption (ADR-0034 D-O): the optional `resumes_run_id` a Run record may carry, reachable from `envelope_run_started`, and the optional `replayed_from` a replayed step carries, reachable from `envelope_run_step_completed` — both of those branches are version-ranged, so the rule says the version moves, and it moved. Purely additive once more: no shape freezes, every 0.4.0–0.7.0 event stays valid and stays exactly what it was, no ledger is converted, and the one existing seam stays one. 0.9.0 is additive again and is one optional object (ADR-0036 D-D): `publication_result.observed.base_branch`, what the provider reported at the base branch at the moment of publishing and what this repository could say about the relationship between that revision and the one the candidate was built on. It is reachable from `envelope_run_step_completed`, whose `schema_version` is version-ranged, so the rule fires exactly as it did at 0.7.0 and for the same branch. Purely additive once more: no shape freezes, every 0.4.0–0.8.0 event stays valid and stays exactly what it was, no ledger is converted, and the one existing seam stays one. 0.10.0 is additive again and is one optional object (ADR-0039 D-F and D-G, implemented by ADR-0046): `delegation_result.candidate`, the identity of the candidate a delegation produced and of the durable artifact it survives in. It is reachable from `envelope_run_step_completed`, whose `schema_version` is version-ranged, so the rule fires exactly as it did at 0.7.0, 0.8.0 and 0.9.0 and for the same branch. Purely additive once more: no shape freezes, every 0.4.0–0.9.0 event stays valid and stays exactly what it was, no ledger is converted, and the one existing seam stays one. 0.11.0 is additive again and is publication reconciliation (ADR-0047 D-D and D-J): the optional `publication_result.observed.already_held`, what the provider already held for this candidate identity before the act began, and one relaxation — `act.push` now requires only `attempted`, because an act that finds its branch already there pushes nothing and therefore has no host, refspec, claim or duration to report. Both are reachable from `envelope_run_step_completed`, whose `schema_version` is version-ranged, so the rule fires exactly as it did at 0.7.0, 0.8.0, 0.9.0 and 0.10.0 and for the same branch. Purely additive once more — a relaxed `required` list admits new records without invalidating one old one: no shape freezes, every 0.4.0–0.10.0 event stays valid and stays exactly what it was, no ledger is converted, and the one existing seam stays one.
+ * One accepted domain event. The ledger persists one transition per line — the complete list of envelopes one append accepted — and `seq` is assigned by the ledger and is monotonic across transitions (ADR-0024 D-B). The vocabulary is scoped by version: an event validates against the shape its own epoch wrote, so historical events stay valid forever without the current vocabulary having to admit retired names. The rule that decides whether a shape is frozen or widened (ADR-0025): a change that retires or alters an existing field freezes the old shape as its own `-through-<version>` schema; a purely additive change widens the current shape's version range instead, because nothing becomes unreadable and nothing retired becomes writable. 0.5.0 is additive throughout — `brief.accepted`, the `delegation` executor, and the fields a delegated run records. 0.6.0 is additive too, and is one field: the optional `external_ref` a polled Signal carries (ADR-0028 D-D). By the rule above it moves the version because `envelope_signal_captured` is version-ranged and reaches it; because nothing is retired or altered, no shape freezes and every writable range simply widens. 0.7.0 is additive again and is the minimal external effect (ADR-0029 D-F): a `publish` executor value, the optional `publication_result` carrying an effect's three facts, and one further `effects[].type` value, all reachable from `envelope_run_step_completed`, whose `schema_version` is version-ranged. The same rule fires, the same way: nothing is retired or altered, so no shape freezes and every writable range widens once more. 0.8.0 is additive again and is durable Run resumption (ADR-0034 D-O): the optional `resumes_run_id` a Run record may carry, reachable from `envelope_run_started`, and the optional `replayed_from` a replayed step carries, reachable from `envelope_run_step_completed` — both of those branches are version-ranged, so the rule says the version moves, and it moved. Purely additive once more: no shape freezes, every 0.4.0–0.7.0 event stays valid and stays exactly what it was, no ledger is converted, and the one existing seam stays one. 0.9.0 is additive again and is one optional object (ADR-0036 D-D): `publication_result.observed.base_branch`, what the provider reported at the base branch at the moment of publishing and what this repository could say about the relationship between that revision and the one the candidate was built on. It is reachable from `envelope_run_step_completed`, whose `schema_version` is version-ranged, so the rule fires exactly as it did at 0.7.0 and for the same branch. Purely additive once more: no shape freezes, every 0.4.0–0.8.0 event stays valid and stays exactly what it was, no ledger is converted, and the one existing seam stays one. 0.10.0 is additive again and is one optional object (ADR-0039 D-F and D-G, implemented by ADR-0046): `delegation_result.candidate`, the identity of the candidate a delegation produced and of the durable artifact it survives in. It is reachable from `envelope_run_step_completed`, whose `schema_version` is version-ranged, so the rule fires exactly as it did at 0.7.0, 0.8.0 and 0.9.0 and for the same branch. Purely additive once more: no shape freezes, every 0.4.0–0.9.0 event stays valid and stays exactly what it was, no ledger is converted, and the one existing seam stays one. 0.11.0 is additive again and is publication reconciliation (ADR-0047 D-D and D-J): the optional `publication_result.observed.already_held`, what the provider already held for this candidate identity before the act began, and one relaxation — `act.push` now requires only `attempted`, because an act that finds its branch already there pushes nothing and therefore has no host, refspec, claim or duration to report. Both are reachable from `envelope_run_step_completed`, whose `schema_version` is version-ranged, so the rule fires exactly as it did at 0.7.0, 0.8.0, 0.9.0 and 0.10.0 and for the same branch. Purely additive once more — a relaxed `required` list admits new records without invalidating one old one: no shape freezes, every 0.4.0–0.10.0 event stays valid and stays exactly what it was, no ledger is converted, and the one existing seam stays one. 0.12.0 is additive again and is the worker declaration entering the record (ADR-0058 D-A, D-F): the optional `delegation_result.worker_model`, the tier and effort a human reviewed for the binding together with the concrete model id the runner put in the worker's environment, and the Project Profile's own move to 0.2.0, which the acceptance event embeds. **Two** version-ranged branches reach the change this time rather than one — `envelope_run_step_completed` and `envelope_profile_accepted` — so the rule fires exactly as it did at 0.7.0 through 0.11.0, for two branches at once. Purely additive once more: no shape freezes, every 0.4.0–0.11.0 event stays valid and stays exactly what it was, no ledger is converted, and the one existing seam stays one. What the new object records is what was **asked for**: the runner supplied a value to a process it does not call the model for, and nothing in this record, or anywhere else, says the worker ran on it.
  */
 export type EventEnvelope = {
   schema_version:
@@ -18,7 +18,8 @@ export type EventEnvelope = {
     | '0.8.0'
     | '0.9.0'
     | '0.10.0'
-    | '0.11.0';
+    | '0.11.0'
+    | '0.12.0';
   seq: number;
   event_id: string;
   at: string;
@@ -235,7 +236,8 @@ export interface ProfileAcceptedDataThrough03 {
   supersedes_profile_id?: string;
 }
 export interface EnvelopeProfileAccepted {
-  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0' | '0.9.0' | '0.10.0' | '0.11.0';
+  schema_version:
+    '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0' | '0.9.0' | '0.10.0' | '0.11.0' | '0.12.0';
   type: 'profile.accepted';
   data: ProfileAcceptedData;
 }
@@ -259,7 +261,10 @@ export interface ProfileAcceptedData {
  * The accepted Profile, whose canonical JSON hashes to `profile_digest` beside it — asserted at append. A Profile is small, and recording it is what makes the accepted artifact reconstructible rather than merely detectable.
  */
 export interface ProjectProfile {
-  schema_version: '0.1.0';
+  /**
+   * What this schema ACCEPTS; `CURRENT_PROJECT_PROFILE_VERSION` states what this runtime WRITES — the same separation `event-envelope.schema.json` has always had. 0.2.0 is purely additive and is one optional object on a bound command: the model tier and effort a human reviewed for a binding used as a delegated worker (ADR-0058 D-A). It is an enum rather than a `const` because a Profile is DECODED BACK: every `profile.accepted` event carries the Profile it accepted (ADR-0024 D-F), so a shape that stopped accepting 0.1.0 would take the ledger with it. Nothing froze, no Profile was converted, and an accepted 0.1.0 file still loads at the digest its acceptance pinned.
+   */
+  schema_version: '0.1.0' | '0.2.0';
   profile_id: string;
   project_name: string;
   mode: 'observe' | 'guide' | 'execute';
@@ -314,6 +319,31 @@ export interface CommandSpec {
   timeout_ms: number;
   max_output_bytes: number;
   env_allowlist: string[];
+  /**
+   * The model tier and effort a human reviewed for this binding when it is used as a delegated worker, and the reason they wrote for choosing it (ADR-0058 D-A). OPTIONAL, and absence is the ordinary case: a binding that declares none has nothing supplied to it, and its environment is exactly what it always was.
+   *
+   * It is a BINDING and not a fact. A fact says what the project's declaration held when a person read it, and no Run consults one; this is resolved against the accepted Profile at the moment a Run starts, so accepting it changes what every accepted Procedure naming this binding will execute at the next Run, and no Procedure is re-accepted (wording rule 18, which needed nothing new to say it).
+   *
+   * WHAT IT IS NOT. It is not enforcement: Continuity spawns the consumer's declared command and is never the caller of the model, and enforcing a per-step model and billing to the answering agent's own subscription are mutually exclusive (ADR-0012). It is not a report: nothing the worker prints is ever read back, so unlike an externally answered inference step there is not even a self-reported model id to label. THE RECORD SAYS WHAT WAS ASKED FOR, AND NOTHING AT ALL SAYS WHAT RAN.
+   *
+   * How it reaches the worker: through two named environment variables and nothing else. Continuity composes no argv, learns no vendor's flag spelling, and never branches on a catalog id — the mapping from a supplied value to a command line is the consumer's own script, forever, which is what keeps the product from becoming dependent on one vendor's CLI.
+   *
+   * The role-named `test` binding may never carry one, for ADR-0025 refusal 2's reason: it is the TAP-checked binding, reviewed for running a suite. Neither may a binding any accepted Procedure names as a `command_ref`.
+   */
+  worker_model?: {
+    selection: ModelSelection;
+    /**
+     * One line: why this is the cheapest tier adequate to the work (ADR-0007). It is REQUIRED whenever a selection is present, because a selection with no named reason is exactly what that rule refuses. Unlike an agent step's justification, which the product authors and versions with a Procedure, this one is written by the person who binds the command and is reviewed with it. It stays in the Profile and never enters a Run record: it is a reason for a binding rather than an observation of a Run, and a second copy could disagree with the accepted one.
+     */
+    justification: string;
+  };
+}
+/**
+ * The catalog tier and the effort, in the shape an agent step's selection already uses — reused unchanged, so the two cannot drift into two shapes. The `catalog_id` names a TIER and not a generation (ADR-0017 D1); the entry it resolves to is read for exactly two things, its identity and its `answered_via.wire_model_id`, and never for its channel: a channel says how an inference step is answered, and a delegated worker answers none. An entry that declares no `wire_model_id` resolves to no concrete model and is refused by name.
+ */
+export interface ModelSelection {
+  catalog_id: string;
+  effort: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 }
 export interface EnvelopeProcedureAccepted {
   type: 'procedure.accepted';
@@ -419,7 +449,8 @@ export interface ExternalRef {
   observed_content_digest: string;
 }
 export interface EnvelopeSignalCaptured {
-  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0' | '0.9.0' | '0.10.0' | '0.11.0';
+  schema_version:
+    '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0' | '0.9.0' | '0.10.0' | '0.11.0' | '0.12.0';
   type: 'signal.captured';
   data: SignalCapturedData;
 }
@@ -523,7 +554,8 @@ export interface CaseThrough03 {
   acceptance_decision_id?: string;
 }
 export interface EnvelopeCaseOpened {
-  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0' | '0.9.0' | '0.10.0' | '0.11.0';
+  schema_version:
+    '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0' | '0.9.0' | '0.10.0' | '0.11.0' | '0.12.0';
   type: 'case.opened';
   data: CaseOpenedData;
 }
@@ -663,7 +695,8 @@ export interface RunThrough03 {
   causation_id: string;
 }
 export interface EnvelopeRunStarted {
-  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0' | '0.9.0' | '0.10.0' | '0.11.0';
+  schema_version:
+    '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0' | '0.9.0' | '0.10.0' | '0.11.0' | '0.12.0';
   type: 'run.started';
   data: RunStartedData;
 }
@@ -795,7 +828,7 @@ export interface StepExecution {
   justification: string;
   composed_context: ComposedContext;
   provenance?: AnswerProvenance;
-  requested?: ModelSelection;
+  requested?: ModelSelection1;
   /**
    * The Model Catalog version that resolved this execution's channel, captured at the actual routed invoke rather than at Procedure load-time validation. Absent on every execution recorded before this field existed; absence is not an error and is never treated as 'version unknown'.
    */
@@ -843,7 +876,7 @@ export interface AnswerProvenance {
 /**
  * The Procedure's advisory model request for an externally answered step: recorded and shown, never enforced.
  */
-export interface ModelSelection {
+export interface ModelSelection1 {
   catalog_id: string;
   effort: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 }
@@ -864,7 +897,8 @@ export interface AgentAnswer {
     | [string, string, string, string, string];
 }
 export interface EnvelopeRunStepCompleted {
-  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0' | '0.9.0' | '0.10.0' | '0.11.0';
+  schema_version:
+    '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0' | '0.9.0' | '0.10.0' | '0.11.0' | '0.12.0';
   type: 'run.step.completed';
   data: RunStepCompletedData;
 }
@@ -921,7 +955,7 @@ export interface RunStepCompletedData {
    */
   delegation_result?: {
     /**
-     * The reviewed bound command the consumer declared as its worker. Continuity named no agent, vendor, or model.
+     * The reviewed bound command the consumer declared as its worker. Continuity chooses no agent, no vendor and no model; the reviewed binding may declare a model tier that a human accepted and the runner supplied, and nothing verifies what ran. (Until 2026-08-03 this sentence read "Continuity named no agent, vendor, or model", which was true of every delegation recorded before then and stopped being the whole truth when a binding could carry a declaration — ADR-0058 D-F.)
      */
     worker_ref: string;
     /**
@@ -973,6 +1007,29 @@ export interface RunStepCompletedData {
       before: SourceObservation;
       after: SourceObservation;
       unchanged: boolean;
+    };
+    /**
+     * The model tier and effort the reviewed binding declared, and the concrete model id the runner put in this worker's environment (ADR-0058 D-F). Added at envelope 0.12.0 and OPTIONAL: absent means this binding declared no model — which is the ordinary case and the only case before this version existed. Absence travels, and is the honest answer rather than a gap a decoder fills.
+     *
+     * IT IS WHAT WAS ASKED FOR, AND NOTHING HERE SAYS WHAT RAN. Continuity spawned the consumer's own declared command and is not the caller of any model; the process called its own model on its own account. The consumer's script decides whether to read the supplied value at all, and a script that ignores it is not a defect Continuity can see. This is weaker than the inference path and the difference is worth naming: an externally answered inference step at least carries a self-reported model id, labelled "reported, not verified"; a delegated worker reports nothing, because nothing it prints is ever read back (ADR-0025 D-B).
+     *
+     * The reason the person wrote for the binding is deliberately NOT here. It is a reviewed reason for a binding rather than an observation of a Run, it lives in the Profile where it was accepted, and a second copy in the ledger could disagree with the accepted one. Nor is there a `StepExecution`, a `selected_by`, a usage figure, a catalog snapshot or a cost: a delegation step executes no model, so Continuity selected nothing and invoked nothing, and every one of those absences is a decision rather than an omission.
+     *
+     * A continuation carries this object VERBATIM from the Run it continues, never re-derived from whatever the Profile says now: the restore invokes no worker, so re-deriving would be a claim about a moment that has passed.
+     */
+    worker_model?: {
+      /**
+       * The catalog TIER a human reviewed and accepted on the binding — a tier, never a generation (ADR-0017 D1).
+       */
+      catalog_id: string;
+      /**
+       * The effort that binding declared, supplied beside the model id.
+       */
+      effort: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+      /**
+       * The concrete model id the runner put in `CONTINUITY_WORKER_MODEL`, read from the tier's `answered_via.wire_model_id` at the moment of the invocation. It is RECORDED rather than re-derived so that reading this record never depends on which catalog a later build ships.
+       */
+      wire_model_id: string;
     };
     /**
      * The candidate this delegation produced, and the durable artifact it survives in (ADR-0039 D-F, D-G; ADR-0046). Added at envelope 0.10.0 and OPTIONAL: absent means this delegation made no candidate — because the Procedure declares no publish step, or the worker changed nothing — or that it ran before this field existed. Both are facts about the record rather than about the work.
@@ -1254,7 +1311,8 @@ export interface RunCompletedDataThrough03 {
   checks_passed: boolean;
 }
 export interface EnvelopeRunCompleted {
-  schema_version: '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0' | '0.9.0' | '0.10.0' | '0.11.0';
+  schema_version:
+    '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0' | '0.9.0' | '0.10.0' | '0.11.0' | '0.12.0';
   type: 'run.completed';
   data: RunCompletedData;
 }
@@ -1448,7 +1506,10 @@ export interface CaseProposal {
  * The reviewed binding between Continuity and one consumer project.
  */
 export interface ProjectProfile1 {
-  schema_version: '0.1.0';
+  /**
+   * What this schema ACCEPTS; `CURRENT_PROJECT_PROFILE_VERSION` states what this runtime WRITES — the same separation `event-envelope.schema.json` has always had. 0.2.0 is purely additive and is one optional object on a bound command: the model tier and effort a human reviewed for a binding used as a delegated worker (ADR-0058 D-A). It is an enum rather than a `const` because a Profile is DECODED BACK: every `profile.accepted` event carries the Profile it accepted (ADR-0024 D-F), so a shape that stopped accepting 0.1.0 would take the ledger with it. Nothing froze, no Profile was converted, and an accepted 0.1.0 file still loads at the digest its acceptance pinned.
+   */
+  schema_version: '0.1.0' | '0.2.0';
   profile_id: string;
   project_name: string;
   mode: 'observe' | 'guide' | 'execute';
@@ -1471,7 +1532,10 @@ export interface ProjectProfile1 {
  * The proposed binding printed by `continuity init`. It is never persisted: only an accepted proposal becomes a reviewed Project Profile.
  */
 export interface ProjectProfileProposal {
-  schema_version: '0.1.0';
+  /**
+   * A `const` rather than an enum, because a proposal is never persisted and never decoded back: it is derived fresh on every scan, exactly as the two inspection documents are. It moves to 0.2.0 with the Project Profile it proposes, because it carries the same `CommandSpec` and that is where the worker declaration lives (ADR-0058 D-K).
+   */
+  schema_version: '0.2.0';
   project_name: string;
   mode: 'observe' | 'guide' | 'execute';
   /**
@@ -1490,7 +1554,10 @@ export interface ProjectProfileProposal {
  * What a rescan proposes against the accepted Project Profile. Computed and rendered, never persisted: the Decision summary and the ledger carry the audit trail, and the old profile's bytes live on in git history, provable by digest. Only proposal content is compared; acceptance bookkeeping is never part of the diff.
  */
 export interface ProfileDiff {
-  schema_version: '0.1.0';
+  /**
+   * A `const` rather than an enum, for the reason this document's own title says: a diff is computed and rendered and never persisted, so there is no historical shape to accept. It moves to 0.2.0 with the Project Profile, because the specs it pairs carry the worker declaration and a moved declaration is reported the way a moved timeout is (ADR-0058 D-A, D-K).
+   */
+  schema_version: '0.2.0';
   changed: boolean;
   project_name?: {
     accepted: string;
@@ -1605,7 +1672,7 @@ export interface ProcedureAgentStep {
     catalog_id: string;
     effort: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
   };
-  requested?: ModelSelection1;
+  requested?: ModelSelection2;
   /**
    * One system-authored line satisfying ADR-0007's cheapest-adequate rule.
    */
@@ -1619,7 +1686,7 @@ export interface ProcedureAgentStep {
 /**
  * An advisory model request for an externally answered step: a catalog model id and effort the answering agent sees and may honor. It is recorded and shown, never enforced — enforcing a per-step model and billing to the answering agent's own subscription are mutually exclusive — and it is labeled advisory on every surface.
  */
-export interface ModelSelection1 {
+export interface ModelSelection2 {
   catalog_id: string;
   effort: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 }
@@ -1763,9 +1830,11 @@ export interface AnswerProvenance1 {
  * Review-draft shared structured explanation for Studio, CLI, and read-only MCP inspection. 0.4.0 carries durable Run resumption (ADR-0034 D-O): `resumes_run_id` names the interrupted Run this attempt continues, and a step may carry `replayed_from` saying it was not performed here. Both are optional and purely additive; the never-emitted, undescribed Stage-0 `prior_run_id` is replaced by the first of them. 0.5.0 adds one optional string to a step, `publication_note` (ADR-0036 D-F): how much of what a person is being asked to review was verified, derived from the record for every surface that renders a published candidate. It is a note beside the three rows and never a fourth row — a publish step renders three facts, and it still renders three. 0.6.0 adds one optional object to a step, `details` (ADR-0050): the step's own facts, discriminated on `kind`, one variant per executor kind. Until it existed those facts travelled as sentences and one surface read them back out by their labels; a fact now travels as a fact, and prose is what a renderer makes of it. It is purely additive, so every 0.3.0, 0.4.0 and 0.5.0 document is still exactly what it was and still validates here.
  *
  * WHY `schema_version` IS AN ENUM. From 0.6.0 this schema states what it ACCEPTS, and `CURRENT_RUN_EXPLANATION_VERSION` states what this runtime WRITES — the same separation `event-envelope.schema.json` has always had. Those two sentences were one until 2026-07-31, expressed as a `const`, which meant every version this product had ever emitted became unreadable the moment the next one shipped. The retired shape — one fused `status`, before ADR-0024 D-C split it into two facts — is `run-explanation-through-0-2.schema.json`: decoded, never written.
+ *
+ * 0.7.0 adds one optional object to a delegation step's details, `candidate` (ADR-0057 D-D): the identity of the candidate the delegation recorded, which the envelope has carried since 0.10.0 and no surface had said. 0.8.0 adds one more, `worker_model` (ADR-0058 D-I): the tier and the effort the reviewed binding declared and the runner supplied. It is stated in the recorded register and under wording rule 19 — a surface names what was **requested**, never what ran, and never prints the catalog entry's own label, which describes an answer channel that is not in play. Both are purely additive, and absence travels: a document written before either existed carries neither, which is the honest answer rather than a gap a decoder fills.
  */
 export interface RunExplanation {
-  schema_version: '0.3.0' | '0.4.0' | '0.5.0' | '0.6.0';
+  schema_version: '0.3.0' | '0.4.0' | '0.5.0' | '0.6.0' | '0.7.0' | '0.8.0';
   signal_id: string;
   case_id: string;
   run_id: string;
@@ -2042,6 +2111,45 @@ export interface RunExplanationDelegationDetails {
   boundary: {
     unchanged: boolean;
     excludes: number;
+  };
+  /**
+   * What the reviewed binding ASKED FOR, and what the runner supplied (ADR-0058 D-I). It mirrors `delegation_result.worker_model`, on the envelope since 0.12.0 and the authoritative copy; this is the explanation's reading of it, added at 0.8.0 and derived from nothing else. OPTIONAL, and the absence travels: a binding that declared no model carries none, and a document written before 0.8.0 carries none.
+   *
+   * Wording rule 19 governs every surface that renders it. It says the tier and the effort were **requested**; it never says the worker used them, ran on them, or was that model, and it never labels them "reported" — nothing reported anything. It never prints the catalog entry's own `label`, which describes an answer channel — a live call billed to an API account — that is not in play: a delegated worker is billed to its own subscription and makes no such call, so printing the label would make the product lie.
+   *
+   * The reason the person wrote for the binding is not here, for the same reason it is not in the record: it belongs to the Profile, where it was reviewed.
+   */
+  worker_model?: {
+    /**
+     * The tier a human accepted on the binding — a tier, never a generation.
+     */
+    catalog_id: string;
+    effort: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+    /**
+     * The concrete model id the runner put in the worker's environment, read from the record rather than re-derived from whichever catalog this build ships.
+     */
+    wire_model_id: string;
+  };
+  /**
+   * The candidate identity this delegation recorded, when it made one (ADR-0057 D-D). It mirrors `delegation_result.candidate`, on the envelope since 0.10.0 and the authoritative copy; this is the explanation's reading of it, added at 0.7.0 and derived from nothing else. OPTIONAL, and the absence travels: a delegation that made no candidate carries none, and a document written before 0.7.0 carries none — absence is the honest answer, never a gap a decoder fills. The identity is shown as a FACT in the recorded register; it is never a second place a surface derives a continuation offer from, because resumability is decided by one module (ADR-0050 D-H). The artifact's bytes never appear anywhere; the digest is what names them.
+   */
+  candidate?: {
+    /**
+     * The first Run of this attempt's continuation chain, whose identity the candidate ref is a pure function of (ADR-0039 D-G).
+     */
+    origin_run_id: string;
+    /**
+     * The candidate commit: the observed tree, with the clone's base revision as its only parent.
+     */
+    commit: string;
+    /**
+     * The reserved ref this candidate is published under, a pure function of `origin_run_id`.
+     */
+    ref: string;
+    /**
+     * SHA-256 of the durable artifact's bytes, which is also its file name under `.continuity/candidates/`.
+     */
+    artifact_digest: string;
   };
 }
 /**

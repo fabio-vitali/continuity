@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import type { PublicationTarget } from '@continuity/core';
+import { CANDIDATE_REF_PREFIX, type PublicationTarget } from '@continuity/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { GitOutcome } from './git.js';
@@ -222,6 +222,43 @@ describe('what the base branch held, and what this repository can say about it',
   it('answers null when the provider reports no such ref, and never as a failure', async () => {
     const { port } = reader({ ok: false, stdout: '', stderr: '' });
     await expect(port.baseBranchSha(target('main'))).resolves.toBeNull();
+  });
+
+  /**
+   * Its negative twin (ADR-0059 D-C). `--exit-code` answers 2 for "no matching
+   * ref" with empty stderr; an unreachable remote answers 128 with stderr text.
+   * Both used to become `null`, while this method's own docstring and ADR-0036
+   * D-D said the opposite — "the provider reported no such branch" and
+   * "Continuity could not ask" are two different facts, and everything that
+   * decides anything downstream now depends on telling them apart.
+   */
+  it('throws when the remote could not be read, and never reports it as an absent branch', async () => {
+    const { port } = reader({
+      ok: false,
+      stdout: '',
+      stderr: 'fatal: could not read Username for https://github.com: terminal prompts disabled',
+    });
+    await expect(port.baseBranchSha(target('main'))).rejects.toThrow(/could not be read/);
+  });
+
+  /**
+   * One discriminator, two reads, stated once: the base branch and the
+   * candidate ref answer the same `ls-remote` outcome the same way, so a later
+   * change cannot move one of them without the other.
+   */
+  it('tells absent from unreadable exactly as the candidate-ref read does', async () => {
+    const candidate = `${CANDIDATE_REF_PREFIX}run-1`;
+    const absent = reader({ ok: false, stdout: '', stderr: '' });
+    await expect(absent.port.baseBranchSha(target('main'))).resolves.toBeNull();
+    await expect(absent.port.remoteRefSha(target('main'), candidate)).resolves.toBeNull();
+
+    const unreadable = reader({ ok: false, stdout: '', stderr: 'fatal: repository not found' });
+    await expect(unreadable.port.baseBranchSha(target('main'))).rejects.toThrow(
+      /could not be read/,
+    );
+    await expect(unreadable.port.remoteRefSha(target('main'), candidate)).rejects.toThrow(
+      /could not be read/,
+    );
   });
 
   it('refuses a detached HEAD and anything that is not an ordinary branch, by name', async () => {

@@ -27,6 +27,7 @@ import {
   createTestPorts,
   DELEGATION_PROCEDURE,
   PROPOSAL,
+  StubCommandRunner,
   SIGNAL_ENVELOPE,
   StubDefinitions,
   StubPublication,
@@ -329,6 +330,66 @@ describe('C09: a delegated Run interrupted after delegation is continued, not re
     expect(continued.verification).toBe('passed');
     expect(branches(provider)).toEqual([candidateRef(deadRunId)]);
     expect(provider.pullRequests).toHaveLength(1);
+  });
+});
+
+/**
+ * **A continuation supplies nothing, and keeps the origin's declaration
+ * verbatim** (ADR-0058 D-C).
+ *
+ * The restore arm rebuilds the step from the record and invokes no worker, so
+ * there is nothing to supply to. What the restored step carries is the origin
+ * Run's own `worker_model`, copied whole — never re-derived from whatever the
+ * Profile says now. Re-deriving would be a claim about a moment that has
+ * passed: the value in the record is what was put in a process's environment
+ * on a day that is over.
+ */
+describe('a continuation carries the requested tier verbatim, and supplies nothing', () => {
+  it('restores what the origin asked for, and invokes no worker to ask again', async () => {
+    const commands = new StubCommandRunner();
+    const workspace = new StubWorkspace(CHANGED);
+    const ports = await publishingProject({
+      commands,
+      workspace,
+      scanner: new StubScanner({
+        ...PROPOSAL,
+        commands: {
+          ...PROPOSAL.commands,
+          worker: {
+            ...WORKER_COMMAND,
+            workerModel: {
+              selection: { catalogId: 'anthropic.claude-haiku-4-5', effort: 'low' },
+              justification: 'The cheapest tier that has finished this Brief unaided.',
+            },
+          },
+        },
+      }),
+    });
+    const caseId = await grantedCase(ports);
+
+    const deadRunId = await interruptAt(ports, caseId, 2);
+    const origin = delegationStep((await readState(ports)).runs.get(deadRunId)?.steps ?? []);
+    const asked = origin.delegationResult?.workerModel;
+    expect(asked).toEqual({
+      catalogId: 'anthropic.claude-haiku-4-5',
+      effort: 'low',
+      wireModelId: 'claude-haiku-4-5',
+    });
+
+    const suppliedByTheOrigin = commands.invocations.filter(
+      (call) => call.options.supplied !== undefined,
+    ).length;
+    expect(suppliedByTheOrigin).toBe(1);
+
+    const continued = await continueRun(ports, deadRunId);
+
+    // Verbatim, and from the record alone.
+    expect(delegationStep(continued.steps).delegationResult?.workerModel).toEqual(asked);
+    // And no second invocation was given anything: the restore ran no worker,
+    // so there was no environment to put a declaration in.
+    expect(commands.invocations.filter((call) => call.options.supplied !== undefined)).toHaveLength(
+      suppliedByTheOrigin,
+    );
   });
 });
 

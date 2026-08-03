@@ -1,6 +1,6 @@
 {
-  "schema_version": "0.1.0",
-  "profile_id": "prof-4022810c02b8",
+  "schema_version": "0.2.0",
+  "profile_id": "prof-179c7f8c6fdb",
   "project_name": "continuity",
   "mode": "observe",
   "facts": [
@@ -13,9 +13,9 @@
       "method": "deterministic"
     },
     {
-      "fact_id": "fact-3ef1b5a5f22f",
+      "fact_id": "fact-24db3a3fac65",
       "kind": "bound-command",
-      "value": "claude -p --permission-mode acceptEdits --model sonnet",
+      "value": "claude -p --permission-mode acceptEdits --model \"${CONTINUITY_WORKER_MODEL:-sonnet}\"",
       "source": "package.json#scripts.delegated-worker",
       "confidence": 1,
       "method": "deterministic"
@@ -122,10 +122,17 @@
         "HOME",
         "LANG",
         "USER"
-      ]
+      ],
+      "worker_model": {
+        "selection": {
+          "catalog_id": "anthropic.claude-sonnet",
+          "effort": "high"
+        },
+        "justification": "The cheapest tier that has finished a bounded Studio slice unaided; the stronger tiers are for design, not for this."
+      }
     }
   },
-  "accepted_at": "2026-08-02T12:51:01.805Z",
+  "accepted_at": "2026-08-03T12:59:00.543Z",
   "accepted_by": "human:fabiovitali",
-  "decision_id": "dec-bed06afae40f"
+  "decision_id": "dec-3513926c92db"
 }

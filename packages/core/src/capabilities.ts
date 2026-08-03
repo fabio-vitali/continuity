@@ -105,10 +105,17 @@ export type BriefAcceptPorts = SignalIngressPorts;
 
 /**
  * Accepting a Profile proposal: one write session, the identifiers a Decision
- * needs, and the profile store's write — which `RecordReadPorts`' `profiles`
- * member already declares, exactly as the ledger port declares `append`.
+ * needs, the profile store's write — which `RecordReadPorts`' `profiles` member
+ * already declares, exactly as the ledger port declares `append` — and, since
+ * increment 35, the definitions the shipped Model Catalog is read from.
+ *
+ * The catalog is here because a binding may now declare a model **tier**, and
+ * accepting the Profile is where that declaration becomes authority: an id this
+ * build does not ship, an effort the entry does not support, or an entry that
+ * resolves to no concrete model each refuse by name at exactly this moment, and
+ * again where a Run resolves its bindings (ADR-0058 D-D).
  */
-export type ProfileAcceptPorts = SignalIngressPorts;
+export type ProfileAcceptPorts = SignalIngressPorts & Pick<ApplicationPorts, 'definitions'>;
 
 /**
  * Accepting a Case — the one act the served surface may send (ADR-0033 D-J).
@@ -125,17 +132,71 @@ export type CaseAcceptPorts = CaseOpenPorts & {
 };
 
 /**
+ * Everything `startRunCommand` reaches, and the one member it may hold as an
+ * absence (ADR-0057 D-C). Until increment 34 the command took the aggregate;
+ * this is `C10`'s recipe applied to it — a Pick of what the plan resolution,
+ * the write sessions and the five executor arms actually use — plus one
+ * member that is a capability **or its stated absence**:
+ *
+ * `publication` is `PublicationPort | null`. The CLI passes the aggregate,
+ * whose publication port satisfies it; the served surface passes `null`,
+ * because the served run capability has no publication member — and a
+ * resolved plan that would need one is refused **by name, before any lock**,
+ * with a sentence composed beside every other publish sentence in core. A
+ * capability nobody passed is one nobody has, and here the absence is written
+ * where a reader can see it.
+ */
+export type RunStartPorts = Pick<
+  ApplicationPorts,
+  | 'briefs'
+  | 'checks'
+  | 'clock'
+  | 'commands'
+  | 'definitions'
+  | 'diagnostics'
+  | 'digest'
+  | 'evidence'
+  | 'ids'
+  | 'ledger'
+  | 'lock'
+  | 'models'
+  | 'profiles'
+  | 'reports'
+  | 'runLock'
+  | 'sourceRevision'
+  | 'telemetry'
+  | 'warn'
+  | 'workspace'
+> & {
+  readonly publication: PublicationPort | null;
+};
+
+/**
+ * Starting a Run from the served page (ADR-0057 D-C): the run capability with
+ * **no publication member at all**. The endpoint passes `publication: null`
+ * beside it, so the one Run the page can start is one whose plan performs no
+ * provider write — held here by the type, and by guard 16's clause where a
+ * type cannot hold it (`C10`'s finding about indistinguishable port needs).
+ */
+export type ServedRunPorts = Omit<RunStartPorts, 'publication'>;
+
+/**
  * The whole of what the served Studio surface is handed: one composed read —
  * which since increment 32 includes the proposal derivations' two sources, the
  * committed-artefact listings and the deterministic scanner (ADR-0055 D-D
- * clause 1) — and the six acts the record may propose (ADR-0055 D-C, ADR-0056
- * D-B): the Case acceptance increment 25 admitted, the three artefact
- * acceptances, Case opening, and Signal recording — whose ingress,
- * `submitSignal`, needs only the write session and ids every acceptance
- * already holds, so the type gains no member for it and guard 16's allowlist
- * is the boundary (ADR-0049 D-H's own finding, applied). What is absent stays
- * absent: no command runner, no workspace, no tracker, no model, no
- * submission store, and a publication capability of exactly one read.
+ * clause 1) — the six acts increments 25 through 33 admitted (ADR-0055 D-C,
+ * ADR-0056 D-B): the Case acceptance, the three artefact acceptances, Case
+ * opening, and Signal recording — whose ingress, `submitSignal`, needs only
+ * the write session and ids every acceptance already holds, so the type gains
+ * no member for it and guard 16's allowlist is the boundary (ADR-0049 D-H's
+ * own finding, applied) — and, since increment 34, the seventh act's run
+ * capability (ADR-0057 D-C): the runner, the workspace, the model channel and
+ * their neighbours, because a page-started Run may run commands, invoke a
+ * model, or pay a worker — a reviewed Procedure and a recorded acceptance
+ * authorized exactly that work before the click. What is absent stays absent:
+ * no tracker, no submission store, and a publication capability of exactly
+ * one read — the served run capability has no publication member, so what a
+ * page-started Run can never do is publish.
  *
  * It is deliberately a union of named surfaces rather than a list of its own,
  * so that what Studio reaches is a sentence a reader can check against the
@@ -146,6 +207,7 @@ export type StudioSurfacePorts = QueryPorts &
   ProcedureAcceptPorts &
   BriefAcceptPorts &
   ProfileAcceptPorts &
+  ServedRunPorts &
   Pick<ApplicationPorts, 'artifacts' | 'scanner'>;
 
 /**

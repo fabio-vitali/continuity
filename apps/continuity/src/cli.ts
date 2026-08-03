@@ -98,6 +98,14 @@ const HELP = `continuity ${CONTINUITY_VERSION} — observe mode
                                                    records a value, and the list bounds what it hands over
                                                    rather than confining anything. The command a binding runs
                                                    is never settable: it is the project's own declared script
+       [--worker-model <binding>=<tier id>]...     declare, for a binding used as a delegated worker, the model
+       [--worker-effort <binding>=<effort>]...     tier and effort a Run will supply to it and the reason you
+       [--worker-model-justification              chose them. All three or none; never on \`test\`. Continuity
+         <binding>=<why>]...                       puts the tier's model id in CONTINUITY_WORKER_MODEL and the
+                                                   effort in CONTINUITY_WORKER_EFFORT, composes no command line
+                                                   from either, and verifies nothing: your script decides
+                                                   whether to read them, and nothing anywhere records what the
+                                                   worker ran on
   continuity signal submit <file|->                validate a Signal envelope, deduplicate by fingerprint, accept it
   continuity poll <owner>/<repo>                   read a tracker's open issues by their immutable ids,
                                                    record each as a Signal, and propose — it opens,
@@ -108,6 +116,18 @@ const HELP = `continuity ${CONTINUITY_VERSION} — observe mode
                                                    and it needs only Issues: read on the one repository
                                                    being polled. Re-polling the same issues records
                                                    nothing new; an edited issue is the same ask
+       [--every <seconds>]                         the resident form: the same poll, fired in the
+                                                   FOREGROUND once per interval — at least 5 seconds —
+                                                   each firing printing its own outcome under the same
+                                                   exit codes, until you stop it with Ctrl-C. A firing
+                                                   that fails is printed and the next fires on
+                                                   schedule: no counter, no retry, no backoff. Nothing
+                                                   detaches, nothing is installed, nothing survives
+                                                   the process, and nothing chooses work — a poll
+                                                   records asks and proposes, which is the whole of
+                                                   what a schedule may do unattended. Not combined
+                                                   with --format json: the resident form is a schedule
+                                                   a person watches, not a document a program reads
   continuity case open --from-signal <id> --from <path>
                                                    open a Case from a reviewed proposal file
                                                    (case-proposal.schema.json): a title, an outcome,
@@ -225,8 +245,10 @@ const HELP = `continuity ${CONTINUITY_VERSION} — observe mode
                                                    fingerprint the ledger has not captured — each
                                                    the same command this CLI runs, under whatever
                                                    --actor you started this command with, and
-                                                   never with a publish grant. It cannot start a
-                                                   Run; where the record shows one awaiting you,
+                                                   never with a publish grant. It can also start
+                                                   a Run the record proposes whole — a fresh
+                                                   attempt, or a continuation — and never one
+                                                   whose plan would publish; where it may not,
                                                    the page prints the line and says why it is a
                                                    line rather than a control.
                                                    The link carries a one-time key, the session
@@ -321,9 +343,15 @@ Exit codes
      not a failure of the work: retry later. A Run no longer blocks ordinary
      commands — only a second Run is refused while one is executing
 
-Continuity has no scheduler and installs no timer. If you want these commands on
-one, write the line yourself in cron or launchd; Continuity does not read it and
-does not know it exists. See "Run it on a timer" in the README.
+Continuity installs no timer and arms no unattended schedule. The one resident
+form it ships is \`continuity poll --every\`: a foreground schedule around the one
+command that only observes, alive exactly as long as the terminal that shows it.
+(Until increment 34 this paragraph said Continuity has no scheduler at all; the
+resident poll is one, in that bounded form, and the sentence moved with the
+fact.) Scheduling anything else — \`run start\` above all — is a line you write
+yourself in cron or launchd; Continuity does not read it and does not know it
+exists, and the human names the Case and the Procedure. See "Run it on a timer"
+in the README.
 
 Observe mode means Continuity writes nothing outside .continuity/. It does not
 sandbox the project's own declared test command.
@@ -336,11 +364,19 @@ export interface CliDependencies {
   readonly stderr: (text: string) => void;
   readonly readStdin: () => Promise<string>;
   /**
-   * What a foreground command waits on. Exactly one command has one — `studio
-   * --serve`, which serves until the person in front of it stops it — and it is
-   * a dependency so that no test has to send this process a signal.
+   * What a foreground command waits on. Two commands have one — `studio
+   * --serve`, which serves until the person in front of it stops it, and
+   * `poll --every`, which fires until they do — and it is a dependency so that
+   * no test has to send this process a signal.
    */
   readonly awaitInterrupt: () => Promise<void>;
+  /**
+   * How the resident poll waits out one interval (ADR-0057 D-A). The default
+   * is a real timer the interrupt clears, so a stopped process does not wait
+   * out its own interval before exiting; it is a dependency so that a test can
+   * make an interval instantaneous.
+   */
+  readonly waitBetweenFirings?: (ms: number, interrupted: Promise<void>) => Promise<void>;
   readonly clock?: Clock;
   readonly idempotencyKey?: string;
   readonly actor?: string;
@@ -365,6 +401,14 @@ function defaultDependencies(): CliDependencies {
       new Promise<void>((stop) => {
         process.once('SIGINT', () => stop());
         process.once('SIGTERM', () => stop());
+      }),
+    waitBetweenFirings: (ms, interrupted) =>
+      new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, ms);
+        void interrupted.then(() => {
+          clearTimeout(timer);
+          resolve();
+        });
       }),
   };
 }
@@ -631,6 +675,16 @@ async function dispatch(
     }
 
     case 'poll': {
+      // The resident form (ADR-0057 D-A): §6 step 4's second half, packaging.
+      // The same poll, fired in the foreground once per interval, each firing
+      // its own application act with its own composition — exactly as the
+      // served surface opens one session per request — until the person stops
+      // the process. Nothing detaches, nothing is installed, nothing survives
+      // it, and nothing chooses work: a poll records asks and proposes, which
+      // is the whole of what a schedule may do unattended (ADR-0030 D-G).
+      if (command.everySeconds !== null) {
+        return residentPoll(command.container, command.everySeconds, options, deps, projectRoot);
+      }
       const result = await pollTracker(ports, envelope, {
         container: command.container,
         // The domain reads no filesystem, so the surface tells it what reviewed
@@ -1137,6 +1191,91 @@ async function dispatch(
       });
     }
   }
+}
+
+/**
+ * The resident poll (ADR-0057 D-A): a foreground loop around the one command
+ * that only observes. Each firing is one poll under the same exit contract —
+ * its own composition, its own idempotency key, its outcome printed where a
+ * single poll would print it — and a firing that fails prints its outcome and
+ * the next fires on schedule: no counter, no escalation, no retry, no backoff.
+ * The process exits 0 when the person stops it, because stopping a schedule is
+ * not a failure of the work.
+ */
+async function residentPoll(
+  container: string,
+  everySeconds: number,
+  options: GlobalOptions,
+  deps: CliDependencies,
+  projectRoot: string,
+): Promise<ExitCode> {
+  let interrupted = false;
+  const interruption = deps.awaitInterrupt().then(() => {
+    interrupted = true;
+  });
+  const wait =
+    deps.waitBetweenFirings ??
+    ((ms: number, until: Promise<void>) =>
+      new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, ms);
+        void until.then(() => {
+          clearTimeout(timer);
+          resolve();
+        });
+      }));
+
+  deps.stdout(
+    `Polling ${container} every ${everySeconds} s, in the foreground. Each firing is one poll\n` +
+      'under the same exit codes; a firing that fails is printed and the next fires on\n' +
+      'schedule. Stop it with Ctrl-C. Nothing detaches, nothing is installed, and nothing\n' +
+      'survives this process: it is the schedule.\n\n',
+  );
+
+  const fireOnce = async (): Promise<ExitCode> => {
+    // One composition per firing, each with its own idempotency key — the
+    // served surface's per-request discipline, for the same reason: each
+    // firing is its own act, and the id generator is seeded from the key.
+    const key = newIdempotencyKey();
+    const session = compose({
+      projectRoot,
+      capturePolicy: options.capture,
+      idempotencyKey: key,
+      env: deps.env,
+      warn: (message) => {
+        if (atLeast(options.verbosity, 'normal')) deps.stderr(`warning: ${message}\n`);
+      },
+      ...(deps.clock ? { clock: deps.clock } : {}),
+    });
+    try {
+      const result = await pollTracker(
+        session.ports,
+        { actor: options.actor, correlationId: key, causationId: key, idempotencyKey: key },
+        { container, candidateProposals: await committedCaseProposals(projectRoot) },
+      );
+      deps.stdout(`${renderPoll(result)}\n`);
+      return 0;
+    } catch (error) {
+      return report(error, deps, 'text');
+    } finally {
+      await session.shutdown();
+    }
+  };
+
+  let firing = 0;
+  while (!interrupted) {
+    firing += 1;
+    const code = await fireOnce();
+    deps.stdout(
+      `— firing ${firing} ended with exit code ${code}; the next fires in ${everySeconds} s.\n`,
+    );
+    if (interrupted) break;
+    await wait(everySeconds * 1000, interruption);
+  }
+  deps.stdout(
+    `\nStopped after ${firing} ${firing === 1 ? 'firing' : 'firings'}. Nothing is scheduled ` +
+      'anywhere: the schedule was this process, and it has ended.\n',
+  );
+  return 0;
 }
 
 /**

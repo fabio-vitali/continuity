@@ -292,18 +292,22 @@ const STUDIO_FORBIDDEN_IMPORTS = [
 ];
 
 /**
- * The served surface reaches **nothing that runs or publishes** (ADR-0033
- * D-J, narrowed deliberately by ADR-0055 D-H — the narrowing is increment
- * 32's admission). Modelled directly on guard 13 — the poll's forbidden
+ * The served surface reaches **nothing that publishes** (ADR-0033 D-J,
+ * narrowed deliberately by ADR-0055 D-H and again by ADR-0057 D-E — each
+ * narrowing is its increment's admission: increment 32's acts, increment
+ * 33's Signal recording, and increment 34's Run start, which entered on its
+ * fired trigger). Modelled directly on guard 13 — the poll's forbidden
  * imports — which is the pattern this repository has already proven.
  *
- * Increment 25 gave one surface a command; increment 32 gives it the four more
- * the record may propose — the three artefact acceptances and Case opening,
- * each the same application command the CLI calls. This is what keeps the
- * surface from growing a sixth by accident. Invariant 2's line is held
- * structurally: the module can send exactly the acts the record proposes, and
- * it cannot import anything that would let it start a Run, publish, record a
- * Signal, or submit an answer.
+ * Increment 25 gave one surface a command; increments 32 through 34 give it
+ * the acts the record may propose — the acceptances, Case opening, Signal
+ * recording, and Run start, each the same application command the CLI calls.
+ * This is what keeps the surface from growing an eighth by accident.
+ * Invariant 2's line is held structurally: the module can send exactly the
+ * acts the record proposes, and it cannot import anything that would let it
+ * publish, poll a tracker, or submit an answer — and the run capability it
+ * was handed has no publication member (ADR-0057 D-C), so what a page-started
+ * Run can never do is publish.
  */
 export const SERVED_MODULE = join('apps', 'continuity', 'src', 'studio-server.ts');
 
@@ -331,6 +335,15 @@ const SERVED_ALLOWED_IMPORTS = {
     // claim sentence does not move — recording a Signal neither runs nor
     // publishes, and the Signal enters with no authority.
     'submitSignal',
+    // Run start (ADR-0057 D-C), on its fired trigger — "the increment in
+    // which a resident process exists". The same `startRunCommand` the CLI
+    // calls, invoked with `publication: null` beside the session's ports: a
+    // plan that publishes is refused by name in core, before any lock, and
+    // `readStudioRunStart` is the endpoint's own fresh preflight over the
+    // same derivation the page's lines come from.
+    'startRunCommand',
+    'readStudioRunStart',
+    'StudioRunStartRequest',
     'assertDecisionReasonCode',
     // The composed reads this surface performs (ADR-0043 D-A, D-B; ADR-0055
     // D-D clause 3): one whole document for a page, one Case's proposed act,
@@ -706,7 +719,32 @@ function bespokeScenarioDrivers(source) {
   return found;
 }
 
-/** Live ids in binding positions, with the advisory `requested` subtree skipped. */
+/**
+ * **The positions a live catalog id may appear in that are NOT a binding**, by
+ * name, each with the reason it is exempt.
+ *
+ * A binding position is one where naming a live entry means `pnpm verify` would
+ * make a live call. These two are not, and the guard would otherwise report a
+ * violation for a record that spends nothing:
+ *
+ * - **`requested`** — the advisory selection an externally answered inference
+ *   step may carry (ADR-0012 D2, guard rework in that ADR's deviation 6).
+ *   Nothing enforces an advisory request, so it can make nothing live.
+ * - **`worker_model`** — a delegated worker's reviewed declaration (ADR-0058
+ *   D-H). Continuity is not the caller, makes no call, and spends nothing: the
+ *   value is put in a process's environment and the process calls its own model
+ *   on its own account. `pnpm verify` never runs a delegated worker, exactly as
+ *   it never runs `test:live`.
+ *
+ * **Naming them is the point.** A differently-named field would slip past this
+ * walk silently and the guard's claim would quietly stop covering a place a
+ * live id can appear. `guard-fixtures.test.ts` holds this list to the field
+ * names the canonical schemas actually declare, so a rename is caught rather
+ * than discovered.
+ */
+export const NON_BINDING_MODEL_POSITIONS = ['requested', 'worker_model'];
+
+/** Live ids in binding positions, with the non-binding positions above skipped. */
 function liveBindings(node, liveEntryIds, found = []) {
   if (Array.isArray(node)) {
     for (const item of node) liveBindings(item, liveEntryIds, found);
@@ -720,7 +758,7 @@ function liveBindings(node, liveEntryIds, found = []) {
     found.push(node.model.catalog_id);
   }
   for (const [key, value] of Object.entries(node)) {
-    if (key !== 'requested') liveBindings(value, liveEntryIds, found);
+    if (!NON_BINDING_MODEL_POSITIONS.includes(key)) liveBindings(value, liveEntryIds, found);
   }
   return found;
 }
@@ -898,10 +936,13 @@ export const GUARDS = [
   },
   {
     // 10. No tracked Procedure definition or fixture is answered by a live
-    //     catalog entry. See the constants above for what "answered" means and
-    //     why the advisory `requested` position is exempt.
+    //     catalog entry. `NON_BINDING_MODEL_POSITIONS` names the positions that
+    //     are exempt and says why each one is: a place where naming a live
+    //     entry commits nobody to a live call is not a binding.
     number: 10,
-    description: 'no tracked Procedure definition or fixture is answered by a live catalog entry',
+    description:
+      'no tracked Procedure definition or fixture is answered by a live catalog entry ' +
+      `(exempt, because neither is a binding: ${NON_BINDING_MODEL_POSITIONS.join(', ')})`,
     problems: (world) => {
       const catalog = json(
         world,
@@ -1064,15 +1105,15 @@ export const GUARDS = [
     },
   },
   {
-    // 16. The served surface reaches nothing that runs or publishes. Three
-    //     clauses since `C10`; narrowed deliberately in increment 32, when the
-    //     artefact acceptances and Case opening entered on their fired trigger
-    //     (ADR-0055 D-C, D-H), and again in increment 33, when Signal
-    //     recording entered structurally (ADR-0056 D-B) — the
-    //     never-names-a-publish clause and the Run-start bound stay exactly
-    //     where they were, and the claim sentence does not move.
+    // 16. The served surface reaches nothing that publishes. Three clauses
+    //     since `C10`; narrowed deliberately in increment 32 (the artefact
+    //     acceptances and Case opening), in increment 33 (Signal recording,
+    //     structurally), and in increment 34, when Run start entered on its
+    //     fired trigger and the claim sentence itself narrowed with the
+    //     admission (ADR-0057 D-E) — the never-names-a-publish clause stays
+    //     exactly where it was.
     number: 16,
-    description: 'the served surface reaches nothing that runs or publishes',
+    description: 'the served surface reaches nothing that publishes',
     problems: (world) => {
       const source = maybeText(world, SERVED_MODULE);
       if (source === null)

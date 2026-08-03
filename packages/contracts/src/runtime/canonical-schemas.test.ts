@@ -10,6 +10,7 @@ import type { DomainEvent } from './records.js';
 import {
   CURRENT_CASE_INSPECTION_VERSION,
   CURRENT_EVENT_SCHEMA_VERSION,
+  CURRENT_PROJECT_PROFILE_VERSION,
   CURRENT_RUN_EXPLANATION_VERSION,
   CURRENT_SIGNAL_INSPECTION_VERSION,
   DOMAIN_EVENT_TYPES,
@@ -291,11 +292,12 @@ describe('additive versioning over immutable instances', () => {
     expect(validateRecord('event-envelope.schema.json', envelopeFor('0.9.0')).valid).toBe(true);
     expect(validateRecord('event-envelope.schema.json', envelopeFor('0.10.0')).valid).toBe(true);
     expect(validateRecord('event-envelope.schema.json', envelopeFor('0.11.0')).valid).toBe(true);
-    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.11.0');
+    expect(validateRecord('event-envelope.schema.json', envelopeFor('0.12.0')).valid).toBe(true);
+    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.12.0');
   });
 
   it('refuses a version it has never written', () => {
-    expect(validateRecord('event-envelope.schema.json', envelopeFor('0.12.0')).valid).toBe(false);
+    expect(validateRecord('event-envelope.schema.json', envelopeFor('0.13.0')).valid).toBe(false);
   });
 
   /**
@@ -403,7 +405,7 @@ describe('additive versioning over immutable instances', () => {
     // commit: it added **five** codes for the durable candidate's refusals and
     // it moved the envelope — for `delegation_result.candidate`, and not for
     // them.
-    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.11.0');
+    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.12.0');
   });
 
   /**
@@ -725,9 +727,52 @@ describe('additive versioning over immutable instances', () => {
    * `schema_version` and neither is ever decoded back, so each is a `const` —
    * one version, the one this runtime writes — with no `-through-` companion
    * and no decoder. The five that existed stay exactly where they were.
+   *
+   * Increment 34 moves **one**, purely additively, and it is the increment's
+   * only move (ADR-0057 D-D): the run explanation to 0.7.0, for one optional
+   * object on a delegation step's details — the candidate identity the
+   * envelope has carried since 0.10.0. The envelope does **not** move: the
+   * fact was already recorded, and what moves is what the explanation says
+   * about the record.
+   *
+   * Increment 35 moves **five**, the most any increment has moved at once, and
+   * every one of them is one optional object arriving in one place (ADR-0058
+   * D-K): the Project Profile to 0.2.0, because a bound command may now carry
+   * the model tier a human reviewed for it; the proposal and the diff with it,
+   * because both carry the same `CommandSpec` and neither grows a shape of its
+   * own; the envelope to 0.12.0, because **two** version-ranged branches reach
+   * the change — the delegation step that records what was requested, and the
+   * acceptance event that embeds the Profile; and the run explanation to 0.8.0,
+   * because a surface says it. `command-spec` declares no version of its own
+   * and rides in the Profile's, which is why five contracts move for one field.
+   * The Procedure definition does **not** move, and that is the point of D-A: a
+   * Procedure still names no model for delegated work, and what gained a
+   * declaration is a **consumer's own reviewed binding**.
+   *
+   * The list below is the ten rows of `current-architecture.md` §9, which
+   * `doc-claims.test.ts` holds to the schemas from the other side. It grew from
+   * seven to ten in increment 35, when three of the rows it had always carried
+   * moved for the first time and asserting them here stopped being decoration.
    */
-  it('states the seven contract versions together', () => {
-    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.11.0');
+  it('states the ten contract versions together', () => {
+    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.12.0');
+    expect(
+      (
+        canonicalSchemas['project-profile.schema.json'] as {
+          properties: { schema_version: { enum: string[] } };
+        }
+      ).properties.schema_version.enum.at(-1),
+    ).toBe(CURRENT_PROJECT_PROFILE_VERSION);
+    expect(CURRENT_PROJECT_PROFILE_VERSION).toBe('0.2.0');
+    // The proposal and the diff are `const`: neither is persisted and neither
+    // is ever decoded back, so there is no historical shape to accept.
+    for (const schema of ['profile-proposal.schema.json', 'profile-diff.schema.json']) {
+      expect(
+        (canonicalSchemas[schema] as { properties: { schema_version: { const: string } } })
+          .properties.schema_version.const,
+        schema,
+      ).toBe('0.2.0');
+    }
     expect(
       (
         canonicalSchemas['procedure-definition.schema.json'] as {
@@ -860,7 +905,7 @@ describe('additive versioning over immutable instances', () => {
     // increment. `C07` added five more codes in the same commit as its own
     // move, and this computation is why the two facts do not have to be
     // untangled by hand.
-    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.11.0');
+    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.12.0');
 
     const failed = (reasonCode: string) => ({
       ...envelopeFor(CURRENT_EVENT_SCHEMA_VERSION),
@@ -1142,7 +1187,7 @@ describe('additive versioning over immutable instances', () => {
         'schema_version'
       ],
     ).toMatchObject({ enum: expect.arrayContaining([CURRENT_EVENT_SCHEMA_VERSION]) });
-    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.11.0');
+    expect(CURRENT_EVENT_SCHEMA_VERSION).toBe('0.12.0');
 
     const published = (extra: Record<string, unknown>) => ({
       ...stepFor(CURRENT_EVENT_SCHEMA_VERSION, {}),
@@ -1541,6 +1586,303 @@ describe('additive versioning over immutable instances', () => {
         JSON.stringify(artifact),
       ).toBe(false);
     }
+  });
+
+  /**
+   * **The worker declaration, on the binding rather than on the step**
+   * (ADR-0058 D-A, D-F). A `CommandSpec` gains one optional object: the tier a
+   * human accepted, the effort, and the reason they wrote — reusing
+   * `model_selection` unchanged, so an agent step's selection and a worker
+   * binding's are one shape and cannot drift into two.
+   *
+   * It rides in the Profile's own version, because `command-spec` declares none
+   * of its own. The Profile moves `0.1.0 → 0.2.0` and keeps accepting `0.1.0`:
+   * every `profile.accepted` event ever written embeds one, so a Profile that
+   * stopped decoding would take the ledger with it.
+   */
+  it('carries a worker declaration on a bound command, and requires its reason', () => {
+    const spec = (extra: Record<string, unknown> = {}) => ({
+      argv: ['pnpm', 'run', '--silent', 'delegated-worker'],
+      timeout_ms: 900_000,
+      max_output_bytes: 4_194_304,
+      env_allowlist: ['PATH', 'HOME', 'LANG'],
+      ...extra,
+    });
+    const DECLARATION = {
+      selection: { catalog_id: 'anthropic.claude-sonnet', effort: 'high' },
+      justification: 'The cheapest tier that has finished this Brief unaided.',
+    };
+    const profile = (schemaVersion: string, worker: Record<string, unknown>) => ({
+      schema_version: schemaVersion,
+      profile_id: 'prof-0123456789ab',
+      project_name: 'continuity',
+      mode: 'observe',
+      facts: [
+        {
+          fact_id: 'fact-0123456789ab',
+          kind: 'project-name',
+          value: 'continuity',
+          source: 'package.json#name',
+          confidence: 1,
+          method: 'deterministic',
+        },
+      ],
+      commands: { test: spec(), 'delegated-worker': worker },
+      accepted_at: '2026-08-03T10:00:00.000Z',
+      accepted_by: 'fabio',
+      decision_id: 'dec-0123456789ab',
+    });
+
+    expect(
+      validateRecord(
+        'project-profile.schema.json',
+        profile('0.2.0', spec({ worker_model: DECLARATION })),
+      ),
+    ).toEqual({ valid: true });
+
+    // Widening, not freezing. Every Profile accepted before this session
+    // declared no worker model, and each is still valid at the version that
+    // wrote it — including inside the acceptance event that carries it.
+    expect(validateRecord('project-profile.schema.json', profile('0.1.0', spec())).valid).toBe(
+      true,
+    );
+    expect(
+      validateRecord('event-envelope.schema.json', {
+        ...envelopeFor('0.12.0'),
+        type: 'profile.accepted',
+        data: {
+          profile_id: 'prof-0123456789ab',
+          project_name: 'continuity',
+          decision_id: 'dec-0123456789ab',
+          mode: 'observe',
+          profile_digest: `sha256:${'a'.repeat(64)}`,
+          profile: profile('0.2.0', spec({ worker_model: DECLARATION })),
+          accepted_at: '2026-08-03T10:00:00.000Z',
+        },
+      }),
+    ).toEqual({ valid: true });
+
+    // **A selection with no reason is the thing ADR-0007's rule refuses**, so
+    // the justification is required whenever a selection is present, and the
+    // object is closed against everything a worker profile would have grown.
+    for (const declaration of [
+      { selection: DECLARATION.selection },
+      { justification: DECLARATION.justification },
+      { ...DECLARATION, justification: '' },
+      { ...DECLARATION, selection: { catalog_id: 'anthropic.claude-sonnet' } },
+      { ...DECLARATION, selection: { ...DECLARATION.selection, effort: 'extreme' } },
+      // No second declaration of the same thing, and nothing Continuity would
+      // have to learn a vendor's CLI to use.
+      { ...DECLARATION, wire_model_id: 'claude-sonnet-5' },
+      { ...DECLARATION, flag: '--model' },
+      { ...DECLARATION, enforced: true },
+    ]) {
+      expect(
+        validateRecord(
+          'project-profile.schema.json',
+          profile('0.2.0', spec({ worker_model: declaration })),
+        ).valid,
+        JSON.stringify(declaration),
+      ).toBe(false);
+    }
+
+    // The same `CommandSpec` travels in a proposal and in a diff, so both move
+    // with it and neither grows a shape of its own.
+    expect(
+      validateRecord('profile-proposal.schema.json', {
+        schema_version: '0.2.0',
+        project_name: 'continuity',
+        mode: 'observe',
+        facts: profile('0.2.0', spec()).facts,
+        commands: { test: spec(), 'delegated-worker': spec({ worker_model: DECLARATION }) },
+      }),
+    ).toEqual({ valid: true });
+    expect(
+      validateRecord('profile-diff.schema.json', {
+        schema_version: '0.2.0',
+        changed: true,
+        facts: { added: [], removed: [] },
+        commands: [
+          {
+            name: 'delegated-worker',
+            change: 'changed',
+            accepted: spec(),
+            proposed: spec({ worker_model: DECLARATION }),
+          },
+        ],
+      }),
+    ).toEqual({ valid: true });
+  });
+
+  /**
+   * The envelope's own move, decided by the same rule as every one before it
+   * (ADR-0058 D-K). Two version-ranged branches reach the change —
+   * `envelope_run_step_completed`, for the tier a delegation recorded, and
+   * `envelope_profile_accepted`, for the Profile it embeds — so the rule says
+   * the version moves, and it moved to 0.12.0.
+   *
+   * **What the record says is what was asked for.** There is no report here and
+   * no verification: the runner put a value in the worker's environment, and
+   * nothing anywhere says the worker ran on it (wording rule 19).
+   */
+  it('decides the envelope version by the rule, for the requested worker model', () => {
+    const evidence = (kind: string, producer: string) => ({
+      evidence_id: 'ev-0123456789ab',
+      digest: `sha256:${'f'.repeat(64)}`,
+      kind,
+      producer,
+      bytes: 128,
+      truncated: false,
+      sanitized: false,
+      availability: 'retained',
+      retention_reason: 'explanation-context',
+    });
+    const observation = { head: 'b'.repeat(40), changed_paths: [], paths_truncated: false };
+    const DELEGATION_FACTS = {
+      worker_ref: 'delegated-worker',
+      brief: {
+        brief_id: 'project.fix-the-suite',
+        version: '1.0.0',
+        digest: `sha256:${'9'.repeat(64)}`,
+      },
+      workspace: {
+        kind: 'standalone-clone',
+        isolation: 'workspace-isolation-not-a-security-boundary',
+        base_revision: 'b'.repeat(40),
+      },
+      exit_code: 0,
+      signal: null,
+      timed_out: false,
+      duration_ms: 900,
+      stdout: evidence('worker-stdout', 'worker'),
+      stderr: evidence('worker-stderr', 'worker'),
+      diff: {
+        producer: 'runner',
+        changed_paths: ['apps/studio/src/views/ProjectView.tsx'],
+        paths_truncated: false,
+        files_changed: 1,
+        insertions: 12,
+        deletions: 0,
+        patch: evidence('workspace-diff', 'runner'),
+      },
+      boundary: {
+        producer: 'runner',
+        excludes: '.continuity/',
+        before: observation,
+        after: observation,
+        unchanged: true,
+      },
+    };
+    const REQUESTED = {
+      catalog_id: 'anthropic.claude-sonnet',
+      effort: 'high',
+      wire_model_id: 'claude-sonnet-5',
+    };
+    const delegated = (schemaVersion: string, result: Record<string, unknown>) => ({
+      ...envelopeFor(schemaVersion),
+      type: 'run.step.completed',
+      data: {
+        run_id: 'run-0123456789ab',
+        case_id: 'case-0123456789ab',
+        step_id: 'delegate',
+        step_index: 1,
+        title: 'Delegate to the reviewed worker',
+        executor: 'delegation',
+        status: 'passed',
+        action: 'Delegate to the reviewed bound command "delegated-worker"',
+        started_at: '2026-08-03T10:00:00.000Z',
+        duration_ms: 900,
+        effects: [
+          {
+            effect_id: 'eff-0123456789ab',
+            type: 'none',
+            summary: 'No effect: the Procedure declares no mutation.',
+            reversible: true,
+          },
+        ],
+        delegation_result: result,
+      },
+    });
+
+    expect(
+      validateRecord(
+        'event-envelope.schema.json',
+        delegated('0.12.0', { ...DELEGATION_FACTS, worker_model: REQUESTED }),
+      ),
+    ).toEqual({ valid: true });
+
+    // Every delegation recorded before this session declared nothing, and each
+    // is still valid at the version that wrote it. Absence travels: it means
+    // the binding declared no model, or the record predates the field.
+    for (const schemaVersion of [
+      '0.5.0',
+      '0.6.0',
+      '0.7.0',
+      '0.8.0',
+      '0.9.0',
+      '0.10.0',
+      '0.11.0',
+      '0.12.0',
+    ]) {
+      expect(
+        validateRecord('event-envelope.schema.json', delegated(schemaVersion, DELEGATION_FACTS))
+          .valid,
+        schemaVersion,
+      ).toBe(true);
+    }
+
+    // Three fields, all required: a record naming a tier without the concrete
+    // model the runner supplied would leave a reader deriving it from whichever
+    // catalog a later build ships.
+    for (const missing of Object.keys(REQUESTED)) {
+      const partial = Object.fromEntries(
+        Object.entries(REQUESTED).filter(([key]) => key !== missing),
+      );
+      expect(
+        validateRecord(
+          'event-envelope.schema.json',
+          delegated('0.12.0', { ...DELEGATION_FACTS, worker_model: partial }),
+        ).valid,
+        missing,
+      ).toBe(false);
+    }
+
+    // Closed against every claim the product cannot make. Nothing reported
+    // anything, nothing was verified, nothing was enforced, and the reason a
+    // person wrote for the binding is not an observation of this Run.
+    for (const extra of [
+      { reported_model_id: 'claude-sonnet-5' },
+      { verified: true },
+      { enforced: true },
+      { justification: 'The cheapest tier that has finished this Brief unaided.' },
+      { selected_by: 'policy' },
+      { cost_relative: 2 },
+    ]) {
+      expect(
+        validateRecord(
+          'event-envelope.schema.json',
+          delegated('0.12.0', { ...DELEGATION_FACTS, worker_model: { ...REQUESTED, ...extra } }),
+        ).valid,
+        JSON.stringify(extra),
+      ).toBe(false);
+    }
+
+    // The `worker_ref` description says what moved and what did not: Continuity
+    // chooses nothing, and nothing verifies what ran.
+    //
+    // Asserted as what it now says, never as the absence of what it said: the
+    // description carries its own dated note quoting the retired sentence, and
+    // a lexical check cannot tell a claim from a quotation of one — the same
+    // trap `docs/decisions/README.md`'s own audit note records walking into.
+    const workerRef = (
+      canonicalSchemas['event-run-step-completed.schema.json'] as {
+        properties: {
+          delegation_result: { properties: { worker_ref: { description: string } } };
+        };
+      }
+    ).properties.delegation_result.properties.worker_ref.description;
+    expect(workerRef).toContain('Continuity chooses no agent, no vendor and no model');
+    expect(workerRef).toContain('nothing verifies what ran');
   });
 
   /**

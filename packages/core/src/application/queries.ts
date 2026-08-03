@@ -657,6 +657,28 @@ export async function explainRun(
               unchanged: delegation.boundary.unchanged,
               excludes: delegation.boundary.excludes.length,
             },
+            // The candidate identity, when this delegation recorded one
+            // (ADR-0057 D-D). On the envelope since 0.10.0 and on no surface
+            // until explanation 0.7.0; a delegation that made none carries
+            // none, and the absence travels rather than being filled.
+            ...(delegation.candidate === undefined
+              ? {}
+              : {
+                  candidate: {
+                    originRunId: delegation.candidate.originRunId,
+                    commit: delegation.candidate.commit,
+                    ref: delegation.candidate.ref,
+                    artifactDigest: delegation.candidate.artifact.digest,
+                  },
+                }),
+            // What the reviewed binding **asked for** (ADR-0058 D-I), read
+            // from the record and derived from nothing else — never from the
+            // Profile as it stands now, and never from the catalog this build
+            // happens to ship. A delegation whose binding declared nothing
+            // carries none, and so does one recorded before the field existed.
+            ...(delegation.workerModel === undefined
+              ? {}
+              : { workerModel: { ...delegation.workerModel } }),
           };
         }
         break;

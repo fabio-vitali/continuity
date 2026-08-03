@@ -8,7 +8,7 @@ import type {
 
 import { CommandLine } from '../components/CommandLine';
 import { DecisionForm } from '../components/DecisionForm';
-import { CaseOpeningForm } from '../components/ProposalForms';
+import { CaseOpeningForm, RunStartForm } from '../components/ProposalForms';
 import {
   Chip,
   Disclosure,
@@ -89,7 +89,11 @@ export function CasesView({
         <h3>{entry.title}</h3>
         <span className="chips">
           <StateChip label="acceptance" value={entry.acceptance} />
-          <StateChip label="lifecycle" value={entry.lifecycle} tone={lifecycleTone(entry.lifecycle)} />
+          <StateChip
+            label="lifecycle"
+            value={entry.lifecycle}
+            tone={lifecycleTone(entry.lifecycle)}
+          />
           <Register of="recorded" />
         </span>
       </div>
@@ -120,8 +124,8 @@ export function CasesView({
             {entry.attention.summary} It comes from Run{' '}
             <span className="mono">{entry.attention.run_id}</span>, recorded{' '}
             {when(entry.attention.at)}, reason{' '}
-            <span className="mono">{entry.attention.reason_code}</span>. This is a reason, not
-            a Case state: the Case above is {entry.lifecycle}.
+            <span className="mono">{entry.attention.reason_code}</span>. This is a reason, not a
+            Case state: the Case above is {entry.lifecycle}.
           </Note>
         </Panel>
       ) : null}
@@ -132,8 +136,7 @@ export function CasesView({
       >
         <table>
           <caption>
-            What a person typed when they opened this Case, and the Check declared for each
-            part.
+            What a person typed when they opened this Case, and the Check declared for each part.
           </caption>
           <thead>
             <tr>
@@ -162,9 +165,9 @@ export function CasesView({
 
       <Disclosure summary={`Decisions (${entry.decision_ids.length})`}>
         <p className="note note--tight">
-          Recorded Decision ids: <span className="mono">{entry.decision_ids.join(', ')}</span>
-          . A Decision is shown in full below when a Run of this Case cited it — the run
-          explanation is what carries it.
+          Recorded Decision ids: <span className="mono">{entry.decision_ids.join(', ')}</span>. A
+          Decision is shown in full below when a Run of this Case cited it — the run explanation is
+          what carries it.
         </p>
         {entry.decisions.length === 0 ? (
           <Empty>No Run of this Case has cited a Decision yet.</Empty>
@@ -220,6 +223,19 @@ export function CasesView({
           entry={entry}
           reasons={reasons}
           csrfToken={surface.csrf_token ?? ''}
+          actor={surface.actor}
+          actorNote={actorNote}
+          refusal={surface.refusal?.case_id === entry.case_id ? surface.refusal : undefined}
+        />
+      ) : surface.mode === 'served' &&
+        surface.csrf_token !== undefined &&
+        entry.next_command?.act === 'run-start' &&
+        entry.next_command.run_start ? (
+        <RunStartForm
+          action="/run/start"
+          identity={entry.next_command.run_start}
+          note={entry.next_command.note}
+          csrfToken={surface.csrf_token}
           actor={surface.actor}
           actorNote={actorNote}
           refusal={surface.refusal?.case_id === entry.case_id ? surface.refusal : undefined}

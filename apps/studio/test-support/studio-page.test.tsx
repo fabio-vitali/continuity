@@ -26,6 +26,7 @@ import {
   resumedRunSnapshot,
   signalEnvelopeAwaitingSnapshot,
   snapshotWithLedgerCounts,
+  twoLifecyclesSnapshot,
   unconfirmedPublishSnapshot,
 } from './runtime-snapshots';
 
@@ -317,14 +318,30 @@ describe('rule 13 — a control names the act it records, never the judgment it 
 });
 
 describe('rule 14 — an act this surface cannot perform is printed, not offered', () => {
-  it('keeps a Run start a printed line in served mode, and says why', async () => {
-    const { view, text } = renderPage(await interruptedRunSnapshot(), SERVED);
+  /**
+   * Amended in increment 34 (ADR-0057 D-C): until then this asserted that a
+   * Run start stays a printed line on every surface. Run start entered on its
+   * fired trigger, so the fresh attempt the record proposes whole — and whose
+   * plan performs no provider write — is now offered, by a control that reads
+   * the write it performs; what rule 14 keeps printed is the rest, asserted
+   * beside it.
+   */
+  it('offers the fresh attempt the record proposes, echoing only the act’s identity', async () => {
+    const snapshot = await interruptedRunSnapshot();
+    const { view, text } = renderPage(snapshot, SERVED);
 
-    expect(text()).toContain('continuity run start --case');
-    expect(text()).toContain('records a judgment; it does not perform work');
-    expect(text()).toContain('does not authorise an effect outside this machine');
-    // Nothing about a Run is a control, on either surface.
-    expect(view.container.querySelectorAll('form')).toHaveLength(0);
+    const forms = [...view.container.querySelectorAll('form')];
+    expect(forms.length).toBeGreaterThan(0);
+    for (const form of forms) {
+      expect(form.getAttribute('action')).toBe('/run/start');
+      // The allowlist, visible in the page's own fields: the identity, the
+      // CSRF echo, and nothing else — no actor, no Procedure choice, no
+      // reason code, no field that could grant or spend anything.
+      const names = [...form.querySelectorAll('input')].map((input) => input.getAttribute('name'));
+      expect(names.toSorted()).toEqual(['case_id', 'csrf_token', 'procedure_ref', 'resume_run_id']);
+      expect(form.querySelector('button')?.textContent).toBe('Start this Run');
+    }
+    expect(text()).toContain('nothing here grants anything');
   });
 
   it('never turns an incomplete line into a control, whatever else is true of it', async () => {
@@ -438,6 +455,64 @@ describe('rules 10, 11 and 12 — what the page says about itself', () => {
     expect(text()).toContain('a display claim Continuity does not authenticate');
   });
 
+  /**
+   * **Wording rule 19, on the page that renders a Profile** (ADR-0058 D-G,
+   * D-I).
+   *
+   * The page shows a worker binding's declared tier and effort as what was
+   * **requested**, and it says so in a note beside the table rather than in a
+   * chip: a badge is a claim compressed until its qualifications are gone, and
+   * the qualification here is the whole of the fact.
+   *
+   * The negative half is the load-bearing one. The catalog entry's own label
+   * reads "a live call to the Anthropic Messages API, billed to the API
+   * account" — true of an inference step and false of a delegated worker, which
+   * is billed to its own subscription and makes no such call. A page that
+   * printed it would be lying in the vendor's own words, so the page never
+   * reaches for a label at all: `StudioCommand` carries the tier id, the
+   * effort, and the reason a person wrote, and nothing else.
+   */
+  it('says a worker model was requested, and never what ran', async () => {
+    const { text } = renderPage(await delegatedRunSnapshot());
+    const page = text();
+
+    expect(page).toContain('anthropic.claude-haiku-4-5');
+    expect(page).toContain('Worker model requested');
+    expect(page).toContain('at low effort');
+    // The reason a person wrote is shown with the tier it justifies: a review
+    // that hid it would be showing a choice without its ground.
+    expect(page).toContain('The cheapest tier that has finished this Brief unaided.');
+    // The binding that declares none says so, rather than borrowing its
+    // neighbour's.
+    expect(page).toContain('none');
+
+    // Never a claim about what ran — and the forbidden forms are written so
+    // that they cannot match the page's own **denials**, which say the words
+    // "ran on" on purpose. A lexical check cannot tell a claim from a negation
+    // of one, so each phrase below names a model where an affirmative claim
+    // would and a denial never does.
+    for (const claim of [
+      'ran on anthropic',
+      'ran on claude',
+      'ran with anthropic',
+      'used anthropic',
+      'used claude',
+      'was anthropic',
+      'reported model',
+      'model reported',
+      'verified model',
+    ]) {
+      expect(page.toLowerCase(), claim).not.toContain(claim);
+    }
+    // The denial itself is present, which is the other half of the same rule:
+    // the page states the limit rather than leaving it to be inferred.
+    expect(page.toLowerCase()).toContain('says what it ran on');
+    // And never the catalog entry's own label, which describes a channel that
+    // is not in play.
+    expect(page).not.toContain('Messages API');
+    expect(page).not.toContain('billed to the API account');
+  });
+
   it('makes none of rule 11’s forbidden claims', async () => {
     for (const snapshot of [
       await unconfirmedPublishSnapshot(),
@@ -451,7 +526,7 @@ describe('rules 10, 11 and 12 — what the page says about itself', () => {
       const { text } = renderPage(snapshot);
       expect(findForbiddenClaims(text())).toEqual([]);
     }
-    expect(STUDIO_WORDING_RULES).toHaveLength(18);
+    expect(STUDIO_WORDING_RULES).toHaveLength(19);
   });
 });
 
@@ -497,7 +572,13 @@ describe('rule 15 — a continuation says what it carried, and never reads as th
     expect(resumed?.checks.length).toBeGreaterThan(0);
   });
 
-  it('prints the resume line where it is possible, as a line and never a control', async () => {
+  /**
+   * Amended in increment 34 (ADR-0057 D-C): the continuation the record
+   * proposes — a non-publishing plan — is now offered, and the control reads
+   * "Start this Run", the write it performs: a continuation is a NEW Run that
+   * names the one it continues, and no control anywhere reads "resume".
+   */
+  it('offers the continuation the record proposes, and no control reads "resume"', async () => {
     const snapshot = await resumableInterruptedRunSnapshot();
     const { text } = renderPage(snapshot, SERVED);
     const interrupted = snapshot.runs.find((run) => run.execution === 'interrupted');
@@ -505,27 +586,30 @@ describe('rule 15 — a continuation says what it carried, and never reads as th
     expect(interrupted?.next_command?.command).toBe(
       `continuity run start --resume ${interrupted?.run_id}`,
     );
-    // Rule 14's discipline, unchanged: a Run is work, not a Decision.
-    expect(interrupted?.next_command?.act).toBeNull();
-    expect(text()).toContain('This surface records a judgment');
-    // And the fresh attempt stays available, said in words.
+    expect(interrupted?.next_command?.act).toBe('run-start');
+    expect(interrupted?.next_command?.run_start?.resume_run_id).toBe(interrupted?.run_id);
+    // What it carries is still said in words, and the fresh attempt beside it.
     expect(interrupted?.next_command?.note).toContain('A fresh attempt is still available');
-    // No control anywhere reads "resume".
+    expect(text()).toContain('carries 1 recorded answer');
+    // No control anywhere reads "resume": a continuation starts a Run.
     for (const control of screen.queryAllByRole('button')) {
       expect((control.textContent ?? '').toLowerCase()).not.toContain('resume');
     }
   });
 
-  it('prints the fresh-attempt line where a continuation is impossible, and says why', async () => {
+  it('prints the fresh-attempt line in file mode, which still has no form for any act', async () => {
     const snapshot = await interruptedRunSnapshot();
-    const { text } = renderPage(snapshot);
+    const { view, text } = renderPage(snapshot);
     const interrupted = snapshot.runs.find((run) => run.execution === 'interrupted');
 
     expect(interrupted?.next_command?.command).toContain('continuity run start --case');
     expect(interrupted?.next_command?.command).not.toContain('--resume');
     // Never silence: the page says why this Run cannot be continued.
     expect(text()).toContain('Nothing on its record can be carried forward');
-    expect(interrupted?.next_command?.act).toBeNull();
+    // The record proposes the act; the file-mode page still prints the line,
+    // because a file cannot post and pretends nothing else.
+    expect(interrupted?.next_command?.act).toBe('run-start');
+    expect(view.container.querySelectorAll('form')).toHaveLength(0);
   });
 
   it('says why a delegated Run cannot be continued, rather than offering one', async () => {
@@ -715,7 +799,7 @@ describe('increment 32 — the four proposal controls, under rules 13 and 14', (
     const snapshot = await proposalsAwaitingSnapshot();
     const { text } = renderPage(snapshot, SERVED);
     expect(findForbiddenClaims(text())).toEqual([]);
-    expect(STUDIO_WORDING_RULES.length).toBe(18);
+    expect(STUDIO_WORDING_RULES.length).toBe(19);
   });
 });
 
@@ -775,3 +859,126 @@ describe('increment 33 — the Signal-recording control, under rules 13 and 14',
     expect(findForbiddenClaims(text())).toEqual([]);
   });
 });
+
+/**
+ * **The owner's ask of 2026-08-02**, judged behaviourally rather than as a
+ * source-level reading (ADR-0056 D-E, D-F).
+ *
+ * The consumer suite that decided the delegated Case read what the source
+ * declares — a stylesheet rule, a pair of derived groups, a comparator's
+ * operands — and said so in each of its own names. These assertions read what
+ * the page renders, which is the different instrument the design promised, and
+ * they run after the candidate was adopted.
+ *
+ * The snapshot is the runtime's own: two Cases in two lifecycles, two Signals,
+ * one Run. Nothing here is hand-authored, and the binding rule of ADR-0031 D-M
+ * is unchanged.
+ */
+describe('the ask of 2026-08-02 — completed objects are held back, and the record reads newest first', () => {
+  it('renders the open Case in the view and the completed one behind a disclosure', async () => {
+    const snapshot = await twoLifecyclesSnapshot();
+    const { view } = renderPage(snapshot);
+    const cases = view.container.querySelector('#cases') as HTMLElement;
+
+    const completed = snapshot.cases.filter((entry) => entry.lifecycle === 'completed');
+    const open = snapshot.cases.filter((entry) => entry.lifecycle !== 'completed');
+    expect(completed).toHaveLength(1);
+    expect(open).toHaveLength(1);
+
+    // The open Case is rendered outside every disclosure; the completed one is
+    // inside one. "Held back" is a fact about where it is in the document, not
+    // about a word.
+    const heading = (title: string) =>
+      [...cases.querySelectorAll('h3')].find((node) => node.textContent === title);
+    const openHeading = heading(open[0]!.title);
+    const completedHeading = heading(completed[0]!.title);
+    expect(openHeading).toBeDefined();
+    expect(completedHeading).toBeDefined();
+    expect(openHeading!.closest('details')).toBeNull();
+    expect(completedHeading!.closest('details')).not.toBeNull();
+  });
+
+  it('says how many it is holding back, and offers the whole record from the same place', async () => {
+    const snapshot = await twoLifecyclesSnapshot();
+    const { view } = renderPage(snapshot);
+    const cases = view.container.querySelector('#cases') as HTMLElement;
+
+    const completed = snapshot.cases.filter((entry) => entry.lifecycle === 'completed');
+    const summary = [...cases.querySelectorAll('details > summary')].find((node) =>
+      /completed/i.test(node.textContent ?? ''),
+    );
+    expect(
+      summary,
+      'the Cases view holds completed Cases back with no summary naming them',
+    ).toBeDefined();
+    // The count is stated, so a reader knows what is not on the screen.
+    expect(summary!.textContent).toContain(String(completed.length));
+    // And the whole record is offered from that same control: the held-back
+    // Case is in the document, one keystroke away, never dropped.
+    const details = summary!.closest('details') as HTMLDetailsElement;
+    expect(details.textContent).toContain(completed[0]!.title);
+  });
+
+  it('holds finished Runs back the same way, and names how many', async () => {
+    const snapshot = await twoLifecyclesSnapshot();
+    const { view } = renderPage(snapshot);
+    const runs = view.container.querySelector('#runs') as HTMLElement;
+    expect(snapshot.runs.length).toBeGreaterThan(0);
+
+    const summary = [...runs.querySelectorAll('details > summary')].find((node) =>
+      /finished/i.test(node.textContent ?? ''),
+    );
+    expect(
+      summary,
+      'the Runs view holds finished Runs back with no summary naming them',
+    ).toBeDefined();
+    expect(summary!.textContent).toContain(String(snapshot.runs.length));
+    expect(summary!.closest('details')!.textContent).toContain(snapshot.runs[0]!.run_id);
+  });
+
+  it('renders Cases newest first, by the time each was opened', async () => {
+    const snapshot = await twoLifecyclesSnapshot();
+    const { view } = renderPage(snapshot);
+    const cases = view.container.querySelector('#cases') as HTMLElement;
+    const rendered = renderedOrder(
+      cases,
+      snapshot.cases.map((entry) => entry.title),
+    );
+    const newestFirst = [...snapshot.cases]
+      .sort((left, right) => right.created_at.localeCompare(left.created_at))
+      .map((entry) => entry.title);
+    expect(rendered).toEqual(newestFirst);
+    // The record itself composed them oldest-first, so the assertion above is
+    // deciding something rather than agreeing with the input.
+    expect(newestFirst).not.toEqual(snapshot.cases.map((entry) => entry.title));
+  });
+
+  it('renders Signals newest first, by the time each was recorded', async () => {
+    const snapshot = await twoLifecyclesSnapshot();
+    const { view } = renderPage(snapshot);
+    const signals = view.container.querySelector('#signals') as HTMLElement;
+    const rendered = renderedOrder(
+      signals,
+      snapshot.signals.map((signal) => signal.summary),
+    );
+    const newestFirst = [...snapshot.signals]
+      .sort((left, right) => right.received_at.localeCompare(left.received_at))
+      .map((signal) => signal.summary);
+    expect(rendered).toEqual(newestFirst);
+    expect(newestFirst).not.toEqual(snapshot.signals.map((signal) => signal.summary));
+  });
+
+  it('makes none of rule 11’s forbidden claims over the split rendering', async () => {
+    const snapshot = await twoLifecyclesSnapshot();
+    expect(findForbiddenClaims(renderPage(snapshot).text())).toEqual([]);
+    expect(findForbiddenClaims(renderPage(snapshot, SERVED).text())).toEqual([]);
+  });
+});
+
+/** The order a view's own `h3` headings put a known set of titles in. */
+function renderedOrder(view: HTMLElement, titles: readonly string[]): string[] {
+  const wanted = new Set(titles);
+  return [...view.querySelectorAll('h3')]
+    .map((node) => node.textContent ?? '')
+    .filter((text) => wanted.has(text));
+}

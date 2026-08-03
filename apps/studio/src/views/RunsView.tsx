@@ -1,6 +1,7 @@
-import type { StudioRun, StudioStep } from '@continuity/contracts/runtime';
+import type { StudioRun, StudioStep, StudioSurface } from '@continuity/contracts/runtime';
 
 import { CommandLine } from '../components/CommandLine';
+import { RunStartForm } from '../components/ProposalForms';
 import {
   Chip,
   Disclosure,
@@ -35,7 +36,15 @@ import {
  * human review recorded (rule 7), and a delegated step carries its isolation
  * sentence whole (rule 8).
  */
-export function RunsView({ runs, actorNote }: { runs: readonly StudioRun[]; actorNote: string }) {
+export function RunsView({
+  runs,
+  actorNote,
+  surface,
+}: {
+  runs: readonly StudioRun[];
+  actorNote: string;
+  surface: StudioSurface;
+}) {
   /**
    * Newest first (the owner's third ask, 2026-08-02): a rendering order over
    * the `started_at` every Run already carries, nothing re-derived.
@@ -85,14 +94,14 @@ export function RunsView({ runs, actorNote }: { runs: readonly StudioRun[]; acto
             </KeyValue>
           </KeyValues>
           <Note>
-            This is a <strong>new</strong> Run, with its own id, its own attempt number and
-            its own record. The Run it continues stays in the ledger exactly as it is, still
-            recorded interrupted; nothing here reopened it.
+            This is a <strong>new</strong> Run, with its own id, its own attempt number and its own
+            record. The Run it continues stays in the ledger exactly as it is, still recorded
+            interrupted; nothing here reopened it.
           </Note>
           <Note tight>
-            It carried the recorded answers marked below and nothing else. Every command was
-            re-run and every Check was re-evaluated: no verification is ever carried across a
-            continuation, so what the Checks say here, this Run saw itself.
+            It carried the recorded answers marked below and nothing else. Every command was re-run
+            and every Check was re-evaluated: no verification is ever carried across a continuation,
+            so what the Checks say here, this Run saw itself.
           </Note>
         </Panel>
       ) : null}
@@ -168,8 +177,8 @@ export function RunsView({ runs, actorNote }: { runs: readonly StudioRun[]; acto
         ) : (
           <table>
             <caption>
-              A Check result is the only thing on this page that says “verified”, and it says
-              it about the assertion it evaluated — never about a Case, a Run, or a change.
+              A Check result is the only thing on this page that says “verified”, and it says it
+              about the assertion it evaluated — never about a Case, a Run, or a change.
             </caption>
             <thead>
               <tr>
@@ -254,12 +263,27 @@ export function RunsView({ runs, actorNote }: { runs: readonly StudioRun[]; acto
       </Disclosure>
 
       <Note>
-        Required truth: {run.diagnostics.required_truth_record_count} records. Redactions
-        applied while rendering: {run.diagnostics.redaction_count}. Presentation never changes
-        what was recorded.
+        Required truth: {run.diagnostics.required_truth_record_count} records. Redactions applied
+        while rendering: {run.diagnostics.redaction_count}. Presentation never changes what was
+        recorded.
       </Note>
 
-      {run.next_command ? <CommandLine next={run.next_command} /> : null}
+      {surface.mode === 'served' &&
+      surface.csrf_token !== undefined &&
+      run.next_command?.act === 'run-start' &&
+      run.next_command.run_start ? (
+        <RunStartForm
+          action="/run/start"
+          identity={run.next_command.run_start}
+          note={run.next_command.note}
+          csrfToken={surface.csrf_token}
+          actor={surface.actor}
+          actorNote={actorNote}
+          refusal={surface.refusal?.proposal_ref === run.run_id ? surface.refusal : undefined}
+        />
+      ) : run.next_command ? (
+        <CommandLine next={run.next_command} />
+      ) : null}
     </Panel>
   );
 

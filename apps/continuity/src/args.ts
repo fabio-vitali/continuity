@@ -40,12 +40,13 @@ export type Command =
     }
   | { readonly kind: 'signal-submit'; readonly source: string }
   /**
-   * One positional argument, in the provider's own name shape. No flags beyond
-   * the globals: a poll reads one container a human named, and everything else
-   * a connector could carry — a cursor, a filter, a mapping, a second page —
-   * is deferred (ADR-0028 D-A).
+   * One positional argument, in the provider's own name shape. One flag beyond
+   * the globals — `--every <seconds>`, the resident form (ADR-0057 D-A): the
+   * same poll, fired in the foreground once per interval until the person
+   * stops the process. Everything else a connector could carry — a cursor, a
+   * filter, a mapping, a second page — stays deferred (ADR-0028 D-A).
    */
-  | { readonly kind: 'poll'; readonly container: string }
+  | { readonly kind: 'poll'; readonly container: string; readonly everySeconds: number | null }
   | ({ readonly kind: 'case-open'; readonly fromSignal: string } & (
       | { readonly from: string }
       | {
@@ -226,6 +227,14 @@ function splitFlag(token: string): [string, string | undefined] {
 
 const GLOBAL_FLAGS = ['project', 'format', 'verbosity', 'capture', 'actor', 'idempotency-key'];
 
+/**
+ * The least a resident poll waits between firings (ADR-0057 D-A). A poll asks
+ * somebody else's tracker; the floor is stated in the help text, and adaptive
+ * behavior — backoff, jitter, a schedule that learns — is deliberately not
+ * built.
+ */
+export const POLL_INTERVAL_FLOOR_SECONDS = 5;
+
 export function parseArguments(
   argv: readonly string[],
   cwd: string,
@@ -304,14 +313,50 @@ export function parseArguments(
     }
 
     case 'poll': {
-      bag.rejectUnknown(GLOBAL_FLAGS);
-      if (!second) throw new UsageError('Usage: continuity poll <owner>/<repo>');
+      bag.rejectUnknown([...GLOBAL_FLAGS, 'every']);
+      if (!second)
+        throw new UsageError('Usage: continuity poll <owner>/<repo> [--every <seconds>]');
       if (third !== undefined) {
         throw new UsageError(
           'A poll reads one container. Run it again for another; nothing here follows a list.',
         );
       }
-      return { options: globals(), command: { kind: 'poll', container: second } };
+      const every = bag.optional('every');
+      if (every === null) {
+        return {
+          options: globals(),
+          command: { kind: 'poll', container: second, everySeconds: null },
+        };
+      }
+      // The resident form's one number (ADR-0057 D-A): a scheduler around one
+      // short command needs exactly one, and the floor keeps a schedule from
+      // becoming a hammer on somebody else's tracker.
+      const seconds = Number(every);
+      if (!Number.isInteger(seconds)) {
+        throw new UsageError(
+          `--every expects a whole number of seconds, at least ${POLL_INTERVAL_FLOOR_SECONDS}. ` +
+            `Received "${every}".`,
+        );
+      }
+      if (seconds < POLL_INTERVAL_FLOOR_SECONDS) {
+        throw new UsageError(
+          `--every waits at least ${POLL_INTERVAL_FLOOR_SECONDS} seconds between firings — a ` +
+            `poll asks somebody else's tracker, and asking it more often than that is a hammer, ` +
+            `not a schedule. Received "${every}".`,
+        );
+      }
+      if (bag.optional('format') === 'json') {
+        throw new UsageError(
+          '`--every` and `--format json` are two different acts, so they are not combined. ' +
+            '`--format json` prints one document for a program to read; `--every` is a foreground ' +
+            'schedule a person watches. Run `continuity poll <owner>/<repo> --format json` from ' +
+            'your own scheduler instead.',
+        );
+      }
+      return {
+        options: globals(),
+        command: { kind: 'poll', container: second, everySeconds: seconds },
+      };
     }
 
     case 'case': {
@@ -595,6 +640,23 @@ const BOUND_FLAGS = [
   { flag: 'command-timeout', field: 'timeoutMs', unit: 'a whole number of milliseconds' },
   { flag: 'command-output-bytes', field: 'maxOutputBytes', unit: 'a whole number of bytes' },
   { flag: 'command-env', field: 'envAllowlist', unit: 'a comma-separated list of variable names' },
+  // The worker declaration, in three parts (ADR-0058 D-E). They carry the
+  // `worker` vocabulary that ADR-0026 D-D kept out of the three above, and the
+  // reason is worth stating rather than glossing: what that rule refused was a
+  // worker-only **review surface** — a second path by which a worker binding is
+  // reviewed — and that is untouched, because every flag here still names its
+  // binding and the three bounds above still apply to every binding, `test`
+  // included. What is worker-named is a declaration that is **refused on
+  // `test` by name**, so it could never have been a bound every binding shares.
+  // A flag whose name differed from the field it sets is the drift ADR-0041 D-D
+  // exists to end.
+  { flag: 'worker-model', field: 'workerModelCatalogId', unit: 'a Model Catalog tier id' },
+  { flag: 'worker-effort', field: 'workerModelEffort', unit: 'one declared effort' },
+  {
+    flag: 'worker-model-justification',
+    field: 'workerModelJustification',
+    unit: 'one line saying why this is the cheapest adequate tier',
+  },
 ] as const;
 
 /**
@@ -624,6 +686,17 @@ function parseCommandBounds(bag: FlagBag): Record<string, ReviewedCommandBounds>
         // The list replaces the reviewed list; it never appends to it. A
         // review states what is handed over, in full, readable off one line.
         target.envAllowlist = value.split(',').map((part) => part.trim());
+        continue;
+      }
+      if (
+        field === 'workerModelCatalogId' ||
+        field === 'workerModelEffort' ||
+        field === 'workerModelJustification'
+      ) {
+        // Three strings, and their shape is the scanner's exactly as a
+        // timeout's range is: `init` and `init --accept` must refuse
+        // identically, so nothing here judges what a value means.
+        target[field] = value;
         continue;
       }
       const parsed = Number(value);

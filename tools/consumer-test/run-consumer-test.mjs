@@ -138,7 +138,9 @@ import { engineScenario } from '../harness/scenarios.mjs';
 // This ladder's own verdicts. The engine drives; the judging is here and in no
 // module the demo can reach (ADR-0040 D-C).
 import {
+  assertBaseBranchPreflightScenario,
   assertMultiConditionScenario,
+  assertResidentPollScenario,
   assertVerdictIndependence,
   assertWalkScenario,
 } from './scenario-checks.mjs';
@@ -192,10 +194,10 @@ function check(description, condition, detail = '') {
  * below the drive is this ladder's own judgment. The engine is handed no `check`
  * and returns no verdict.
  */
-function runScenarioViaEngine(scenarioId, tarball) {
+async function runScenarioViaEngine(scenarioId, tarball) {
   const declared = engineScenario(scenarioId);
   console.log(`\n── Scenario ${declared.id}: ${declared.consumerTitle}`);
-  const observation = driveScenario(declared, { tarball, mode: 'assert', keepFixture: KEEP });
+  const observation = await driveScenario(declared, { tarball, mode: 'assert', keepFixture: KEEP });
   assertWalkScenario(declared, observation, check);
   console.log(`  fixture revision ${observation.fixtureRevision.slice(0, 12)}`);
   // A section of its own, because it is not part of any scenario: the proof
@@ -211,11 +213,31 @@ function runScenarioViaEngine(scenarioId, tarball) {
   return observation.fixtureRevision;
 }
 
+/** The engine driver for the resident poll (ADR-0057 D-A). */
+async function runResidentPollViaEngine(tarball) {
+  const declared = engineScenario('x');
+  console.log(`\n── Scenario ${declared.id}: ${declared.consumerTitle}`);
+  const observation = await driveScenario(declared, { tarball, mode: 'assert', keepFixture: KEEP });
+  assertResidentPollScenario(declared, observation, check);
+  if (KEEP) console.log(`  CONTINUITY_KEEP_FIXTURE=1 — preserved at ${observation.consumer}`);
+  else observation.dispose();
+}
+
+/** The engine driver for the base-branch preflight (ADR-0059 D-D). */
+async function runBaseBranchPreflightViaEngine(tarball) {
+  const declared = engineScenario('y');
+  console.log(`\n── Scenario ${declared.id}: ${declared.consumerTitle}`);
+  const observation = await driveScenario(declared, { tarball, mode: 'assert', keepFixture: KEEP });
+  assertBaseBranchPreflightScenario(declared, observation, check);
+  if (KEEP) console.log(`  CONTINUITY_KEEP_FIXTURE=1 — preserved at ${observation.consumer}`);
+  else observation.dispose();
+}
+
 /** The engine driver for the multi-condition rung (ADR-0040 D-E). */
-function runMultiConditionViaEngine(tarball) {
+async function runMultiConditionViaEngine(tarball) {
   const declared = engineScenario('f');
   console.log(`\n── Scenario ${declared.id}: ${declared.consumerTitle}`);
-  const observation = driveScenario(declared, { tarball, mode: 'assert', keepFixture: KEEP });
+  const observation = await driveScenario(declared, { tarball, mode: 'assert', keepFixture: KEEP });
   assertMultiConditionScenario(declared, observation, check);
   if (KEEP) console.log(`  CONTINUITY_KEEP_FIXTURE=1 — preserved at ${observation.consumer}`);
   else observation.dispose();
@@ -3597,13 +3619,29 @@ async function runCandidateScenario(tarball) {
     // ── 8. The half-failure, and the continuation that finishes it (C09,
     //      ADR-0047's dated note of 2026-07-31, implemented by ADR-0048 D-F).
     //
-    //      Driven rather than forced — the base is a branch this provider does
-    //      not hold, which is what a real one refuses. Until 2026-07-31 this
-    //      Run exited 0 and completed its Case, leaving a branch on somebody
-    //      else's server with no pull request, forever. It now fails closed and
-    //      the Case stays open, and the act that finishes it is a continuation
-    //      that re-enters the same arm under the same identity.
-    mustRun('git', ['checkout', '--quiet', '-b', 'a-base-the-provider-lacks'], { cwd: copy });
+    //      Until 2026-07-31 this Run exited 0 and completed its Case, leaving a
+    //      branch on somebody else's server with no pull request, forever. It
+    //      now fails closed and the Case stays open, and the act that finishes
+    //      it is a continuation that re-enters the same arm under the same
+    //      identity.
+    //
+    //      **The driver changed in increment 36, and the reason is the point.**
+    //      Until then this half-failure was driven by a base branch the provider
+    //      did not hold, which is what a real one refuses with a 422 — and
+    //      ADR-0059 D-A now refuses that state at the preflight, before a
+    //      worker's minutes are spent, so it can no longer reach the act at all.
+    //      The half-failure is driven by the **other member of that family**
+    //      instead: the credential that authenticates and may not open a pull
+    //      request, which is the 403 increment 33 actually met (ADR-0056 D-L)
+    //      and the one thing no read from outside can close.
+    provider.setState({
+      container: PUBLISH_CONTAINER,
+      page: [],
+      forcedPullsAnswer: {
+        status: 403,
+        body: { message: 'Resource not accessible by personal access token' },
+      },
+    });
     const halfCase = openCase('.continuity/cases/level1.case.json');
     cli(['case', 'accept', halfCase, '--reason', 'outcome-agreed', '--may-publish'], {
       env: publishEnv,
@@ -3637,7 +3675,7 @@ async function runCandidateScenario(tarball) {
       'the record says both facts: the branch is on the provider, the pull request is not',
       halfFacts.observed?.remote_ref_sha !== null &&
         halfFacts.observed?.pull_request === null &&
-        halfFacts.act?.pull_request?.status === 422,
+        halfFacts.act?.pull_request?.status === 403,
       JSON.stringify(halfFacts.observed ?? {}),
     );
     check(
@@ -3667,11 +3705,11 @@ async function runCandidateScenario(tarball) {
       `exit ${freshUnderSpentGrant.status}: ${freshUnderSpentGrant.stderr.trim().slice(0, 160)}`,
     );
 
-    // The person pushes the base the pull request needs — their act, not
-    // Continuity's — and then continues the Run that dangled.
-    mustRun('git', ['push', '--quiet', 'origin', 'HEAD:refs/heads/a-base-the-provider-lacks'], {
-      cwd: copy,
-    });
+    // The person gives their credential the power it lacked — their act, not
+    // Continuity's, and the one thing a preflight could never do for them — and
+    // then continues the Run that dangled. It is increment 33's own remedy: the
+    // owner changed what the token may reach, and the product changed nothing.
+    provider.setState({ container: PUBLISH_CONTAINER, page: [] });
     const pushesBeforeSettling = provider
       .requests()
       .filter((entry) => entry.git && entry.method === 'POST').length;
@@ -3712,11 +3750,12 @@ async function runCandidateScenario(tarball) {
         settledFacts.observed?.already_held?.pull_request === 'absent' &&
         settledFacts.act?.push?.attempted === false &&
         settledFacts.act?.pull_request?.attempted === true &&
-        // One more branch than before, and it is the base a **person** pushed:
-        // the continuation added none. And not one git write of Continuity's
-        // own — the restore reads the local repository and the artifact, and
-        // never the provider.
-        provider.branches(PUBLISH_CONTAINER).length === branchesBeforeSettling + 1 &&
+        // Not one branch more than before: the continuation added none, and
+        // what the **person** changed was their own credential's reach, which
+        // leaves no ref behind. And not one git write of Continuity's own —
+        // the restore reads the local repository and the artifact, and never
+        // the provider.
+        provider.branches(PUBLISH_CONTAINER).length === branchesBeforeSettling &&
         provider.requests().filter((entry) => entry.git && entry.method === 'POST').length ===
           pushesBeforeSettling,
       JSON.stringify(settledFacts.observed?.already_held ?? {}),
@@ -3745,10 +3784,8 @@ async function runCandidateScenario(tarball) {
       'the provider holds nothing Continuity did not create in its own namespace',
       branches.every(
         (ref) =>
-          // The two a person pushed, and Continuity's own reserved namespace.
-          ref === 'refs/heads/main' ||
-          ref === 'refs/heads/a-base-the-provider-lacks' ||
-          ref.startsWith('refs/heads/continuity/candidate/'),
+          // The one a person pushed, and Continuity's own reserved namespace.
+          ref === 'refs/heads/main' || ref.startsWith('refs/heads/continuity/candidate/'),
       ),
       branches.join(', '),
     );
@@ -3759,9 +3796,8 @@ async function runCandidateScenario(tarball) {
       mustRun('git', ['for-each-ref', '--format=%(refname)', 'refs/heads/'], { cwd: copy })
         .stdout.split('\n')
         .filter(Boolean)
-        .every(
-          (ref) => ref === 'refs/heads/main' || ref === 'refs/heads/a-base-the-provider-lacks',
-        ) && porcelain(copy, { expand: true }).every((path) => path.startsWith('.continuity')),
+        .every((ref) => ref === 'refs/heads/main') &&
+        porcelain(copy, { expand: true }).every((path) => path.startsWith('.continuity')),
       porcelain(copy, { expand: true }).join(', '),
     );
     disposeConsumer(copy);
@@ -4747,9 +4783,14 @@ async function runSecondWriterScenario(tarball) {
       JSON.stringify({ acceptance: afterEntry.acceptance, decisions: afterEntry.decision_ids }),
     );
     check(
-      'and rule 14 holds on the act it may not perform: the Run start is a printed line',
+      // Amended in increment 34 (ADR-0057 D-C): a first Run stays printed —
+      // the record proposes only a template, and naming the Procedure is a
+      // person's — and the note now says which Run starts can be started
+      // here instead of "a Run is begun at a terminal", which stopped being
+      // true when Run start entered on its fired trigger.
+      'and rule 14 holds on the act it may not perform: a first Run is a printed line',
       afterEntry.next_command.act === null &&
-        /records a judgment; it does not perform work/.test(
+        /A Run is started from this page only where the record proposes its complete line/.test(
           afterEntry.next_command.printed_only_note,
         ),
       JSON.stringify(afterEntry.next_command),
@@ -6839,10 +6880,11 @@ async function main() {
     // Scenarios a–d and f are declared, not written: one row each in
     // `tools/harness/scenarios.mjs`, driven by the engine, judged here.
     for (const id of ['a', 'b', 'c', 'd']) {
-      fixtureRevision = runScenarioViaEngine(id, tarball);
+      fixtureRevision = await runScenarioViaEngine(id, tarball);
     }
     runProjectProcedureScenario(tarball);
-    runMultiConditionViaEngine(tarball);
+    await runMultiConditionViaEngine(tarball);
+    await runResidentPollViaEngine(tarball);
     runNestfolioOnboardingScenario(tarball);
     runGrownConsumerScenario(tarball);
     runSpecTwinScenario(tarball);
@@ -6862,6 +6904,7 @@ async function main() {
     runBodyMovedScenario(tarball);
     await runLineThatFindsNothingScenario(tarball);
     await runSpentGrantScenario(tarball);
+    await runBaseBranchPreflightViaEngine(tarball);
   } finally {
     rmSync(packDir, { recursive: true, force: true });
   }

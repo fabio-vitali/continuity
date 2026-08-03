@@ -18,7 +18,7 @@ import type {
   PushCandidateRequest,
   PushOutcome,
 } from './ports.js';
-import { publishedCandidateUnder } from './publication.js';
+import { publishedCandidateUnder, unreconciledCandidatesUnder } from './publication.js';
 import {
   createTestPorts,
   DELEGATION_PROCEDURE,
@@ -56,6 +56,8 @@ const TEST_NAME = 'orders outbox dispatches once';
 const CANDIDATE_COMMIT = 'c'.repeat(40);
 /** Somebody else's bytes, at a name this product reserved. */
 const FOREIGN_COMMIT = '9'.repeat(40);
+/** What the provider reports at the base branch when it holds one. */
+const BASE_BRANCH_SHA = 'f'.repeat(40);
 
 const PUBLISH_PROCEDURE: ProcedureDefinition = {
   ...DELEGATION_PROCEDURE,
@@ -380,6 +382,86 @@ describe('C08: the arm observes before it acts', () => {
 
     expect(provider.pushes).toHaveLength(0);
     expect(provider.pullRequests).toHaveLength(0);
+  });
+});
+
+// ------------------------------------------------- the base, at the moment of acting --
+
+/**
+ * The same rule as the preflight's, at the only other moment it can be asked
+ * (ADR-0059 D-A). After ADR-0059 D-D this arm is reachable **only in a race** —
+ * the base branch deleted between the preflight and the act — and the product
+ * builds for that race everywhere else in this file, at no cost here, because
+ * the read is already there and already before the write.
+ */
+describe('ADR-0059: a base observed absent is never acted through', () => {
+  /** Present when the preflight asks; gone by the time the arm does. */
+  const raced = () => new StubPublication({ baseBranchSha: [BASE_BRANCH_SHA, null] });
+
+  it('pushes the branch and does not attempt the pull request', async () => {
+    const provider = raced();
+    const ports = await publishingProject(provider);
+    const caseId = await grantedCase(ports);
+
+    const result = await runPublishing(ports, caseId);
+    const state = await readState(ports);
+    const run = state.runs.get(result.run.runId);
+    const facts = run?.steps.find((step) => step.executor === 'publish')?.publicationResult;
+    if (!facts) throw new Error('expected the three facts');
+
+    // The push happened — the arm had already observed an absent branch and
+    // acted on it — and the pull request was not attempted at all.
+    expect(provider.pushes).toHaveLength(1);
+    expect(provider.pullRequests).toHaveLength(0);
+    expect(facts.act.pullRequest.attempted).toBe(false);
+    expect(facts.observed.pullRequest).toBeNull();
+    // The answer is recorded as the provider gave it: a null sha, not an
+    // omission, which is what "could not ask" looks like (ADR-0059 D-C).
+    expect(facts.observed.baseBranch?.sha).toBeNull();
+    // And the reason is said in Continuity's own words rather than in a status
+    // code the provider would have handed back.
+    const step = run?.steps.find((entry) => entry.executor === 'publish');
+    expect(step?.action).toContain('reported no ref at');
+    expect(step?.action).toContain('no pull request was opened');
+    // It predicts nothing about what the provider would have answered.
+    expect(step?.action).not.toMatch(/would|reject/);
+    // Half applied, so the Run fails closed and the Case must not say "done".
+    expect(result.execution).toBe('failed');
+    expect(run?.failure?.reasonCode).toBe('publication-unsettled');
+    expect(state.cases.get(caseId)?.lifecycle).toBe('open');
+  });
+
+  it('leaves the state C08 and C09 already handle, and a continuation settles it', async () => {
+    const provider = raced();
+    const ports = await publishingProject(provider);
+    const caseId = await grantedCase(ports);
+
+    const half = await runPublishing(ports, caseId);
+    expect(half.execution).toBe('failed');
+
+    // Unsettled, so the candidate is unreconciled and the Case is open for
+    // exactly one act: a fresh Run is refused by name (ADR-0048 D-G).
+    const afterHalf = await readState(ports);
+    const openCandidates = unreconciledCandidatesUnder(afterHalf, caseId);
+    expect(openCandidates).toHaveLength(1);
+    const halfRunId = openCandidates[0]?.runId ?? '';
+    expect(halfRunId).toBe(half.run.runId);
+    const fresh = await refused(runPublishing(ports, caseId));
+    expect(fresh.exitCode).toBe(2);
+    // By name, and by the *grant* rather than by the base: the candidate this
+    // Case already has is the more specific answer, and it is read first.
+    expect(fresh.message).toContain('has already been used');
+    expect(provider.pushes).toHaveLength(1);
+
+    // The person put the base branch where the candidate points; the
+    // continuation re-enters the same arm under the same identity and finishes
+    // the act, adding no second branch under one human grant.
+    provider.stageBaseBranch(BASE_BRANCH_SHA);
+    const continued = await startRunCommand(ports, TEST_ENVELOPE, { resumeRunId: halfRunId });
+    expect(continued.run.resumesRunId).toBe(halfRunId);
+    expect(provider.pushes).toHaveLength(1);
+    expect(provider.pullRequests).toHaveLength(1);
+    expect(branches(provider)).toHaveLength(1);
   });
 });
 

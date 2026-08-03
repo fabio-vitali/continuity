@@ -7,18 +7,14 @@ import type {
   SourceRevision,
 } from '@continuity/contracts/runtime';
 
-import type { PublicationPorts } from '../capabilities.js';
+import type { PublicationPorts, RunStartPorts } from '../capabilities.js';
 import { UsageError } from '../errors.js';
-import type {
-  ApplicationPorts,
-  PublicationTarget,
-  ResolvedBrief,
-  ResolvedDefinition,
-} from '../ports.js';
+import type { PublicationTarget, ResolvedBrief, ResolvedDefinition } from '../ports.js';
 import type { ProjectionState, RunState } from '../projection.js';
 import {
   publishedCandidateUnder,
   readPublishGrant,
+  runFromPageRefusal,
   unreconciledCandidatesUnder,
   type PublishGrant,
 } from '../publication.js';
@@ -27,6 +23,7 @@ import { candidateBranch, candidateRef } from '../publication-text.js';
 import { originRunId } from './candidates.js';
 import { reviewedArtifactKey } from '../reviewed-artifact.js';
 import { compileProcedure, procedureCheckRefs, type CompiledProcedure } from './procedure-plan.js';
+import { resolveWorkerModels, type RequestedWorkerModel } from './worker-model.js';
 import { withReadSession } from './read-session.js';
 import { deriveResumePlan, requireRunToResume, type ResumePlan } from './resume-plan.js';
 
@@ -87,10 +84,17 @@ export type StartRunInput = StartFreshRunInput | ResumeRunInput;
  *
  * A Run that cannot publish must fail **before** an agent spends minutes doing
  * work, so every knowable refusal happens here: the grant, the container it
- * names, the base branch, the credential, and whether the candidate ref already
- * exists on the remote. Each refuses by name, records nothing, and exits 2 —
- * "the command could not be carried out; no state changed", which is exactly
- * true.
+ * names, **that HEAD is on a branch and that branch is the base**, the
+ * credential, **that the provider holds a ref at that base branch** (ADR-0059
+ * D-D), any prior candidate of this Case the provider still holds, and whether
+ * this attempt's own candidate ref already exists on the remote. Each refuses by
+ * name, records nothing, and exits 2 — "the command could not be carried out; no
+ * state changed", which is exactly true.
+ *
+ * The base branch appears twice in that list and means two different things, so
+ * both are said: the first is **local** — a detached HEAD has no branch to open
+ * a candidate against — and the second is what the **provider** answers about the
+ * branch the first one resolved.
  */
 /**
  * How many interrupted publications the reservation asks the provider about
@@ -174,6 +178,21 @@ export interface ResolvedRunPlan {
   readonly profile: ProjectProfile;
   readonly authority: RunAuthority;
   readonly resume: ResumePlan | null;
+  /**
+   * What each binding's reviewed worker declaration **asked for**, resolved
+   * against the shipped catalog once, here, before any lock (ADR-0058 D-C).
+   *
+   * Empty for every Profile that declares none, which is every Profile before
+   * this version existed. It is resolved in the plan rather than in the
+   * delegation arm for the reason every other resolution is: a plan is one
+   * immutable reading, and an arm that resolved its own would need the catalog
+   * — a capability `DelegationStepPorts` deliberately does not hold.
+   *
+   * Nothing here is enforcement. The runner puts these values in the worker's
+   * environment; the worker calls its own model on its own account, and no
+   * record anywhere says what it ran on.
+   */
+  readonly workerModels: ReadonlyMap<string, RequestedWorkerModel>;
   /** Observational: read once, here, and recorded exactly as read (ADR-0044 D-E). */
   readonly sourceRevision: SourceRevision;
   readonly publish: PublishPreflight | null;
@@ -279,6 +298,36 @@ async function preflightPublish(
     );
   }
   ports.publication.assertPublishCredential();
+
+  // **The base a candidate would be opened against, before anything is spent**
+  // (ADR-0059 D-A, D-D). The sixth refusal, added on ADR-0029 D-H's own
+  // governing sentence: everything knowable is checked before the worker runs.
+  //
+  // It is the preflight's **first provider read**, and that position is a design
+  // outcome rather than a preference: it is the condition that makes every later
+  // question moot, it is one read on every publishing Run, and it moves the
+  // preflight's own reachability proof to its first read instead of its third. A
+  // later session may not reorder it silently.
+  //
+  // **It refuses on absence and asserts nothing on presence** (D-B). A ref that
+  // is there says only that a ref is there: whether this credential may open a
+  // pull request is a gap no read from outside can close (ADR-0056 D-L), and
+  // there is deliberately no branch below in which presence produces a claim. A
+  // remote that could not be read is not an absent branch and refuses in
+  // `remoteRefSha`'s own sentence, one layer down (D-C).
+  if ((await ports.publication.baseBranchSha(target)) === null) {
+    throw new UsageError(
+      `This Run would open its candidate against ${target.baseBranch}, and ${target.host}/` +
+        `${target.container} reports no ref at refs/heads/${target.baseBranch}. The base is the ` +
+        'branch the work was based on and is not configurable: opening a candidate against ' +
+        'anything else would silently retarget the change.\n' +
+        'So Continuity stops here rather than after the work is done — it will not spend a ' +
+        'worker’s minutes on an act whose only recorded destination it has just observed to be ' +
+        'absent. You may start the Run from a branch this provider already holds, or put this ' +
+        'branch there yourself; Continuity pushes no branch but the candidate, and never yours.\n' +
+        'Nothing ran, and nothing was recorded.',
+    );
+  }
 
   // **The reservation** (ADR-0047 D-B and D-F). `publishedCandidateUnder` above
   // is right about every Run that recorded a publish step; this is the Run that
@@ -492,7 +541,7 @@ export function assertRunAuthorityUnmoved(
  * refusal that made somebody wait for nothing (ADR-0030 D-E).
  */
 export async function resolveRunPlan(
-  ports: ApplicationPorts,
+  ports: RunStartPorts,
   input: StartRunInput,
 ): Promise<RunStartPlan> {
   return withReadSession(ports, async (session) => {
@@ -569,6 +618,18 @@ export async function resolveRunPlan(
       consequence: 'so the Run cannot start',
     });
 
+    // **What each binding's worker declaration asked for**, resolved once, here
+    // (ADR-0058 D-C). This is the second of the two places a declaration meets
+    // the catalog — the first is where the Profile was accepted — and it is
+    // here for the reason every `worker_ref` refusal is re-judged at Run time:
+    // a later build's catalog may have moved underneath what the accepted
+    // Profile still names, and what was reviewed is what runs.
+    const workerModels = resolveWorkerModels(
+      profile.commands,
+      (await ports.definitions.loadModelCatalog()).definition,
+      'so the Run cannot start',
+    );
+
     // Every Brief a delegation step names is resolved here, before the Run
     // record exists: a Brief that was never accepted, or whose bytes no longer
     // hash to the digest the acceptance recorded, refuses by name exactly as a
@@ -578,6 +639,23 @@ export async function resolveRunPlan(
     const briefs = new Map<string, ResolvedBrief>();
     const delegates = compiled.steps.some((step) => step.executor === 'delegation');
     const publishes = compiled.steps.some((step) => step.executor === 'publish');
+    // **The served surface's bound, held where a type cannot hold it alone**
+    // (ADR-0057 D-C). A caller that passed no publication capability — the
+    // served page, whose run capability has no publication member — is
+    // refused a plan that publishes by name, before any lock, before a Brief
+    // resolves, and before anything is written. The sentence is composed in
+    // `publication.ts`, beside every other publish sentence. The refusal keys
+    // on the Procedure's own declaration rather than on the grant's standing:
+    // without a grant the engine would refuse the mutating Procedure anyway,
+    // and with one it would publish, so nothing a page could start is lost.
+    const providerCapability = ports.publication;
+    if (publishes && providerCapability === null) {
+      throw new UsageError(
+        runFromPageRefusal(`${procedure.definition.procedureId}@${procedure.definition.version}`),
+        'other',
+        { procedureId, procedureVersion },
+      );
+    }
     for (const step of compiled.steps) {
       if (step.executor !== 'delegation') continue;
       const key = `${step.step.briefRef.briefId}@${step.step.briefRef.version}`;
@@ -632,18 +710,19 @@ export async function resolveRunPlan(
     // Procedure that does not publish, which resolves no preflight at all.
     const inheritedCandidate = [...(resume?.restored.values() ?? [])].at(0)?.candidate ?? null;
 
-    const publish = publishes
-      ? await preflightPublish(
-          ports,
-          opening,
-          opening.decisions.get(authority.decisionId),
-          origin,
-          caseId,
-          inheritedCandidate === null
-            ? null
-            : { ref: inheritedCandidate.ref, commit: inheritedCandidate.commit },
-        )
-      : null;
+    const publish =
+      publishes && providerCapability !== null
+        ? await preflightPublish(
+            { publication: providerCapability },
+            opening,
+            opening.decisions.get(authority.decisionId),
+            origin,
+            caseId,
+            inheritedCandidate === null
+              ? null
+              : { ref: inheritedCandidate.ref, commit: inheritedCandidate.commit },
+          )
+        : null;
 
     return {
       kind: 'plan' as const,
@@ -660,6 +739,7 @@ export async function resolveRunPlan(
         profile,
         authority,
         resume,
+        workerModels,
         sourceRevision,
         publish,
         ...(input.diffOut === undefined ? {} : { diffOut: input.diffOut }),

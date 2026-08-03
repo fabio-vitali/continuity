@@ -373,6 +373,38 @@ export function anchoredRuleCounts(
   return claims;
 }
 
+/**
+ * The model-recommendation forms the development loop bans, read at anchored
+ * sites the way the rule-population sentences are.
+ *
+ * Added 2026-08-02 at the owner's request. §"Closing a session" has banned a
+ * range ("high or extra-high") and a class ("the strongest available") since
+ * 2026-07-28 — while the design-session bullet carried both, verbatim, and
+ * nothing mechanical read either sentence. Every claim above is a number; this
+ * one is a **form**, and it earns its place here the same way
+ * `anchoredRuleCounts` does: it reads named sites, and a missing anchor is a
+ * failure rather than a silent pass. The banned words may appear only in the
+ * two sections that quote them — the rule's own section and the closing
+ * protocol. What this deliberately cannot catch is the **mirror** — a
+ * well-formed pair equal to the writing session's own model — which no scan of
+ * one document can decide; the reason clause beside the header pair is what
+ * refuses that one.
+ */
+export function bannedRecommendationForms(document: string): string[] {
+  const exemptSections = ['Choosing the model and effort', 'Closing a session'];
+  const offences: string[] = [];
+  let section = '(preamble)';
+  for (const line of document.split('\n')) {
+    const heading = /^## (.+)$/.exec(line);
+    if (heading) section = heading[1] ?? '';
+    if (exemptSections.includes(section)) continue;
+    for (const form of [/strongest available/i, /high or extra-high/i]) {
+      if (form.test(line)) offences.push(`§"${section}": ${line.trim()}`);
+    }
+  }
+  return offences;
+}
+
 /** The contract-version table in `current-architecture.md` §9. */
 export function statedContractVersions(
   architecture: string,
@@ -627,6 +659,20 @@ describe('self-hosting: no maintained document makes a checkably false claim', (
     expect(wrong).toEqual([]);
   });
 
+  it('the development loop states no banned model-recommendation form outside the two quoting sections', () => {
+    const loop = readFileSync(
+      join(repositoryRoot, 'docs', 'engineering', 'development-loop.md'),
+      'utf8',
+    );
+    // The anchor: the section that owns the rule. Edited away, this fails
+    // rather than going silent with nothing left to exempt.
+    expect(
+      loop.includes('\n## Choosing the model and effort'),
+      'development-loop.md no longer carries §"Choosing the model and effort"',
+    ).toBe(true);
+    expect(bannedRecommendationForms(loop)).toEqual([]);
+  });
+
   it('every stated guard, wording-rule and deferral-entry population is the real one', () => {
     const real: Readonly<Record<string, number>> = {
       guards: realRuleCount('guards'),
@@ -715,6 +761,26 @@ describe('self-hosting: each claims decision fails when the document lies', () =
       'the accumulation sentence',
       'the `pnpm guards` verification item',
     ]);
+  });
+
+  it('finds a banned recommendation form outside the quoting sections, and not inside one', () => {
+    const offending = [
+      '## Design sessions',
+      '- Recommended model: the strongest available, at high or extra-high effort.',
+      '',
+      '## Closing a session',
+      'A range ("high or extra-high") and a class ("the strongest available")',
+    ].join('\n');
+    const found = bannedRecommendationForms(offending);
+    expect(found).toHaveLength(2);
+    expect(found[0]).toContain('§"Design sessions"');
+    // Only the quoting sections are exempt; a preamble is not.
+    expect(bannedRecommendationForms('the strongest available model')).toHaveLength(1);
+    expect(
+      bannedRecommendationForms(
+        ['## Choosing the model and effort', 'the class ("the strongest available")'].join('\n'),
+      ),
+    ).toEqual([]);
   });
 
   it('reads the contract table, and stops at the next section', () => {
