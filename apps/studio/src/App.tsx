@@ -113,6 +113,7 @@ export default function App({
         <RunsView runs={snapshot.runs} actorNote={snapshot.snapshot.actor_note} surface={surface} />
         <SignalsView
           signals={snapshot.signals}
+          cases={snapshot.cases}
           proposals={snapshot.proposals}
           actorNote={snapshot.snapshot.actor_note}
           surface={surface}

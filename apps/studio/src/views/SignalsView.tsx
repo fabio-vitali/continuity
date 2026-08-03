@@ -1,9 +1,15 @@
-import type { StudioProposals, StudioSignal, StudioSurface } from '@continuity/contracts/runtime';
+import type {
+  StudioCase,
+  StudioProposals,
+  StudioSignal,
+  StudioSurface,
+} from '@continuity/contracts/runtime';
 
 import { CommandLine } from '../components/CommandLine';
 import { SignalRecordingForm } from '../components/ProposalForms';
 import {
   Chip,
+  Disclosure,
   Empty,
   KeyValue,
   KeyValues,
@@ -31,11 +37,13 @@ import { plural, when } from '../lib/format';
  */
 export function SignalsView({
   signals,
+  cases,
   proposals,
   actorNote,
   surface,
 }: {
   signals: readonly StudioSignal[];
+  cases: readonly StudioCase[];
   proposals: StudioProposals;
   actorNote: string;
   surface: StudioSurface;
@@ -45,6 +53,75 @@ export function SignalsView({
    * the `received_at` every Signal already carries, nothing re-derived.
    */
   const sortedSignals = signals.toSorted((a, b) => b.received_at.localeCompare(a.received_at));
+
+  /**
+   * The owner's second ask, applied to the view the first pass did not reach:
+   * completed objects sit among the live ones and take the attention away
+   * from them. A Signal carries no field saying it was answered; what says
+   * so is a Case's own `signal_ids` — the Signals a person opened it from.
+   * Split into the two groups a default rendering needs, and hold the
+   * answered one back behind a disclosure that says how many and still
+   * offers it whole.
+   */
+  const answeredSignalIds = new Set(cases.flatMap((entry) => entry.signal_ids));
+  const openSignals = sortedSignals.filter((signal) => !answeredSignalIds.has(signal.signal_id));
+  const answeredSignals = sortedSignals.filter((signal) => answeredSignalIds.has(signal.signal_id));
+
+  const renderSignal = (signal: StudioSignal) => (
+    <Panel key={signal.signal_id} as="article">
+      <div className="panel__head">
+        <h3>{signal.summary}</h3>
+        <span className="chips">
+          <StateChip label="type" value={signal.type} />
+          <Chip tone="warning">no mutation authority</Chip>
+          <Register of="observed" />
+        </span>
+      </div>
+
+      <KeyValues>
+        <KeyValue label="Signal" mono>
+          {signal.signal_id}
+        </KeyValue>
+        <KeyValue label="Observed">{when(signal.received_at)}</KeyValue>
+        <KeyValue label="Source" mono>
+          {signal.source || '—'}
+        </KeyValue>
+        <KeyValue label="Subject">{signal.subject || '—'}</KeyValue>
+        <KeyValue label="Fingerprint" mono>
+          {signal.fingerprint}
+        </KeyValue>
+      </KeyValues>
+
+      <Note>{signal.authority_note}</Note>
+      <Note tight>{signal.deduplication_note}</Note>
+
+      {signal.external_ref ? (
+        <Panel nested as="div">
+          <span className="chips">
+            <Chip>{signal.external_ref.provider}</Chip>
+            <Register of="observed" />
+          </span>
+          <KeyValues>
+            <KeyValue label="Identity (immutable)" mono>
+              {signal.external_ref.item_id}
+            </KeyValue>
+            <KeyValue label="Container (mutable display)" mono>
+              {signal.external_ref.container}
+            </KeyValue>
+            <KeyValue label="Number (mutable display)" mono>
+              {signal.external_ref.display_key}
+            </KeyValue>
+            <KeyValue label="Link" mono>
+              {signal.external_ref.url}
+            </KeyValue>
+          </KeyValues>
+          <Note>{signal.external_ref.identity_note}</Note>
+          <Note tight>{signal.external_ref.mutability_note}</Note>
+          <Note tight>{signal.external_ref.authority_note}</Note>
+        </Panel>
+      ) : null}
+    </Panel>
+  );
 
   return (
     <section className="view" id="signals" aria-labelledby="signals-heading">
@@ -59,61 +136,26 @@ export function SignalsView({
       {sortedSignals.length === 0 ? (
         <Empty>No Signal has been recorded in this project yet.</Empty>
       ) : (
-        sortedSignals.map((signal) => (
-          <Panel key={signal.signal_id} as="article">
-            <div className="panel__head">
-              <h3>{signal.summary}</h3>
-              <span className="chips">
-                <StateChip label="type" value={signal.type} />
-                <Chip tone="warning">no mutation authority</Chip>
-                <Register of="observed" />
-              </span>
-            </div>
+        <>
+          {openSignals.length === 0 ? (
+            <Empty>
+              No Signal is still asking right now; every Signal in the record has a Case opened
+              from it, below.
+            </Empty>
+          ) : (
+            openSignals.map(renderSignal)
+          )}
 
-            <KeyValues>
-              <KeyValue label="Signal" mono>
-                {signal.signal_id}
-              </KeyValue>
-              <KeyValue label="Observed">{when(signal.received_at)}</KeyValue>
-              <KeyValue label="Source" mono>
-                {signal.source || '—'}
-              </KeyValue>
-              <KeyValue label="Subject">{signal.subject || '—'}</KeyValue>
-              <KeyValue label="Fingerprint" mono>
-                {signal.fingerprint}
-              </KeyValue>
-            </KeyValues>
-
-            <Note>{signal.authority_note}</Note>
-            <Note tight>{signal.deduplication_note}</Note>
-
-            {signal.external_ref ? (
-              <Panel nested as="div">
-                <span className="chips">
-                  <Chip>{signal.external_ref.provider}</Chip>
-                  <Register of="observed" />
-                </span>
-                <KeyValues>
-                  <KeyValue label="Identity (immutable)" mono>
-                    {signal.external_ref.item_id}
-                  </KeyValue>
-                  <KeyValue label="Container (mutable display)" mono>
-                    {signal.external_ref.container}
-                  </KeyValue>
-                  <KeyValue label="Number (mutable display)" mono>
-                    {signal.external_ref.display_key}
-                  </KeyValue>
-                  <KeyValue label="Link" mono>
-                    {signal.external_ref.url}
-                  </KeyValue>
-                </KeyValues>
-                <Note>{signal.external_ref.identity_note}</Note>
-                <Note tight>{signal.external_ref.mutability_note}</Note>
-                <Note tight>{signal.external_ref.authority_note}</Note>
-              </Panel>
-            ) : null}
-          </Panel>
-        ))
+          <Disclosure
+            summary={`Signals already answered (${answeredSignals.length}), held back from the ones still asking`}
+          >
+            {answeredSignals.length === 0 ? (
+              <Empty>No Signal has a Case opened from it yet.</Empty>
+            ) : (
+              answeredSignals.map(renderSignal)
+            )}
+          </Disclosure>
+        </>
       )}
 
       {proposals.signals.map((proposal) => (
