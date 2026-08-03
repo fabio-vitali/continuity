@@ -18,8 +18,14 @@
 import {
   AGENT_CASE,
   CASE,
+  DELEGATION_BRIEF_PATH,
+  DELEGATION_TAP_SCRIPT,
+  DELEGATION_WORKER_SCRIPT,
   MULTI_CASE_PROCEDURE,
   MULTI_CASE_PROPOSAL,
+  PUBLISH_CONTAINER,
+  PUBLISH_PROCEDURE,
+  PUBLISH_PROCEDURE_REF,
   SIGNAL_ENVELOPE,
   TEST_NAME,
   TRACKER_CONTAINER,
@@ -295,6 +301,79 @@ export const ENGINE_SCENARIOS = [
       firings: 2,
       firstFiringEvents: ['signal.captured', 'signal.captured'],
       laterFiringEvents: ['signal.deduplicated', 'signal.deduplicated'],
+    },
+  },
+
+  /**
+   * The base a candidate is opened against (ADR-0059 D-A, D-D). A publishing
+   * Run whose base branch nobody has put on the provider refuses **before
+   * anything is spent** — no worker, nothing appended, nothing written to the
+   * provider — where until increment 36 it spent a coding agent's minutes,
+   * pushed a branch, and only then discovered it.
+   *
+   * The state is **driven rather than forced**: the provider's repository is
+   * real and empty, because the person never pushed their branch to it, which
+   * is exactly the state increment 35's own real Run was in.
+   *
+   * Driven in assert mode only. The demo already tells the publishing story
+   * (scenario Q) and a refusal that costs nothing is not an ending; what this
+   * scenario is for is the exit code, the empty ledger, and the untouched
+   * provider, which are assertions rather than narration.
+   */
+  {
+    id: 'y',
+    consumerTitle: 'the base a candidate is opened against, before anything is spent',
+    demoId: null,
+    demoHeadline: null,
+    setup: {
+      fixture: 'delegation',
+      overlay: null,
+      commitMessage: 'commit the Procedure that delegates, verifies, and publishes',
+      procedure: PUBLISH_PROCEDURE,
+      // Real, and empty: nobody pushed a branch here.
+      provider: { container: PUBLISH_CONTAINER, pushBaseBranch: false },
+    },
+    drive: [
+      {
+        kind: 'accept-profile',
+        as: 'accepted',
+        reason: 'reviewed-and-accepted',
+        testScript: DELEGATION_TAP_SCRIPT,
+        bindCommand: DELEGATION_WORKER_SCRIPT,
+        commandTimeout: `${DELEGATION_WORKER_SCRIPT}=900000`,
+      },
+      { kind: 'accept-brief', path: DELEGATION_BRIEF_PATH, reason: 'reviewed-and-accepted' },
+      { kind: 'accept-procedure', definition: PUBLISH_PROCEDURE, reason: 'reviewed-and-accepted' },
+      { kind: 'submit-signal', as: 'submitted', envelope: SIGNAL_ENVELOPE },
+      {
+        kind: 'open-case',
+        as: 'opened',
+        signal: 'submitted',
+        proposalFile: '.continuity/cases/level1.case.json',
+      },
+      {
+        kind: 'accept-case',
+        as: 'granted',
+        case: 'opened',
+        reason: 'outcome-agreed',
+        mayPublish: true,
+      },
+      { kind: 'read-ledger', as: 'ledgerBefore' },
+      { kind: 'start-run', as: 'refused', case: 'opened', procedure: PUBLISH_PROCEDURE_REF },
+      { kind: 'read-ledger', as: 'ledgerAfter' },
+      { kind: 'porcelain', as: 'touched', expand: true },
+    ],
+    narration: { difference: null, tellTheSetup: false, tellTheCase: false },
+    expected: {
+      exit: 2,
+      refusalNeedles: [
+        'reports no ref at refs/heads/main',
+        'silently retarget the change',
+        'will not spend',
+        'Nothing ran, and nothing was recorded.',
+      ],
+      // What it must never say: a prediction about somebody else's server.
+      forbiddenNeedles: ['would fail', 'would be rejected', 'would refuse'],
     },
   },
 ];

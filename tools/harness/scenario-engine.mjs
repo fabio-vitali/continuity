@@ -19,6 +19,7 @@ import { cpSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
 import {
+  buildDelegationSource,
   commit,
   disposeConsumer,
   fixtureRoot,
@@ -27,21 +28,35 @@ import {
   installPackedArtifact,
   ledgerEvents,
   listFiles,
+  mustRun,
   nestfolioFixtureRoot,
   porcelain,
   prepareConsumer,
+  prepareTrackedBytesCopy,
+  projectProcedurePath,
   startAndDoNotWait,
   writeCaseProposal,
+  writeProjectProcedure,
 } from './consumer-harness.mjs';
 import { fixtureIssue, startFixtureTracker } from './fixture-tracker.mjs';
 
 /** The two output modes a scenario may be driven in. */
 export const MODES = ['assert', 'narrate'];
 
-/** Which example project a scenario's throwaway copy is made from. */
+/**
+ * Which example project a scenario's throwaway copy is made from.
+ *
+ * The first two are directories in this repository. The third is **built at
+ * test time** by the same helper the bespoke delegation scenarios use — a
+ * project whose declared level-1 suite fails at HEAD, whose declared worker is a
+ * deterministic stand-in that invokes no model, and which is labelled a fixture
+ * in its own `package.json`. It is here so that a scenario about a *publishing*
+ * Run can be declared rather than cloned.
+ */
 const FIXTURES = {
   'tiny-orders': () => fixtureRoot,
   'nestfolio-shaped': () => nestfolioFixtureRoot,
+  delegation: (scenarioId) => buildDelegationSource(`engine-${scenarioId}`),
 };
 
 /**
@@ -51,6 +66,8 @@ const FIXTURES = {
 export const SCENARIO_STEP_KINDS = [
   'init',
   'accept-profile',
+  'accept-brief',
+  'accept-procedure',
   'submit-signal',
   'write-case-proposal',
   'open-case',
@@ -93,13 +110,31 @@ async function executeStep(step, observation) {
     case 'init':
       return invoke(observation, ['init', ...(step.format ? ['--format', step.format] : [])]);
 
+    // The reviewed bounds are the human's, so a scenario that needs one states
+    // it here rather than depending on what a scan proposed. Each flag is the
+    // one the CLI already has; none is invented for the engine.
     case 'accept-profile':
       return invoke(observation, [
         'init',
         '--accept',
         '--reason',
         step.reason,
+        ...(step.testScript ? ['--test-script', step.testScript] : []),
+        ...(step.bindCommand ? ['--bind-command', step.bindCommand] : []),
+        ...(step.commandTimeout ? ['--command-timeout', step.commandTimeout] : []),
         ...(step.format ? ['--format', step.format] : []),
+      ]);
+
+    case 'accept-brief':
+      return invoke(observation, ['brief', 'accept', step.path, '--reason', step.reason]);
+
+    case 'accept-procedure':
+      return invoke(observation, [
+        'procedure',
+        'accept',
+        projectProcedurePath(step.definition),
+        '--reason',
+        step.reason,
       ]);
 
     case 'submit-signal':
@@ -112,7 +147,9 @@ async function executeStep(step, observation) {
 
     case 'open-case': {
       const signalId = signalIdFrom(observation, step.signal);
-      const from = step.from ? observation.steps[step.from] : null;
+      // Either a proposal an earlier step wrote, or one the project committed
+      // itself — which is what a fixture built at test time already carries.
+      const from = step.from ? observation.steps[step.from] : (step.proposalFile ?? null);
       const spec = step.caseSpec;
       return invoke(observation, [
         'case',
@@ -137,26 +174,39 @@ async function executeStep(step, observation) {
       ]);
     }
 
+    // `--may-publish` is the only door a grant enters by, and it is a human
+    // typing it — which is exactly what a declared step is a stand-in for.
+    // Recording one resolves the container from the consumer's own remote, so it
+    // needs the same environment the Run will use.
     case 'accept-case':
-      return invoke(observation, [
-        'case',
-        'accept',
-        caseIdFrom(observation, step.case),
-        '--reason',
-        step.reason,
-      ]);
+      return invoke(
+        observation,
+        [
+          'case',
+          'accept',
+          caseIdFrom(observation, step.case),
+          '--reason',
+          step.reason,
+          ...(step.mayPublish ? ['--may-publish'] : []),
+        ],
+        step.mayPublish ? { env: observation.publishEnv } : {},
+      );
 
     case 'start-run':
-      return invoke(observation, [
-        'run',
-        'start',
-        '--case',
-        caseIdFrom(observation, step.case),
-        '--procedure',
-        step.procedure,
-        '--format',
-        'json',
-      ]);
+      return invoke(
+        observation,
+        [
+          'run',
+          'start',
+          '--case',
+          caseIdFrom(observation, step.case),
+          '--procedure',
+          step.procedure,
+          '--format',
+          'json',
+        ],
+        observation.publishEnv ? { env: observation.publishEnv } : {},
+      );
 
     case 'inspect': {
       const referenced = observation.steps[step.ref].json;
@@ -264,19 +314,31 @@ async function executeStep(step, observation) {
  *
  * The fixture is **not** disposed of here: a ladder reads produced files while
  * it judges, and only the ladder knows when it has finished looking. Call
- * `observation.dispose()` — it also stops the fixture tracker, when the
- * scenario's setup declared one.
+ * `observation.dispose()` — it also stops the fixture tracker and the fixture
+ * provider, when the scenario's setup declared them.
  */
 export async function driveScenario(scenario, { tarball, mode }) {
   if (!MODES.includes(mode)) throw new Error(`unknown scenario output mode "${mode}"`);
 
   const fixtureName = scenario.setup.fixture ?? 'tiny-orders';
-  const fixtureSource = (FIXTURES[fixtureName] ?? FIXTURES['tiny-orders'])();
+  const fixtureSource = (FIXTURES[fixtureName] ?? FIXTURES['tiny-orders'])(scenario.id);
+
+  // A fixture built at test time is already a git repository, so the copy is
+  // made from its **tracked bytes at HEAD** rather than by copying a working
+  // tree — the same rule the bespoke delegation scenarios follow, and the reason
+  // an ignored file structurally cannot travel.
+  const builtAtTestTime = fixtureName === 'delegation';
+  const consumer = builtAtTestTime
+    ? prepareTrackedBytesCopy(fixtureSource, `${mode}-${scenario.id}`)
+    : prepareConsumer(`${mode}-${scenario.id}`, scenario.setup.overlay, fixtureSource);
+
+  // A publishing scenario's Procedure is the consumer's own committed file.
+  if (scenario.setup.procedure) writeProjectProcedure(consumer, scenario.setup.procedure);
 
   // The fixture is committed first, so the reported revision identifies exactly
   // what was exercised…
-  const consumer = prepareConsumer(`${mode}-${scenario.id}`, scenario.setup.overlay, fixtureSource);
-  gitInit(consumer, scenario.setup.commitMessage);
+  if (builtAtTestTime) commit(consumer, scenario.setup.commitMessage);
+  else gitInit(consumer, scenario.setup.commitMessage);
   const fixtureRevision = headRevision(consumer);
 
   // …then Continuity is installed and committed, so the Observe assertion
@@ -306,11 +368,37 @@ export async function driveScenario(scenario, { tarball, mode }) {
       })
     : null;
 
+  // The loopback fixture **provider** a publishing scenario declares: the same
+  // process, serving git smart HTTP and the pulls endpoint, which is the shape a
+  // real provider has. `pushBaseBranch` is the person's own act of putting their
+  // branch there, and a scenario that declares `false` is declaring the state
+  // ADR-0059 refuses — a base nobody has pushed.
+  const provider = scenario.setup.provider
+    ? await startFixtureTracker({ container: scenario.setup.provider.container, page: [] })
+    : null;
+  if (provider) {
+    const { url } = provider.createRepository(scenario.setup.provider.container);
+    mustRun('git', ['remote', 'add', 'origin', url], { cwd: consumer });
+    if (scenario.setup.provider.pushBaseBranch) {
+      mustRun('git', ['push', '--quiet', 'origin', 'HEAD:refs/heads/main'], { cwd: consumer });
+    }
+  }
+
   const observation = {
     scenarioId: scenario.id,
     mode,
     consumer,
     continuityDir: join(consumer, '.continuity'),
+    provider,
+    /** Present exactly when a provider is declared; the credential is assembled here. */
+    publishEnv: provider
+      ? {
+          CONTINUITY_GITHUB_PUBLISH_TOKEN: `${['github', 'pat', '11ENGINE'].join('_')}${'0123456789'.repeat(4)}`,
+          CONTINUITY_GITHUB_TOKEN: '',
+          GITHUB_TOKEN: '',
+          CONTINUITY_GITHUB_API_BASE: provider.apiBase,
+        }
+      : null,
     fixtureSource,
     fixtureRevision,
     cli,
@@ -321,6 +409,8 @@ export async function driveScenario(scenario, { tarball, mode }) {
     steps: {},
     dispose: () => {
       if (tracker) tracker.stop();
+      if (provider) provider.stop();
+      if (fixtureName === 'delegation') rmSync(fixtureSource, { recursive: true, force: true });
       disposeConsumer(consumer);
     },
   };

@@ -138,6 +138,7 @@ import { engineScenario } from '../harness/scenarios.mjs';
 // This ladder's own verdicts. The engine drives; the judging is here and in no
 // module the demo can reach (ADR-0040 D-C).
 import {
+  assertBaseBranchPreflightScenario,
   assertMultiConditionScenario,
   assertResidentPollScenario,
   assertVerdictIndependence,
@@ -218,6 +219,16 @@ async function runResidentPollViaEngine(tarball) {
   console.log(`\n── Scenario ${declared.id}: ${declared.consumerTitle}`);
   const observation = await driveScenario(declared, { tarball, mode: 'assert', keepFixture: KEEP });
   assertResidentPollScenario(declared, observation, check);
+  if (KEEP) console.log(`  CONTINUITY_KEEP_FIXTURE=1 — preserved at ${observation.consumer}`);
+  else observation.dispose();
+}
+
+/** The engine driver for the base-branch preflight (ADR-0059 D-D). */
+async function runBaseBranchPreflightViaEngine(tarball) {
+  const declared = engineScenario('y');
+  console.log(`\n── Scenario ${declared.id}: ${declared.consumerTitle}`);
+  const observation = await driveScenario(declared, { tarball, mode: 'assert', keepFixture: KEEP });
+  assertBaseBranchPreflightScenario(declared, observation, check);
   if (KEEP) console.log(`  CONTINUITY_KEEP_FIXTURE=1 — preserved at ${observation.consumer}`);
   else observation.dispose();
 }
@@ -6893,6 +6904,7 @@ async function main() {
     runBodyMovedScenario(tarball);
     await runLineThatFindsNothingScenario(tarball);
     await runSpentGrantScenario(tarball);
+    await runBaseBranchPreflightViaEngine(tarball);
   } finally {
     rmSync(packDir, { recursive: true, force: true });
   }

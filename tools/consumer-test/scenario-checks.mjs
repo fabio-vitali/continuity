@@ -5,7 +5,8 @@
 // and the two share no comparison, no helper that decides anything, and no
 // oracle. They share observations and expectation values, which is what lets
 // them disagree — and a proof in the ladder demonstrates that they do.
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 import { AGENT_OBJECTIVE, createValidator, workspaceRoot } from '../harness/consumer-harness.mjs';
 
@@ -496,6 +497,66 @@ export function assertResidentPollScenario(scenario, observation, check) {
   check(
     'git status in the consumer lists only .continuity/ paths after the resident run',
     touched.length > 0 && touched.every((path) => path.startsWith('.continuity')),
+    touched.join(', '),
+  );
+}
+
+/**
+ * The base a candidate is opened against (ADR-0059): the ladder's own verdicts
+ * over what the engine observed of a publishing Run whose base branch nobody
+ * put on the provider.
+ *
+ * What is being judged is a **refusal**, so almost everything worth asserting is
+ * an absence: no worker ran, no event was appended, and the provider was neither
+ * pushed to nor asked for a pull request. The one presence is the sentence, and
+ * what it may not say is judged as carefully as what it must.
+ */
+export function assertBaseBranchPreflightScenario(scenario, observation, check) {
+  const expected = scenario.expected;
+  const refused = observation.steps.refused;
+
+  check(
+    'a publishing Run whose base branch the provider does not hold refuses at exit 2',
+    refused.status === expected.exit,
+    `exit ${refused.status}: ${refused.stderr.trim().slice(0, 200)}`,
+  );
+  check(
+    'it says what it observed, why the base is not configurable, and what the person may do',
+    expected.refusalNeedles.every((needle) => refused.stderr.includes(needle)),
+    refused.stderr.trim(),
+  );
+  check(
+    'and it predicts nothing about what the provider would have answered',
+    expected.forbiddenNeedles.every((needle) => !refused.stderr.includes(needle)),
+    refused.stderr.trim(),
+  );
+
+  const delta = observation.steps.ledgerAfter.slice(observation.steps.ledgerBefore.length);
+  check(
+    'the ledger did not move across it: a refusal records nothing',
+    delta.length === 0,
+    delta.map((event) => event.type).join(', '),
+  );
+
+  // The provider is the judge of what reached it, exactly as it is everywhere
+  // else: no branch, no pull request, and no request of any kind but the read
+  // that refused.
+  const provider = observation.provider;
+  check(
+    'the provider holds nothing at all — no branch was pushed and no pull request opened',
+    provider.branches(scenario.setup.provider.container).length === 0 &&
+      provider.pulls().length === 0,
+    provider.branches(scenario.setup.provider.container).join(', '),
+  );
+  check(
+    'and no work was delegated: the level-1 fact the worker would have fixed is untouched',
+    readFileSync(join(observation.consumer, 'level-1', 'facts.mjs'), 'utf8').includes('facts: 3'),
+  );
+
+  const touched = observation.steps.touched;
+  check(
+    'the consumer’s tree holds nothing but .continuity/ after the refusal',
+    touched.every((path) => path.startsWith('.continuity')),
     touched.join(', '),
   );
 }
