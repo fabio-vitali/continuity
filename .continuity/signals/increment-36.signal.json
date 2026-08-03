@@ -1,0 +1,18 @@
+{
+  "specversion": "1.0",
+  "id": "SIG-INCREMENT-36",
+  "source": "/continuity/owner",
+  "type": "increment.requested",
+  "time": "2026-08-03T12:00:00.000Z",
+  "subject": "runtime increment 36",
+  "datacontenttype": "application/json",
+  "correlationid": "corr-increment-36",
+  "causationid": "corr-increment-36",
+  "traceparent": "00-1f2e3d4c5b6a09887766554433221100-e5f6a7b8c9d01e2f-01",
+  "data": {
+    "summary": "a Run that cannot open a pull request should say so before it spends a worker's minutes, not after.",
+    "fingerprint": "continuity:increment:36",
+    "mutation_authority": false,
+    "evidence_refs": []
+  }
+}

@@ -1,0 +1,154 @@
+{
+  "title": "Increment 36 is complete: the base a candidate is opened against",
+  "intended_outcome": "Every fact increment 36 can decide about itself holds, recorded with Proof in the immutable ledger. This Case answers the Signal recorded from the owner's own ask — envelope SIG-INCREMENT-36, fingerprint continuity:increment:36: a Run that cannot open a pull request should say so before it spends a worker's minutes, not after.\n\nA base branch the provider does not hold is observed, said, and never acted through. One rule at the two moments it can be asked: the preflight refuses at exit 2 before anything is spent, having recorded nothing and run no worker, and the publish arm declines the pull request at the moment of acting — which after this increment is reachable only in a race, and costs no read at all because the read is already there and already before the write. The finding is increment 35's own 422: that Run pushed a candidate branch and only then discovered the base branch did not exist, while the answer was already in the record it wrote.\n\nThe read both moments depend on could not tell \"the provider has no such ref\" from \"Continuity could not ask\", while its own docstring and ADR-0036 D-D said it did. It now uses the discriminator the candidate-ref read already carried, from the same ls-remote call, stated once for both: non-empty stderr is a remote that could not be read and throws, and empty stderr is a ref that is not there and answers null. Unknown never fails a publication, which is ADR-0036 D-D's own choice for this read, preserved by name.\n\nWhat the new read claims is one thing: at the moment it asked, the provider reported no ref at that branch. It claims nothing about whether the pull request will open — the gap between a token that authenticates and a token that may act is one no read from outside can close, and this one does not try — and nothing about the base branch being behind, which stays refused with no trigger. The preflight refuses on absence and asserts nothing on presence, and that is structural rather than stated: there is no branch of code in which presence produces a claim.",
+  "completion_conditions": [
+    {
+      "condition_id": "records-validate",
+      "statement": "The committed self-hosting records validate against the published schemas, and every closing assertion this increment's Run cites appears verbatim in the declared command's own report.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the committed self-hosting records validate against the published schemas"
+          }
+        },
+        {
+          "check_id": "official.citations-are-grounded",
+          "version": "1.0.0",
+          "params": {}
+        }
+      ]
+    },
+    {
+      "condition_id": "procedures-match-acceptance",
+      "statement": "Every committed project Procedure is valid, still hashes to the digest its acceptance recorded, and declares mutating exactly when it declares a publish step.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "every committed project Procedure is valid, declares mutating exactly when it publishes, and still matches its acceptance"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "cases-match-ledger",
+      "statement": "Every committed Case proposal matches the Case the ledger opened from it — this increment's own included.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "every committed Case proposal matches the Case the ledger opened from it"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "adr-present",
+      "statement": "The increment ADR — ADR-0059, the base a candidate is opened against — is present and at the status this increment expects.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the increment ADR is present and at the status this increment expects"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "adr-phase-agree",
+      "statement": "The operating contract phase and the increment ADR name the same increment.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the operating contract phase and the increment ADR name the same increment"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "guards-pass",
+      "statement": "The boundary guards pass over the committed repository — nineteen of them, and guard 1 still at zero exceptions. This increment adds no twentieth, and the refusal is recorded rather than assumed: the property here is that presence asserts nothing, and it is held structurally by there being no code path that makes the positive claim, not by a lexical pin. A guard would add ceremony without adding a boundary.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the boundary guards pass over the committed repository"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "nothing-uncommitted-outside-continuity",
+      "statement": "Nothing outside .continuity is uncommitted in the working tree.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "nothing outside .continuity is uncommitted in the working tree"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "branch-not-published",
+      "statement": "The increment branch has no upstream and no tag at its head. The two provider writes this increment authorizes — one candidate branch under continuity/ and one pull request — are the product’s own, made under a per-Case Decision recorded before the Run; the branch that carries the work is pushed by nobody, and the merge is the owner’s.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the increment branch has no upstream and no tag at its head"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "profile-matches-acceptance",
+      "statement": "The committed Project Profile still matches its acceptance — the new one. This increment moves both registers in one reviewed rescan: the bound-command fact, because the worker script’s own text changed, and the binding, because it gained a reviewed model declaration. That is invariant 8’s change half, exercised on this repository for the first time.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the committed Project Profile still matches its acceptance"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "rescan-proposes-no-change",
+      "statement": "A fresh deterministic scan proposes no change to the accepted Project Profile, re-applying the accepted selections and the accepted bounds — the worker declaration among them. A carry that did not know the new bound would propose reverting a reviewed declaration to nothing, which is invariant 8 inverted.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "a fresh deterministic scan proposes no change to the accepted Project Profile"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "ledger-history-append-only",
+      "statement": "Every committed ledger revision is a byte-prefix of its successor within its format epoch, across exactly one digest-linked seam.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "every committed ledger revision is a byte-prefix of its successor within its format epoch, across exactly one digest-linked seam"
+          }
+        }
+      ]
+    }
+  ]
+}
