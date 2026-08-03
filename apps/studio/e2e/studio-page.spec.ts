@@ -370,23 +370,31 @@ test('the artifact is self-contained, and carries no machine path', async ({ pag
   await expect(page.getByRole('region', { name: 'Cases' })).toBeVisible();
   expect(requests).toEqual([]);
 
-  // The Signals view holds answered asks back from increment 36 onwards, and on
-  // **this** record every Signal has a Case opened from it — so the first
-  // article in that region is inside a closed disclosure, and a screenshot of it
-  // would wait forever. The shot names something visible in either state: what
-  // is on screen by default when a Signal is still asking, and the held-back
-  // group opened by its own control when none is. No assertion moved; the
-  // picture did.
+  // The Signals view holds answered asks back from increment 36 onwards, so on a
+  // record where every Signal has a Case opened from it the region's articles
+  // are all inside a closed disclosure, and a screenshot chosen by DOM order
+  // waits for a paint that never comes. The shot names something on screen in
+  // **either** state: a top-level article when the region has one — a Signal
+  // still asking, or a committed envelope awaiting recording — and otherwise
+  // the held-back group, opened by its own control.
+  //
+  // **Choosing by DOM order alone is what broke**, and it broke a second time,
+  // in increment 37, for a state increment 36 did not have: a committed
+  // envelope renders **after** the disclosure, so `:scope > article` became
+  // non-empty while the first article in document order stayed inside the
+  // closed one. The two locators are now the same locator. No assertion moved;
+  // the picture did.
   const signals = page.getByRole('region', { name: 'Signals' });
-  if ((await signals.locator(':scope > article').count()) === 0) {
-    const held = signals
-      .locator('details')
-      .filter({ has: page.locator('summary', { hasText: /already answered/i }) })
-      .first();
-    await held.locator('> summary').click();
-    await expect(held).toHaveAttribute('open', '');
+  const onScreen = signals.locator(':scope > article');
+  if ((await onScreen.count()) > 0) {
+    await capture(page, '05-studio-signals.png', { of: onScreen.first() });
+    return;
   }
-  await capture(page, '05-studio-signals.png', {
-    of: signals.locator('article').first(),
-  });
+  const held = signals
+    .locator('details')
+    .filter({ has: page.locator('summary', { hasText: /already answered/i }) })
+    .first();
+  await held.locator('> summary').click();
+  await expect(held).toHaveAttribute('open', '');
+  await capture(page, '05-studio-signals.png', { of: held.locator('article').first() });
 });

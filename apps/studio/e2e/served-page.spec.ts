@@ -254,16 +254,18 @@ test('the page fetches nothing: every request is a navigation a person caused', 
   expect(requests).toEqual([]);
 });
 
-test('rule 14: a first Run stays a printed line, whose Procedure a person names', async ({
+test('rule 14: a first Run whose Procedure no committed proposal named stays a printed line', async ({
   page,
 }) => {
   const { url, origin } = await serve();
   await page.goto(url);
 
-  // Accept the Case. The record then proposes only a template for a first
-  // Run — it does not name which Procedure — so the line stays printed
-  // (amended in increment 34: until then every Run start stayed printed;
-  // Run start entered on its fired trigger, and this is what rule 14 keeps).
+  // Accept the Case. This one was opened with the flag form, so its record
+  // names no intended Procedure and the line that would start a first Run
+  // stays a template (amended in increment 34, when Run start entered on its
+  // fired trigger; and again in increment 37, when a Case's own committed
+  // proposal became able to name the Procedure its first Run should use —
+  // this Case names none, which is the state rule 14 still keeps printed).
   await page.getByRole('radio').first().check();
   await page.getByRole('button', { name: 'Record this Decision' }).click();
   await page.waitForURL(`${origin}/`);
@@ -421,7 +423,7 @@ test('the server writes no file, and dies with the command', async ({ page }) =>
  * open Signals — both driven with the keyboard, in a temporary project the
  * runtime produced, never against this repository's `.continuity/`.
  */
-test('a person accepts a committed Brief and opens a committed Case proposal, from a browser', async ({
+test('a person accepts a committed Brief, opens a committed Case proposal, and starts the first Run it names', async ({
   page,
 }) => {
   // The consumer commits a Brief and a Case proposal, and a second ask arrives
@@ -440,6 +442,13 @@ test('a person accepts a committed Brief and opens a committed Case proposal, fr
       {
         title: 'Verify the outbox dispatches once, again',
         intended_outcome: 'The declared outbox assertion passes with Proof, again.',
+        // The Procedure this Case's author means its first Run to use
+        // (ADR-0060 D-B). It travels in the reviewed file, beside the intended
+        // outcome, and the page never originates it.
+        intended_procedure: {
+          procedure_id: 'official.verify-declared-test',
+          version: '1.0.0',
+        },
         completion_conditions: [
           {
             condition_id: 'declared-completion',
@@ -555,7 +564,57 @@ test('a person accepts a committed Brief and opens a committed Case proposal, fr
 
   // The opened Case immediately proposes its own acceptance, like every other.
   await expect(page.locator('body')).toContainText('Verify the outbox dispatches once, again');
-  await expect(page.locator('form[action="/decision/case-acceptance"]').first()).toBeVisible();
+  const acceptForm = page.locator('form[action="/decision/case-acceptance"]').first();
+  await expect(acceptForm).toBeVisible();
+
+  // **Increment 37's own act, in a real browser** (ADR-0060 D-F): the Procedure
+  // the proposal named is on the screen, whole, at the moment the acceptance is
+  // recorded — its steps included, inside the same disclosure the form opens.
+  const shown = await body();
+  expect(shown).toContain('official.verify-declared-test@1.0.0');
+  expect(shown).toContain('The intended Procedure’s own steps, whole');
+  expect(shown).toContain('an intention its author wrote down');
+
+  const caseReasons = acceptForm.getByRole('radio');
+  await caseReasons.first().focus();
+  await page.keyboard.press('Space');
+  const acceptControl = acceptForm.getByRole('button');
+  await expect(acceptControl).toHaveText('Record this Decision');
+  await acceptControl.focus();
+  await Promise.all([
+    page.waitForResponse(
+      (response) => new URL(response.url()).pathname === '/decision/case-acceptance',
+    ),
+    page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === '/' && response.request().method() === 'GET',
+    ),
+    page.keyboard.press('Enter'),
+  ]);
+  await page.waitForURL(`${origin}/`);
+  await page.waitForLoadState();
+
+  // **The proof**: after the acceptance the record proposes the FIRST Run whole,
+  // so the page shows a control rather than a template — the state ADR-0057 D-C
+  // bounded, reached by satisfying the bound rather than excepting it.
+  const startForm = page.locator('form[action="/run/start"]').first();
+  await expect(startForm).toBeVisible();
+  await expect(startForm.getByRole('button')).toHaveText('Start this Run');
+  await expect(startForm.locator('input[name="procedure_ref"]')).toHaveValue(
+    'official.verify-declared-test@1.0.0',
+  );
+
+  const afterAccept = ledger();
+  await Promise.all([
+    page.waitForResponse((response) => new URL(response.url()).pathname === '/run/start'),
+    startForm.getByRole('button').click(),
+  ]);
+  await page.waitForURL(`${origin}/`);
+
+  const afterStart = ledger();
+  expect(afterStart.startsWith(afterAccept)).toBe(true);
+  expect(afterStart.slice(afterAccept.length)).toContain('"run.started"');
+  expect(printed()).toContain('Started Run');
 });
 
 /**

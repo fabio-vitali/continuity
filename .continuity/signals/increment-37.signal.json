@@ -1,0 +1,18 @@
+{
+  "specversion": "1.0",
+  "id": "SIG-INCREMENT-37",
+  "source": "/continuity/owner",
+  "type": "increment.requested",
+  "time": "2026-08-03T18:00:00.000Z",
+  "subject": "runtime increment 37",
+  "datacontenttype": "application/json",
+  "correlationid": "corr-increment-37",
+  "causationid": "corr-increment-37",
+  "traceparent": "00-2a3b4c5d6e7f8091a2b3c4d5e6f70819-b1c2d3e4f5a60718-01",
+  "data": {
+    "summary": "if the person who wrote the Case already knew which Procedure should run first, the page should not have to ask them again at a terminal.",
+    "fingerprint": "continuity:increment:37",
+    "mutation_authority": false,
+    "evidence_refs": []
+  }
+}
