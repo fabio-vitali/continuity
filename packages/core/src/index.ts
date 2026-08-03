@@ -6,6 +6,7 @@
  */
 export {
   CONTINUITY_CREDENTIAL_VARIABLES,
+  CONTINUITY_WORKER_VARIABLES,
   couldAuthenticateGit,
   isContinuitysOwn,
 } from './credentials.js';

@@ -523,3 +523,142 @@ describe('reviewed bounds, per binding', () => {
     expect(JSON.stringify(await scanWith(options))).toBe(JSON.stringify(await scanWith(options)));
   });
 });
+
+/**
+ * **The worker declaration, judged for shape and never for meaning** (ADR-0058
+ * D-D, D-E).
+ *
+ * The scanner assembles what a person typed into the one nested object the
+ * contract carries, and refuses the two things it can decide without a catalog:
+ * a declaration on the role-named `test` binding, and a reviewed environment
+ * naming a variable Continuity supplies itself. Whether the tier is one this
+ * build ships, and whether it supports the effort, needs the Model Catalog —
+ * which this module does not have and does not acquire.
+ *
+ * **And it infers nothing.** The manifest below declares a worker script whose
+ * text names a model; the proposal records that text as a `bound-command` fact
+ * and the binding declares no model at all until a person says one. Recovering
+ * a model from a script string is a semantic inference, and putting one in the
+ * register that is authority is exactly what invariant 8 keeps deterministic.
+ */
+describe('the reviewed worker declaration', () => {
+  const MANIFEST = {
+    name: 'tiny-orders',
+    scripts: {
+      test: 'node --test',
+      'delegated-worker': 'some-agent --print --model sonnet',
+    },
+  };
+
+  const scanWith = (options: Parameters<DeterministicProjectScanner['scan']>[0]) =>
+    new DeterministicProjectScanner({ root }).scan(options);
+
+  const DECLARED = {
+    workerModelCatalogId: 'anthropic.claude-sonnet',
+    workerModelEffort: 'high',
+    workerModelJustification: 'The cheapest tier that has finished this Brief unaided.',
+  };
+
+  it('assembles the three reviewed parts into the binding’s declaration', async () => {
+    await writeManifest(MANIFEST);
+    const proposal = await scanWith({
+      bindCommands: ['delegated-worker'],
+      commandBounds: { 'delegated-worker': DECLARED },
+    });
+    expect(proposal.commands['delegated-worker']?.workerModel).toEqual({
+      selection: { catalogId: 'anthropic.claude-sonnet', effort: 'high' },
+      justification: 'The cheapest tier that has finished this Brief unaided.',
+    });
+    // The argv is untouched: the declaration reaches the worker through the
+    // environment, and Continuity composes no command line from it.
+    expect(proposal.commands['delegated-worker']?.argv).toEqual([
+      'npm',
+      'run',
+      '--silent',
+      'delegated-worker',
+    ]);
+  });
+
+  it('declares nothing when nobody reviewed one, however the script reads', async () => {
+    await writeManifest(MANIFEST);
+    const proposal = await scanWith({ bindCommands: ['delegated-worker'] });
+    expect(proposal.commands['delegated-worker']?.workerModel).toBeUndefined();
+    expect(proposal.commands.test.workerModel).toBeUndefined();
+    // The script's own text is on the record as a fact — a reading of the
+    // project's declaration — and the scanner reads no model out of it.
+    const declaration = proposal.facts.find((fact) => fact.kind === 'bound-command');
+    expect(declaration?.value).toContain('--model sonnet');
+    expect(declaration?.method).toBe('deterministic');
+  });
+
+  it('refuses a declaration on the role-named `test` binding', async () => {
+    await writeManifest(MANIFEST);
+    await expect(scanWith({ commandBounds: { test: DECLARED } })).rejects.toThrow(UsageError);
+    await expect(scanWith({ commandBounds: { test: DECLARED } })).rejects.toThrow(
+      /role-named "test" binding cannot declare a worker model/,
+    );
+  });
+
+  it('refuses a partial triple, naming the flags that are missing', async () => {
+    await writeManifest(MANIFEST);
+    for (const [omitted, flag] of [
+      ['workerModelCatalogId', '--worker-model'],
+      ['workerModelEffort', '--worker-effort'],
+      ['workerModelJustification', '--worker-model-justification'],
+    ] as const) {
+      const partial = Object.fromEntries(
+        Object.entries(DECLARED).filter(([key]) => key !== omitted),
+      );
+      await expect(
+        scanWith({
+          bindCommands: ['delegated-worker'],
+          commandBounds: { 'delegated-worker': partial },
+        }),
+        omitted,
+      ).rejects.toThrow(new RegExp(flag));
+    }
+  });
+
+  it('refuses a shape no catalog id or effort could have, and says whose job the rest is', async () => {
+    await writeManifest(MANIFEST);
+    const scanDeclaring = (extra: Record<string, string>) =>
+      scanWith({
+        bindCommands: ['delegated-worker'],
+        commandBounds: { 'delegated-worker': { ...DECLARED, ...extra } },
+      });
+    await expect(scanDeclaring({ workerModelCatalogId: 'claude-sonnet' })).rejects.toThrow(
+      /is not a Model Catalog id/,
+    );
+    await expect(scanDeclaring({ workerModelEffort: 'extreme' })).rejects.toThrow(
+      /is not an effort/,
+    );
+    await expect(scanDeclaring({ workerModelJustification: '   ' })).rejects.toThrow(
+      /needs a reason in words/,
+    );
+    // The refusals say where the catalog half is decided, so a person is not
+    // left thinking the scanner checked something it cannot check.
+    await expect(scanDeclaring({ workerModelCatalogId: 'claude-sonnet' })).rejects.toThrow(
+      /decided when the Profile is accepted/,
+    );
+  });
+
+  it('refuses a reviewed environment naming a variable Continuity supplies', async () => {
+    await writeManifest(MANIFEST);
+    for (const name of ['CONTINUITY_WORKER_MODEL', 'CONTINUITY_WORKER_EFFORT']) {
+      const scanning = scanWith({
+        bindCommands: ['delegated-worker'],
+        commandBounds: { 'delegated-worker': { envAllowlist: ['PATH', name] } },
+      });
+      await expect(scanning, name).rejects.toThrow(new RegExp(`"${name}"`));
+      await expect(scanning, name).rejects.toThrow(/which Continuity supplies itself/);
+    }
+    // And it is refused for a reason of its own: not secrecy, but that the
+    // ambient value would stand in for what a person reviewed.
+    await expect(
+      scanWith({
+        bindCommands: ['delegated-worker'],
+        commandBounds: { 'delegated-worker': { envAllowlist: ['CONTINUITY_WORKER_MODEL'] } },
+      }),
+    ).rejects.toThrow(/this is not about secrecy/);
+  });
+});

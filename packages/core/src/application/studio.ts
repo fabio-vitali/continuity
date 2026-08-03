@@ -1337,7 +1337,10 @@ export async function deriveProfileRescan(
   session: ReadSession,
   scanner: ApplicationPorts['scanner'],
 ): Promise<StudioProfileRescanInput | null> {
-  const preview = await rescanPreview(scanner, session.profile);
+  const preview = await rescanPreview(
+    { scanner, definitions: session.ports.definitions },
+    session.profile,
+  );
   if (preview.proposal === null || preview.diff === null || !preview.diff.changed) return null;
   return {
     proposal: preview.proposal,

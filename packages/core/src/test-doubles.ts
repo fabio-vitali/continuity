@@ -12,6 +12,7 @@ import type {
   DomainEvent,
   EvidenceReference,
   ModelCatalog,
+  ModelSelection,
   PendingEvent,
   ProcedureDefinition,
   ProjectProfile,
@@ -930,11 +931,44 @@ export class BoundsHonouringScanner implements ProjectScannerPort {
             timeoutMs: reviewed?.timeoutMs ?? 120000,
             maxOutputBytes: reviewed?.maxOutputBytes ?? 1048576,
             envAllowlist: [...(reviewed?.envAllowlist ?? ['PATH', 'HOME', 'LANG'])],
+            // The worker declaration has no default: a binding nobody declared
+            // one for carries none. The real scanner refuses a partial triple;
+            // this double assembles what it is given, because what it stands in
+            // for here is the carry, not the shape refusal.
+            ...(reviewed?.workerModelCatalogId === undefined ||
+            reviewed.workerModelEffort === undefined ||
+            reviewed.workerModelJustification === undefined
+              ? {}
+              : {
+                  workerModel: {
+                    selection: {
+                      catalogId: reviewed.workerModelCatalogId,
+                      effort: reviewed.workerModelEffort as ModelSelection['effort'],
+                    },
+                    justification: reviewed.workerModelJustification,
+                  },
+                }),
           },
         ];
       }),
     ) as ProjectProfileProposal['commands'];
     return { ...PROPOSAL, commands };
+  }
+}
+
+/**
+ * `StubDefinitions`, counting the catalog reads it answers.
+ *
+ * A Profile with no worker declaration must resolve no catalog at all: the
+ * ordinary path is unchanged, and "unchanged" is an executed count rather than
+ * a claim about a code path (ADR-0058 D-D).
+ */
+export class CountingDefinitions extends StubDefinitions {
+  catalogReads = 0;
+
+  override async loadModelCatalog() {
+    this.catalogReads += 1;
+    return super.loadModelCatalog();
   }
 }
 

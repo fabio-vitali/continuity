@@ -563,6 +563,9 @@ export interface ReviewedScanInputs {
             readonly timeoutMs?: number | undefined;
             readonly maxOutputBytes?: number | undefined;
             readonly envAllowlist?: readonly string[] | undefined;
+            readonly workerModelCatalogId?: string | undefined;
+            readonly workerModelEffort?: string | undefined;
+            readonly workerModelJustification?: string | undefined;
           }
         >
       >
@@ -607,6 +610,21 @@ function acceptFlags(inputs: ReviewedScanInputs): string {
     }
     if (bounds?.envAllowlist !== undefined) {
       flags.push(`--command-env ${name}=${bounds.envAllowlist.join(',')}`);
+    }
+    if (bounds?.workerModelCatalogId !== undefined) {
+      flags.push(`--worker-model ${name}=${bounds.workerModelCatalogId}`);
+    }
+    if (bounds?.workerModelEffort !== undefined) {
+      flags.push(`--worker-effort ${name}=${bounds.workerModelEffort}`);
+    }
+    if (bounds?.workerModelJustification !== undefined) {
+      // The one reviewed value that is a sentence, so the one flag whose value
+      // must be quoted for the printed line to be the line a person can paste
+      // (F5: a human who follows a printed instruction ends up with the profile
+      // they just reviewed).
+      flags.push(
+        `--worker-model-justification ${name}=${JSON.stringify(bounds.workerModelJustification)}`,
+      );
     }
   }
   return flags.length === 0 ? '' : ` \\\n    ${flags.join(' \\\n    ')}`;

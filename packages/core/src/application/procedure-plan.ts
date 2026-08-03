@@ -209,14 +209,21 @@ export function assertCommandRefsBound(
  *    variables were reviewed for running a suite, not for running an agent;
  * 3. no name is used as both a `worker_ref` and a `command_ref`, so a command
  *    step can never quietly execute a worker binding, nor a worker step a
- *    command one.
+ *    command one;
+ * 4. no `command_ref` names a binding that declares a **worker model**
+ *    (ADR-0058 D-D refusal 4). With refusal 3 this makes the declaration
+ *    total — a binding that declares a model can only ever be a worker — and
+ *    that is what lets the supply rule stay one sentence: supply when the
+ *    binding about to run declares one. A `command` step therefore never
+ *    supplies anything, because there is no such step to supply to.
  *
  * Checked at `procedure accept` and again at Run time, because a later profile
- * version may have dropped a binding a Procedure still references.
+ * version may have dropped a binding a Procedure still references — or, for
+ * refusal 4, gained a declaration on one it still runs as a command.
  */
 export function assertWorkerRefsBound(
   definition: ProcedureDefinition,
-  commands: Readonly<Record<string, unknown>>,
+  commands: Readonly<Record<string, CommandSpec | undefined>>,
   consequence: string,
 ): void {
   const workerRefs = new Set(
@@ -251,6 +258,19 @@ export function assertWorkerRefsBound(
         `${consequence}. A binding is reviewed as one thing or the other: the two executors have ` +
         'different bounds and different risk, and conflating them is what the rename to ' +
         '`inference`/`delegation` exists to prevent.',
+    );
+  }
+  for (const step of definition.steps) {
+    if (step.executor !== 'command' || commands[step.commandRef]?.workerModel === undefined) {
+      continue;
+    }
+    throw new UsageError(
+      `${definition.procedureId}@${definition.version} step "${step.stepId}" runs the bound ` +
+        `command "${step.commandRef}", whose accepted binding declares a worker model, ` +
+        `${consequence}. A model declaration is reviewed for a **worker** — the runner supplies ` +
+        'it to a coding agent it spawns against a Brief — and a `command` step is the ' +
+        "project's own declared command, which Continuity supplies nothing to. Delegate to the " +
+        'binding with a `worker_ref`, or accept a Profile in which it declares no model.',
     );
   }
 }

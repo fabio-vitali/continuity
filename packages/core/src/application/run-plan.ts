@@ -23,6 +23,7 @@ import { candidateBranch, candidateRef } from '../publication-text.js';
 import { originRunId } from './candidates.js';
 import { reviewedArtifactKey } from '../reviewed-artifact.js';
 import { compileProcedure, procedureCheckRefs, type CompiledProcedure } from './procedure-plan.js';
+import { resolveWorkerModels, type RequestedWorkerModel } from './worker-model.js';
 import { withReadSession } from './read-session.js';
 import { deriveResumePlan, requireRunToResume, type ResumePlan } from './resume-plan.js';
 
@@ -170,6 +171,21 @@ export interface ResolvedRunPlan {
   readonly profile: ProjectProfile;
   readonly authority: RunAuthority;
   readonly resume: ResumePlan | null;
+  /**
+   * What each binding's reviewed worker declaration **asked for**, resolved
+   * against the shipped catalog once, here, before any lock (ADR-0058 D-C).
+   *
+   * Empty for every Profile that declares none, which is every Profile before
+   * this version existed. It is resolved in the plan rather than in the
+   * delegation arm for the reason every other resolution is: a plan is one
+   * immutable reading, and an arm that resolved its own would need the catalog
+   * — a capability `DelegationStepPorts` deliberately does not hold.
+   *
+   * Nothing here is enforcement. The runner puts these values in the worker's
+   * environment; the worker calls its own model on its own account, and no
+   * record anywhere says what it ran on.
+   */
+  readonly workerModels: ReadonlyMap<string, RequestedWorkerModel>;
   /** Observational: read once, here, and recorded exactly as read (ADR-0044 D-E). */
   readonly sourceRevision: SourceRevision;
   readonly publish: PublishPreflight | null;
@@ -565,6 +581,18 @@ export async function resolveRunPlan(
       consequence: 'so the Run cannot start',
     });
 
+    // **What each binding's worker declaration asked for**, resolved once, here
+    // (ADR-0058 D-C). This is the second of the two places a declaration meets
+    // the catalog — the first is where the Profile was accepted — and it is
+    // here for the reason every `worker_ref` refusal is re-judged at Run time:
+    // a later build's catalog may have moved underneath what the accepted
+    // Profile still names, and what was reviewed is what runs.
+    const workerModels = resolveWorkerModels(
+      profile.commands,
+      (await ports.definitions.loadModelCatalog()).definition,
+      'so the Run cannot start',
+    );
+
     // Every Brief a delegation step names is resolved here, before the Run
     // record exists: a Brief that was never accepted, or whose bytes no longer
     // hash to the digest the acceptance recorded, refuses by name exactly as a
@@ -674,6 +702,7 @@ export async function resolveRunPlan(
         profile,
         authority,
         resume,
+        workerModels,
         sourceRevision,
         publish,
         ...(input.diffOut === undefined ? {} : { diffOut: input.diffOut }),

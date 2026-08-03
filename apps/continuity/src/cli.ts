@@ -98,6 +98,14 @@ const HELP = `continuity ${CONTINUITY_VERSION} — observe mode
                                                    records a value, and the list bounds what it hands over
                                                    rather than confining anything. The command a binding runs
                                                    is never settable: it is the project's own declared script
+       [--worker-model <binding>=<tier id>]...     declare, for a binding used as a delegated worker, the model
+       [--worker-effort <binding>=<effort>]...     tier and effort a Run will supply to it and the reason you
+       [--worker-model-justification              chose them. All three or none; never on \`test\`. Continuity
+         <binding>=<why>]...                       puts the tier's model id in CONTINUITY_WORKER_MODEL and the
+                                                   effort in CONTINUITY_WORKER_EFFORT, composes no command line
+                                                   from either, and verifies nothing: your script decides
+                                                   whether to read them, and nothing anywhere records what the
+                                                   worker ran on
   continuity signal submit <file|->                validate a Signal envelope, deduplicate by fingerprint, accept it
   continuity poll <owner>/<repo>                   read a tracker's open issues by their immutable ids,
                                                    record each as a Signal, and propose — it opens,

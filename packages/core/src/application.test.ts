@@ -1,5 +1,6 @@
 import type {
   Case,
+  CommandSpec,
   Decision,
   DomainEvent,
   PendingEvent,
@@ -45,6 +46,7 @@ import { publishGrantSentence, readPublishGrant } from './publication.js';
 import {
   AGENT_PROCEDURE,
   BoundsHonouringScanner,
+  CountingDefinitions,
   CASE_DECISION,
   CONTEXT,
   countingIds,
@@ -1874,7 +1876,7 @@ describe('the delegation executor: work Continuity did not specify, judged by Ch
 });
 
 describe('a worker binding is reviewed as a worker, and refuses to be anything else', () => {
-  const profileWith = (commands: Record<string, unknown>) => ({
+  const profileWith = (commands: Readonly<Record<string, CommandSpec>>) => ({
     ...PROPOSAL.commands,
     ...commands,
   });
@@ -1923,6 +1925,166 @@ describe('a worker binding is reviewed as a worker, and refuses to be anything e
         'so the Run cannot start',
       ),
     ).not.toThrow();
+  });
+
+  /**
+   * The fourth refusal (ADR-0058 D-D). With the third — one name is a worker or
+   * a command, never both — it makes the declaration **total**: a binding that
+   * declares a model can only ever be a worker. That is what lets the supply
+   * rule stay one sentence, and it is why a `command` step never supplies
+   * anything: there is no such step to supply to.
+   */
+  const DECLARING_WORKER: CommandSpec = {
+    ...WORKER_COMMAND,
+    workerModel: {
+      selection: { catalogId: 'anthropic.claude-haiku-4-5', effort: 'low' },
+      justification: 'The cheapest tier the fixture needs.',
+    },
+  };
+
+  it('refuses a command_ref naming a binding that declares a worker model', () => {
+    const runsTheWorker = {
+      ...DELEGATION_PROCEDURE,
+      steps: DELEGATION_PROCEDURE.steps.filter((step) => step.executor !== 'delegation'),
+    };
+    expect(() =>
+      assertWorkerRefsBound(
+        runsTheWorker,
+        profileWith({ test: DECLARING_WORKER }),
+        'so it was not accepted',
+      ),
+    ).toThrow(/whose accepted binding declares a worker model/);
+    expect(() =>
+      assertWorkerRefsBound(
+        runsTheWorker,
+        profileWith({ test: DECLARING_WORKER }),
+        'so it was not accepted',
+      ),
+    ).toThrow(/Continuity supplies nothing to/);
+  });
+
+  it('accepts a declaring binding a Procedure delegates to, which is the whole point', () => {
+    expect(() =>
+      assertWorkerRefsBound(
+        DELEGATION_PROCEDURE,
+        profileWith({ worker: DECLARING_WORKER }),
+        'so the Run cannot start',
+      ),
+    ).not.toThrow();
+  });
+});
+
+/**
+ * **The worker declaration meets the catalog** (ADR-0058 D-B, D-D refusals 2, 3
+ * and 5).
+ *
+ * The scanner judges shape; these three need the Model Catalog, which the
+ * scanner does not have and does not acquire. They fire where the Profile is
+ * proposed and accepted, and again where a Run resolves its bindings — the same
+ * two-place pattern the `worker_ref` refusals use, and here it is three places
+ * because ADR-0026 D-D's rule holds too: `init` and `init --accept` see the
+ * identical proposal and refuse identically.
+ *
+ * The entry is read for its identity and its `wire_model_id`, and never for its
+ * channel. `recorded.no-model-invoked` and `external.agent-supplied` are refused
+ * **because they resolve to no concrete model**, not because of how they are
+ * answered — which is why the refusal is stated as the rule and a future entry
+ * inherits it.
+ */
+describe('a worker declaration is resolved against the shipped catalog', () => {
+  const declaring = (extra: Record<string, string> = {}) => ({
+    workerModelCatalogId: 'anthropic.claude-haiku-4-5',
+    workerModelEffort: 'low',
+    workerModelJustification: 'The cheapest tier the fixture needs.',
+    ...extra,
+  });
+
+  const proposeWith = async (extra: Record<string, string> = {}) => {
+    const ports = createTestPorts({ scanner: new BoundsHonouringScanner(['test']) });
+    const options = {
+      bindCommands: ['delegated-worker'],
+      commandBounds: { 'delegated-worker': declaring(extra) },
+    };
+    return { ports, options, proposal: await proposeProfile(ports, options) };
+  };
+
+  it('resolves a tier the catalog lists, at an effort it supports', async () => {
+    const { proposal } = await proposeWith();
+    expect(proposal.commands['delegated-worker']?.workerModel).toEqual({
+      selection: { catalogId: 'anthropic.claude-haiku-4-5', effort: 'low' },
+      justification: 'The cheapest tier the fixture needs.',
+    });
+  });
+
+  it('refuses a tier the catalog does not list, naming the ones it does', async () => {
+    await expect(proposeWith({ workerModelCatalogId: 'openai.some-model' })).rejects.toThrow(
+      /Model Catalog does not list/,
+    );
+    await expect(proposeWith({ workerModelCatalogId: 'openai.some-model' })).rejects.toThrow(
+      /anthropic\.claude-haiku-4-5/,
+    );
+  });
+
+  it('refuses an effort the entry does not support, naming the ones it does', async () => {
+    await expect(proposeWith({ workerModelEffort: 'max' })).rejects.toThrow(
+      /asks anthropic\.claude-haiku-4-5 for "max" effort/,
+    );
+    await expect(proposeWith({ workerModelEffort: 'max' })).rejects.toThrow(/Supported: low/);
+  });
+
+  it('refuses an entry that resolves to no concrete model, by the rule and not by the id', async () => {
+    for (const catalogId of ['recorded.no-model-invoked', 'external.agent-supplied']) {
+      await expect(proposeWith({ workerModelCatalogId: catalogId }), catalogId).rejects.toThrow(
+        /declares no.*concrete model/s,
+      );
+      await expect(proposeWith({ workerModelCatalogId: catalogId }), catalogId).rejects.toThrow(
+        /a delegated worker answers no/,
+      );
+    }
+  });
+
+  it('refuses the same thing at acceptance, because that is when it becomes authority', async () => {
+    const { ports } = await proposeWith();
+    // A proposal that resolved when it was made, offered to an acceptance whose
+    // catalog no longer lists it: the shape a later build produces, and the
+    // reason the refusal is in two places rather than one.
+    const drifted = {
+      ...PROPOSAL,
+      commands: {
+        ...PROPOSAL.commands,
+        'delegated-worker': {
+          ...WORKER_COMMAND,
+          workerModel: {
+            selection: { catalogId: 'anthropic.claude-opus', effort: 'high' as const },
+            justification: 'A tier a later catalog would ship.',
+          },
+        },
+      },
+    };
+    await expect(
+      acceptProfileProposal(ports, TEST_ENVELOPE, {
+        proposal: drifted,
+        reasonCode: 'reviewed-and-accepted',
+      }),
+    ).rejects.toThrow(/Model Catalog does not list/);
+    await expect(
+      acceptProfileProposal(ports, TEST_ENVELOPE, {
+        proposal: drifted,
+        reasonCode: 'reviewed-and-accepted',
+      }),
+    ).rejects.toThrow(/so nothing was accepted/);
+  });
+
+  it('reads the catalog only when something declares a model', async () => {
+    const definitions = new CountingDefinitions();
+    const ports = createTestPorts({ definitions, scanner: new BoundsHonouringScanner(['test']) });
+    await proposeProfile(ports, { bindCommands: ['delegated-worker'] });
+    expect(definitions.catalogReads).toBe(0);
+    await proposeProfile(ports, {
+      bindCommands: ['delegated-worker'],
+      commandBounds: { 'delegated-worker': declaring() },
+    });
+    expect(definitions.catalogReads).toBe(1);
   });
 });
 

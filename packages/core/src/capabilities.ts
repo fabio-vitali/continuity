@@ -105,10 +105,17 @@ export type BriefAcceptPorts = SignalIngressPorts;
 
 /**
  * Accepting a Profile proposal: one write session, the identifiers a Decision
- * needs, and the profile store's write — which `RecordReadPorts`' `profiles`
- * member already declares, exactly as the ledger port declares `append`.
+ * needs, the profile store's write — which `RecordReadPorts`' `profiles` member
+ * already declares, exactly as the ledger port declares `append` — and, since
+ * increment 35, the definitions the shipped Model Catalog is read from.
+ *
+ * The catalog is here because a binding may now declare a model **tier**, and
+ * accepting the Profile is where that declaration becomes authority: an id this
+ * build does not ship, an effort the entry does not support, or an entry that
+ * resolves to no concrete model each refuse by name at exactly this moment, and
+ * again where a Run resolves its bindings (ADR-0058 D-D).
  */
-export type ProfileAcceptPorts = SignalIngressPorts;
+export type ProfileAcceptPorts = SignalIngressPorts & Pick<ApplicationPorts, 'definitions'>;
 
 /**
  * Accepting a Case — the one act the served surface may send (ADR-0033 D-J).

@@ -224,8 +224,8 @@ function pollCannotAcceptAProcedure(ports: PollSurface): void {
 }
 
 /**
- * **The fourth string became what `C10` predicted, and this is the state it
- * was already written for.**
+ * **The fourth string, and the one that has now been both things — which is
+ * the honest way to say what a capability type can and cannot hold.**
  *
  * Until increment 32 this was a negative fixture with a caveat: the refusal
  * came from `acceptProfileProposal` declaring `ApplicationPorts` — a
@@ -234,12 +234,27 @@ function pollCannotAcceptAProcedure(ports: PollSurface): void {
  * **guard 13's `./onboarding.js` clause would become the only thing holding
  * the property**. Increment 32 narrowed it (ADR-0055 gave the acceptance a
  * second surface, and a command with two callers is typed by what it does):
- * the poll structurally holds `profiles`, `ids`, `digest` and one write
+ * the poll structurally held `profiles`, `ids`, `digest` and one write
  * session, because it must read the accepted Profile and record a Signal — so
- * this now **compiles, deliberately**, and guard 13 is the boundary, exactly
- * as `C10` filed it (ADR-0049 D-H).
+ * it compiled, deliberately, and guard 13 was the boundary, exactly as `C10`
+ * filed it (ADR-0049 D-H).
+ *
+ * **Increment 35 turned it back into a negative, and not by widening a
+ * declaration.** Accepting a Profile now needs the shipped Model Catalog,
+ * because a binding may declare a model tier and an id this build does not
+ * ship must refuse at the moment the declaration becomes authority (ADR-0058
+ * D-D). `ProfileAcceptPorts` therefore holds `definitions`, and a poll holds
+ * none — so the compiler refuses this again, and guard 13's clause has
+ * stopped being the only thing holding the property.
+ *
+ * The general point survives, because `C10`'s finding was right and this does
+ * not overturn it: a type separates two commands **exactly when their port
+ * needs differ**, and what changed here is not the type's power but the
+ * command's need. Guard 13's clause stays where it is — it is what would hold
+ * the property if the need ever narrowed again.
  */
-function pollStructurallyHoldsProfileAcceptPorts(ports: PollSurface): void {
+function pollCannotAcceptAProfile(ports: PollSurface): void {
+  // @ts-expect-error - increment 35: a poll resolves no Model Catalog, so it accepts no Profile
   const asProfileAccept: Parameters<typeof acceptProfileProposal>[0] = ports;
   void asProfileAccept;
 }
@@ -383,7 +398,7 @@ describe('C10: capability claims match type-level reachability', () => {
       pollCannotOpenACase,
       pollCannotStartARun,
       pollCannotAcceptAProcedure,
-      pollStructurallyHoldsProfileAcceptPorts,
+      pollCannotAcceptAProfile,
       servedCannotStartARun,
       servedCannotPoll,
       servedCannotPublish,

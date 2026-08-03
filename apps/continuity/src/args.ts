@@ -640,6 +640,23 @@ const BOUND_FLAGS = [
   { flag: 'command-timeout', field: 'timeoutMs', unit: 'a whole number of milliseconds' },
   { flag: 'command-output-bytes', field: 'maxOutputBytes', unit: 'a whole number of bytes' },
   { flag: 'command-env', field: 'envAllowlist', unit: 'a comma-separated list of variable names' },
+  // The worker declaration, in three parts (ADR-0058 D-E). They carry the
+  // `worker` vocabulary that ADR-0026 D-D kept out of the three above, and the
+  // reason is worth stating rather than glossing: what that rule refused was a
+  // worker-only **review surface** — a second path by which a worker binding is
+  // reviewed — and that is untouched, because every flag here still names its
+  // binding and the three bounds above still apply to every binding, `test`
+  // included. What is worker-named is a declaration that is **refused on
+  // `test` by name**, so it could never have been a bound every binding shares.
+  // A flag whose name differed from the field it sets is the drift ADR-0041 D-D
+  // exists to end.
+  { flag: 'worker-model', field: 'workerModelCatalogId', unit: 'a Model Catalog tier id' },
+  { flag: 'worker-effort', field: 'workerModelEffort', unit: 'one declared effort' },
+  {
+    flag: 'worker-model-justification',
+    field: 'workerModelJustification',
+    unit: 'one line saying why this is the cheapest adequate tier',
+  },
 ] as const;
 
 /**
@@ -669,6 +686,17 @@ function parseCommandBounds(bag: FlagBag): Record<string, ReviewedCommandBounds>
         // The list replaces the reviewed list; it never appends to it. A
         // review states what is handed over, in full, readable off one line.
         target.envAllowlist = value.split(',').map((part) => part.trim());
+        continue;
+      }
+      if (
+        field === 'workerModelCatalogId' ||
+        field === 'workerModelEffort' ||
+        field === 'workerModelJustification'
+      ) {
+        // Three strings, and their shape is the scanner's exactly as a
+        // timeout's range is: `init` and `init --accept` must refuse
+        // identically, so nothing here judges what a value means.
+        target[field] = value;
         continue;
       }
       const parsed = Number(value);

@@ -913,6 +913,22 @@ export interface ReviewedCommandBounds {
    * a script that runs can compute anything the owner's user can compute.
    */
   readonly envAllowlist?: readonly string[];
+  /**
+   * The worker declaration's three parts, **flat and separately overridable**
+   * (ADR-0058 D-E). The persisted shape is one nested object, and it is nested
+   * there because that is what a review reads; here it is three fields for the
+   * same reason every other bound is one field — so that
+   * `carryAcceptedBounds`' per-bound merge keeps ADR-0026 D-E's property: an
+   * override that names a tier leaves that binding's reviewed effort and reason
+   * exactly as they were accepted.
+   *
+   * All three are assembled or none is. A selection with no named reason is
+   * what ADR-0007's cheapest-adequate rule refuses, and a reason with no
+   * selection reviews nothing, so the scanner refuses a partial triple by name.
+   */
+  readonly workerModelCatalogId?: string;
+  readonly workerModelEffort?: string;
+  readonly workerModelJustification?: string;
 }
 
 export interface ProjectScanOptions {
