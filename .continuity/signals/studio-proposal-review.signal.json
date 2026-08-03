@@ -1,0 +1,18 @@
+{
+  "specversion": "1.0",
+  "id": "SIG-STUDIO-PROPOSAL-REVIEW",
+  "source": "/continuity/increment-35",
+  "type": "usability.requested",
+  "time": "2026-08-03T00:00:00.000Z",
+  "subject": "the Studio Project page: what a Profile proposal shows",
+  "datacontenttype": "application/json",
+  "correlationid": "corr-studio-proposal-review",
+  "causationid": "corr-studio-proposal-review",
+  "traceparent": "00-a6f2b3c4d5e60718293a4b5c6d7e8f90-d8e9f0a1b2c34d5e-01",
+  "data": {
+    "summary": "The Project page shows an accepted binding's four reviewed values and a proposed one's two. A person accepting a rescan from the page cannot see the environment it would hand over, or the model tier a Run would put in a coding agent's environment. This ask is not the owner's: it was found while implementing increment 35, on the surface that increment gave a worker declaration to.",
+    "fingerprint": "continuity:studio:proposal-review-2026-08-03",
+    "mutation_authority": false,
+    "evidence_refs": []
+  }
+}
