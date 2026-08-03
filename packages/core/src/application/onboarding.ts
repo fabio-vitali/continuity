@@ -100,6 +100,20 @@ export function carryAcceptedBounds(
       timeoutMs: spec.timeoutMs,
       maxOutputBytes: spec.maxOutputBytes,
       envAllowlist: [...spec.envAllowlist],
+      // The worker declaration is carried in its **three parts** rather than as
+      // the one object the contract stores it in, and that is what makes the
+      // per-bound override work: a review naming a tier leaves the accepted
+      // effort and reason alone, exactly as one naming a timeout leaves the
+      // output cap alone (ADR-0026 D-E, extended in ADR-0058 D-E). A binding
+      // that declared nothing carries nothing, so the ordinary case is
+      // byte-identical to what it was.
+      ...(spec.workerModel === undefined
+        ? {}
+        : {
+            workerModelCatalogId: spec.workerModel.selection.catalogId,
+            workerModelEffort: spec.workerModel.selection.effort,
+            workerModelJustification: spec.workerModel.justification,
+          }),
       ...(explicit?.[name] ?? {}),
     };
   }

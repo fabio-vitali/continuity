@@ -2152,6 +2152,78 @@ describe('the rescan carries reviewed bounds forward', () => {
     });
   });
 
+  /**
+   * **The same trap, sprung on the new bound** (ADR-0058 D-E). ADR-0026 D-E
+   * fixed this for the other three, and a fourth bound that the carry does not
+   * know about fails exactly the same way: an unchanged rescan would propose
+   * reverting an accepted declaration to nothing, the self-hosting fact
+   * `rescan-proposes-no-change` would go red, and invariant 8 would be inverted
+   * — the scanner silently rewriting reviewed configuration.
+   */
+  const DECLARED = {
+    workerModelCatalogId: 'anthropic.claude-haiku-4-5',
+    workerModelEffort: 'low',
+    workerModelJustification: 'The cheapest tier that has finished this Brief unaided.',
+  };
+
+  async function projectWithDeclaredWorker() {
+    const scanner = new BoundsHonouringScanner(['test']);
+    const ports = createTestPorts({ scanner });
+    const reviewed = { ...REVIEWED, ...DECLARED };
+    const proposal = await proposeProfile(ports, {
+      bindCommands: ['delegated-worker'],
+      commandBounds: { 'delegated-worker': reviewed },
+    });
+    await acceptProfileProposal(ports, TEST_ENVELOPE, {
+      proposal,
+      reasonCode: 'reviewed-and-accepted',
+      bindCommands: ['delegated-worker'],
+      commandBounds: { 'delegated-worker': reviewed },
+    });
+    return { ports, scanner };
+  }
+
+  it('proposes no change on an unchanged rescan of a declared worker model', async () => {
+    const { ports } = await projectWithDeclaredWorker();
+
+    const preview = await previewProfile(ports);
+
+    expect(preview.diff?.commands).toEqual([]);
+    expect(preview.diff?.changed).toBe(false);
+    expect(preview.proposal?.commands['delegated-worker']?.workerModel).toEqual({
+      selection: { catalogId: 'anthropic.claude-haiku-4-5', effort: 'low' },
+      justification: 'The cheapest tier that has finished this Brief unaided.',
+    });
+  });
+
+  it('re-applies the accepted declaration to the rescan, in the three parts it is reviewed in', async () => {
+    const { ports, scanner } = await projectWithDeclaredWorker();
+    await previewProfile(ports);
+
+    expect(scanner.seen.at(-1)?.commandBounds?.['delegated-worker']).toEqual({
+      ...REVIEWED,
+      ...DECLARED,
+    });
+    // And nothing is invented for a binding that declared none.
+    expect(scanner.seen.at(-1)?.commandBounds?.['test']?.workerModelCatalogId).toBeUndefined();
+  });
+
+  it('lets one part of the declaration move while the other two stay accepted', async () => {
+    const { ports } = await projectWithDeclaredWorker();
+
+    // The property ADR-0026 D-E named for the other bounds, extended: a review
+    // that names a tier leaves the effort and the reason exactly as accepted.
+    // It is why the declaration is three flat bounds here and one nested object
+    // in the contract.
+    const preview = await previewProfile(ports, {
+      commandBounds: { 'delegated-worker': { workerModelEffort: 'low' } },
+    });
+    expect(preview.diff?.changed).toBe(false);
+    expect(preview.proposal?.commands['delegated-worker']?.workerModel?.justification).toBe(
+      'The cheapest tier that has finished this Brief unaided.',
+    );
+  });
+
   it('lets an explicit flag override the carried-forward bound, and shows it moving', async () => {
     const { ports } = await projectWithReviewedWorker();
 
