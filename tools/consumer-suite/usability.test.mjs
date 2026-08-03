@@ -284,3 +284,88 @@ test('a source-level reading: the proposed bindings show the worker model a pers
       'the caller of that model and verifies nothing.',
   );
 });
+
+/**
+ * **The owner's second ask, applied to the view the first pass did not reach.**
+ *
+ * _"ora sono presenti anche oggetti completati e fanno perdere il focus su
+ * oggetti 'hot'"_ — completed objects sit among the live ones and take the
+ * attention away from them. Increment 33 answered it for Cases and Runs. The
+ * **Signals** view still renders every Signal at full height, in one list, and
+ * a Signal that a Case was opened from is exactly the "completed object" that
+ * ask is about: it has been answered, and what is still an ask is what a person
+ * needs to see.
+ *
+ * The reading is the same shape as the one already made of Cases and Runs: two
+ * groups derived by filtering, both named, and the answered group inside a
+ * disclosure whose own label carries the count — so the page says what it is
+ * holding back and offers all of it.
+ */
+test('a source-level reading: the Signals view holds answered Signals back, says how many, and offers them whole', () => {
+  const source = read('apps/studio/src/views/SignalsView.tsx');
+  const bindings = filterBindings(source);
+
+  assert.ok(
+    bindings.length >= 2,
+    `apps/studio/src/views/SignalsView.tsx derives ${bindings.length} filtered group(s). A ` +
+      'rendering that holds answered Signals back derives two: the ones still asking, and the ' +
+      'ones a Case already answered.',
+  );
+
+  const answered = bindings.filter((name) => /answer|opened|addressed/i.test(name));
+  assert.ok(
+    answered.length >= 1,
+    'apps/studio/src/views/SignalsView.tsx names no filtered group for the Signals a Case was ' +
+      `opened from; its filtered bindings are ${bindings.join(', ')}.`,
+  );
+  assert.ok(
+    bindings.some((name) => !answered.includes(name)),
+    'apps/studio/src/views/SignalsView.tsx names only answered groups; the Signals still asking ' +
+      'are not derived as their own group, so nothing is actually held back from them.',
+  );
+
+  const tags = disclosureTags(source);
+  const naming = tags.filter((tag) => answered.some((name) => tag.includes(`${name}.length`)));
+  assert.ok(
+    naming.length >= 1,
+    `apps/studio/src/views/SignalsView.tsx holds ${answered.join(', ')} back and no <Disclosure> ` +
+      'label names how many: a view that hides something must say what it is hiding and offer ' +
+      `the whole record. Its <Disclosure> labels are: ${tags.join(' | ') || '(none)'}.`,
+  );
+});
+
+/**
+ * **And "answered" is read off the record, never guessed from the Signal.**
+ *
+ * A Signal carries no field that says it was answered, and inventing one on a
+ * rendering would be the page deciding something the record does not say. What
+ * the record does say is on the **Case**: `signal_ids`, the Signals a person
+ * opened it from. So the view must be handed the Cases and derive the group
+ * from them — which is a reading a page may honestly make, because it is a
+ * fact somebody recorded rather than a guess a rendering composed.
+ */
+test('a source-level reading: the Signals view derives "answered" from the Cases the record holds', () => {
+  const view = read('apps/studio/src/views/SignalsView.tsx');
+  const app = read('apps/studio/src/App.tsx');
+
+  assert.match(
+    view,
+    /\bcases\b/,
+    'apps/studio/src/views/SignalsView.tsx never names `cases`. A Signal carries no field saying ' +
+      'it was answered; what says so is a Case naming it in `signal_ids`, so the view that holds ' +
+      'answered Signals back has to be given the Cases.',
+  );
+  assert.match(
+    view,
+    /signal_ids/,
+    'apps/studio/src/views/SignalsView.tsx never reads `signal_ids`. That is the recorded fact ' +
+      'that makes a Signal answered — a person opened a Case from it — and a rendering may not ' +
+      'derive "answered" from anything else.',
+  );
+  assert.match(
+    app,
+    /<SignalsView[^>]*[\s\S]*?cases=/,
+    'apps/studio/src/App.tsx renders <SignalsView> without passing `cases`, so the view cannot ' +
+      'know which Signals a Case already answered.',
+  );
+});
