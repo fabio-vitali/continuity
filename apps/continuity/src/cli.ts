@@ -245,8 +245,10 @@ const HELP = `continuity ${CONTINUITY_VERSION} — observe mode
                                                    fingerprint the ledger has not captured — each
                                                    the same command this CLI runs, under whatever
                                                    --actor you started this command with, and
-                                                   never with a publish grant. It cannot start a
-                                                   Run; where the record shows one awaiting you,
+                                                   never with a publish grant. It can also start
+                                                   a Run the record proposes whole — a fresh
+                                                   attempt, or a continuation — and never one
+                                                   whose plan would publish; where it may not,
                                                    the page prints the line and says why it is a
                                                    line rather than a control.
                                                    The link carries a one-time key, the session
