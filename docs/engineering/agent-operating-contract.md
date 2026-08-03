@@ -265,11 +265,11 @@ recommended next operation.
 
 ---
 
-## Current phase: Runtime increment 34 — the resident process, and Run start from the page
+## Current phase: Runtime increment 35 — the worker's model enters the record
 
 **Replaced wholesale when a human opens the next phase.**
 
-**Phase decision record: ADR-0057.** That line is machine-read: the self-hosting
+**Phase decision record: ADR-0058.** That line is machine-read: the self-hosting
 facts resolve the ADR that records this phase from it, and require that ADR to be
 present, at status `Proposed`, to name the increment this heading names, to be the
 **newest** ADR in `docs/decisions/`, and to have a row in the active index. It
@@ -278,111 +278,126 @@ opens the next phase moves this line with the heading, or the lane goes red.
 
 ### What this increment is
 
-**The Studio-completion arc's third increment**, toward the owner's recorded
-target — every act except the publish grant (ADR-0054 D-A, D-E) — travelling
-through Continuity as every arc increment does. Four strands, one increment
-(ADR-0057), in a bound order:
+**A delegated worker's model and effort become a reviewed binding**, so the
+declaration a consumer's own script buried in a string enters the register that
+is authority, and the runner supplies it to the invocation — **and nothing
+verifies what ran** (ADR-0058).
 
-1. **The resident process, minimal form** (ADR-0057 D-A): `continuity poll`
-   gains one interval flag and fires in the foreground, once per interval,
-   each firing printing its own outcome under the same exit contract, until
-   the person stops it. Nothing detaches, nothing is installed, nothing
-   survives it. The resident process and its one flag are argued out of
-   ADR-0030's cut list by name; everything else on that list stays cut, and
-   scheduling `run start` is deliberately not packaged.
-2. **Run start's trigger fires** (ADR-0057 D-B): _"the increment in which a
-   resident process exists"_ — the thing it names happens here, and the
-   resident-process checkpoints go green before the first Run-start
-   checkpoint begins, so the observation precedes the admission.
-3. **Run start from the served page, minimal form** (ADR-0057 D-C): the
-   seventh served act under ADR-0055 D-D's three clauses unchanged. The
-   record proposes exactly the complete run-start lines the snapshot already
-   derives — a fresh attempt bound to the latest Run's Procedure, and a
-   continuation where `resume-plan.ts` says one is offerable; a first Run of
-   a Case stays terminal, deliberately. **A Run whose resolved plan publishes
-   is refused from this surface by name, before any lock** — the endpoint has
-   no field that could grant a publish and none that could spend one, the
-   served run capability has no publication member, and guard 16 holds the
-   rest. No reason radio, no Decision: starting a Run is work, not judgment,
-   and the route lives under `/run/`.
-4. **The candidate-identity sentence** (ADR-0057 D-D): the run explanation
-   moves `0.6.0 → 0.7.0`, purely additive — one optional object on
-   `details.delegation` carrying the candidate identity the record has held
-   since `C07` — and the delegation panel states it in the recorded register.
-   Resumability stays derived by `resume-plan.ts` alone (ADR-0050 D-H).
+The declaration lands **on the `CommandSpec`**, inside `commands.<name>` in the
+accepted Project Profile: not as a fact, not as a top-level map, not on the
+delegation step (D-A). That placement is the decision. A Profile review must say
+that accepting it changes what every accepted Procedure naming that binding will
+execute at the next Run, and that no Procedure is re-accepted — which is the
+sentence **wording rule 18 already carries**, so rule 18 gains nothing. The
+shape reuses `model_selection` unchanged, plus a justification the person who
+binds the command writes and a review reads.
 
-**The increment's own paperwork travels through Continuity** (ADR-0057 D-F):
-the ask recorded from the served page from a committed envelope (fingerprint
-`continuity:increment:34`), the Brief accepted, the Case opened and accepted
-from the page, attempt 1 failing honestly at a terminal — the record cannot
-propose a first Run — and **attempt 2 started from the served page**, the
-arc's real act, completing the Case.
+**The delegation step keeps every word of ADR-0025 D-A.** A Procedure still
+names no model, no vendor and no agent for delegated work; the contracts test
+that offers a delegation step carrying `model`, `worker_profile`, `isolation`
+and `objective` still refuses each of them. What moved is what a **consumer's
+own reviewed binding** may say, and a human accepted it.
 
-**One contract move and no other** (ADR-0057 D-D): the run explanation,
-`0.6.0 → 0.7.0`. The envelope stays `0.11.0`. No new public noun, no new CLI
-verb (one flag), no new event kind, no new Decision kind, no new reason code,
-no new exit code, no new application command, no new application query.
+**The runner supplies it through two named environment variables and composes no
+argv** (D-C): `CONTINUITY_WORKER_MODEL` carries the entry's `wire_model_id`,
+`CONTINUITY_WORKER_EFFORT` the declared effort, and the mapping from a supplied
+value to a command line is the consumer's own script, forever. When a binding
+declares nothing, nothing is supplied. A continuation supplies nothing and keeps
+the origin Run's declaration verbatim. The Brief still reaches the worker on
+stdin and never through the environment.
 
-**Not admitted, each trigger unmoved** (ADR-0057 D-B, D-C): the publish grant
-from a browser (_"entry 11's authentication story gaining a factor the OS
-user boundary does not already provide"_ — the endpoint set still has no
-parameter that could grant one), live updates of any kind, entry 11's
-machinery half, entry 2's machinery half (leases, fences, queues, heartbeats,
-cancellation), any chooser, any scheduler surface beyond the one flag, and a
-committed Case proposal naming its intended Procedure (deliberately not
-admitted — its own decision, its own day; ADR-0057 D-C).
+**Six refusals** (D-D): a declaration on the role-named `test` binding; an
+uncatalogued `catalog_id`; an effort the entry does not support; a `command_ref`
+naming a binding that declares one; an entry that declares no `wire_model_id`;
+and a reviewed `env_allowlist` naming either supplied variable.
 
-**The drift controls apply** (development-loop.md §"Standing decisions" 5):
-the correction slot under its four bounds, the apparatus-cost line in the
-closing report, the recorded retirement path, and the first scheduled wide
-look at increment 40's design session — not here.
+**The scanner infers nothing** (D-E). It does not read `--model sonnet` out of a
+script string: that is a semantic inference, and firing it here would put a
+guess into the authority register. The deferral stays unfired, `project-fact`
+does not move, and invariant 8's "labeled semantic suggestions" clause stays as
+unexercised as it was.
 
-The full design record is **ADR-0057**; the implementation handoff is
-`~/continuity-handoffs/inc34-implement.md`.
+**Wording rule 19** (D-G): a surface showing a delegated worker's model says
+what was **requested**, never what ran, and never prints the catalog entry's own
+label — those labels describe an answer channel that is not in play. Wording
+rules go **18 → 19**; guards stay **nineteen**, with guard 10 extended to see
+the new position and exempt it by name, with its own positive/negative pair
+(D-H).
+
+**The increment's own paperwork travels through Continuity**, as every arc
+increment's does: one Signal from a committed envelope, fingerprint
+`continuity:increment:35`, recorded from the served page; the Brief accepted;
+the Case opened and accepted **from the served page**; the ledger-shape claims
+pre-stated before each Run and restored after.
+
+**The real act: one delegated, publishing Run on this repository**, reusing the
+shape increment 33 proved — this repository's own `delegated-worker` script
+becomes model-parameterized, `continuity init` proposes a diff in which **both
+registers move in one review**, and a bounded Studio slice is delegated,
+verified by a declared suite outside its own declared scope, and published.
+
+### The five contract moves, and no sixth
+
+| Contract           | From     | To       |
+| ------------------ | -------- | -------- |
+| `project-profile`  | `0.1.0`  | `0.2.0`  |
+| `profile-proposal` | `0.1.0`  | `0.2.0`  |
+| `profile-diff`     | `0.1.0`  | `0.2.0`  |
+| `event-envelope`   | `0.11.0` | `0.12.0` |
+| `run-explanation`  | `0.7.0`  | `0.8.0`  |
+
+Every move is purely additive: no shape freezes, no `-through-` schema is born,
+no ledger is converted, and the one existing seam stays one. `command-spec`
+declares no version of its own and rides in the Profile's. `model-catalog`,
+`procedure-definition`, `project-fact`, `check-definition` and the semantic
+convention do not move. **A sixth move of any kind is a design-level conflict
+and the session stops.**
 
 ### Authorized in this phase
 
-- **the increment-34 implementation session**, under the two-session loop, per
-  `~/continuity-handoffs/inc34-implement.md`: the interval flag and the
-  foreground loop with their fail-first proofs; the run-explanation move and
-  the candidate-identity sentence; the run-start derivations, the endpoint
-  and its refusal set, the no-publication bound by capability and guard
-  clause; the wording amendments; the increment's paperwork and real acts
-  through the packed artifact, performed from the served page where the
-  record honestly proposes them;
-- **provider reads only** — the resident poll's real demonstration against
-  the real tracker, foreground, bounded, stopped by hand;
-- **the correction slot** (development-loop.md §"Standing decisions" 5.2),
-  under its four bounds, reported under its own heading;
-- **reading, reviewing and reporting**: reproducing any measurement,
-  re-running any lane;
-- **local commits** on `runtime/increment-34-the-resident-process`.
+- **the increment-35 implementation session**, under the two-session loop, per
+  `~/continuity-handoffs/inc35-implement.md`: the five contract moves; the six
+  refusals with their fail-first proofs; the carry; the supply and its three
+  proofs; the record, the four surfaces and wording rule 19; guard 10's
+  extension and its fixture pair; the increment's paperwork and its real acts;
+- **two provider writes, and only these**: one candidate branch under
+  `continuity/` and one pull request, on this repository;
+- **the correction slot** (development-loop.md §"Standing decisions" 5.2), under
+  its four bounds, reported under its own heading;
+- **one process edit**, carried by this increment: `development-loop.md`
+  §"Choosing the model and effort" gains the named fallback a scarce tier needs,
+  and §"Closing a session" item 4 says why it stays exactly one pair;
+- **reading, reviewing and reporting**: reproducing any measurement, re-running
+  any lane;
+- **local commits** on `runtime/increment-35-the-workers-model-enters-the-record`.
 
 ### Not authorized in this phase
 
-- **no provider write of any kind** — no push, no pull request, no issue, no
-  merge, no tag, no branch delete, no comment, review or label; the standing
-  grant is not exercised this increment. The candidate branch
-  `continuity/candidate/run-1420329cba38` stays on the provider;
+- **no provider write beyond the two named above.** Pushing the increment branch
+  or `main`, tagging, merging, commenting, labelling, deleting a branch, and any
+  repository Fabio does not own each need his explicit request every time. The
+  merge of the pull request is his;
 - **the increment branch and `main` are never pushed.** The branch keeps no
-  upstream and no tag at its head, and a self-hosting fact checks it; `main`
-  is pushed by nobody but the owner;
-- **no unattended schedule.** The resident process runs foreground only, with
-  the session present; nothing is installed anywhere;
-- **no contract version move beyond the one** — `contracts:check` reports
-  exactly the run-explanation move `0.6.0 → 0.7.0`; any other move is a
-  design-level conflict and the session stops;
+  upstream and no tag at its head, and a self-hosting fact checks it;
+- **no unattended schedule**, and no timer installed anywhere;
+- **no contract version move beyond the five** — `contracts:check` and the
+  contract-version table report exactly those; a sixth stops the session;
 - **Nestfolio is not touched.** This increment names no modification scope
-  there, so the repository is read-only evidence;
+  there, so the repository is read-only evidence. The property is proven on this
+  repository's own accepted Profile and its own real delegated Run; a second
+  consumer would add a repetition, not a fact;
+- **no enforcement of a worker's model, and no verification of what ran** —
+  the first is refused permanently for ADR-0012's structural reason, and the
+  second would breach ADR-0025 D-B;
 - **nothing enters or leaves the deferral ledger, and no trigger's wording is
-  rewritten** — a fired trigger keeps its words and gains a state;
+  rewritten**;
 - **no ADR rewritten.** ADRs are appended to with dated notes; status lives in
   [`../decisions/README.md`](../decisions/README.md);
 - **no assertion deleted and no proof weakened.** Assertion counts are
   non-decreasing; a scenario's semantics move only through output-equivalent
   porting, and a new scenario enters through the declarative engine (guard 19);
-- **no report presenting an invariant as exercised** because the code looks close
-  to it.
+- **no report presenting an invariant as exercised** because the code looks
+  close to it.
 
 ### Expected verification set for a complete checkpoint
 
@@ -400,37 +415,33 @@ runs exactly the test files that manifest gives it (ADR-0052).
 5. `pnpm build`
 6. `pnpm lane:1-product` — product correctness
 7. `pnpm lane:2-contracts` — public contract compatibility and historical
-   decoding; **`pnpm contracts:check` is its first step and reports exactly
-   one move — the run explanation `0.6.0 → 0.7.0` — and nothing else**; any
-   other move is a design-level conflict
-8. `pnpm lane:3-faults` — deterministic concurrency and crash behaviour; its
-   membership is the consolidation program's §6 matrices, one owner per matrix
+   decoding; **`pnpm contracts:check` is its first step**, and the five moves
+   above are the whole of what this increment's contracts move; any sixth is a
+   design-level conflict
+8. `pnpm lane:3-faults` — deterministic concurrency and crash behaviour
 9. `pnpm lane:4-consumer` — packed-consumer behaviour; `pnpm test:consumer`
-   assertion count **non-decreasing**, and `pnpm test:runner-arc` seven branches
+   assertion count **non-decreasing**, and `pnpm test:runner-arc`'s branch count
+   reported, with any move from seven said and explained
 10. `pnpm lane:5-studio` — Studio and browser; the file-mode Playwright config
-    still has **no `webServer`**, and the file-mode page still has **no form
-    for any act the served mode offers** — Run start included
-11. `pnpm lane:6-self-host` — self-host record integrity; the facts count is
-    the number of completion conditions the latest committed increment Case
-    declares — **eleven** while increment 33's Case is the latest, and the
-    increment-34 Case decides it when committed — and every one of its named
-    assertions is one this lane publishes. **Commit before running it**: one
-    fact is "nothing outside `.continuity` is uncommitted in the working tree"
+    still has **no `webServer`**, and the file-mode page still has **no form for
+    any act the served mode offers**
+11. `pnpm lane:6-self-host` — self-host record integrity; the facts count is the
+    number of completion conditions the increment-35 Case declares — **eleven**,
+    and if a session declares a different number the lane's count is the number
+    it declared. **Commit before running it**: one fact is "nothing outside
+    `.continuity` is uncommitted in the working tree"
 12. `pnpm lane:7-compliance` — process and branch compliance; `pnpm guards` —
-    **nineteen** guards, guard 1 at **zero** exceptions, guard 16 at its
-    narrowed claim — _the served surface reaches nothing that publishes_ —
-    with its new positive/negative pair
+    **nineteen** guards, guard 1 at **zero** exceptions, guard 10 with its new
+    exempt position and its positive/negative pair
 13. `pnpm lane:8-demo` — demo narration; endings move only if a scenario earns
     it, recorded either way
 14. report the exact commands and their **exit codes**, each lane's on its own,
     plus `git status --short`, the branch, and what was and was not pushed
-    (nothing is)
 
 Steps 2–13 are `pnpm verify`, and it stays hermetic in the sense that matters:
 zero external network requests, loopback only. **Verify by exit code, never by
 grepping output.** `test:live`, `test:real-consumer` and `poll:real-tracker` are
-not part of it — the resident poll's real demonstration runs `poll:real-tracker`
-deliberately, once, outside the chain, and is recorded verbatim.
+not part of it.
 
 **A closing report that gives one aggregate green has thrown away what the lanes
 are for.** Report each lane separately, and when a lane is slower or noisier than
@@ -446,23 +457,21 @@ outside `.continuity/` is uncommitted when the lane runs.
 
 State this plainly in every report.
 
-**This increment exercises invariant 4 in a form it has never been exercised
-in**: work started from a second surface under a human Decision recorded
-before it — the page can start only a Run a recorded acceptance already
-authorized, and nothing on the page grants anything; the floor does not move.
-**Invariant 5**: a continuation may be started from the page under the same
-rule — the publication-unsettled continuation stays terminal, being a
-publishing Run. **Invariant 2** structurally on the new endpoint: it can only
-echo an act the record proposed. **Invariants 1, 3 and 6** through the
-paperwork — 6 notably via attempt 1's honest failure: declared conditions
-failing when the Case opened, measured failing by a Run. **Invariant 8** only
-if a Profile change proves needed — none is expected, because the interval is
-a flag and not a binding — and the closing report says which way it went.
+**This increment exercises invariant 8 in its change half, on this repository,
+for the first time**: both registers moving in one reviewed rescan — the
+`bound-command` fact because the script text changed, and the binding because it
+gained a declaration — with nothing silently rewritten and the scanner inventing
+no value. **Invariant 4 is unmoved**: a declaration grants nothing, every Run
+still needs its Decision, and the publishing Run needs two independent human
+acts of which neither is sufficient. **Invariant 5** through the continuation
+rule: a restored delegation step keeps the origin Run's declaration verbatim and
+invokes no worker. **Invariant 6** unchanged and load-bearing: the model decides
+nothing, and the declared Checks decide. **Invariants 1, 2 and 3** through the
+paperwork.
 
 **Invariant 7 is not exercised and has never been demonstrated; no report may
-present it as exercised.** Nothing in the product observed the owner's merge
-of pull request #1, and entry 19's trigger is still unfired and not
-owner-fireable.
+present it as exercised.** Nothing in the product observed the owner's merge of
+pull request #1, and entry 19's trigger is still unfired and not owner-fireable.
 
 ### Recommended next operation
 
@@ -470,7 +479,7 @@ The design is recorded and this session owns every repository mutation of the
 increment, per the handoff:
 
 ```text
-Run ~/continuity-handoffs/inc34-implement.md
+Run ~/continuity-handoffs/inc35-implement.md
 ```
 
 The same line is safe to paste again if a session dies; the handoff carries the
