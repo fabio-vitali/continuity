@@ -439,6 +439,21 @@ export async function acceptProfileProposal(
               reviewed.envAllowlist === undefined
                 ? ''
                 : `environment handed over: ${spec.envAllowlist.join(', ')}`,
+              // The fourth reviewed bound, named for the same reason as the
+              // three above: a Decision records what a review approved, not
+              // merely that bytes moved. Without it a review that re-affirmed an
+              // already-accepted tier recorded a Decision saying nothing about
+              // it — no diff, because nothing moved, and no reviewed clause
+              // either. Wording rule 19 governs the phrasing: requested.
+              reviewed.workerModelCatalogId === undefined &&
+              reviewed.workerModelEffort === undefined &&
+              reviewed.workerModelJustification === undefined
+                ? ''
+                : spec.workerModel === undefined
+                  ? ''
+                  : `worker model requested ${spec.workerModel.selection.catalogId} at ` +
+                    `${spec.workerModel.selection.effort} effort, because: ` +
+                    spec.workerModel.justification,
             ].filter(Boolean);
             return parts.length === 0
               ? ''

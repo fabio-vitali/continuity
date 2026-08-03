@@ -2147,6 +2147,59 @@ describe('a worker declaration is resolved against the shipped catalog', () => {
     ).rejects.toThrow(/so nothing was accepted/);
   });
 
+  /**
+   * **The correction slot** (development-loop.md §"Standing decisions" 5.2),
+   * taken on a gap this increment's own real act surfaced.
+   *
+   * ADR-0026 D-D made the acceptance summary name the bounds a review approved,
+   * "and only the ones the human reviewed this time" — so that a Decision
+   * records what was reviewed and not merely that bytes moved. The worker
+   * declaration is a reviewed bound and was not in that list, so a review that
+   * re-affirmed an already-accepted tier would have recorded a Decision saying
+   * nothing about it: no diff, because nothing moved, and no reviewed-bounds
+   * clause either. The diff clause covered the first declaration and hid the
+   * hole behind it.
+   *
+   * Its four bounds hold: the finding is about this increment's own subject, it
+   * moves no contract version, it opens with the fail-first proof below, and it
+   * is reported under its own heading.
+   */
+  it('names the reviewed worker model in the acceptance summary, even when nothing moved', async () => {
+    const reviewed = {
+      workerModelCatalogId: 'anthropic.claude-haiku-4-5',
+      workerModelEffort: 'low',
+      workerModelJustification: 'The cheapest tier the fixture needs.',
+    };
+    const ports = createTestPorts({ scanner: new BoundsHonouringScanner(['test']) });
+    const options = {
+      bindCommands: ['delegated-worker'],
+      commandBounds: { 'delegated-worker': reviewed },
+    };
+    const proposal = await proposeProfile(ports, options);
+    const first = await acceptProfileProposal(ports, TEST_ENVELOPE, {
+      proposal,
+      reasonCode: 'reviewed-and-accepted',
+      ...options,
+    });
+    expect(first.decision.summary).toContain(
+      'The reviewed bounds for "delegated-worker": worker model requested ' +
+        'anthropic.claude-haiku-4-5 at low effort',
+    );
+    expect(first.decision.summary).toContain('The cheapest tier the fixture needs.');
+
+    // A review that names only the timeout says only the timeout: the summary
+    // states what this review approved, not what it left alone.
+    const timeoutOnly = { 'delegated-worker': { timeoutMs: 900_000 } };
+    const rescanned = await previewProfile(ports, { commandBounds: timeoutOnly });
+    const again = await acceptProfileProposal(ports, TEST_ENVELOPE, {
+      proposal: rescanned.proposal ?? proposal,
+      reasonCode: 'reviewed-and-accepted',
+      commandBounds: timeoutOnly,
+    });
+    expect(again.decision.summary).toContain('timeout 900000 ms');
+    expect(again.decision.summary).not.toContain('worker model requested');
+  });
+
   it('reads the catalog only when something declares a model', async () => {
     const definitions = new CountingDefinitions();
     const ports = createTestPorts({ definitions, scanner: new BoundsHonouringScanner(['test']) });
