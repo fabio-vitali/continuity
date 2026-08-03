@@ -45,6 +45,7 @@ import {
   StubArtifacts,
   StubCheckEvaluator,
   StubCommandRunner,
+  StubDefinitions,
   StubScanner,
   TEST_ENVELOPE,
   type TestPortsOverrides,
@@ -142,18 +143,34 @@ async function gather(ports: ApplicationPorts): Promise<StudioSnapshotInputs> {
       committedCaseProposals: await ports.artifacts.listCaseProposals(),
       committedSignalEnvelopes: await ports.artifacts.listSignalEnvelopes(),
       profileRescan: await deriveProfileRescan(session, ports.scanner),
-      // Whether each Run's Procedure declares a publish step, derived from
-      // the definitions exactly as the query derives it (ADR-0057 D-C).
+      // Whether each Procedure the page asks about declares a publish step,
+      // derived from the definitions exactly as the query derives it — every
+      // Run's, and every Procedure a Case's proposal named for its first Run
+      // (ADR-0057 D-C, ADR-0060 D-D). A definition that does not load
+      // contributes no entry, which is what "does not load here" means.
       procedurePublishes: new Map(
-        await Promise.all(
-          [...new Set(runs.map((run) => run.procedure))].map(
-            async (ref): Promise<[string, boolean]> => {
+        (
+          await Promise.all(
+            [
+              ...new Set([
+                ...runs.map((run) => run.procedure),
+                ...(await Promise.all(cases.map((entry) => inspectCase(session, entry.caseId))))
+                  .map((record) => record.intendedProcedure)
+                  .filter((intended) => intended !== undefined)
+                  .map((intended) => `${intended.procedureId}@${intended.version}`),
+              ]),
+            ].map(async (ref): Promise<[string, boolean] | null> => {
               const [id, version] = ref.split('@');
-              const resolved = await ports.definitions.loadProcedure(id ?? '', version ?? '');
-              return [ref, resolved.definition.steps.some((step) => step.executor === 'publish')];
-            },
-          ),
-        ),
+              return ports.definitions
+                .loadProcedure(id ?? '', version ?? '')
+                .then((resolved): [string, boolean] => [
+                  ref,
+                  resolved.definition.steps.some((step) => step.executor === 'publish'),
+                ])
+                .catch(() => null);
+            }),
+          )
+        ).filter((entry): entry is [string, boolean] => entry !== null),
       ),
       acceptedProcedureKeys: [...state.acceptedProcedures.keys()],
       acceptedBriefKeys: [...state.acceptedBriefs.keys()],
@@ -876,5 +893,203 @@ describe('increment 33: the record proposes recording a committed Signal envelop
     });
 
     expect((await snapshotOf(ports)).proposals.signals).toEqual([]);
+  });
+});
+
+// ------------------- increment 37: the Procedure a first Run is meant to use --
+
+/**
+ * The first-Run derivation, in its four states (ADR-0060 D-D).
+ *
+ * The line is complete, with `act: 'run-start'`, exactly when all three hold:
+ * the Case names an `intended_procedure`, that Procedure resolves here **and**
+ * is accepted at that exact version, and its definition declares no publish
+ * step. Otherwise the line stays printed under wording rule 14, and its
+ * sentence says **which** of the four states it is in.
+ *
+ * Every Case below is opened from a committed proposal by the real command,
+ * over a ledger the real engine wrote: the field reaches the derivation the way
+ * it reaches it in life, through a file a person authored and a person
+ * accepted.
+ */
+describe('increment 37: what the record proposes for a Case’s first Run', () => {
+  /** A project Procedure that publishes: resolvable, and never offerable. */
+  const PUBLISHING_PROCEDURE: ProcedureDefinition = {
+    schemaVersion: '0.4.0',
+    procedureId: 'project.delegate-and-publish',
+    version: '1.0.0',
+    title: 'Delegate the work and publish the candidate',
+    provenance: 'project',
+    mutating: true,
+    steps: [
+      {
+        stepId: 'evaluate-declared-test',
+        title: 'Evaluate the declared-test Check',
+        executor: 'check',
+        checkId: CHECK_ID,
+        checkVersion: '1.0.0',
+      },
+      { stepId: 'publish-candidate', title: 'Publish the candidate', executor: 'publish' },
+    ],
+  };
+
+  const proposalNaming = (intended: { procedure_id: string; version: string } | null) => ({
+    ...CASE_PROPOSAL_DOCUMENT,
+    ...(intended === null ? {} : { intended_procedure: intended }),
+  });
+
+  /** A Case opened from a committed proposal and accepted, with no Run under it. */
+  async function acceptedCase(
+    intended: { procedure_id: string; version: string } | null,
+    overrides: TestPortsOverrides = {},
+  ) {
+    const ports = await acceptedProject(overrides);
+    const submitted = await submitSignal(ports, TEST_ENVELOPE, { envelope: SIGNAL_ENVELOPE });
+    if (submitted.outcome !== 'accepted') throw new Error('expected an accepted Signal');
+    const opened = await openCaseFromProposal(ports, TEST_ENVELOPE, {
+      fromSignalId: submitted.signal.signalId,
+      document: proposalNaming(intended),
+      location: '.continuity/cases/verify-outbox.case.json',
+    });
+    await acceptCaseCommand(ports, TEST_ENVELOPE, {
+      caseId: opened.case.caseId,
+      reasonCode: 'outcome-agreed',
+    });
+    return { ports, caseId: opened.case.caseId };
+  }
+
+  it('offers the first Run when the record names a Procedure that resolves and does not publish', async () => {
+    const { ports, caseId } = await acceptedCase({
+      procedure_id: 'official.verify-declared-test',
+      version: '1.0.0',
+    });
+
+    const line = (await snapshotOf(ports)).cases[0]?.next_command;
+    expect(line?.complete).toBe(true);
+    expect(line?.command).toBe(
+      `continuity run start --case ${caseId} --procedure official.verify-declared-test@1.0.0`,
+    );
+    // The seventh act, on a line the record proposes whole for the first time.
+    expect(line?.act).toBe('run-start');
+    expect(line?.printed_only_note).toBeNull();
+    // The identity the form echoes, and nothing else — a fresh attempt names
+    // the Case and the ref, never a Run to continue.
+    expect(line?.run_start).toEqual({
+      case_id: caseId,
+      procedure_ref: 'official.verify-declared-test@1.0.0',
+      resume_run_id: null,
+    });
+    // What the note owes its reader: the intention is the author's, and the
+    // authority is the acceptance already recorded for this Case.
+    expect(line?.note).toContain('committed proposal');
+    expect(line?.note).toContain('Decision already recorded for this Case');
+  });
+
+  it('prints a template, unchanged, when the record names no Procedure at all', async () => {
+    const { ports } = await acceptedCase(null);
+
+    const line = (await snapshotOf(ports)).cases[0]?.next_command;
+    expect(line?.complete).toBe(false);
+    expect(line?.command).toContain('<id@version>');
+    expect(line?.act).toBeNull();
+    expect(line?.note).toContain('template');
+    expect(line?.printed_only_note).toContain(
+      'A Run is started from this page only where the record proposes its complete line',
+    );
+  });
+
+  it('prints the line and says the named Procedure is not in this project at this revision', async () => {
+    const { ports } = await acceptedCase({
+      procedure_id: 'project.not-here-yet',
+      version: '9.9.9',
+    });
+
+    const line = (await snapshotOf(ports)).cases[0]?.next_command;
+    expect(line?.complete).toBe(false);
+    expect(line?.act).toBeNull();
+    expect(line?.command).toContain('project.not-here-yet@9.9.9');
+    expect(line?.note).toContain('does not load here');
+    expect(line?.note).toContain('nothing can be bound to it');
+    // Never a prediction about what would happen elsewhere.
+    expect(line?.note).not.toContain('would fail');
+  });
+
+  it('prints the line and says no Decision has accepted the named Procedure', async () => {
+    // Committed in the project's own tree, and the ledger holds no acceptance
+    // of it: the file is here, and its authority is not.
+    const { ports } = await acceptedCase(
+      { procedure_id: PROJECT_PROCEDURE.procedureId, version: PROJECT_PROCEDURE.version },
+      { artifacts: new StubArtifacts({ procedures: [COMMITTED_PROCEDURE] }) },
+    );
+
+    const line = (await snapshotOf(ports)).cases[0]?.next_command;
+    expect(line?.complete).toBe(false);
+    expect(line?.act).toBeNull();
+    expect(line?.note).toContain('no Decision has accepted it');
+    expect(line?.note).toContain('Accepting it is yours');
+  });
+
+  it('prints the line and reuses the publish sentence when the named Procedure publishes', async () => {
+    const { ports } = await acceptedCase(
+      {
+        procedure_id: PUBLISHING_PROCEDURE.procedureId,
+        version: PUBLISHING_PROCEDURE.version,
+      },
+      { definitions: new StubDefinitions(PUBLISHING_PROCEDURE) },
+    );
+
+    const line = (await snapshotOf(ports)).cases[0]?.next_command;
+    expect(line?.complete).toBe(false);
+    expect(line?.act).toBeNull();
+    // The sentence already written for exactly this state, verbatim.
+    expect(line?.printed_only_note).toContain('would publish');
+    expect(line?.printed_only_note).toContain('begun at a terminal');
+  });
+
+  /**
+   * D-C, the rule in one sentence: **the authored intention proposes the first
+   * attempt only until the record has a fact of its own.** After any Run, the
+   * derivation consults the latest Run and nothing else — so the field can
+   * never accumulate authority and can never contradict what happened.
+   */
+  it('ignores the intention entirely once a Run of the Case has bound a Procedure', async () => {
+    // The Check fails, so the Run leaves the Case **open** and the derivation
+    // still has a line to produce — which is the state where the two sources
+    // could disagree, and the one worth asserting.
+    const { ports, caseId } = await acceptedCase(
+      { procedure_id: 'project.not-here-yet', version: '9.9.9' },
+      {
+        checks: new StubCheckEvaluator({
+          status: 'failed',
+          reasonCode: 'check-failed',
+          detail: 'The declared assertion did not pass.',
+        }),
+      },
+    );
+
+    // A person at a terminal names something else, and the record now holds a
+    // fact of its own.
+    await startRunCommand(ports, TEST_ENVELOPE, {
+      caseId,
+      procedureId: 'official.verify-declared-test',
+      procedureVersion: '1.0.0',
+    });
+
+    const entry = (await snapshotOf(ports)).cases[0];
+    expect(entry?.lifecycle).toBe('open');
+    // The line names what happened, never what was intended.
+    expect(entry?.next_command?.command).toBe(
+      `continuity run start --case ${caseId} --procedure official.verify-declared-test@1.0.0`,
+    );
+    expect(entry?.next_command?.command).not.toContain('project.not-here-yet');
+    expect(entry?.next_command?.note).not.toContain('project.not-here-yet');
+    expect(entry?.next_command?.act).toBe('run-start');
+    // And the intention is still on the record, unrepaired and uncontradicted:
+    // it records what its author meant, and a Run recorded what happened.
+    const inspected = await withReadSession(ports, (session) => inspectCase(session, caseId));
+    expect(inspected.intendedProcedure).toEqual({
+      procedureId: 'project.not-here-yet',
+      version: '9.9.9',
+    });
   });
 });

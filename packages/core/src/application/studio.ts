@@ -255,6 +255,68 @@ const RUN_START_OFFERED_NOTE =
   'and nothing on this page grants anything. Its plan performs no provider write; the server ' +
   're-derives that freshly, and everything the command refuses, it still refuses.';
 
+/**
+ * The four sentences a Case's **first** Run line can carry (ADR-0060 D-D).
+ *
+ * The line is complete, and the act is offered, exactly when the Case names an
+ * `intended_procedure`, that Procedure resolves here and is accepted at that
+ * exact version, and its definition declares no publish step. Each of the other
+ * three states gets its own sentence, because "this line is a template" without
+ * saying **why** is what makes a person go and read a file to find out.
+ *
+ * **None of them predicts what somebody else's system would do**, and none of
+ * them predicts what this one would do either: each says what was read.
+ */
+const FIRST_RUN_NOTES = {
+  /**
+   * The sentence that was already here, kept: the record names no Procedure,
+   * so there is nothing to propose and the line is a template.
+   */
+  none:
+    'Starting a Run names a Procedure, and the record does not name which — no Run of this ' +
+    'Case has chosen one yet, and its committed proposal named none. Choose it yourself; this ' +
+    'line is a template, not a command to copy.',
+
+  /**
+   * The register of `readStudioRunStart`'s own "does not load here" refusal,
+   * which is the sentence the endpoint answers with for the same state.
+   */
+  unresolvable: (ref: string): string =>
+    `This Case's committed proposal named ${ref} as the Procedure its first Run should use, ` +
+    `and ${ref} does not load here — it is not in this project at this revision, so nothing ` +
+    'can be bound to it. What the record holds is the author’s intention, and an intention is ' +
+    'never repaired: the line stays a template until the Procedure is here.',
+
+  /**
+   * The file is in the tree and its authority is not. A definition has **no
+   * authority by presence** (ADR-0025 D-B), so accepting it is a person's act
+   * and this sentence says so rather than offering to do it here.
+   */
+  unaccepted: (ref: string): string =>
+    `This Case's committed proposal named ${ref} as the Procedure its first Run should use. ` +
+    'The project commits that definition and no Decision has accepted it at that version, so ' +
+    'a Run bound to it would refuse. Accepting it is yours, and this record proposes that act ' +
+    'separately.',
+
+  /**
+   * The intention resolves and the plan it names publishes. The reason lives
+   * in {@link RUN_START_PUBLISHES_NOTE}, unchanged and reused verbatim — one
+   * sentence for one property, wherever that property holds.
+   */
+  publishes: (ref: string): string =>
+    `This Case's committed proposal named ${ref} as the Procedure its first Run should use, ` +
+    'and that Procedure declares a publish step. The line is printed rather than offered, and ' +
+    'the sentence beside it says why.',
+
+  /** The intention was read, it resolves, it is accepted, and its plan publishes nothing. */
+  offered: (ref: string): string =>
+    `A first Run, bound to ${ref} — the Procedure this Case's committed proposal named, read ` +
+    'as an intention its author wrote down and a person accepted with the Case. It runs under ' +
+    `the Decision already recorded for this Case; nothing here grants anything new. ${
+      RUN_START_OFFERED_NOTE
+    }`,
+} as const;
+
 // ---------------------------------------------- what the record proposes --
 
 /**
@@ -429,14 +491,32 @@ export function composeStudioSnapshot(inputs: StudioSnapshotInputs): StudioSnaps
     else runsByCase.set(run.case_id, [run]);
   }
 
+  // What the project's own tree commits and what the ledger has accepted, as
+  // sets over `id@version` — the two readings the first-Run sentence needs
+  // beside "does it load" (ADR-0060 D-D). Both are already inputs, gathered
+  // for the proposal derivations.
+  const committedProcedureKeys = new Set(
+    inputs.committedProcedures.map((artifact) =>
+      reviewedArtifactKey(artifact.definition.procedureId, artifact.definition.version),
+    ),
+  );
+  const acceptedProcedureKeys = new Set(inputs.acceptedProcedureKeys);
+
   // A Case with no inspection beside it is a caller error, not a page state:
   // the two lists are built from one another. It is dropped rather than
   // rendered from an empty object, which is what the untyped composer did.
   const cases = inputs.cases.flatMap((listed) => {
     const inspected = inspectedCaseById.get(listed.caseId);
     if (!inspected) return [];
+    const intended = inspected.intendedProcedure ?? null;
+    const ref = intended ? `${intended.procedureId}@${intended.version}` : null;
     return [
-      composeCase(listed, inspected, runsByCase.get(listed.caseId), inputs.procedurePublishes),
+      composeCase(listed, inspected, runsByCase.get(listed.caseId), inputs.procedurePublishes, {
+        intended: intended ? { id: intended.procedureId, version: intended.version } : null,
+        publishes: ref === null ? undefined : inputs.procedurePublishes.get(ref),
+        committed: ref !== null && committedProcedureKeys.has(ref),
+        accepted: ref !== null && acceptedProcedureKeys.has(ref),
+      }),
     ];
   });
 
@@ -818,6 +898,7 @@ function composeCase(
   inspected: CaseInspection,
   runs: readonly StudioRun[] | undefined,
   procedurePublishes: ReadonlyMap<string, boolean>,
+  firstRun: FirstRunInputs,
 ): StudioCase {
   const conditions: StudioCompletionCondition[] = inspected.completionConditions.map(
     (condition) => ({
@@ -871,7 +952,7 @@ function composeCase(
       : null,
     publish_grant: grant,
     decisions: [...decisions.values()],
-    next_command: caseNextCommand(listed, runs ?? [], procedurePublishes),
+    next_command: caseNextCommand(listed, runs ?? [], procedurePublishes, firstRun),
   };
 }
 
@@ -907,10 +988,30 @@ export function caseAct(listed: ListedCase): StudioActKind | null {
   return listed.acceptance === 'proposed' ? 'case-acceptance' : null;
 }
 
+/**
+ * What the record knows about a Case's **intended** Procedure (ADR-0060 D-D).
+ *
+ * Three readings, each already gathered for another derivation, asked of one
+ * ref: does it load here, does the project commit it, and has the ledger
+ * accepted it. They are what lets the printed sentence say **which** of the
+ * four states the line is in, rather than saying only that it is a template.
+ */
+export interface FirstRunInputs {
+  /** The Case's own `intended_procedure`, as the ledger recorded it, or `null`. */
+  readonly intended: { readonly id: string; readonly version: string } | null;
+  /** Whether the intended Procedure declares a publish step; absent means it does not load. */
+  readonly publishes: boolean | undefined;
+  /** Whether the project's own tree commits a definition at that exact id and version. */
+  readonly committed: boolean;
+  /** Whether the ledger holds an acceptance at that exact id and version. */
+  readonly accepted: boolean;
+}
+
 function caseNextCommand(
   listed: ListedCase,
   runs: readonly StudioRun[],
   procedurePublishes: ReadonlyMap<string, boolean>,
+  firstRun: FirstRunInputs,
 ): StudioNextCommand | null {
   const act = caseAct(listed);
   if (act !== null) {
@@ -934,20 +1035,69 @@ function caseNextCommand(
 
   const latest = runs.at(-1);
   if (!latest) {
-    // A first Run stays terminal, deliberately (ADR-0057 D-C): the record
-    // does not name which Procedure it chooses, and the human's naming of it
-    // is §6 step 4's own human floor. A page that offered the choice would
-    // originate the act's substance in the browser.
+    // **The first Run** (ADR-0060 D-D). The record proposes it exactly when the
+    // Case's own committed proposal named a Procedure, that Procedure resolves
+    // here and is accepted at that exact version, and its plan performs no
+    // provider write. Every other state keeps the printed line and says which
+    // one it is.
+    //
+    // The bound ADR-0057 D-C set is **satisfied rather than excepted**: the
+    // choice was originated in a file a person authored and a person accepted,
+    // and this page still offers no choice at all — it echoes an identity the
+    // record already holds, exactly as it does for the other six acts.
+    const intended = firstRun.intended;
+    if (!intended) {
+      return {
+        what: 'This Case is accepted and no Run has been started under it.',
+        command: `continuity run start --case ${listed.caseId} --procedure <id@version>`,
+        complete: false,
+        note: FIRST_RUN_NOTES.none,
+        act: null,
+        printed_only_note: RUN_START_PRINTED_ONLY_NOTE,
+      };
+    }
+
+    const intendedRef = `${intended.id}@${intended.version}`;
+    const what = 'This Case is accepted and no Run has been started under it.';
+    const command = `continuity run start --case ${listed.caseId} --procedure ${intendedRef}`;
+
+    if (firstRun.publishes === undefined) {
+      // It does not load. **Which of the two reasons** is what the sentence
+      // owes the reader: a definition the project commits and nobody has
+      // accepted is a person's act away from loading, and one that is not here
+      // at all is not.
+      return {
+        what,
+        command,
+        complete: false,
+        note:
+          firstRun.committed && !firstRun.accepted
+            ? FIRST_RUN_NOTES.unaccepted(intendedRef)
+            : FIRST_RUN_NOTES.unresolvable(intendedRef),
+        act: null,
+        printed_only_note: RUN_START_PRINTED_ONLY_NOTE,
+      };
+    }
+
+    if (firstRun.publishes) {
+      return {
+        what,
+        command,
+        complete: false,
+        note: FIRST_RUN_NOTES.publishes(intendedRef),
+        act: null,
+        printed_only_note: RUN_START_PUBLISHES_NOTE,
+      };
+    }
+
     return {
-      what: 'This Case is accepted and no Run has been started under it.',
-      command: `continuity run start --case ${listed.caseId} --procedure <id@version>`,
-      complete: false,
-      note:
-        'Starting a Run names a Procedure, and the record does not name which — no Run of this ' +
-        'Case has chosen one yet. Choose it yourself; this line is a template, not a command to ' +
-        'copy.',
-      act: null,
-      printed_only_note: RUN_START_PRINTED_ONLY_NOTE,
+      what,
+      command,
+      complete: true,
+      note: FIRST_RUN_NOTES.offered(intendedRef),
+      act: 'run-start',
+      printed_only_note: null,
+      run_start: { case_id: listed.caseId, procedure_ref: intendedRef, resume_run_id: null },
     };
   }
   const ref = `${latest.procedure.id}@${latest.procedure.version}`;
@@ -1394,14 +1544,24 @@ export async function buildStudioSnapshot(
   // absent definition is a fact about the project it must be able to show rather
   // than a reason to refuse to render (ADR-0034 D-L).
   const definitions = new Map<string, ProcedureDefinition | null>();
-  for (const run of runs) {
-    if (definitions.has(run.procedure)) continue;
-    const [id, version] = run.procedure.split('@');
+  // Every Run's Procedure, and every Procedure a Case's own proposal named as
+  // the one its first Run should use (ADR-0060 D-D). The second list is asked
+  // exactly the same question as the first — does it load, and does its plan
+  // publish — so the first-Run line and every later line are decided by one
+  // reading rather than by two that happen to agree.
+  const refs = new Set<string>(runs.map((run) => run.procedure));
+  for (const record of inspectedCases) {
+    const intended = record.intendedProcedure;
+    if (intended) refs.add(`${intended.procedureId}@${intended.version}`);
+  }
+  for (const ref of refs) {
+    if (definitions.has(ref)) continue;
+    const [id, version] = ref.split('@');
     try {
       const resolved = await ports.definitions.loadProcedure(id ?? '', version ?? '');
-      definitions.set(run.procedure, resolved.definition);
+      definitions.set(ref, resolved.definition);
     } catch {
-      definitions.set(run.procedure, null);
+      definitions.set(ref, null);
     }
   }
 
