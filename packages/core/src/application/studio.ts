@@ -1694,18 +1694,33 @@ export async function buildStudioSnapshot(
     );
   }
 
+  // The committed artefacts, read behind the artifacts port (ADR-0055 D-D
+  // clause 1). They are read here, before the definitions, because one of them
+  // names a Procedure the reading below has to resolve.
+  const committedProcedures = await sources.artifacts.listProcedures();
+  const committedBriefs = await sources.artifacts.listBriefs();
+  const committedCaseProposals = await sources.artifacts.listCaseProposals();
+  const committedSignalEnvelopes = await sources.artifacts.listSignalEnvelopes();
+
   // Each Run's Procedure as it loads now. A definition that no longer loads is
   // `null` rather than an error: this is a read-only page, and a drifted or
   // absent definition is a fact about the project it must be able to show rather
   // than a reason to refuse to render (ADR-0034 D-L).
-  // Every Run's Procedure, and every Procedure a Case's own proposal named as
-  // the one its first Run should use (ADR-0060 D-D). The second list is asked
-  // exactly the same question as the first — does it load, does it mutate,
-  // does its plan publish — so the first-Run line and every later line are
-  // decided by one reading rather than by two that happen to agree.
+  //
+  // **Three sources name a Procedure, and all three are asked** (ADR-0060 D-D,
+  // D-F): every Run's, every opened Case's intention, and every **committed
+  // proposal's** intention. The third was missing until it was caught on this
+  // repository's own record: a proposal named a Procedure nothing else named,
+  // so the panel that shows it whole reported "does not load at this revision"
+  // about a definition that loads perfectly — a page saying something false
+  // about the project, at exactly the moment a person is deciding whether to
+  // open the Case.
   const definitions = await resolveProcedures(ports.definitions, [
     ...runs.map((run) => run.procedure),
-    ...intendedProcedureRefs(inspectedCases.map((record) => record.intendedProcedure ?? null)),
+    ...intendedProcedureRefs([
+      ...inspectedCases.map((record) => record.intendedProcedure ?? null),
+      ...committedCaseProposals.map((artifact) => artifact.proposal.intendedProcedure ?? null),
+    ]),
   ]);
 
   // One answer per Run, **from the module the command decides from**, so a
@@ -1724,14 +1739,9 @@ export async function buildStudioSnapshot(
     );
   }
 
-  // The committed artefacts, read behind the artifacts port; and the pending
-  // Profile proposal, by the same deterministic rescan the CLI previews —
-  // against the Profile this session already resolved, so the snapshot's
-  // one-replay property holds (ADR-0055 D-D clause 1).
-  const committedProcedures = await sources.artifacts.listProcedures();
-  const committedBriefs = await sources.artifacts.listBriefs();
-  const committedCaseProposals = await sources.artifacts.listCaseProposals();
-  const committedSignalEnvelopes = await sources.artifacts.listSignalEnvelopes();
+  // The pending Profile proposal, by the same deterministic rescan the CLI
+  // previews — against the Profile this session already resolved, so the
+  // snapshot's one-replay property holds (ADR-0055 D-D clause 1).
   const profileRescan = await deriveProfileRescan(session, sources.scanner);
 
   return composeStudioSnapshot({

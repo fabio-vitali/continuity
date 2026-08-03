@@ -953,6 +953,40 @@ describe('increment 37: what the record proposes for a Case’s first Run', () =
     return { ports, caseId: opened.case.caseId };
   }
 
+  /**
+   * **Found on this repository's own record, mid-increment.** The reading that
+   * resolves definitions was built from the Runs and the **opened** Cases, and
+   * a committed proposal names a Procedure before any Case has been opened from
+   * it — so the panel that shows the target whole reported "does not load at
+   * this revision" about a definition that loads perfectly, at exactly the
+   * moment a person is deciding whether to open the Case. The third source is
+   * asked now.
+   */
+  it('resolves a Procedure that only a committed proposal names, before any Case is opened', async () => {
+    const ports = await acceptedProject({
+      artifacts: new StubArtifacts({
+        caseProposals: [
+          {
+            ...COMMITTED_CASE_PROPOSAL,
+            proposal: {
+              ...COMMITTED_CASE_PROPOSAL.proposal,
+              intendedProcedure: { procedureId: 'official.verify-declared-test', version: '1.0.0' },
+            },
+          },
+        ],
+      }),
+    });
+    const submitted = await submitSignal(ports, TEST_ENVELOPE, { envelope: SIGNAL_ENVELOPE });
+    if (submitted.outcome !== 'accepted') throw new Error('expected an accepted Signal');
+
+    const shown = (await snapshotOf(ports)).proposals.cases[0]?.intended_procedure;
+    expect(shown?.id).toBe('official.verify-declared-test');
+    expect(shown?.resolves).toBe(true);
+    expect(shown?.publishes).toBe(false);
+    expect(shown?.mutating).toBe(false);
+    expect(shown?.steps.map((step) => step.executor)).toEqual(['command', 'check']);
+  });
+
   it('offers the first Run when the record names a Procedure that resolves and does not publish', async () => {
     const { ports, caseId } = await acceptedCase({
       procedure_id: 'official.verify-declared-test',
