@@ -228,6 +228,22 @@ and the list is held to the field names the canonical schemas declare, so a
 rename is caught rather than discovered. Guards stay **nineteen**, wording rules
 **eighteen → nineteen**, deferral entries **twenty**.
 
+**Increment 36 added none of the three, and the refusal is recorded rather than
+assumed** (ADR-0059 D-F, 2026-08-03). No twentieth guard: the property the
+increment establishes — that observing a base branch **present** asserts nothing
+whatever — is **structural**, held by there being no code path that makes the
+positive claim, and a source-grep guard would add ceremony without adding a
+boundary. That is ADR-0058 D-H's own reasoning and ADR-0036 D-A cut 7's. No
+twentieth wording rule: a wording rule constrains a rendered surface with a
+record behind it, and this is one refusal sentence at one moment that records
+nothing; rule 17 already governs everything the **record** side says about the
+base branch. Nothing entered or left the deferral ledger and no trigger's wording
+was rewritten — **entry 20's subject was widened by observation** (D-H): a
+worker declaration is carried by the same one-way door as the binding it sits
+on, because `carryAcceptedBounds` re-applies every accepted bound and no flag
+clears one. Guards stay **nineteen**, wording rules **nineteen**, deferral
+entries **twenty**.
+
 **One property retired with the sentence it defended, and it is recorded here
 because that is where the retirement path says it goes** (5.3). The self-hosting
 fact over committed project Procedures asserted that none of them publishes,
