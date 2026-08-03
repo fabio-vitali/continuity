@@ -1,0 +1,18 @@
+{
+  "specversion": "1.0",
+  "id": "SIG-INCREMENT-38",
+  "source": "/continuity/owner",
+  "type": "increment.requested",
+  "time": "2026-08-03T21:00:00.000Z",
+  "subject": "runtime increment 38",
+  "datacontenttype": "application/json",
+  "correlationid": "corr-increment-38",
+  "causationid": "corr-increment-38",
+  "traceparent": "00-3b4c5d6e7f8091a2b3c4d5e6f708192a-c2d3e4f5a6071829-01",
+  "data": {
+    "summary": "if the page cannot fix a binding, it should at least stop pretending there is nothing wrong with one.",
+    "fingerprint": "continuity:increment:38",
+    "mutation_authority": false,
+    "evidence_refs": []
+  }
+}
