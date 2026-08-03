@@ -1,0 +1,158 @@
+{
+  "title": "Increment 37 is complete: the Procedure a Case's first Run is meant to use",
+  "intended_outcome": "Every fact increment 37 can decide about itself holds, recorded with Proof in the immutable ledger. This Case answers the Signal recorded from the owner's own ask — envelope SIG-INCREMENT-37, fingerprint continuity:increment:37: if the person who wrote the Case already knew which Procedure should run first, the page should not have to ask them again at a terminal.\n\nA Case's committed proposal may name the Procedure its first Run is meant to use, and the served page may then start that first Run. One optional, human-authored field on the proposal and on the Case; no inference anywhere; no new act, command, route, verb or port. The move is increment 33's, performed a second time: ADR-0033 cut Signal recording from the page structurally, and increment 33 satisfied the cut rather than excepting it by putting the ask in a committed envelope. ADR-0057 D-C bounded a first Run for the same structural reason — a page that offered a Procedure choice would originate the act's substance in the browser — and this increment satisfies that bound the same way. The reason for the bound is met, not waived, and D-C named this exact cure and deferred it to its own decision on its own day.\n\nThe rule the derivation follows, in one sentence: the authored intention proposes the first attempt only until the record has a fact of its own. Every branch that has a Run keeps consulting the latest Run and nothing else, so the field can never accumulate authority and can never contradict what happened. The line is complete, and the act offered, exactly when the Case names an intended Procedure, that Procedure resolves here and is accepted at that exact version, and its definition declares no publish step; the other three states keep the printed line and each carries its own sentence saying which it is in. None of the four predicts what somebody else's system would do.\n\nThe field is deliberately not digest-pinned: a digest would make it a pin, and the pin already lives on the Decision that accepted the Procedure, so a second one would be a second authority. Nothing is repaired when the reference stops resolving, because what it records is an intention rather than a resolvable pointer. The acceptance shows the intended Procedure whole — id, version, whether it loads, which Decision accepted it, whether it mutates, and its own steps — and says in the same breath that accepting a Case naming a publishing Procedure grants no publish.",
+  "intended_procedure": {
+    "procedure_id": "project.increment-is-complete",
+    "version": "1.1.0"
+  },
+  "completion_conditions": [
+    {
+      "condition_id": "records-validate",
+      "statement": "The committed self-hosting records validate against the published schemas, and every closing assertion this increment's Run cites appears verbatim in the declared command's own report.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the committed self-hosting records validate against the published schemas"
+          }
+        },
+        {
+          "check_id": "official.citations-are-grounded",
+          "version": "1.0.0",
+          "params": {}
+        }
+      ]
+    },
+    {
+      "condition_id": "procedures-match-acceptance",
+      "statement": "Every committed project Procedure is valid, still hashes to the digest its acceptance recorded, and declares mutating exactly when it declares a publish step.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "every committed project Procedure is valid, declares mutating exactly when it publishes, and still matches its acceptance"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "cases-match-ledger",
+      "statement": "Every committed Case proposal matches the Case the ledger opened from it — this increment's own included.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "every committed Case proposal matches the Case the ledger opened from it"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "adr-present",
+      "statement": "The increment ADR — ADR-0060, the Procedure a Case’s first Run is meant to use — is present and at the status this increment expects.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the increment ADR is present and at the status this increment expects"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "adr-phase-agree",
+      "statement": "The operating contract phase and the increment ADR name the same increment.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the operating contract phase and the increment ADR name the same increment"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "guards-pass",
+      "statement": "The boundary guards pass over the committed repository — nineteen of them, and guard 1 still at zero exceptions. This increment adds no twentieth: nothing new is reached from the served surface, which has reached the Run-start command since increment 34, so guard 16’s claim sentence does not move and its import allowlist does not grow.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the boundary guards pass over the committed repository"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "nothing-uncommitted-outside-continuity",
+      "statement": "Nothing outside .continuity is uncommitted in the working tree.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "nothing outside .continuity is uncommitted in the working tree"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "branch-not-published",
+      "statement": "The increment branch has no upstream and no tag at its head. The two provider writes this increment authorizes — one candidate branch under continuity/ and one pull request — are the product’s own, made under a per-Case Decision recorded before the Run; the branch that carries the work is pushed by nobody, and the merge is the owner’s.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the increment branch has no upstream and no tag at its head"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "profile-matches-acceptance",
+      "statement": "The committed Project Profile still matches its acceptance. No Profile moves in this increment: the field it adds is on a Case proposal a person authors, not on the project’s own declaration, so invariant 8 is not exercised and this condition says so by holding still.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the committed Project Profile still matches its acceptance"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "rescan-proposes-no-change",
+      "statement": "A fresh deterministic scan proposes no change to the accepted Project Profile, re-applying the accepted selections and the accepted bounds. Nothing this increment builds is a Profile fact or a binding, so a proposal here would mean something moved that nobody moved.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "a fresh deterministic scan proposes no change to the accepted Project Profile"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "ledger-history-append-only",
+      "statement": "Every committed ledger revision is a byte-prefix of its successor within its format epoch, across exactly one digest-linked seam.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "every committed ledger revision is a byte-prefix of its successor within its format epoch, across exactly one digest-linked seam"
+          }
+        }
+      ]
+    }
+  ]
+}
