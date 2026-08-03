@@ -1028,8 +1028,15 @@ export class StubPublication implements PublicationPort {
        * can say about it (ADR-0036 D-D). The default is the ordinary case a
        * fixture stages: the base branch already contains the base revision, so
        * nothing else travels with the candidate.
+       *
+       * `'unreadable'` is the third answer this read learned to give in
+       * increment 36 (ADR-0059 D-C) — a remote that could not be asked, which is
+       * not an absent branch. **A list is answered call by call, its last entry
+       * repeating**, which is how a fixture stages the one race the preflight
+       * leaves open: readable when the Run started, gone by the time it acts.
        */
-      readonly baseBranchSha?: string | null;
+      readonly baseBranchSha?:
+        string | null | 'unreadable' | readonly (string | null | 'unreadable')[];
       readonly baseBranchRelation?: BaseBranchRelation;
     } = {},
   ) {}
@@ -1055,8 +1062,18 @@ export class StubPublication implements PublicationPort {
     return this.remoteRefs.get(ref) ?? null;
   }
 
+  /** How many times the base branch has been read: the preflight, then the act. */
+  baseBranchReads = 0;
+
   async baseBranchSha(_target: PublicationTarget): Promise<string | null> {
-    return this.options.baseBranchSha === undefined ? 'f'.repeat(40) : this.options.baseBranchSha;
+    const staged =
+      this.options.baseBranchSha === undefined ? 'f'.repeat(40) : this.options.baseBranchSha;
+    const answers = Array.isArray(staged) ? staged : [staged as string | null | 'unreadable'];
+    const answer = answers[Math.min(this.baseBranchReads++, answers.length - 1)] ?? null;
+    if (answer === 'unreadable') {
+      throw new UsageError('The remote at github.com could not be read for octo/tiny-orders.');
+    }
+    return answer;
   }
 
   async baseBranchRelation(

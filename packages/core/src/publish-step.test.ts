@@ -385,6 +385,49 @@ describe('the effect: intent, act, and what the provider answered', () => {
     expect(workspace.commits[0]).toContain('No human has reviewed this change.');
   });
 
+  /**
+   * The third place the discriminator is load-bearing (ADR-0059 D-C): the
+   * record. `null` and "could not ask" are two different facts, and ADR-0036
+   * D-D said from the beginning what each must look like — an unreadable
+   * provider records **nothing** rather than a null sha.
+   *
+   * Both are staged as a single answer here, because the act is the only moment
+   * this read happens; ADR-0059 D-D adds the preflight's, and these two grow the
+   * second answer with it.
+   */
+  it('omits what it could not observe: an unreadable provider writes no base branch at all', async () => {
+    const publication = new StubPublication({ baseBranchSha: 'unreadable' });
+    const ports = await publishingProject({ publication });
+    const opened = await acceptedCase(ports, true);
+
+    const result = await startPublishingRun(ports, opened.caseId);
+    const facts = result.steps.find((entry) => entry.executor === 'publish')?.publicationResult;
+    if (!facts) throw new Error('expected the three facts');
+
+    // Not `sha: null`, which would say the provider answered. Absent.
+    expect(facts.observed.baseBranch).toBeUndefined();
+    // And unknown never fails a publication — ADR-0036 D-D's own choice for this
+    // read, preserved by name. The pull request was opened exactly as before.
+    expect(facts.act.pullRequest.attempted).toBe(true);
+    expect(facts.observed.pullRequest).toMatchObject({ number: 7, state: 'open' });
+  });
+
+  it('records a null sha when the provider answered, and answered that it has no such ref', async () => {
+    const publication = new StubPublication({ baseBranchSha: null });
+    const ports = await publishingProject({ publication });
+    const opened = await acceptedCase(ports, true);
+
+    const result = await startPublishingRun(ports, opened.caseId);
+    const facts = result.steps.find((entry) => entry.executor === 'publish')?.publicationResult;
+    if (!facts) throw new Error('expected the three facts');
+
+    expect(facts.observed.baseBranch).toEqual({
+      sha: null,
+      containsBaseRevision: null,
+      commitsNotOnBaseBranch: null,
+    });
+  });
+
   it('records exactly one step for the publish, and invents no event type', async () => {
     const ports = await publishingProject({ publication: new StubPublication() });
     const opened = await acceptedCase(ports, true);
