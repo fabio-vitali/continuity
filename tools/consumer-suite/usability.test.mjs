@@ -212,3 +212,75 @@ test('a source-level reading: the Cases, Runs and Signals views are ordered newe
     );
   }
 });
+
+/**
+ * The block of a JSX `<table>` whose `<caption>` contains `needle`, from the
+ * caption to the table's own closing tag. Returns `null` when no such caption
+ * exists, which is a different failure from a table that omits a column — and
+ * the assertions say which.
+ *
+ * A reading scoped to one table is what makes the two assertions below honest:
+ * `ProjectView.tsx` renders bound commands **twice** — the accepted Profile,
+ * and the proposal a rescan is offering — and a whole-file search for a column
+ * name would pass on the accepted one while the proposal still hid it.
+ */
+function tableWithCaption(source, needle) {
+  const caption = source.indexOf(needle);
+  if (caption === -1) return null;
+  const end = source.indexOf('</table>', caption);
+  if (end === -1) return null;
+  return source.slice(caption, end);
+}
+
+/**
+ * **What a person is asked to review, before they accept it.**
+ *
+ * A Profile proposal is *the* review artifact for invariant 8, and accepting a
+ * moved binding changes what every accepted Procedure naming it will execute at
+ * the next Run (wording rule 18). ADR-0026 D-D settled the same question for the
+ * CLI in exactly these words: what a human is accepting cannot be a detail they
+ * have to ask for. The served page shows the **accepted** bindings whole and
+ * shows the **proposed** ones with two of their four reviewed values missing —
+ * so a person accepting a rescan from the page cannot see the environment it
+ * would hand over, and cannot see the worker model it would put in a coding
+ * agent's environment.
+ */
+test('a source-level reading: the proposed bindings show the environment a person would accept', () => {
+  const source = read('apps/studio/src/views/ProjectView.tsx');
+  const table = tableWithCaption(source, 'The proposed bindings');
+
+  assert.ok(
+    table !== null,
+    'apps/studio/src/views/ProjectView.tsx declares no table captioned "The proposed ' +
+      'bindings", so there is nothing showing what a rescan would record.',
+  );
+  assert.match(
+    table,
+    /env_allowlist/,
+    'the proposed-bindings table reads no `env_allowlist`, so a person accepting a rescan from ' +
+      'this page cannot see which of their own variables it would hand over to a command. The ' +
+      'accepted-bindings table above it shows exactly that, and the two must agree about what a ' +
+      'reviewer is owed.',
+  );
+});
+
+test('a source-level reading: the proposed bindings show the worker model a person would accept, said as requested', () => {
+  const source = read('apps/studio/src/views/ProjectView.tsx');
+  const table = tableWithCaption(source, 'The proposed bindings');
+
+  assert.ok(table !== null, 'apps/studio/src/views/ProjectView.tsx declares no proposal table.');
+  assert.match(
+    table,
+    /worker_model/,
+    'the proposed-bindings table reads no `worker_model`. Accepting a moved binding changes what ' +
+      'every accepted Procedure naming it will execute at the next Run, and the model tier a Run ' +
+      'would put in a coding agent’s environment is part of what a person is accepting.',
+  );
+  assert.match(
+    table,
+    /[Rr]equested/,
+    'the proposed-bindings table names a worker model without saying it was **requested**. ' +
+      'Wording rule 19: a surface says what was asked for and never what ran — Continuity is not ' +
+      'the caller of that model and verifies nothing.',
+  );
+});

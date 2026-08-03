@@ -1,0 +1,48 @@
+{
+  "title": "The Studio page shows what accepting a Profile proposal would record",
+  "intended_outcome": "The Project view's proposed-bindings table shows the same four reviewed values its accepted-bindings table shows: what each binding runs, its timeout, its output bound, the environment it hands over, and the worker model a Run would put in a coding agent's environment. Two of those were missing from the proposal side only, which is the review artifact for invariant 8 \u2014 and accepting a moved binding changes what every accepted Procedure naming it will execute at the next Run, with no Procedure re-accepted. What a person is accepting cannot be a detail they have to ask for.\n\nThe worker model is rendered as a **request** and never as what ran: Continuity puts the declared tier in the worker's environment before the process starts, is not the caller of that model, receives no report of it, and verifies nothing. The Model Catalog entry's own label never appears, because it describes a live call billed to an API account and a delegated worker makes no such call.\n\nThe change is delegated to this repository's own declared worker, which runs on the model tier its binding declares \u2014 the first Run in this product's history to be given one. What the record will say about that is what was asked for, and nothing anywhere will say what the agent ran on.",
+  "completion_conditions": [
+    {
+      "condition_id": "proposal-shows-the-environment",
+      "statement": "The declared assertion \"a source-level reading: the proposed bindings show the environment a person would accept\" passes. It reads the table captioned \"The proposed bindings\" in apps/studio/src/views/ProjectView.tsx and is red at the revision this Case opened against.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "a source-level reading: the proposed bindings show the environment a person would accept"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "proposal-shows-the-worker-model",
+      "statement": "The declared assertion \"a source-level reading: the proposed bindings show the worker model a person would accept, said as requested\" passes. It reads the same table for the tier a Run would supply and for the word that keeps the claim honest, and is red at the revision this Case opened against.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "a source-level reading: the proposed bindings show the worker model a person would accept, said as requested"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "declared-scope",
+      "statement": "The delegated change landed under apps/studio/src/ and nowhere else \u2014 in particular not in the declared suite that judges it, which the worker may read and may not change. The Check reads where the change landed and never whether the ask was answered.",
+      "checks": [
+        {
+          "check_id": "official.change-matches-declared-scope",
+          "version": "1.0.0",
+          "params": {
+            "must_change": [
+              "apps/studio/src/"
+            ],
+            "may_change": []
+          }
+        }
+      ]
+    }
+  ]
+}
