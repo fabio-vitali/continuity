@@ -256,6 +256,18 @@ owner's own request of the same day, and this index carries the state, in the
 same commit. Guards stay **nineteen**, wording rules **nineteen**, deferral
 entries **twenty → twenty-one**.
 
+**Increment 37 added no rule, and the reason is worth the line** (ADR-0060 D-J).
+A Case's committed proposal may now name the Procedure its first Run is meant to
+use, and the served page may start that Run — a new act's worth of surface and
+**no twentieth guard**: nothing new is reached from the served surface, which has
+reached the Run-start command since increment 34, so guard 16's claim sentence
+does not move and its import allowlist does not grow. **No twentieth wording
+rule** either: rules 13 and 14 are amended **in place**, each with the
+amendment's reason inside the rule, because what changed is which targets the
+shown-whole clause covers and which first Runs stay printed — the same subjects
+those rules already had. Nothing entered or left the deferral ledger. Guards stay
+**nineteen**, wording rules **nineteen**, deferral entries **twenty-one**.
+
 **One property retired with the sentence it defended, and it is recorded here
 because that is where the retirement path says it goes** (5.3). The self-hosting
 fact over committed project Procedures asserted that none of them publishes,

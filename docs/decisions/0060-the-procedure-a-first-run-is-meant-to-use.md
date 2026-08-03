@@ -326,3 +326,172 @@ needed.
 **Invariant 7 is not exercised and has never been demonstrated; no report may
 present it as exercised.** Nothing in the product observes a merge, and entry 19's
 trigger is unfired and not owner-fireable.
+
+## D-M. What the acts did (implementation session, 2026-08-03)
+
+**The paperwork, from a real browser against the served page**, each act
+deliberate and once, with the built artefact serving this repository: Signal
+`sig-a7f5fc8cbbd6` recorded from the committed envelope
+`.continuity/signals/increment-37.signal.json` (no Decision — capture is not
+judgment); Brief `project.increment-37@1.0.0` accepted (`dec-acd2e92f337c`);
+Case `case-4a35c53f4e86` opened from that Signal with **eleven** completion
+conditions (no Decision — opening is authorship) and accepted
+(`dec-2e73d3517156`, reason `outcome-agreed`).
+
+**The proposal panel showed the intended Procedure whole before the opening**,
+which is D-F working on the real record:
+`project.increment-is-complete@1.1.0`, loads here, committed in this project,
+accepted by `dec-5bd9abcb2830`, does not mutate, plan performs no provider
+write, four steps on the screen.
+
+**Two refusals along the way, both the product working.** The page refused the
+opening once — the proposal's digest had moved under it, because the file was
+edited after that page was generated — and said so instead of acting on what it
+had read. And the conditions the proposal was drafted from still named ADR-0059;
+they were rewritten to name what this increment decides before anybody was asked
+to accept them.
+
+### The real act — a Case's first Run, started from the page
+
+After the acceptance the page showed a **control**, not a template: _"Start the
+fresh attempt the record proposes"_, with the sentence _"A first Run, bound to
+`project.increment-is-complete@1.1.0` — the Procedure this Case's committed
+proposal named, read as an intention its author wrote down and a person accepted
+with the Case"_, and a button reading **"Start this Run"**.
+
+One click started `run-dc47393157e9`, attempt 1. The 303 landed when
+`run.started` was durable and the Run proceeded in the serving process. The
+serving terminal printed two lines: the start, and _"Run run-dc47393157e9 ended:
+execution succeeded, verification passed."_ **Eleven of eleven completion
+conditions passed with Proof**, twelve Check results, and the grounding Check
+read the five submitted citations verbatim in the declared report. The Case is
+complete on the record. A later page load — a navigation a person caused —
+showed 1154 recorded events, 43 Runs, and two things awaiting a person.
+
+**Every increment before this one reached this point with a template and a line
+to type.** ADR-0059 deviation 9 recorded the limit being met and refused to work
+around it; increment 35's `run-ca394b31f522` met the same one before that. What
+changed is not that the page gained a permission — it is that the record gained
+a fact, put there by a person in a reviewed file.
+
+### The delegated, publishing Run
+
+**Attempt 1 failed on the boundary, and the boundary was this session**
+(`run-4070225b5f71`, exit 1). The worker did the work; the runner then observed
+that this repository's own working tree had changed while the Run was in flight
+— 0 changed paths before, 1 after, `.continuity/` excluded — because the session
+appended to this record while waiting. The product failed the Run on the
+observation, which is right: workspace isolation is a label rather than a
+boundary, nothing prevented the edit, and failing is what makes it visible.
+Nothing was published, and the grant stayed standing and unspent.
+
+**Attempt 2 published** (`run-76c8dead9c6c`, exit 0). The delegated ask is the
+owner's standing direction applied to what the page prints where it could print
+links: a Run's Case id and a Case's Run ids, as text a person copies and
+searches for by hand. The worker's change is 3 files, +18 −5, all under
+`apps/studio/src/`; both declared readings went to `ok`, and the scope Check
+passed on the runner's own three-path list. The publish step pushed
+`refs/heads/continuity/candidate/run-76c8dead9c6c` — `be7ae8bb161e`, read back
+from the provider — and opened **pull request #4** against `main`. The Case is
+complete: every declared Check passed with Proof.
+
+**The base-branch observation, measured and not predicted.** The provider
+reported `396244fc28b9` at `main`, that revision does not contain the candidate,
+and **29 commits already in this repository travel with it — no Check judged any
+of them.** Counting them is not verifying them.
+
+**The honest close on that Run**, in the words this record must not soften: it
+says `anthropic.claude-sonnet` at `high` effort was **requested**, and that
+`claude-sonnet-5` is what the runner put in the worker's environment. It does
+not say the worker ran on it. **Nothing anywhere says what ran.**
+
+### What the acts prove, and what they do not
+
+The control existed because three conditions held and the server re-derived all
+three freshly before starting anything. What is **not** proven, and no report
+may imply otherwise: that the page originates a Procedure choice. It does not,
+and there is no field through which one could arrive.
+
+## Mechanical deviations (implementation session, 2026-08-03)
+
+Recorded per the operating contract. Each is mechanical; none is a design-level
+change.
+
+1. **The branch starts at `3ea4914`, not `2cbd869`.** The handoff named the head
+   of the increment-36 branch and gave a revision; the head had moved by one
+   commit before this session started — entry 21, filed on the owner's own
+   explicit decision of 2026-08-03. Branching from the named revision would have
+   dropped his decision, so the branch starts at the head the handoff described
+   rather than the revision it quoted.
+2. **Deferral entries are twenty-one, not twenty.** D-J's budget says the ledger
+   does not move in this increment, and it did not. The count it inherited was
+   already one higher for the same reason as deviation 1.
+3. **`project.increment-is-complete` needed no new version, and got none.**
+   Checkpoint 10 asked for `@1.2.0`, "byte-identical to `@1.1.0` apart from its
+   `brief_ref`" — but that Procedure has no `brief_ref` and names no Brief. The
+   reason quoted for it (a Procedure pins its Brief by id **and** version, so a
+   new Brief cannot travel through an old Procedure) belongs to the **delegating**
+   Procedure, and it fired there: `project.delegate-verify-scope-publish@1.3.0`.
+   A version identical in every byte but its own number would have recorded no
+   change.
+4. **The page's sentence for "named, publishes" is `RUN_START_PUBLISHES_NOTE`,
+   not `runFromPageRefusal`.** D-D names the latter; ADR-0057 deviation 4
+   established the register split — a command's refusal in `publication.ts`, a
+   page's printed note in `studio.ts`. Both are composed in core and never in the
+   served module, which is the property D-D protects. `runFromPageRefusal` is
+   reused verbatim where it belongs: at the endpoint.
+5. **The endpoint answers "does not load here" for both non-resolving states.**
+   The page distinguishes "committed here and accepted by nobody" from "not in
+   this project at all" because it already gathers the committed artefacts; the
+   endpoint does not gather them, and a refusal's job is to refuse rather than to
+   advise. For a project Procedure the two collapse anyway: a definition loads
+   only while a Decision has accepted its exact bytes.
+6. **Two inputs became one each.** `acceptedProcedureKeys` (a list of keys)
+   became `acceptedProcedures` (the acceptance facts), because a panel needs the
+   Decision and a filter needs only the key; and `procedurePublishes` (a boolean
+   per ref) became `procedureDefinitions` (the resolved definitions), because the
+   shown-whole rule needs the steps and the publish answer is derived from them
+   in one place. Neither is a contract.
+7. **The delegated ask is not the one the handoff sketched, and the handoff was
+   out of date — the second time in two increments.** It named the Runs view as
+   "the one view the earlier passes did not reach"; verified at this revision,
+   the Runs view already derives its active and finished groups and already sorts
+   newest first. What it lacks, in both directions, is the **link**: a Run prints
+   its Case id and a Case prints its Run ids, as text. That is the ask taken, and
+   it is the same class as ADR-0059 deviation 4 — which the handoff itself warned
+   about, in its own words.
+8. **The served capability sentence was stale in a place no check reads.** The
+   CLI's own `--serve` banner prints `SERVED_SURFACE_CANNOT`, which said the page
+   cannot start a first Run "whose Procedure a person names at a terminal". Found
+   by serving the page, not by a check. It now says what it always meant: the page
+   cannot start a first Run whose Procedure **no committed Case proposal named**.
+9. **A defect in this increment's own code, found on this repository's record.**
+   The snapshot resolved definitions from two sources — every Run's Procedure and
+   every **opened** Case's intention — and a committed proposal names one before
+   any Case has been opened from it. So the panel whose whole job is to show the
+   target reported "does not load at this revision" about a definition that loads
+   perfectly, at exactly the moment a person is deciding whether to open the Case.
+   Three sources are asked now, with a proof that was red without the fix.
+10. **The first delegated publishing Run refused at exit 2, and it was increment
+    36's own preflight.** Started from the increment branch, which this product
+    may not push and the provider does not hold. The refusal is correct, the
+    remedy is the loop's own ritual — fast-forward `main` locally and start the
+    Run from there — and `inc38-design.md` carries the ritual as something for the
+    next design session to rule on.
+11. **Attempt 1 of the delegated Run failed on the boundary observation, and the
+    boundary was this session.** The worker did the work; the runner then observed
+    that this repository's working tree had changed while the Run was in flight —
+    0 changed paths before, 1 after — because the session appended to the ADR
+    while waiting. The product failed the Run on the observation, which is right:
+    workspace isolation is a label rather than a boundary, nothing prevented the
+    edit, and failing is what makes it visible. **A session may not touch the tree
+    while a delegated Run is running**, and the observation covers the consumer's
+    whole repository rather than the workspace the worker was given.
+12. **The e2e screenshot was told where to look, a second time** (the correction
+    slot, reported under its own heading in the closing report). The Signals
+    region renders a committed envelope proposal **after** the held-back
+    disclosure, so the moment this repository's tree held an unrecorded envelope,
+    the top-level article count became non-zero while the first article in
+    document order was still inside a closed `<details>`. Choosing by document
+    order is what broke, in increment 36 and again here; the two locators are now
+    the same locator.
