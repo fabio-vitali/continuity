@@ -304,6 +304,113 @@ demonstrated; no report may present it as exercised.** Nothing in the product
 observed the owner's merge of pull request #1, and entry 19's trigger is still
 unfired and not owner-fireable.
 
+## D-I. What the acts did (implementation session, 2026-08-02/03)
+
+**The resident process, demonstrated for real.** `continuity poll
+fabio-vitali/continuity --every 5`, from the packed artifact, credential read
+from the environment at the moment of use: three firings against the real
+tracker at `api.github.com`, each a complete observation of nothing — the
+repository has no open issues — each ending with exit code 0 and its own
+printed line, five seconds apart, stopped by hand with SIGINT. Exit 0, and
+the closing line verbatim: _"Stopped after 3 firings. Nothing is scheduled
+anywhere: the schedule was this process, and it has ended."_ Provider reads
+only; the ledger did not move; no timer was installed anywhere.
+
+**The paperwork, from a real browser against the served page**, each act
+deliberate, once, with the packed artifact serving this repository: Signal
+`sig-c54d9083e97a` recorded from the committed envelope (no Decision); Brief
+`project.increment-34@1.0.0` accepted (`dec-baea7c172733`); Case
+`case-10c08b895e51` opened from the Signal — chosen from the record's own
+open Signals, none pre-selected — and accepted (`dec-947dbad70130`, scope
+the Case alone). After the acceptance the page proposed only a **template**
+for the first Run, printed with no control — the honest limit demonstrated
+on the increment's own record.
+
+**Attempt 1, at a terminal, failed honestly** (`run-0062836b0668`, exit 1):
+its command step read the pre-stated ledger-shape claims and all eleven
+declared-test assertions reported ok; the Run then failed at the inference
+step with the product's own sentence — no submission is recorded for this
+Case, and the Run fails rather than guessing. The Case stayed open, which is
+invariant 6 doing its work.
+
+**Attempt 2 is the increment's real act** (`run-e861d5ce06b6`): after the
+final `agent submit` (five citations — the cap the validator once enforced
+at six), the record proposed the complete fresh-attempt line bound to
+`project.increment-is-complete@1.1.0`, the control read "Start this Run",
+and one click started the Run in the serving process. The 303 landed when
+`run.started` was durable; the serving terminal printed the start line and,
+when the Run ended, _"Run run-e861d5ce06b6 ended: execution succeeded,
+verification passed."_ Eleven of eleven conditions passed with Proof, the
+grounding Check read the five citations verbatim in the report, and the Case
+completed. A later page load — a navigation the person caused — showed the
+record as it is: 996 recorded events, 37 Runs, nothing awaiting on this
+Case.
+
+**One session note, answered by the product's own sentence.** Between two
+acts the browser lost its session cookie (the first server had been started
+the previous calendar day), and the next POST refused: _"This browser has no
+session with this server."_ The fix was the refusal's own instruction — stop
+the command and restart it. One bootstrap, one session, no second link, and
+nothing was recorded by the refused request.
+
+## Mechanical deviations (implementation session, 2026-08-02/03)
+
+Recorded per the operating contract. Each is mechanical; none is a
+design-level change.
+
+1. **The served run-start bound keys on the Procedure declaring a publish
+   step, not on "mutating under a granted Case".** Stricter and simpler than
+   D-C's phrasing: without a grant the engine would refuse the mutating
+   Procedure anyway, and with one it would publish, so nothing a page could
+   honestly start is lost — and the derivation, the endpoint preflight and
+   the command's own refusal all key on the same structural fact.
+2. **`startRunCommand` gained an optional `hooks` parameter with one
+   `onStarted` callback**, invoked once after `run.started` is durable and
+   before any step executes. It is how the 303 lands at exactly the moment
+   D-C names while the Run proceeds in the serving process; the CLI passes
+   nothing and is unchanged. Not a new application command — the same
+   command, observed.
+3. **One route with a four-field allowlist carries both identities.** D-C
+   names one route; a fresh attempt and a continuation are two identity
+   shapes, so `/run/start` takes `csrf_token`, `case_id`, `procedure_ref`,
+   `resume_run_id`, the unused half travels empty, and a body naming both,
+   neither, or half of one refuses at 400.
+4. **The refusal sentences live in two places by register**: the command's
+   refusal (`runFromPageRefusal`) in `publication.ts` beside every other
+   publish sentence, exactly as D-C requires; the derivation's printed-only
+   note (`RUN_START_PUBLISHES_NOTE`) in `studio.ts` beside every other line
+   note, because it is a page sentence and not a command refusal.
+5. **The Brief was accepted from the served page too.** D-F names the Signal
+   and the Case acts; the Brief acceptance is an already-admitted act the
+   record proposed, and performing it from the page exercised the surface it
+   was admitted on in increment 32.
+6. **The currency sweep corrected drift older than this increment.** The
+   spec's §4.8 still said the served surface performs one act over three
+   exact routes and may never accept an artefact or record a Signal — false
+   since increments 32 and 33 — and was replaced together with this
+   increment's own falsities. Recorded here because a claims check only
+   checks what somebody thought to claim, and this paragraph was claimed by
+   nobody.
+7. **The type-level fixtures went 35 → 33**: the served surface's `commands`
+   and `models` negatives became positive controls when it gained the run
+   capability (ADR-0055 deviation 5's class), and the two maintained
+   documents stating the count moved in the same commit.
+8. **The scenario engine grew by one step kind and became async.** Guard
+   19's own words — "adding a kind here is how the apparatus grows; cloning
+   a scenario function is not" — cover it: `poll-resident` starts the packed
+   binary in the foreground, counts printed firing lines as the rendezvous
+   (bounded, failing loudly), and stops it with the signal a person's Ctrl-C
+   sends; the setup gained the tracker a polling scenario declares, and both
+   ladders await the engine at their four call sites.
+9. **Consumer scenario `x` is driven in assert mode only, and no demo ending
+   was added.** The demo's timer story is scenario R's — the crontab line,
+   the exit codes, the bound — and the resident form is that story with the
+   timer packaged; a second telling would narrate the same facts. Demo
+   endings stay twenty-five, recorded as D-E requires either way.
+10. **`--every` refuses `--format json`** ("two different acts", the
+    `--serve` precedent): the resident form is a schedule a person watches,
+    and a program's scheduler runs the single poll itself.
+
 ## D-H. The base branch, as the design session found it (2026-08-02)
 
 The provider's `main` is **current** at `120c175` (the owner's merge of pull
