@@ -1718,6 +1718,78 @@ describe('the delegation executor: work Continuity did not specify, judged by Ch
       ...(diffOut === undefined ? {} : { diffOut }),
     });
 
+  /**
+   * **The supply, at the arm that performs it** (ADR-0058 D-C, D-F).
+   *
+   * `delegated-workspace.test.ts` proves the value arrives at a real process
+   * and that no argv moves; this proves the arm decides to supply it, decides
+   * from the binding the Run is about to execute, and records what it asked
+   * for. The Brief's own rule is asserted beside it, unchanged: it travels on
+   * stdin and the environment carries only the declaration.
+   */
+  const DECLARING_WORKER: CommandSpec = {
+    ...WORKER_COMMAND,
+    workerModel: {
+      selection: { catalogId: 'anthropic.claude-haiku-4-5', effort: 'low' },
+      justification: 'The cheapest tier that has finished this Brief unaided.',
+    },
+  };
+
+  const declaringProject = (overrides: TestPortsOverrides = {}) =>
+    delegatingProject({
+      scanner: new StubScanner({
+        ...PROPOSAL,
+        commands: { ...PROPOSAL.commands, worker: DECLARING_WORKER },
+      }),
+      ...overrides,
+    });
+
+  it('supplies the reviewed tier to the worker, and records what it asked for', async () => {
+    const commands = new StubCommandRunner();
+    const ports = await declaringProject({ commands });
+    const { case: opened } = await walkToAcceptedCase(ports);
+
+    const result = await startDelegatedRun(ports, opened.caseId);
+    expect(result.execution).toBe('succeeded');
+
+    // What the worker's invocation was given: the two named variables, and the
+    // Brief still on stdin.
+    const invocation = commands.invocations.find((call) => call.options.stdin !== undefined);
+    expect(invocation?.options.supplied).toEqual({
+      CONTINUITY_WORKER_MODEL: 'claude-haiku-4-5',
+      CONTINUITY_WORKER_EFFORT: 'low',
+    });
+    expect(invocation?.options.stdin).toContain('stand-in');
+
+    // What the record says: the tier a human accepted, the effort, and the
+    // concrete id the runner supplied — recorded rather than re-derived, so a
+    // reader never depends on which catalog a later build ships.
+    const delegation = result.steps.find((step) => step.executor === 'delegation');
+    expect(delegation?.delegationResult?.workerModel).toEqual({
+      catalogId: 'anthropic.claude-haiku-4-5',
+      effort: 'low',
+      wireModelId: 'claude-haiku-4-5',
+    });
+    // And nothing says what ran. The reason a person wrote for the binding
+    // stays in the Profile, and no execution is recorded for a step that
+    // executed no model.
+    expect(JSON.stringify(delegation)).not.toContain('cheapest tier');
+    expect(delegation?.execution).toBeUndefined();
+  });
+
+  it('supplies nothing, and records nothing, when the binding declares nothing', async () => {
+    const commands = new StubCommandRunner();
+    const ports = await delegatingProject({ commands });
+    const { case: opened } = await walkToAcceptedCase(ports);
+
+    const result = await startDelegatedRun(ports, opened.caseId);
+
+    const invocation = commands.invocations.find((call) => call.options.stdin !== undefined);
+    expect(invocation?.options.supplied).toBeUndefined();
+    const delegation = result.steps.find((step) => step.executor === 'delegation');
+    expect(delegation?.delegationResult?.workerModel).toBeUndefined();
+  });
+
   it('runs the worker in a clone, observes the diff itself, and lets the Checks decide', async () => {
     const commands = new StubCommandRunner();
     const workspace = new StubWorkspace({

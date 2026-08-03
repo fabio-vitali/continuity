@@ -57,9 +57,13 @@ export const CONTINUITY_CREDENTIAL_VARIABLES: readonly string[] = [
  * the core from branching on a catalog id and the product from depending on
  * one vendor's CLI.
  */
+export const CONTINUITY_WORKER_MODEL = 'CONTINUITY_WORKER_MODEL';
+export const CONTINUITY_WORKER_EFFORT = 'CONTINUITY_WORKER_EFFORT';
+
+/** The two above, as the list every refusal reads. Derived, never retyped. */
 export const CONTINUITY_WORKER_VARIABLES: readonly string[] = [
-  'CONTINUITY_WORKER_MODEL',
-  'CONTINUITY_WORKER_EFFORT',
+  CONTINUITY_WORKER_MODEL,
+  CONTINUITY_WORKER_EFFORT,
 ];
 
 /**

@@ -25,6 +25,7 @@ import {
 } from '@continuity/contracts/runtime';
 
 import { utf8ByteLength } from '../bytes.js';
+import { CONTINUITY_WORKER_EFFORT, CONTINUITY_WORKER_MODEL } from '../credentials.js';
 import {
   assessCompletion,
   caseAttention,
@@ -245,6 +246,8 @@ interface StepScope {
   readonly briefs: ResolvedRunPlan['briefs'];
   readonly checkDefinitions: ResolvedRunPlan['checkDefinitions'];
   readonly resume: ResolvedRunPlan['resume'];
+  /** What each binding's reviewed worker declaration asked for (ADR-0058 D-C). */
+  readonly workerModels: ResolvedRunPlan['workerModels'];
   /** Where `--diff-out` asked for the observed diff, when it did. */
   readonly diffOut: string | undefined;
   readonly transition: <T>(body: (session: MutatingSession) => Promise<T>) => Promise<T>;
@@ -697,6 +700,7 @@ export async function startRunCommand(
       briefs,
       checkDefinitions,
       resume: resumePlan,
+      workerModels: plan.workerModels,
       diffOut: input.diffOut,
       transition,
       failClosed,
@@ -913,7 +917,7 @@ export async function runDelegationStep(
   compiled: CompiledDelegationStep,
 ): Promise<StepOutcome> {
   const { runId, caseId, caseRecord, originRunId, publish, briefs, diffOut } = scope;
-  const { transition, failClosed, carried } = scope;
+  const { transition, failClosed, carried, workerModels } = scope;
   const resumePlan = scope.resume;
   const stepSpan = frame.span;
   const stepStartedAt = frame.startedAt;
@@ -1034,13 +1038,38 @@ export async function runDelegationStep(
     const before = await ports.workspace.observeSource();
     workspace = workspace ?? (await ports.workspace.create());
 
+    // **What the reviewed binding asked for**, resolved with the plan and
+    // supplied here (ADR-0058 D-C). Absent for a binding that declares
+    // nothing, which is every binding any consumer had before this
+    // version: nothing is then supplied and the environment is exactly
+    // what it always was.
+    //
+    // Continuity composes **no argv** from it. The value goes into two
+    // named variables and the mapping to a command line is the consumer's
+    // own script, forever — which is what keeps the core from branching on
+    // a catalog id and the product from depending on one vendor's CLI. And
+    // nothing here is enforcement: the worker calls its own model on its
+    // own account, may ignore the variables entirely, and reports nothing
+    // back that anything reads.
+    const requested = workerModels.get(step.workerRef);
+    const supplied =
+      requested === undefined
+        ? undefined
+        : {
+            [CONTINUITY_WORKER_MODEL]: requested.wireModelId,
+            [CONTINUITY_WORKER_EFFORT]: requested.effort,
+          };
+
     // The Brief reaches the worker on stdin, bounded — never as an
     // interpolated argument, never as a file planted in the clone, never
     // through the environment. Whatever the worker prints back is
-    // recorded and read by nothing.
+    // recorded and read by nothing. **That rule is about the Brief and
+    // this increment does not relax it**: what the environment carries is
+    // a tier a human reviewed, not the instructions.
     const outcome = await ports.commands.run(spec, {
       cwd: workspace.path,
       stdin: brief.text,
+      ...(supplied === undefined ? {} : { supplied }),
     });
     const after = await ports.workspace.observeSource();
     const diff = await ports.workspace.diff(workspace, spec.maxOutputBytes);
@@ -1114,6 +1143,21 @@ export async function runDelegationStep(
         },
         unchanged: boundaryHeld,
       },
+      // What was **asked for**, recorded beside every other observation and
+      // unlike every other observation: nothing here was observed. The
+      // runner put these two values in the worker's environment; whether
+      // the worker read them, and what it ran on, is not in this record or
+      // in any other (wording rule 19). Absent when the binding declared
+      // nothing, and absence is the honest answer.
+      ...(requested === undefined
+        ? {}
+        : {
+            workerModel: {
+              catalogId: requested.catalogId,
+              effort: requested.effort,
+              wireModelId: requested.wireModelId,
+            },
+          }),
     };
 
     // What a scope Check will judge, taken from the result that was just

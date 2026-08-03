@@ -160,6 +160,24 @@ export interface CommandRunOptions {
    * never through the environment.
    */
   readonly stdin?: string;
+  /**
+   * Variables Continuity **supplies** to this invocation, on top of the ones
+   * the reviewed `env_allowlist` hands over from the ambient environment
+   * (ADR-0058 D-C).
+   *
+   * There is exactly one caller and exactly one thing to supply: a delegation
+   * step, giving a worker the model tier and effort its binding declared. A
+   * `command` step supplies nothing, because a binding that declares a model
+   * can never be a `command_ref`. Absent — which is every invocation before a
+   * declaration exists, and every one after it where none does — the child's
+   * environment is byte-identical to what it always was.
+   *
+   * **The names are the product's own and the allowlist may not carry them**,
+   * so a supplied value can never be an ambient one wearing a reviewed name.
+   * Nothing here reaches `argv`: Continuity composes no command line and learns
+   * no vendor's flag spelling.
+   */
+  readonly supplied?: Readonly<Record<string, string>>;
 }
 
 export interface CommandRunnerPort {

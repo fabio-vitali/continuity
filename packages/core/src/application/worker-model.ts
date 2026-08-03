@@ -1,4 +1,4 @@
-import type { CommandSpec, ModelCatalog } from '@continuity/contracts/runtime';
+import type { CommandSpec, ModelCatalog, ModelSelection } from '@continuity/contracts/runtime';
 
 import { UsageError } from '../errors.js';
 
@@ -31,7 +31,7 @@ import { UsageError } from '../errors.js';
 export interface RequestedWorkerModel {
   /** The tier a human reviewed and accepted. */
   readonly catalogId: string;
-  readonly effort: string;
+  readonly effort: ModelSelection['effort'];
   /** The concrete model id, resolved from the tier at the moment of the invocation. */
   readonly wireModelId: string;
 }

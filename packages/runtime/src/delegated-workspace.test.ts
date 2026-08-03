@@ -4,9 +4,11 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import type { CommandSpec } from '@continuity/contracts/runtime';
 import { UsageError } from '@continuity/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { ChildProcessCommandRunner } from './command-executor.js';
 import { GitCloneWorkspace } from './delegated-workspace.js';
 
 /**
@@ -280,5 +282,130 @@ describe('handing the observed diff to the operator', () => {
       (error: unknown) => (error as Error).message,
     );
     expect(message).not.toContain('a-path-the-operator-typed');
+  });
+});
+
+/**
+ * **The hermetic proof that a supplied declaration arrives** (ADR-0058 D-J).
+ *
+ * Everything here is real: a real git repository, a real clone the product
+ * made, a real detached child process, and the **runner's own diff** as the
+ * observer. That last part is the point. The worker writes what its environment
+ * holds into a file in its own clone, and what this test believes is not the
+ * worker's account of itself — it is what Continuity observed changing, taken
+ * with the same bounded read-only git commands every delegated Run uses.
+ *
+ * Beside it, the two negatives: nothing is supplied when nothing is declared,
+ * and the spawned `argv` is **identical** to the reviewed argv when something
+ * is. The second is what keeps model neutrality structural rather than
+ * asserted — Continuity composes no command line and learns no vendor's flag
+ * spelling, so the mapping from a supplied value to a flag stays the consumer's
+ * own script forever.
+ *
+ * What none of this proves, and no test can: that the worker ran on the model.
+ * Continuity is not the caller.
+ */
+describe('a reviewed worker declaration reaches the worker, and nothing else does', () => {
+  const REVIEWED_ARGV = ['node', 'report-environment.mjs', 'a-reviewed-argument'];
+
+  const spec = (): CommandSpec => ({
+    argv: [...REVIEWED_ARGV],
+    timeoutMs: 30_000,
+    maxOutputBytes: 1_048_576,
+    envAllowlist: ['PATH', 'HOME', 'LANG'],
+  });
+
+  /**
+   * A worker that writes its own environment into its clone — a deterministic
+   * stand-in, labelled as such, invoking no model and spending nothing. What is
+   * real about it is what matters: it is a separate process, and what it writes
+   * is observed by the product rather than reported by it.
+   */
+  const REPORTING_WORKER = `#!/usr/bin/env node
+// A DETERMINISTIC STAND-IN FOR A CODING AGENT — fixture behaviour, labelled as
+// such. It invokes no model and spends nothing. It writes what Continuity put
+// in its environment into a file in the workspace it was given, so that the
+// runner's own diff can observe that the value arrived.
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+writeFileSync(
+  join(process.cwd(), 'what-arrived.txt'),
+  [
+    \`model=\${process.env.CONTINUITY_WORKER_MODEL ?? '(nothing)'}\`,
+    \`effort=\${process.env.CONTINUITY_WORKER_EFFORT ?? '(nothing)'}\`,
+    // Everything after the script itself: what the reviewed argv asked for and
+    // nothing else, whatever Continuity supplied.
+    \`arguments=\${JSON.stringify(process.argv.slice(2))}\`,
+  ].join('\\n') + '\\n',
+  'utf8',
+);
+`;
+
+  beforeEach(async () => {
+    await writeFile(join(source, 'report-environment.mjs'), REPORTING_WORKER, 'utf8');
+    git(['add', '-A'], source);
+    git(['commit', '--quiet', '--no-gpg-sign', '-m', 'the project declares its worker'], source);
+  });
+
+  const runInAClone = async (supplied?: Readonly<Record<string, string>>) => {
+    const port = new GitCloneWorkspace({ root: source, candidatesDir: candidatesDir() });
+    const workspace = await port.create();
+    created.push(workspace.path);
+    const runner = new ChildProcessCommandRunner({ cwd: source });
+    const outcome = await runner.run(spec(), {
+      cwd: workspace.path,
+      stdin: 'the Brief, which still travels on stdin and nowhere else',
+      ...(supplied === undefined ? {} : { supplied }),
+    });
+    return { outcome, diff: await port.diff(workspace, 1_048_576) };
+  };
+
+  it('arrives, and the runner observes it in its own diff', async () => {
+    const { outcome, diff } = await runInAClone({
+      CONTINUITY_WORKER_MODEL: 'claude-sonnet-5',
+      CONTINUITY_WORKER_EFFORT: 'high',
+    });
+
+    expect(outcome.exitCode).toBe(0);
+    // Continuity's own observation, taken in the clone after the worker exited.
+    // The worker was never asked what it changed.
+    expect(diff.changedPaths).toContain('what-arrived.txt');
+    expect(diff.patch).toContain('model=claude-sonnet-5');
+    expect(diff.patch).toContain('effort=high');
+  });
+
+  it('supplies nothing when the binding declares nothing', async () => {
+    const { outcome, diff } = await runInAClone();
+
+    expect(outcome.exitCode).toBe(0);
+    // Absence is what the worker sees, and the record's absence means the same
+    // thing: this binding declared no model.
+    expect(diff.patch).toContain('model=(nothing)');
+    expect(diff.patch).toContain('effort=(nothing)');
+    expect(diff.patch).not.toContain('claude');
+  });
+
+  it('spawns the reviewed argv unchanged, whether or not it supplies anything', async () => {
+    // **The property that keeps model neutrality structural**, and it is asserted
+    // from inside the child rather than about the object handed to it: what the
+    // worker reports as its own arguments is observed by the runner's diff, and
+    // it is exactly what the reviewed binding declared. A supplied declaration
+    // changes the environment and never the command line, so Continuity never
+    // learns one vendor's flag spelling and the mapping stays the consumer's
+    // own script.
+    const supplied = await runInAClone({
+      CONTINUITY_WORKER_MODEL: 'claude-sonnet-5',
+      CONTINUITY_WORKER_EFFORT: 'high',
+    });
+    const declared = await runInAClone();
+
+    const expected = `arguments=${JSON.stringify(REVIEWED_ARGV.slice(2))}`;
+    expect(supplied.diff.patch).toContain(expected);
+    expect(declared.diff.patch).toContain(expected);
+    // Nothing about the tier reached the command line, under either spelling a
+    // vendor might use.
+    expect(supplied.diff.patch).not.toContain('--model');
+    expect(supplied.diff.patch).not.toContain('arguments=["a-reviewed-argument","');
   });
 });
