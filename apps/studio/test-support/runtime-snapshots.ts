@@ -24,6 +24,7 @@ import {
   createTestPorts,
   StubArtifacts,
   DELEGATION_PROCEDURE,
+  DroppedScriptScanner,
   GROUNDING_CHECK,
   PROPOSAL,
   RecordingLock,
@@ -771,4 +772,21 @@ export async function intendedPublishingProcedureSnapshot(): Promise<StudioSnaps
     reasonCode: 'outcome-agreed',
   });
   return withReadSession(ports, (session) => buildStudioSnapshot(session, SNAPSHOT_OPTIONS, ports));
+}
+
+/**
+ * **The project stopped declaring the script the acceptance bound** (ADR-0061
+ * D-6): the deterministic rescan refuses, and the refusal is the diff.
+ *
+ * Nobody types anything here. The rescan re-applies the selection the
+ * acceptance recorded — which is the whole reason the refusal is a fact about
+ * the project rather than a usage error — and the scanner double refuses the
+ * way the real one refuses.
+ */
+export async function driftedProfileSnapshot(): Promise<StudioSnapshot> {
+  const ports = await acceptedProject({});
+  const drifted: ApplicationPorts = { ...ports, scanner: new DroppedScriptScanner('test') };
+  return withReadSession(drifted, (session) =>
+    buildStudioSnapshot(session, SNAPSHOT_OPTIONS, drifted),
+  );
 }

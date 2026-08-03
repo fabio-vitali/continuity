@@ -183,9 +183,11 @@ export const STUDIO_WORDING_RULES: readonly StudioWordingRule[] = [
       'Run start this surface may not perform: a first Run whose Procedure the record does not ' +
       'name whole — no `intended_procedure` on the Case, or one that does not load here, or one ' +
       'no Decision has accepted at that version — and any Run whose plan would ' +
-      'publish, a continuation of a half-published one included. The page says why each is a ' +
+      'publish, a continuation of a half-published one included. **And a rescan that refused ' +
+      'keeps its printed line**, whose blank is the script to rebind to: that is a binding ' +
+      'selection, and this surface never originates one. The page says why each is a ' +
       'line and not a control, and **which** of those states it is in: naming a Procedure is a ' +
-      'choice this page never originates, and ' +
+      'choice this page never originates, naming a binding is another, and ' +
       'work that reaches a provider is begun at a terminal, because a browser session’s ' +
       'authentication story is exactly what the unfired publish-grant trigger demands. An ' +
       'incomplete line never becomes a control, whatever else is true of it. (Amended in ' +
@@ -198,7 +200,15 @@ export const STUDIO_WORDING_RULES: readonly StudioWordingRule[] = [
       'ADR-0057 D-C set was satisfied rather than excepted — the choice moved into a committed ' +
       'file a person authored and a person accepted, and the page still originates nothing — so ' +
       'the printed line survives exactly where the record still does not name the act whole, and ' +
-      'the sentence beside it says which of the three states that is.)',
+      'the sentence beside it says which of the three states that is. Amended a third time in ' +
+      'increment 38, and this one widens the rule’s **subject** rather than narrowing a bound: ' +
+      'every family named above is a Run or a grant, and a rescan that refused is neither. It ' +
+      'belongs here because it is the same property — an act this surface cannot perform is ' +
+      'printed — and because its line is the increment’s own proof of its own refusal: the blank ' +
+      'is exactly what a browser may not fill, and ADR-0061 refuses filling it permanently for ' +
+      'the values a person would type and on an unfired trigger for the ones a closed set would ' +
+      'offer. No twentieth rule was added for it: this rule’s subject was always the printed ' +
+      'line, and rule 18 already governs what a Profile review may say.)',
   },
   {
     id: 15,

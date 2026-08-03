@@ -494,6 +494,37 @@ export function ProjectView({
         </Panel>
       ) : null}
 
+      {/*
+        **The rescan that refused** (ADR-0061 D-7). The other outcome of the same
+        derivation as the panel above, and the one panel on this page that is
+        identical in both modes **by construction** — because it offers nothing.
+        There is no `served` branch here and there may never be one: the blank in
+        the line is a binding selection, and a control that filled it would be
+        the page choosing what a Run executes.
+      */}
+      {proposals.profile_drift ? (
+        <Panel as="article">
+          <div className="panel__head">
+            <h3>A rescan of this project refused, and the refusal is the diff</h3>
+            <span className="chips">
+              <Chip tone="warning">awaits a person</Chip>
+              <Register of="derived" />
+            </span>
+          </div>
+          <KeyValues>
+            <KeyValue label="What the deterministic scan said">
+              {proposals.profile_drift.refusal}
+            </KeyValue>
+          </KeyValues>
+          <Note>
+            The accepted Project Profile above still loads: its bytes still hash to the digest its
+            acceptance pinned. What has moved is this project’s own declaration, and re-reading it
+            is the whole of what a rescan does.
+          </Note>
+          <CommandLine next={proposals.profile_drift.next_command} />
+        </Panel>
+      ) : null}
+
       <Disclosure summary={`Deterministic facts the scan sourced (${project.facts.length})`}>
         <table>
           <caption>

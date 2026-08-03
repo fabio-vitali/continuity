@@ -19,6 +19,7 @@ import {
   carriedCommitsPublishSnapshot,
   confirmedPublishSnapshot,
   delegatedRunSnapshot,
+  driftedProfileSnapshot,
   failedVerificationSnapshot,
   intendedProcedureSnapshot,
   intendedPublishingProcedureSnapshot,
@@ -1046,3 +1047,80 @@ function renderedOrder(view: HTMLElement, titles: readonly string[]): string[] {
     .map((node) => node.textContent ?? '')
     .filter((text) => wanted.has(text));
 }
+
+/**
+ * **The panel that offers nothing** (ADR-0061 D-7).
+ *
+ * It is the first panel that is identical in both modes **by construction**,
+ * and the reason is the increment's own decision: the blank in its line is a
+ * binding selection, and this page never originates one. Every assertion below
+ * is written for both surfaces, and the two-mode test is what would catch a
+ * later session adding a `served` branch to it.
+ */
+describe('increment 38 — the rescan that refused, printed and never offered', () => {
+  it('shows the refusal verbatim, in both modes', async () => {
+    const snapshot = await driftedProfileSnapshot();
+    for (const surface of [FILE, SERVED]) {
+      const { text } = renderPage(snapshot, surface);
+      expect(text()).toContain('A rescan of this project refused, and the refusal is the diff');
+      expect(text()).toContain('declares no `scripts.test`');
+      expect(text()).toContain('Continuity selects among the scripts the project already declares');
+    }
+  });
+
+  it('has no control and no form anywhere on it, in either mode', async () => {
+    const snapshot = await driftedProfileSnapshot();
+    for (const surface of [FILE, SERVED]) {
+      const { view, text } = renderPage(snapshot, surface);
+      // Nothing else on this document proposes an act, so the whole page is the
+      // panel's own proof: no form, no button, in the mode that can send one.
+      expect(view.container.querySelectorAll('form')).toHaveLength(0);
+      expect(view.container.querySelectorAll('button')).toHaveLength(0);
+      expect(text()).toContain('continuity init --accept --reason <reason-code> --test-script');
+    }
+  });
+
+  it('labels the line a template, and says the blank is what this page may not fill', async () => {
+    const snapshot = await driftedProfileSnapshot();
+    const { view, text } = renderPage(snapshot, SERVED);
+
+    // Rule 14, and the shape `CommandLine` already gives an incomplete line.
+    expect(view.container.querySelectorAll('.command--incomplete')).toHaveLength(1);
+    expect(text()).toContain('A template, not a line to copy');
+    expect(text()).toContain('this page cannot fill it in either mode');
+    expect(text()).toContain('the record proposes no such act');
+  });
+
+  it('carries no rule-18 register sentence, because a refused scan has no diff to sort', async () => {
+    const snapshot = await driftedProfileSnapshot();
+    const { text } = renderPage(snapshot, FILE);
+    expect(text()).not.toContain('What moved in the record');
+    expect(text()).not.toContain('What moved in this project’s authority');
+  });
+
+  it('never says the accepted Profile stopped loading, and makes none of rule 11’s claims', async () => {
+    const snapshot = await driftedProfileSnapshot();
+    const { text } = renderPage(snapshot, SERVED);
+    expect(text()).toContain('still loads');
+    for (const overclaim of ['no longer loads', 'fails to load', 'invalid profile']) {
+      expect(text().toLowerCase()).not.toContain(overclaim);
+    }
+    expect(findForbiddenClaims(text())).toEqual([]);
+    expect(STUDIO_WORDING_RULES.length).toBe(19);
+  });
+
+  it('renders the same document in both modes, field for field', async () => {
+    const snapshot = await driftedProfileSnapshot();
+    const file = renderPage(snapshot, FILE).text();
+    const served = renderPage(snapshot, SERVED).text();
+    // The panel's own text is in both, and the difference between the two
+    // renderings is the surface's own prose rather than anything this panel does.
+    const panel = (text: string) =>
+      text.slice(
+        text.indexOf('A rescan of this project refused'),
+        text.indexOf('Deterministic facts'),
+      );
+    expect(panel(file)).toBe(panel(served));
+    expect(panel(file).length).toBeGreaterThan(0);
+  });
+});
