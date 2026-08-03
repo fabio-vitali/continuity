@@ -550,3 +550,33 @@ change.
     base branch the provider holds. It is increment 33's own shape, it publishes
     nothing, and it needed the owner's permission in this session because the
     harness refused the merge; he gave it. `main` is pushed by nobody.
+
+---
+
+## Dated note, 2026-08-03 — D-N's sentence about the 422 was over-stated
+
+Recorded by the increment-36 implementation session, appended rather than
+rewritten. **Nothing above is changed**, and D-N is right about everything it
+observed; this note is about one clause of inference it drew from it.
+
+D-N says of the 403 and the 422: _"Both are facts only the real path produces,
+and neither is something a preflight can close from outside — the honest
+preflight is the act."_
+
+It is **right about the 403 and over-stated for the 422**, and the family
+resemblance is what hid the difference. ADR-0056 D-L, where the sentence came
+from, was careful and exact: it is about the **credential**, and the gap it names
+— between _"the token authenticates"_ and _"the token may do this"_ — really is
+one no read from outside can close, because on a public repository the reads a
+preflight can make need no permission at all. D-N generalised that one member too
+far. The 422 was a different fact: **the base branch did not exist**, and the
+product had already read that it did not, recorded it as
+`observed.base_branch.sha: null` in the same publish step, and attempted the pull
+request anyway. An existence claim about a ref is exactly what a read from
+outside can settle.
+
+ADR-0059 takes the consequence: the same question is asked before anything is
+spent, and a Run whose pull request would have no base refuses at exit 2 having
+run no worker. **The 403 stays as unpreventable as D-L said it was** — the new
+read refuses on **absence** and asserts nothing whatever on **presence**, and
+there is no code path in which presence produces a claim.
