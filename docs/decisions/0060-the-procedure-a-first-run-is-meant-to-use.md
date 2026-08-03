@@ -326,3 +326,57 @@ needed.
 **Invariant 7 is not exercised and has never been demonstrated; no report may
 present it as exercised.** Nothing in the product observes a merge, and entry 19's
 trigger is unfired and not owner-fireable.
+
+## D-M. What the acts did (implementation session, 2026-08-03)
+
+**The paperwork, from a real browser against the served page**, each act
+deliberate and once, with the built artefact serving this repository: Signal
+`sig-a7f5fc8cbbd6` recorded from the committed envelope
+`.continuity/signals/increment-37.signal.json` (no Decision — capture is not
+judgment); Brief `project.increment-37@1.0.0` accepted (`dec-acd2e92f337c`);
+Case `case-4a35c53f4e86` opened from that Signal with **eleven** completion
+conditions (no Decision — opening is authorship) and accepted
+(`dec-2e73d3517156`, reason `outcome-agreed`).
+
+**The proposal panel showed the intended Procedure whole before the opening**,
+which is D-F working on the real record:
+`project.increment-is-complete@1.1.0`, loads here, committed in this project,
+accepted by `dec-5bd9abcb2830`, does not mutate, plan performs no provider
+write, four steps on the screen.
+
+**Two refusals along the way, both the product working.** The page refused the
+opening once — the proposal's digest had moved under it, because the file was
+edited after that page was generated — and said so instead of acting on what it
+had read. And the conditions the proposal was drafted from still named ADR-0059;
+they were rewritten to name what this increment decides before anybody was asked
+to accept them.
+
+### The real act — a Case's first Run, started from the page
+
+After the acceptance the page showed a **control**, not a template: _"Start the
+fresh attempt the record proposes"_, with the sentence _"A first Run, bound to
+`project.increment-is-complete@1.1.0` — the Procedure this Case's committed
+proposal named, read as an intention its author wrote down and a person accepted
+with the Case"_, and a button reading **"Start this Run"**.
+
+One click started `run-dc47393157e9`, attempt 1. The 303 landed when
+`run.started` was durable and the Run proceeded in the serving process. The
+serving terminal printed two lines: the start, and _"Run run-dc47393157e9 ended:
+execution succeeded, verification passed."_ **Eleven of eleven completion
+conditions passed with Proof**, twelve Check results, and the grounding Check
+read the five submitted citations verbatim in the declared report. The Case is
+complete on the record. A later page load — a navigation a person caused —
+showed 1154 recorded events, 43 Runs, and two things awaiting a person.
+
+**Every increment before this one reached this point with a template and a line
+to type.** ADR-0059 deviation 9 recorded the limit being met and refused to work
+around it; increment 35's `run-ca394b31f522` met the same one before that. What
+changed is not that the page gained a permission — it is that the record gained
+a fact, put there by a person in a reviewed file.
+
+### What the acts prove, and what they do not
+
+The control existed because three conditions held and the server re-derived all
+three freshly before starting anything. What is **not** proven, and no report
+may imply otherwise: that the page originates a Procedure choice. It does not,
+and there is no field through which one could arrive.
