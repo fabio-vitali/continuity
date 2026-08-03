@@ -101,6 +101,24 @@
           "submitted_at": "2026-08-02T13:45:51.606Z"
         }
       }
+    },
+    "case-10c08b895e51": {
+      "Name the assertions in the declared test report that stand behind this increment's closing claims.": {
+        "answer": {
+          "cited_assertions": [
+            "the committed self-hosting records validate against the published schemas",
+            "the increment ADR is present and at the status this increment expects",
+            "the operating contract phase and the increment ADR name the same increment",
+            "the boundary guards pass over the committed repository",
+            "the increment branch has no upstream and no tag at its head"
+          ]
+        },
+        "provenance": {
+          "submitted_by": "human:fabiovitali",
+          "reported_model_id": "claude-fable-5",
+          "submitted_at": "2026-08-03T08:52:53.379Z"
+        }
+      }
     }
   }
 }
