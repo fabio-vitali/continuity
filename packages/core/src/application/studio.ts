@@ -1775,24 +1775,42 @@ export async function readStudioRunStart(
       }
       const latestRunId = caseState.runIds.at(-1);
       const latest = latestRunId === undefined ? undefined : session.state.runs.get(latestRunId);
-      if (!latest) {
+      // **The first Run** (ADR-0060 D-E). With no Run under the Case, the ref
+      // the record proposes is the Case's own `intended_procedure` — what its
+      // committed proposal named, copied into the ledger at `case.opened` and
+      // re-read here from a ledger replayed at this moment. With no intention
+      // the record proposes only a template, and this refusal is the one it
+      // has always given, unchanged.
+      const intended = caseState.record.intendedProcedure;
+      if (!latest && !intended) {
         return refuse(
-          `No Run of Case ${request.caseId} has chosen a Procedure yet, so the record proposes ` +
-            'only a template: a first Run names its Procedure, and naming it is yours, at a ' +
-            'terminal.',
+          `No Run of Case ${request.caseId} has chosen a Procedure yet and its committed ` +
+            'proposal named none, so the record proposes only a template: a first Run names ' +
+            'its Procedure, and naming it is yours, at a terminal.',
         );
       }
-      const proposedRef = `${latest.record.procedureId}@${latest.record.procedureVersion}`;
+      const proposedRef = latest
+        ? `${latest.record.procedureId}@${latest.record.procedureVersion}`
+        : `${intended?.procedureId ?? ''}@${intended?.version ?? ''}`;
       if (proposedRef !== request.procedureRef) {
         return refuse(
-          `The latest Run of Case ${request.caseId} used ${proposedRef}, and this page proposed ` +
-            `${request.procedureRef}. Re-open the page and read the record as it is now.`,
+          latest
+            ? `The latest Run of Case ${request.caseId} used ${proposedRef}, and this page ` +
+                `proposed ${request.procedureRef}. Re-open the page and read the record as it ` +
+                'is now.'
+            : `The committed proposal Case ${request.caseId} was opened from named ` +
+                `${proposedRef} as the Procedure its first Run should use, and this page ` +
+                `proposed ${request.procedureRef}. Re-open the page and read the record as it ` +
+                'is now.',
         );
       }
-      const publishes = await publishesNow(
-        latest.record.procedureId,
-        latest.record.procedureVersion,
-      );
+      // The remaining two conditions, asked freshly of the ref the record
+      // proposed — whichever of the two sources proposed it. A project
+      // Procedure loads only while a Decision has accepted its exact bytes, so
+      // "it loads" is where acceptance is answered on this path.
+      const publishes = latest
+        ? await publishesNow(latest.record.procedureId, latest.record.procedureVersion)
+        : await publishesNow(intended?.procedureId ?? '', intended?.version ?? '');
       if (publishes === null) {
         return refuse(`${proposedRef} does not load here, so nothing can be bound to it.`);
       }

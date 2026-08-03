@@ -96,6 +96,7 @@ let out: string[];
 let errors: string[];
 let printed: string[];
 let caseId: string;
+let signalId: string;
 
 function deps(overrides: Partial<CliDependencies> = {}): Partial<CliDependencies> {
   return {
@@ -220,7 +221,7 @@ beforeEach(async () => {
 
   await cli(['init', '--accept', '--reason', 'reviewed-and-accepted', '--idempotency-key', 'k1']);
   await cli(['signal', 'submit', '-', '--format', 'json', '--idempotency-key', 'k2']);
-  const signalId = JSON.parse(out.join('')).signal.signal_id as string;
+  signalId = JSON.parse(out.join('')).signal.signal_id as string;
   await cli([
     'case',
     'open',
@@ -2496,6 +2497,158 @@ describe('run start: the seventh act, and what a page-started Run may not carry'
           },
     );
     expect(response.status).toBe(403);
+    expect(await ledger()).toBe(before);
+  });
+});
+
+/**
+ * The first Run, re-derived at the endpoint (ADR-0060 D-E).
+ *
+ * When the Case has **no** Run, the ref the record proposes is the Case's own
+ * `intended_procedure`, and the endpoint asks the three conditions freshly
+ * against a ledger replayed at that moment. `startRunCommand` is unchanged and
+ * the route's four-field allowlist already carries what a first Run needs —
+ * nothing new was added to do any of this.
+ */
+describe('run start: a Case’s first Run, when its own proposal named the Procedure', () => {
+  const RUN_START_ROUTE_PATH = '/run/start';
+
+  const freshBody = (target: string, ref: string) =>
+    `csrf_token=${CSRF}&case_id=${target}&procedure_ref=${encodeURIComponent(ref)}&resume_run_id=`;
+
+  /**
+   * A second Case, opened from a committed proposal that names the Procedure
+   * its first Run should use, and accepted. It is the shape a person authors:
+   * a reviewed file, not eight flags on a command line.
+   */
+  async function caseNaming(intended: { procedure_id: string; version: string } | null) {
+    const document = {
+      title: 'A Case whose proposal names its first Procedure',
+      intended_outcome: 'The declared outbox assertion passes with Proof.',
+      ...(intended === null ? {} : { intended_procedure: intended }),
+      completion_conditions: [
+        {
+          condition_id: 'declared-completion',
+          statement: `The declared test "${TEST_NAME}" passes.`,
+          checks: [
+            {
+              check_id: 'official.declared-test-passes',
+              version: '1.0.0',
+              params: { test_name: TEST_NAME },
+            },
+          ],
+        },
+      ],
+    };
+    await mkdir(join(root, '.continuity', 'cases'), { recursive: true });
+    const location = join('.continuity', 'cases', 'first-run.case.json');
+    await writeFile(join(root, location), `${JSON.stringify(document, null, 2)}\n`, 'utf8');
+    out = [];
+    errors = [];
+    const code = await runCli(
+      [
+        'case',
+        'open',
+        '--from',
+        location,
+        '--from-signal',
+        signalId,
+        '--format',
+        'json',
+        '--idempotency-key',
+        'kfirst',
+      ],
+      deps(),
+    );
+    if (code !== 0) throw new Error(`case open exited ${code}: ${errors.join('')}`);
+    const target = JSON.parse(out.join('')).case.case_id as string;
+    await cli([
+      'case',
+      'accept',
+      target,
+      '--reason',
+      'outcome-agreed',
+      '--idempotency-key',
+      'kfirstaccept',
+    ]);
+    return target;
+  }
+
+  it('starts it: the ref comes from the Case’s own proposal, and the 303 lands on run.started', async () => {
+    const target = await caseNaming({
+      procedure_id: 'official.verify-declared-test',
+      version: '1.0.0',
+    });
+    const before = await ledger();
+    const handler = handlerFor();
+
+    const response = await handler.handle(
+      acceptance({
+        url: RUN_START_ROUTE_PATH,
+        body: freshBody(target, 'official.verify-declared-test@1.0.0'),
+      }),
+    );
+
+    expect(response.status).toBe(303);
+    expect(response.headers['Location']).toBe('/');
+    expect(await ledger()).not.toBe(before);
+    expect(printed.some((line) => line.includes('Started Run'))).toBe(true);
+  });
+
+  it('refuses any other Procedure, naming the one the proposal named', async () => {
+    const target = await caseNaming({
+      procedure_id: 'official.verify-declared-test',
+      version: '1.0.0',
+    });
+    const before = await ledger();
+
+    const response = await handlerFor().handle(
+      acceptance({
+        url: RUN_START_ROUTE_PATH,
+        body: freshBody(target, 'official.name-verifying-tests@1.0.0'),
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.body).toContain('official.verify-declared-test@1.0.0');
+    expect(response.body).toContain('Re-open the page');
+    expect(await ledger()).toBe(before);
+  });
+
+  it('refuses when the named Procedure does not load here, and predicts nothing', async () => {
+    const target = await caseNaming({ procedure_id: 'project.not-here-yet', version: '9.9.9' });
+    const before = await ledger();
+
+    const response = await handlerFor().handle(
+      acceptance({
+        url: RUN_START_ROUTE_PATH,
+        body: freshBody(target, 'project.not-here-yet@9.9.9'),
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.body).toContain('does not load here');
+    // The hardest thing in this increment is the difference between what was
+    // observed and what would happen (ADR-0059 deviation 7's discipline).
+    for (const prediction of ['would fail', 'would be rejected', 'would refuse']) {
+      expect(response.body.toLowerCase()).not.toContain(prediction);
+    }
+    expect(await ledger()).toBe(before);
+  });
+
+  it('keeps refusing a Case whose proposal named none, in the words it already used', async () => {
+    const target = await caseNaming(null);
+    const before = await ledger();
+
+    const response = await handlerFor().handle(
+      acceptance({
+        url: RUN_START_ROUTE_PATH,
+        body: freshBody(target, 'official.verify-declared-test@1.0.0'),
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.body).toContain('naming it is yours, at a terminal');
     expect(await ledger()).toBe(before);
   });
 });
