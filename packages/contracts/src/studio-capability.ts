@@ -30,9 +30,14 @@
  * increment 34 it began "cannot start a Run"; Run start entered on its fired
  * trigger (ADR-0057 D-B, D-C), and what remains here is exactly the bound
  * that kept it out: nothing on this surface reaches outside this machine.
+ * Until increment 37 it said "cannot start a first Run of a Case, whose
+ * Procedure a person names at a terminal": a Case's committed proposal may now
+ * name that Procedure, so what the surface cannot do is **originate** the
+ * choice, which is what the clause always meant (ADR-0060 D-A).
  */
 export const SERVED_SURFACE_CANNOT =
-  'cannot start a first Run of a Case, whose Procedure a person names at a terminal; cannot ' +
+  'cannot start a first Run whose Procedure no committed Case proposal named — that choice is ' +
+  'authored in a reviewed file, never here; cannot ' +
   'start or continue any Run whose plan would publish; and cannot grant, spend, or authorise ' +
   'any effect outside this machine';
 
@@ -51,5 +56,6 @@ export const SERVED_SURFACE_CAN =
   'the Decision that accepts a Case, a Procedure, a Brief or a Profile you have read, the ' +
   'opening of a Case from a committed proposal, the recording of a committed Signal envelope ' +
   'the ledger has not captured, and the start of a Run the record itself proposes whole — a ' +
-  'fresh attempt of an accepted open Case, or a continuation — where its plan performs no ' +
+  'fresh attempt of an accepted open Case, a continuation, or a Case’s first Run where its own ' +
+  'committed proposal named the Procedure — where its plan performs no ' +
   'provider write';
