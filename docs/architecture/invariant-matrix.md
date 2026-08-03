@@ -129,12 +129,25 @@ topology rather than a list anybody maintains:
    Case; continuation refusals; Check declaration; **everything the compiler
    judges** — unbound command or worker refs, the publish step's three rules, and
    the whole dataflow (ADR-0045); Brief resolution and digest drift; the
-   `--diff-out` target; a missing acceptance Decision; and **`preflightPublish`**
-   — the spent grant. Exit **2**, nothing appended, the provider not contacted.
-   The reason it is first is recorded in the code, in the comment above
-   `assertRunAuthorityUnmoved` in `application/runs.ts` (ADR-0030 D-E): _a
-   refusal that waits for a lock is a refusal that made somebody wait for
-   nothing._
+   `--diff-out` target; a missing acceptance Decision; and the whole of
+   **`preflightPublish`** — the grant, the spent grant, the container, the base
+   branch and the credential, **the base branch the provider holds** (ADR-0059
+   D-D), the reservation, and this attempt's own candidate ref. Exit **2**,
+   **nothing appended.** The reason it is first is recorded in the code, in the
+   comment above `assertRunAuthorityUnmoved` in `application/runs.ts` (ADR-0030
+   D-E): _a refusal that waits for a lock is a refusal that made somebody wait
+   for nothing._
+
+   **Layer 1 does contact a provider, and four of its refusals do.** Until
+   2026-07-30 this list named only the pure spent-grant refusal and ended "the
+   provider not contacted", which was true when the whole publish preflight ran
+   inside the writer lock; `C3` moved it out (ADR-0030 D-E) and increment 36
+   added a read to it. The three read-only questions layer 1 asks a provider are
+   the base branch's existence, every prior candidate of this Case, and this
+   attempt's own ref — plus the local one the credential check answers. **What
+   layer 1 never does is append**, and that is the property this list is about;
+   a bounded read that changes nothing at the provider does not weaken it.
+
 2. **The run lock**, taken inside the first write session and after that
    session's sweep. A live Run refuses a second one at exit **3**, with nothing
    beyond the sweep it was owed.

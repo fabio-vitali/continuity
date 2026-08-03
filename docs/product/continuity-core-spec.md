@@ -285,6 +285,16 @@ that is not open); what the derivation closes is the one interleaving that escap
 run that published and was then interrupted. A human notices that. A timer does not, which
 is why the bound is the product's rather than the operator's.
 
+**A grant is not a destination, and from increment 36 the same preflight says so**
+(ADR-0059). Before anything is spent it also asks whether the provider holds a ref at the
+base branch this Run would open its candidate against, and refuses at exit 2 when it does
+not — no worker run, nothing appended, nothing written to the provider. It is a refusal
+and nothing more: **it grants nothing and removes nothing**, every Run still needs its
+Decision, and a publishing Run still needs two independent human acts of which neither is
+sufficient. And it is asymmetric on purpose — it refuses on **absence** and asserts nothing
+on **presence**, because a ref that is there is not a claim that the pull request will
+open, and no read from outside can make it one.
+
 So invariant 4 holds today — but it holds because the loaders recompute, not because the
 authorization record says what it authorized. That residue is real, and it is entry 3's
 trigger: a Decision carrying its digest set would make the binding structural instead of
@@ -982,7 +992,16 @@ they are Flow 1. In build order:
    names never travel to a provider under Continuity's name. And it made the second half
    **visible**: Continuity reads what the base branch held at the moment of publishing,
    counts what came along that no Check judged, and says so on every surface — while
-   refusing nothing and never predicting what a provider's page will list. "May not merge" is a fact
+   refusing nothing and never predicting what a provider's page will list. **One thing it
+   does refuse, since increment 36** (ADR-0059): a base branch the provider does not hold
+   at all. It is asked **before anything is spent**, so a Run whose pull request would have
+   no base refuses at exit 2 with no worker run and nothing written to the provider, and it
+   is asked again one line before the pull request, where an absent base means none is
+   attempted. **It refuses on absence and asserts nothing on presence** — a ref that is
+   there says only that a ref is there, and whether a credential may open a pull request
+   stays a gap no read from outside can close. Whether the base branch is _behind_ stays
+   refused, with no trigger: that fires on ordinary use, and this fires only on a road that
+   is closed. "May not merge" is a fact
    about the code — the publication port declares the two write operations and a boundary
    guard refuses a third being written. What stayed cut: outbox, reconciliation,
    capability grants, retries, a publication noun, and any configurability of the effect.

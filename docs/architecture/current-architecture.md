@@ -279,7 +279,9 @@ is how the publish arm observes what the provider already holds before it acts
 run git in the operator's own repository — `config --get remote.origin.url`,
 `symbolic-ref`, and one bounded ancestry question — and reach no provider at all.
 The enumeration is spelled out so the next reader can check it rather than count
-it.
+it. Since increment 36 the base-branch read is **asked at two moments** — once in
+the preflight, before anything is spent, and once one line before the pull
+request — which is one read asked twice rather than a fifth (ADR-0059 D-D).
 
 Credentials are read at the moment of use from `~/.config/continuity/`
 (`github-token` for reads, `github-publish-token` for writes) and never appear in

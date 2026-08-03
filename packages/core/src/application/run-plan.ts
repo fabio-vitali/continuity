@@ -84,10 +84,17 @@ export type StartRunInput = StartFreshRunInput | ResumeRunInput;
  *
  * A Run that cannot publish must fail **before** an agent spends minutes doing
  * work, so every knowable refusal happens here: the grant, the container it
- * names, the base branch, the credential, and whether the candidate ref already
- * exists on the remote. Each refuses by name, records nothing, and exits 2 —
- * "the command could not be carried out; no state changed", which is exactly
- * true.
+ * names, **that HEAD is on a branch and that branch is the base**, the
+ * credential, **that the provider holds a ref at that base branch** (ADR-0059
+ * D-D), any prior candidate of this Case the provider still holds, and whether
+ * this attempt's own candidate ref already exists on the remote. Each refuses by
+ * name, records nothing, and exits 2 — "the command could not be carried out; no
+ * state changed", which is exactly true.
+ *
+ * The base branch appears twice in that list and means two different things, so
+ * both are said: the first is **local** — a detached HEAD has no branch to open
+ * a candidate against — and the second is what the **provider** answers about the
+ * branch the first one resolved.
  */
 /**
  * How many interrupted publications the reservation asks the provider about
