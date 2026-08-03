@@ -151,11 +151,11 @@ export default function App({
         <p>
           A person who will not use a command line can record a committed ask as a Signal, accept
           every artefact, open and accept every Case, and start and continue the work from here —
-          any Run whose complete line the record proposes and whose plan performs no provider write.
-          They still cannot grant a publish, start or continue a Run that would publish, or select a
-          binding: every permission to reach outside this machine is begun at a terminal, and so is
-          a first Run, whose Procedure a person names. That is an honest limit rather than an
-          oversight.
+          including a Case’s first Run, when the Case’s own committed proposal named the Procedure,
+          that Procedure is accepted here, and its plan performs no provider write. They still
+          cannot grant a publish, start or continue a Run that would publish, name a Procedure no
+          committed proposal named, or select a binding: every permission to reach outside this
+          machine is begun at a terminal. That is an honest limit rather than an oversight.
         </p>
       </footer>
     </div>

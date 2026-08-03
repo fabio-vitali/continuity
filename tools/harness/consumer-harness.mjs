@@ -69,6 +69,33 @@ export const CASE = {
  * is about grounding, not about any one test: the Check compares every string
  * the step returned against the report the step was given.
  */
+/**
+ * A committed Case proposal that names the Procedure its first Run is meant to
+ * use (ADR-0060 D-B). It is the shape a person authors: a reviewed file, with
+ * the intention beside the intended outcome and in the same register.
+ *
+ * The named Procedure is product-shipped and performs no provider write, so
+ * this is the state where the record proposes the first Run **whole**.
+ */
+export const INTENDED_PROCEDURE_PROPOSAL = {
+  title: 'Verify the outbox dispatches once, starting from the Procedure the author named',
+  intended_outcome: 'The declared outbox assertion passes with Proof.',
+  intended_procedure: { procedure_id: 'official.verify-declared-test', version: '1.0.0' },
+  completion_conditions: [
+    {
+      condition_id: 'declared-completion',
+      statement: `The declared test "${TEST_NAME}" passes.`,
+      checks: [
+        {
+          check_id: 'official.declared-test-passes',
+          version: '1.0.0',
+          params: { test_name: TEST_NAME },
+        },
+      ],
+    },
+  ],
+};
+
 export const AGENT_CASE = {
   title: 'Name the declared tests that stand behind the outbox outcome',
   outcome:

@@ -425,3 +425,34 @@ increment 33 was **the owner's merge** — merging `origin/main` into the
 working branch would bring in only the merge commit and cure nothing.
 **Nothing in the product observes any of this**, and no report presents it as
 exercised.
+
+## Dated note, 2026-08-03 — D-E's honest limit omitted a clause D-C had just set
+
+Recorded by the increment-37 implementation session, appended rather than
+rewritten. **Nothing above is changed**, and D-E is right about everything it
+built; this note is about one sentence it wrote about the result.
+
+D-E's documentation-currency paragraph states the limit after increment 34 as:
+
+> a person who will not operate a CLI can record a committed ask, accept every
+> artefact, open and accept every Case, and start and continue the work — any Run
+> whose plan performs no provider write. They still cannot grant a publish, start
+> or continue a publishing Run, or select a binding.
+
+**The clause about a first Run is missing from both halves.** D-C, three sections
+above it in this same record, had just established that a first Run stays
+terminal and that the record proposes only a template for it — so "any Run whose
+plan performs no provider write" was wider than what increment 34 shipped, and
+the list of what a person still could not do omitted the one thing D-C had just
+made true. The spec's own §7 entry-12 row, written by the same session, carries
+the clause correctly, which is where the correct sentence lived while this one
+was in circulation.
+
+**Increment 37 lifted the limit rather than only correcting the sentence**
+(ADR-0060): a Case's committed proposal may name the Procedure its first Run is
+meant to use, and the page may then start that first Run. The current honest
+limit is stated in `continuity-core-spec.md` §7 entry 12, in
+`deferral-and-build-order-status.md` entry 12, in the served page's own footer,
+and in `continuity --help`; this note exists so that a reader arriving at D-E
+learns the paragraph was incomplete on the day it was written, and where the
+sentence that was not lives now.

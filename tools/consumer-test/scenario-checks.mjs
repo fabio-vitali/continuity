@@ -560,3 +560,91 @@ export function assertBaseBranchPreflightScenario(scenario, observation, check) 
     touched.join(', '),
   );
 }
+
+/**
+ * The Procedure a Case's committed proposal names for its first Run (ADR-0060):
+ * the ladder's own verdicts over what the packed artifact recorded and derived.
+ *
+ * Two things are judged, and they are different in kind. The **record** carries
+ * an intention a person wrote in a reviewed file, which `inspect case` prints
+ * at the version that gained it — that is the half worth having on a project
+ * that never opens a page at all (D-K). The **derivation** proposes the first
+ * Run whole once the Case is accepted, and stops consulting the intention the
+ * moment a Run of the Case has bound a Procedure (D-C).
+ */
+export function assertIntendedProcedureScenario(scenario, observation, check) {
+  const expected = scenario.expected;
+  const inspected = observation.steps.inspected.json;
+
+  check(
+    'inspect case prints the Procedure the proposal named, at the version that gained it',
+    inspected.schema_version === expected.inspectionVersion &&
+      inspected.intended_procedure?.procedure_id === expected.intendedProcedure.procedure_id &&
+      inspected.intended_procedure?.version === expected.intendedProcedure.version,
+    JSON.stringify(inspected.intended_procedure ?? null),
+  );
+
+  // Before the acceptance the record proposes the **acceptance**, not a Run:
+  // naming a Procedure changes nothing about the human floor.
+  const before = observation.steps.beforeAcceptance.json.cases[0];
+  check(
+    'before the acceptance the record still proposes the acceptance and no Run',
+    before.next_command?.act === 'case-acceptance',
+    String(before.next_command?.act),
+  );
+  check(
+    'and the Procedure it names is already shown whole, with its own steps',
+    before.intended_procedure?.resolves === true &&
+      before.intended_procedure?.publishes === false &&
+      before.intended_procedure?.steps.length > 0,
+    JSON.stringify(before.intended_procedure ?? null),
+  );
+
+  const after = observation.steps.afterAcceptance.json.cases[0];
+  check(
+    'after the acceptance the record proposes the first Run, complete, as an act',
+    after.next_command?.complete === true && after.next_command?.act === expected.act,
+    `${after.next_command?.act} / complete ${after.next_command?.complete}`,
+  );
+  check(
+    'the line it proposes is bound to exactly the Procedure the proposal named',
+    after.next_command?.command.endsWith(`--procedure ${expected.procedureRef}`) &&
+      after.next_command?.run_start?.procedure_ref === expected.procedureRef,
+    after.next_command?.command,
+  );
+  check(
+    'and its sentence says where the intention came from and what authorises the work',
+    expected.noteNeedles.every((needle) => after.next_command?.note.includes(needle)),
+    after.next_command?.note,
+  );
+  check(
+    'the intention is never rendered as a pin or as a permission',
+    expected.forbiddenNeedles.every(
+      (needle) => !JSON.stringify(after.intended_procedure).includes(needle),
+    ),
+    JSON.stringify(after.intended_procedure),
+  );
+
+  // The rule in one sentence: the authored intention proposes the first attempt
+  // only until the record has a fact of its own.
+  const ran = observation.steps.afterRun.json.cases[0];
+  check(
+    'once a Run has bound a Procedure, the record stops consulting the intention',
+    ran.lifecycle === 'completed' && ran.next_command === null,
+    `${ran.lifecycle} / ${JSON.stringify(ran.next_command)}`,
+  );
+  check(
+    'and the intention stays on the record beside it, unrepaired',
+    ran.intended_procedure?.id === expected.intendedProcedure.procedure_id &&
+      ran.intended_procedure?.version === expected.intendedProcedure.version,
+    JSON.stringify(ran.intended_procedure ?? null),
+  );
+
+  const touched = observation.steps.touched;
+  check(
+    'nothing outside .continuity/ was touched, and no page file was written',
+    touched.every((path) => path.startsWith('.continuity')) &&
+      !touched.some((path) => path.endsWith('studio.html')),
+    touched.join(', '),
+  );
+}

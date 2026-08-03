@@ -74,6 +74,7 @@ export const SCENARIO_STEP_KINDS = [
   'accept-case',
   'start-run',
   'inspect',
+  'studio-snapshot',
   'list',
   'porcelain',
   'read-profile',
@@ -213,6 +214,13 @@ async function executeStep(step, observation) {
       const id = step.target === 'run' ? referenced.run.run_id : referenced.case.case_id;
       return invoke(observation, ['inspect', step.target, id]);
     }
+
+    // The page's own document, printed rather than written: `--format json` is
+    // the same snapshot the served page and the file page carry, and it is what
+    // lets a packed-consumer scenario judge a **derivation** rather than only a
+    // record (ADR-0060 D-D). It writes nothing at all.
+    case 'studio-snapshot':
+      return invoke(observation, ['studio', '--format', 'json']);
 
     case 'list':
       return invoke(observation, ['list', step.what, '--format', step.format]);

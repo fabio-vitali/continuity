@@ -325,22 +325,31 @@ continued is answered by `resume-plan.ts` — the module the _command_ refuses
 from — so a printed line and a refusal cannot disagree (ADR-0050). The two
 inspection documents the snapshot composes from are typed the same way:
 `inspectSignal` and `inspectCase` return types generated from their own
-canonical schemas — `signal-inspection` and `case-inspection`, each born
-versioned at `0.1.0` — and the forty-four defaulting accessor reads over those
-two documents are zero (ADR-0055 D-B). The snapshot also derives **what the
-record proposes** from the project's own tree: a committed Procedure or Brief
-the ledger has not accepted, a pending Profile proposal the deterministic
-rescan derives, a committed Case proposal the ledger has not opened, and a
-committed Signal envelope under `.continuity/signals/` whose fingerprint the
-ledger has not captured, each carried whole so the target is on the screen
-when the choice is made.
+canonical schemas — `signal-inspection`, born versioned at `0.1.0`, and
+`case-inspection`, born there and now at `0.2.0` since a Case may name the
+Procedure its first Run is meant to use — and the forty-four defaulting accessor
+reads over those two documents are zero (ADR-0055 D-B). The snapshot also
+derives **what the record proposes** from the project's own tree: a committed
+Procedure or Brief the ledger has not accepted, a pending Profile proposal the
+deterministic rescan derives, a committed Case proposal the ledger has not
+opened, and a committed Signal envelope under `.continuity/signals/` whose
+fingerprint the ledger has not captured, each carried whole so the target is on
+the screen when the choice is made — and, since 2026-08-03, a Case's **intended
+Procedure** carried whole for the same reason: its id, version, resolution,
+acceptance, `mutating` and its own steps (ADR-0060 D-F).
 
 Served Studio performs **seven acts** (ADR-0055 D-C, D-D; ADR-0056 D-B;
 ADR-0057 D-C): the Decision that accepts a Case, a Procedure, a Brief, or a
 Profile, the opening of a Case from a committed proposal, the recording of a
 committed Signal envelope, and the start of a Run whose complete line the
 record proposes and whose plan performs no provider write — each through the
-same application command the CLI calls, each deliberately narrower. No
+same application command the CLI calls, each deliberately narrower. Since
+2026-08-03 the Run a page may start includes a Case's **first** Run, when the
+Case's own committed proposal named the Procedure in `intended_procedure`, that
+Procedure resolves and is accepted here, and its plan performs no provider
+write: the bound ADR-0057 D-C set is **satisfied rather than excepted** — the
+choice was originated in a reviewed file rather than in the browser, and the
+page still offers no choice at all (ADR-0060 D-A). No
 endpoint has a parameter that could carry a publish grant, an actor, or
 domain content; the artefact's bytes come from the project's own tree behind
 ports, never from a request; the Profile is accepted **as proposed**, with

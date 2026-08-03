@@ -21,6 +21,7 @@ import {
   DELEGATION_BRIEF_PATH,
   DELEGATION_TAP_SCRIPT,
   DELEGATION_WORKER_SCRIPT,
+  INTENDED_PROCEDURE_PROPOSAL,
   MULTI_CASE_PROCEDURE,
   MULTI_CASE_PROPOSAL,
   PUBLISH_CONTAINER,
@@ -374,6 +375,43 @@ export const ENGINE_SCENARIOS = [
       ],
       // What it must never say: a prediction about somebody else's server.
       forbiddenNeedles: ['would fail', 'would be rejected', 'would refuse'],
+    },
+  },
+  {
+    id: 'z',
+    consumerTitle: 'the Procedure a Case’s committed proposal names for its first Run',
+    demoId: null,
+    demoHeadline: null,
+    setup: { fixture: 'tiny-orders', overlay: null, commitMessage: null },
+    drive: [
+      { kind: 'init', as: 'proposal', format: 'json' },
+      { kind: 'accept-profile', as: 'accepted', reason: 'reviewed-and-accepted' },
+      { kind: 'submit-signal', as: 'submitted', envelope: SIGNAL_ENVELOPE },
+      {
+        kind: 'write-case-proposal',
+        as: 'written',
+        proposal: INTENDED_PROCEDURE_PROPOSAL,
+        filename: 'first-run.case.json',
+      },
+      { kind: 'open-case', as: 'opened', signal: 'submitted', from: 'written' },
+      { kind: 'inspect', as: 'inspected', target: 'case', ref: 'opened' },
+      { kind: 'studio-snapshot', as: 'beforeAcceptance' },
+      { kind: 'accept-case', as: 'acceptedCase', case: 'opened', reason: 'outcome-agreed' },
+      { kind: 'studio-snapshot', as: 'afterAcceptance' },
+      { kind: 'start-run', as: 'started', case: 'opened', procedure: CASE.procedure },
+      { kind: 'studio-snapshot', as: 'afterRun' },
+      { kind: 'porcelain', as: 'touched', expand: true },
+    ],
+    narration: { difference: null, tellTheSetup: false, tellTheCase: false },
+    expected: {
+      intendedProcedure: INTENDED_PROCEDURE_PROPOSAL.intended_procedure,
+      inspectionVersion: '0.2.0',
+      procedureRef: CASE.procedure,
+      act: 'run-start',
+      // What the offered line's own sentence owes its reader.
+      noteNeedles: ['committed proposal', 'Decision already recorded for this Case'],
+      // The intention is never a permission, and never a pin.
+      forbiddenNeedles: ['digest the intention pinned', 'grants a publish'],
     },
   },
 ];

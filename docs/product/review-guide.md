@@ -86,10 +86,10 @@ page, the redirect lands when `run.started` is durable, and every later page
 load is a fresh snapshot — there are no live updates, and the person refreshes.
 
 **What it may never do, on any surface, in any mode:** grant a permission to
-publish, start or continue any Run whose plan would publish, name the Procedure
-of a first Run, select a binding, or reach a provider. Where the record shows
-one of those awaiting a person, the page prints the CLI line and says **why**
-it is a line rather than a control.
+publish, start or continue any Run whose plan would publish, name a Procedure
+no committed proposal named, select a binding, or reach a provider. Where the
+record shows one of those awaiting a person, the page prints the CLI line and
+says **why** it is a line rather than a control.
 
 **Continuing an interrupted Run is worth being precise about** (increments 26
 and 34). Since ADR-0034 a Run whose process died can be continued, and the page
@@ -108,13 +108,24 @@ and says **why**. Never a disabled control, and never silence.
 That is the honest limit of this surface, and it is worth stating before
 reviewing it: **somebody who will not use a command line can record a committed
 ask, accept every artefact, open and accept every Case, and start and continue
-the work — any Run whose complete line the record proposes and whose plan
-performs no provider write. They still cannot grant a publish, start or
-continue a publishing Run, or select a binding.** A page-started Run may still
+the work — including a Case's first Run, when the Case's own committed proposal
+named the Procedure, that Procedure is accepted here, and its plan performs no
+provider write. They still cannot grant a publish, start or continue a
+publishing Run, name a Procedure no committed proposal named, or select a
+binding.** A page-started Run may still
 run commands, invoke a model, or pay a worker — a reviewed Procedure and a
 recorded acceptance authorized exactly that work before the click; what it can
 never do is publish. Every permission to reach outside this machine is begun at
-a terminal, and so is a first Run, whose Procedure a person names.
+a terminal.
+
+**Where a first Run's Procedure comes from, and where it does not.** It is
+named in the Case's own committed proposal — a reviewed file, beside the
+intended outcome and the completion conditions — and the page shows that
+Procedure whole, with its own steps, inside the same disclosure the acceptance
+form opens. Nothing on the page chooses it, and nothing infers it: a Case that
+names none keeps its printed template, and the sentence beside the line says
+which of the three refusing states it is in. Accepting a Case that names a
+Procedure which publishes **grants no publish**, and the panel says so.
 
 **And one thing the served mode does not claim.** The machinery that lets your
 browser reach it — a one-time key, a session cookie the browser will not send

@@ -132,10 +132,20 @@ const HELP = `continuity ${CONTINUITY_VERSION} — observe mode
                                                    open a Case from a reviewed proposal file
                                                    (case-proposal.schema.json): a title, an outcome,
                                                    and one or more completion conditions, each naming
-                                                   the Checks that decide it
+                                                   the Checks that decide it. It may also carry
+                                                   "intended_procedure": { "procedure_id": …,
+                                                   "version": … } — the Procedure its author means
+                                                   the Case's FIRST Run to use. It is an intention,
+                                                   not a binding and not a pin: nothing is resolved
+                                                   when the Case is opened, every Run still binds
+                                                   its own Procedure, and once one has, that Run is
+                                                   what names the Procedure a next attempt uses
   continuity case open --from-signal <id> --title <t> --outcome <o>
                        --condition <text> --check <id@version> [--param key=value]
-                                                   the single-condition flag form
+                                                   the single-condition flag form. It has no flag
+                                                   for an intended Procedure, deliberately: that
+                                                   intention is authored in a reviewed, committed
+                                                   file or not at all
   continuity case accept <case-id> --reason <code> record the human-floor Decision that authorises work
        [--may-publish]                             also grant this Case's Runs the effect, in words: a
                                                    Run may publish a candidate branch to this
@@ -247,10 +257,12 @@ const HELP = `continuity ${CONTINUITY_VERSION} — observe mode
                                                    --actor you started this command with, and
                                                    never with a publish grant. It can also start
                                                    a Run the record proposes whole — a fresh
-                                                   attempt, or a continuation — and never one
-                                                   whose plan would publish; where it may not,
-                                                   the page prints the line and says why it is a
-                                                   line rather than a control.
+                                                   attempt, a continuation, or a Case's FIRST
+                                                   Run where that Case's own committed proposal
+                                                   named the Procedure in intended_procedure —
+                                                   and never one whose plan would publish; where
+                                                   it may not, the page prints the line and says
+                                                   why it is a line rather than a control.
                                                    The link carries a one-time key, the session
                                                    lives in memory and dies with this process, and
                                                    nothing here is a boundary against anything

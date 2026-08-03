@@ -139,6 +139,7 @@ import { engineScenario } from '../harness/scenarios.mjs';
 // module the demo can reach (ADR-0040 D-C).
 import {
   assertBaseBranchPreflightScenario,
+  assertIntendedProcedureScenario,
   assertMultiConditionScenario,
   assertResidentPollScenario,
   assertVerdictIndependence,
@@ -229,6 +230,16 @@ async function runBaseBranchPreflightViaEngine(tarball) {
   console.log(`\n── Scenario ${declared.id}: ${declared.consumerTitle}`);
   const observation = await driveScenario(declared, { tarball, mode: 'assert', keepFixture: KEEP });
   assertBaseBranchPreflightScenario(declared, observation, check);
+  if (KEEP) console.log(`  CONTINUITY_KEEP_FIXTURE=1 — preserved at ${observation.consumer}`);
+  else observation.dispose();
+}
+
+/** The engine driver for the Procedure a Case names for its first Run (ADR-0060). */
+async function runIntendedProcedureViaEngine(tarball) {
+  const declared = engineScenario('z');
+  console.log(`\n── Scenario ${declared.id}: ${declared.consumerTitle}`);
+  const observation = await driveScenario(declared, { tarball, mode: 'assert', keepFixture: KEEP });
+  assertIntendedProcedureScenario(declared, observation, check);
   if (KEEP) console.log(`  CONTINUITY_KEEP_FIXTURE=1 — preserved at ${observation.consumer}`);
   else observation.dispose();
 }
@@ -6905,6 +6916,7 @@ async function main() {
     await runLineThatFindsNothingScenario(tarball);
     await runSpentGrantScenario(tarball);
     await runBaseBranchPreflightViaEngine(tarball);
+    await runIntendedProcedureViaEngine(tarball);
   } finally {
     rmSync(packDir, { recursive: true, force: true });
   }
