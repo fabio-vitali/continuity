@@ -502,6 +502,107 @@ describe('case open --from: a reviewed multi-condition proposal', () => {
       }),
     ).rejects.toThrow(/Unknown Check/);
   });
+
+  /**
+   * The Procedure a Case's author means its first Run to use (ADR-0060 D-B).
+   *
+   * The command **copies it and does nothing else with it**: no resolution, no
+   * acceptance check, no digest. Opening is authorship, and a Procedure may be
+   * accepted after a Case is opened, so the derivation is the gate and the
+   * command is not (D-H).
+   */
+  it('copies an intended Procedure verbatim into case.opened, and nothing else with it', async () => {
+    const { ports, signalId } = await acceptedProjectWithSignal();
+    const opened = await openCaseFromProposal(ports, TEST_ENVELOPE, {
+      fromSignalId: signalId,
+      document: {
+        ...twoConditionProposal(),
+        intended_procedure: { procedure_id: 'project.increment-is-complete', version: '1.2.0' },
+      },
+      location: 'increment.case.json',
+    });
+
+    expect(opened.case.intendedProcedure).toEqual({
+      procedureId: 'project.increment-is-complete',
+      version: '1.2.0',
+    });
+
+    const events = await ports.ledger.read();
+    const openedEvent = events.find((event) => event.type === 'case.opened');
+    if (openedEvent?.type !== 'case.opened') throw new Error('expected case.opened');
+    // `case.opened` has two shapes in the union, and only one of them is
+    // writable: the frozen first-epoch shape carries a fused `stage` and
+    // nothing writes it any more. Narrowing on that is what lets the
+    // assertion below be about the shape this product actually records.
+    const openedCase = openedEvent.data.case;
+    if ('stage' in openedCase) throw new Error('the frozen first-epoch shape is never written');
+    expect(openedCase.intendedProcedure).toEqual({
+      procedureId: 'project.increment-is-complete',
+      version: '1.2.0',
+    });
+
+    // The projection carries the Case record whole, so it holds it too — and
+    // `inspect case --format json` prints it at the version that gained it.
+    const inspected = await withReadSession(ports, (session) =>
+      inspectCase(session, opened.case.caseId),
+    );
+    expect(inspected.schemaVersion).toBe('0.2.0');
+    expect(inspected.intendedProcedure).toEqual({
+      procedureId: 'project.increment-is-complete',
+      version: '1.2.0',
+    });
+    expect(validateRecord('case-inspection.schema.json', toRecord(inspected)).valid).toBe(true);
+  });
+
+  it('opens a Case whose intended Procedure does not resolve here, and refuses nothing', async () => {
+    const { ports, signalId } = await acceptedProjectWithSignal();
+    const opened = await openCaseFromProposal(ports, TEST_ENVELOPE, {
+      fromSignalId: signalId,
+      document: {
+        ...twoConditionProposal(),
+        intended_procedure: { procedure_id: 'project.not-here-yet', version: '9.9.9' },
+      },
+      location: 'increment.case.json',
+    });
+
+    expect(opened.alreadyOpen).toBe(false);
+    expect(opened.case.intendedProcedure).toEqual({
+      procedureId: 'project.not-here-yet',
+      version: '9.9.9',
+    });
+  });
+
+  it('leaves the field absent when the proposal names none', async () => {
+    const { ports, signalId } = await acceptedProjectWithSignal();
+    const opened = await openCaseFromProposal(ports, TEST_ENVELOPE, {
+      fromSignalId: signalId,
+      document: twoConditionProposal(),
+      location: 'increment.case.json',
+    });
+
+    expect(opened.case.intendedProcedure).toBeUndefined();
+    expect('intendedProcedure' in opened.case).toBe(false);
+  });
+
+  /**
+   * The flag form does **not** gain it (ADR-0060 cut 3). The intention is
+   * authored in a reviewed, committed file or not at all: eight flags on a
+   * command line is exactly what the proposal form exists to replace.
+   */
+  it('is not reachable from the single-condition flag form', async () => {
+    const { ports, signalId } = await acceptedProjectWithSignal();
+    const opened = await openCaseCommand(ports, TEST_ENVELOPE, {
+      fromSignalId: signalId,
+      title: 'One condition, typed at a terminal',
+      intendedOutcome: 'The declared test passes.',
+      conditionStatement: 'The declared test passes.',
+      checkId: CHECK_ID,
+      checkVersion: '1.0.0',
+      params: { test_name: 'the alpha test' },
+    });
+
+    expect(opened.case.intendedProcedure).toBeUndefined();
+  });
 });
 
 describe('the first `agent` step', () => {

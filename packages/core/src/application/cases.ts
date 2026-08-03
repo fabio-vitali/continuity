@@ -80,6 +80,17 @@ async function resolveAndOpenCase(
     readonly title: string;
     readonly intendedOutcome: string;
     readonly conditions: readonly AuthoredCondition[];
+    /**
+     * The Procedure the author means this Case's first Run to use (ADR-0060
+     * D-B), copied verbatim from the proposal document and **not resolved**.
+     *
+     * Nothing here loads it, checks that a Decision accepted it, or pins its
+     * digest: opening is authorship, and a Procedure may be accepted after a
+     * Case is opened, so the derivation is the gate rather than the command
+     * (D-H). Only the reviewed proposal form supplies it — the single-condition
+     * flag form does not, deliberately (cut 3).
+     */
+    readonly intendedProcedure?: Case['intendedProcedure'];
     readonly onlyWhileUnopened?: boolean;
   },
 ): Promise<OpenCaseResult> {
@@ -168,6 +179,9 @@ async function resolveAndOpenCase(
       })),
       createdAt: session.context.at,
       createdBy: envelope.actor,
+      ...(input.intendedProcedure === undefined
+        ? {}
+        : { intendedProcedure: input.intendedProcedure }),
     };
 
     await session.apply(openCase(session.state, session.context, { case: record }));
@@ -244,6 +258,12 @@ export async function openCaseFromProposal(
         params: check.params as Readonly<Record<string, unknown>>,
       })),
     })),
+    // Copied, never resolved (ADR-0060 D-B): the schema decided its shape, and
+    // whether it names something this project can run is the derivation's
+    // question at the moment a person is asked, not this command's.
+    ...(domain.intendedProcedure === undefined
+      ? {}
+      : { intendedProcedure: domain.intendedProcedure }),
     ...(input.onlyWhileUnopened === undefined
       ? {}
       : { onlyWhileUnopened: input.onlyWhileUnopened }),

@@ -313,6 +313,13 @@ export async function inspectCase(session: ReadSession, caseId: string): Promise
     ...(record.acceptanceDecisionId === undefined
       ? {}
       : { acceptanceDecisionId: record.acceptanceDecisionId }),
+    // The author's intention, as the ledger recorded it (ADR-0060 D-B). Absent
+    // means the Case names none, which is every Case opened before increment 37
+    // and every Case opened from the flag form. Nothing here resolves it: this
+    // document reports what was recorded.
+    ...(record.intendedProcedure === undefined
+      ? {}
+      : { intendedProcedure: record.intendedProcedure }),
     runIds: [...entry.runIds],
     decisionIds: [...entry.decisionIds],
     completion: entry.completion
