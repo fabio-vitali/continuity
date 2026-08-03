@@ -218,7 +218,14 @@ recorded reason but may not silently drop:
    **Landed, increment 25** (ADR-0033). The record now has a second writer, and
    the design is mostly what that writer may not do: no Run started from a
    browser, no permission to publish granted from one, no artefact accepted from
-   one, and no live updates of any kind. Each of those keeps its own trigger.
+   one, and no live updates of any kind. The first three each keep their own
+   trigger — two have since fired and landed. (Until 2026-08-04 this sentence
+   said "each of those", **live updates included**, and that fourth was never
+   true: ADR-0031 D-A cut live updates **with a reason** and no trigger, and they
+   are not among ADR-0033's four carried-forward cut acts. ADR-0062 D-3 rules it
+   and corrects five statements in three maintained files, of which this was one
+   — found by the session it briefed rather than by the brief, which is the point
+   §"Standing decisions" 5.1 makes about what a check cannot read.)
 
 7. **Durable Run resumption**: invariant 5 says a Run is "one durable,
    **resumable** attempt", and resume is not implemented. **Required, and

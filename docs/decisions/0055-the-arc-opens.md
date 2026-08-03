@@ -146,6 +146,28 @@ as the CLI calls it.
 - **Entry 11's machinery half** — versioned OpenAPI, principal records, MCP
   surfaces — trigger unchanged.
 
+> **Dated note, 2026-08-04 (ADR-0062 D-3). The heading over this list is wrong
+> about one of its five bullets, and nothing above is reworded.** The
+> live-updates bullet gives a **reason** and names no trigger — which is
+> accurate in the bullet and false in the heading, because "each trigger
+> unmoved" asserts that each has one. Live updates were cut in ADR-0031 D-A
+> under a heading reading _"Cut, each with its **reason** recorded"_, and they
+> are not among ADR-0033's four carried-forward cut acts.
+>
+> **The same shape is repeated in two later records**, and neither is rewritten
+> either: **ADR-0056 D-G**, whose heading is _"Deliberately not admitted, each
+> trigger unmoved"_ over a list that includes live updates, and **ADR-0060 cut
+> 6**, _"No binding selection, no publish grant from the page, no live
+> updates — each keeps its own trigger, unchanged"_ — a sentence wrong twice,
+> since ADR-0061 D-5 had already ruled that binding selection has no trigger
+> either.
+>
+> **What is true now** lives in ADR-0062 D-2: live updates are refused in three
+> parts, and exactly one of the three carries a trigger — an automatic
+> whole-page refresh, cut with words written there for the first time and **not
+> fired**. Nothing entered or left the deferral ledger, and no existing
+> trigger's wording moved.
+
 ## D-D. The structural rule: the record proposes, the page echoes, the server re-derives
 
 ADR-0033 D-E's bound — the browser can only send an act the record itself

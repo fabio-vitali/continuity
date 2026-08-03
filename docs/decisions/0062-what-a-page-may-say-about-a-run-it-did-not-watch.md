@@ -194,30 +194,33 @@ before it — and this time the false claim is not only in the brief.
   publish from one, accepting an artefact from one, recording a Signal from one —
   **and live updates is not among them.**
 
-**The five maintained sites that said otherwise, each corrected in this
-increment:**
+**Five statements in three maintained files said otherwise, and each is
+corrected in place:**
 
-| Site                                                     | What it said                                                                       |
-| -------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `docs/product/continuity-core-spec.md` §7 entry 11 row   | _"live updates each keep their own trigger, unmoved"_ — **twice**                  |
-| `packages/contracts/src/runtime/studio-snapshot.ts`      | _"the publish grant, binding selection, and live updates … keeps its own trigger"_ |
-| `docs/engineering/development-loop.md` §3, build order 6 | _"and no live updates of any kind. Each of those keeps its own trigger."_          |
-| `docs/decisions/0055-the-arc-opens.md`                   | listed under _"each trigger unmoved"_                                              |
-| `docs/decisions/0056-the-loop-lands.md` D-G              | the same list, same heading                                                        |
+| Site                                                     | What it said                                                                                                         |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `docs/product/continuity-core-spec.md` §6 narrative      | _"What stayed cut, each with its own trigger: … live updates of any kind"_                                           |
+| `docs/product/continuity-core-spec.md` §7 entry 11 row   | _"live updates each keep their own trigger, unmoved"_ — **twice**                                                    |
+| `packages/contracts/src/runtime/studio-snapshot.ts`      | _"What is still not here keeps its own trigger: the publish grant, binding selection, and live updates of any kind"_ |
+| `docs/engineering/development-loop.md` §3, build order 6 | _"and no live updates of any kind. Each of those keeps its own trigger."_                                            |
 
-**How each is handled.** The three maintained documents are **corrected in
-place** — replaced with what is true instead, never deleted, which is this
-repository's standing rule for a maintained record that stopped being true. The
-two ADRs are **not rewritten**: ADR-0055 gains **one dated note**, which also
-names ADR-0056's and ADR-0060's repetitions of the same shape, exactly as
-increments 36, 37 and 38 each added one dated note to one ADR.
+**Three ADRs repeat the same shape and are not rewritten:** ADR-0055's _"What is
+deliberately not admitted, each trigger unmoved"_ list, ADR-0056 D-G under the
+same heading, and ADR-0060 cut 6. **ADR-0055 gains one dated note**, which names
+the other two, exactly as increments 36, 37 and 38 each added one dated note to
+one ADR. The maintained documents are corrected in place — replaced with what is
+true instead, never deleted, which is this repository's standing rule for a
+maintained record that stopped being true.
 
-**The development-loop site is this session's own find and was not in the design
-brief's list of four.** The brief counted five _statements_ across four files
-because the spec row says it twice. Reading for the shape rather than for the
-count turned up a sixth statement in a governance document every session reads
-before editing — which is the worst place for it, and is exactly the drift
-`development-loop.md` §"Standing decisions" 5.1's wide look exists for.
+**Two of the five statements are this session's own find.** The design brief
+named four sites — the spec's entry-11 row, `studio-snapshot.ts`, ADR-0055 and
+ADR-0056 — and counted five statements because the row says it twice. Reading for
+the **shape** rather than for the brief's count turned up two more: the spec's §6
+narrative of increment 25, and `development-loop.md`'s own build order — the
+second of which is a governance document every session reads in full before
+editing, which is the worst place for it. That is exactly the drift
+`development-loop.md` §"Standing decisions" 5.1's wide look exists for, and it is
+the finding increment 40 is handed.
 
 **The `studio-snapshot.ts` sentence carries a second falsity and it is fixed in
 the same breath, recorded rather than smuggled**: it also says binding selection

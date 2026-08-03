@@ -275,8 +275,23 @@ export interface StudioNextCommand {
  * — "the increment in which a resident process exists" — for exactly the
  * lines the record proposes whole and whose plan performs no provider write:
  * a Run that would publish stays a printed line, and so does a first Run,
- * whose Procedure a person names. What is still not here keeps its own
- * trigger: the publish grant, binding selection, and live updates of any kind.
+ * whose Procedure a person names.
+ *
+ * **What is still not here, and why each is not here** — corrected in place on
+ * 2026-08-04 (ADR-0062 D-3), because the sentence that stood here said all
+ * three "keep their own trigger" and **two of the three never had one**:
+ *
+ * - **the publish grant** keeps its own trigger, unfired: entry 11's
+ *   authentication story gaining a factor the OS user boundary does not already
+ *   provide (ADR-0033);
+ * - **binding selection** was cut **structurally** in ADR-0055 D-D and is a
+ *   deliberate bound, not an unfired trigger (ADR-0061 D-5). Increment 38 ruled
+ *   that and corrected the spec; it missed this sentence;
+ * - **live updates of any kind** were cut **with a reason** in ADR-0031 D-A and
+ *   are refused in three parts by ADR-0062 D-2. Only one of the three carries a
+ *   trigger — an automatic whole-page refresh, cut with words written there for
+ *   the first time and **not fired**; a page that updates parts of itself and a
+ *   served-mode-only fact about the serving process are refused with none.
  */
 export type StudioActKind =
   | 'case-acceptance'
