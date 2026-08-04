@@ -286,9 +286,18 @@ template literal's own chunks, each counting once — whose normalized text hold
 at least two whitespace-separated, purely alphabetic words of two or more
 letters.
 
-**The count, at the increment head:** stated in D-11, with the per-file table
-living in the check rather than in this record, because a number this document
-copied would be the defect it is about.
+**The count. 216 prose units under `apps/studio/src` before this increment, and
+202 after** — a fall of **exactly fourteen**, which is the number of physical
+sites the copy proof named on the untouched tree, derived independently by the
+other instrument and agreeing to the unit. The per-file table lives **in the
+check** and not in this record: a number this document copied would be the defect
+it is about, and the check is what keeps it true.
+
+**Fourteen sites, twelve dispositions, eleven constants**, and the three numbers
+differ for a reason worth stating rather than reconciling away. A disposition is
+one decision; two of them — the reason legend and its pending note — are one
+sentence at **two** files each, which is what made them the clearest instance;
+and one constant, `RECORDING_CONTROL_LABEL`, serves two of the sites on its own.
 
 ## D-9. Cuts, by name
 

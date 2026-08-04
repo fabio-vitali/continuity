@@ -736,3 +736,23 @@ change.
     instrument. That is the wide look's own §7 finding — the instruments see
     additions and deletions, never re-interpretations — arriving from the other
     side.
+
+## Dated note, 2026-08-04 (increment 41, ADR-0064 D-8)
+
+One number in this record carries no derivation. **Nothing above is rewritten**:
+an ADR is appended to, and this note is the correction.
+
+**D-10's "77 hand-written prose sentences under `apps/studio/src`" states no
+method**, and neither the increment-41 design session nor the increment-41
+implementation session could reproduce it — the design session tried four
+readings and got none of them to 77. The number is load-bearing for nothing:
+D-10's cut stands on its three reasons and not on its count, and the phase
+section that carried it forward is replaced.
+
+It is the same shape as **deviation 2 of this record**, where the handoff's "46
+executions" was twelve — a count travelling between documents with nothing
+behind it — and it is this increment's own law arriving one document further
+back. Increment 41 states its own count **with** its method, which is the half
+that was missing: **202 prose units under `apps/studio/src`**, by the rule in
+`apps/studio/test-support/payload-reaches-a-rendering.test.ts`, which is also
+the check that keeps the number true per file rather than remembered.

@@ -78,6 +78,7 @@ current, wired, nor dated is the defect this inventory exists to remove.
 
 | 24 | The **served-act count**, stated at four sites: `docs/product/review-guide.md` §"What the page can do", `docs/architecture/current-architecture.md` §6, `docs/architecture/target-architecture.md`'s increment-25 paragraph, `docs/engineering/deferral-and-build-order-status.md` entry 12, and three comments in `apps/continuity/src/studio-server.ts` plus two in `packages/core/src/capability-boundaries.test.ts` | Stale in **four** of those places when the wide look of 2026-08-04 read them, at 1 or 6 against 7. The number has moved four times in eight increments — 1 → 5 → 6 → 7 — and nothing derived it anywhere | **Derive it** — one claims-check assertion, from `STUDIO_ROUTES`'s `POST` entries | The sites are named here **together**, because the check reads them at anchored phrases and a free-text scan cannot: `development-loop.md` and the spec's §6 narrative both say "one act" about **increment 25**, correctly, and a scan would have to call a true historical sentence false. A session that lands an eighth act corrects this list, and the check names the site it missed (ADR-0063 D-7) |
 | 25 | The **served-route count**, stated at five sites: `docs/architecture/current-architecture.md` §1 and §6, `docs/product/continuity-core-spec.md` §4.8 and §9, `docs/architecture/target-architecture.md`'s increment-25 paragraph, and the route list's own comment in `apps/continuity/src/studio-server.ts` | Stale in **two** of those places at 3 against 9, and the authority was already pinned at nine by two assertions in `studio-server.test.ts` — which is what makes the drift instructive: the number was checked in the code and copied into prose nothing read | **Derive it** — one claims-check assertion, from `STUDIO_ROUTES`'s own length | Same anchoring rule and same reason as row 24. Both counts come from **one** list, so a route added without an act, or the reverse, is caught by whichever claim it falsifies (ADR-0063 D-7) |
+| 26 | The **hand-written prose under `apps/studio/src`** — every sentence, label, heading, caption and control the page states in its own source rather than reading from the record or from a constant | Nothing had ever counted it, and the one number any record gave was **ADR-0063 D-10's "77"**, which states no method and which two later sessions could not reproduce under four readings. Four of those sentences were **written twice**, one was a promise increment 40 left behind when it removed the boolean beside it, and one control label was a core constant with **no reader anywhere in this repository** sitting beside a hand-written copy of its value | **Derive it, per file** — one assertion in lane 5, in `apps/studio/test-support/payload-reaches-a-rendering.test.ts`. **216 units before increment 41, 202 after** | The ratchet (ADR-0064 D-6). It is not the claims check's, because the fact is about **source** rather than about a document's sentence, and lane 5 owns Studio. **Its bounds are its own and are stated in the file**: it decides presence and count and **never the sort** — swapping one sentence for another passes, and a one-word caption is below its unit rule. What it buys is that a sentence entering a view stops being invisible until somebody reads for shape |
 
 ## 4. Where the claims check lands, and what it checks
 
@@ -153,6 +154,17 @@ number upward.
 that states a number about this repository either derives it or is listed above.**
 A session adding a countable claim adds a row and an assertion, or does not make
 the claim.
+
+**Row 26 is a row here and not a claim above, and the difference is worth
+stating** (added 2026-08-04, ADR-0064 D-6). Its number — the hand-written prose
+units under `apps/studio/src` — is derived, per file, by an assertion in **lane
+5** rather than by this check, because the fact is about **source** and not about
+a document's sentence, and lane 5 is what owns Studio. The rule above is met
+either way: the number is derived, and the register carries the row so that the
+next session has a list rather than a memory. The count that motivated it —
+ADR-0063 D-10's "77" — was a document's number with no derivation at all, which
+is the exact failure this section was written for, arriving in a record rather
+than in a maintained document.
 
 **What it deliberately does not check**: prose accuracy, vocabulary drift, and
 whether a diagram still depicts the system. Those are trigger work, not guard
