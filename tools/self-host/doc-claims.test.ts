@@ -308,6 +308,12 @@ function realTypeFixtureCount(): number {
   );
 }
 
+/** The module that owns the served surface's route list, and therefore both counts. */
+const SERVED_SURFACE_AUTHORITY = 'apps/continuity/src/studio-server.ts';
+
+const readRepositoryFile = (file: string): string =>
+  readFileSync(join(repositoryRoot, file), 'utf8');
+
 /** Every `continuity.semconv/<version>` a document states. */
 export function statedSemconvVersions(text: string): string[] {
   return [...plainText(text).matchAll(/continuity\.semconv\/(\d+\.\d+\.\d+)/g)].map(
@@ -403,6 +409,148 @@ export function bannedRecommendationForms(document: string): string[] {
     }
   }
   return offences;
+}
+
+/**
+ * **The served surface's own two numbers, read at anchored sites** (ADR-0063
+ * D-7).
+ *
+ * The rule this whole file creates is _a document that states a number about
+ * this repository either derives it or is listed above_ — and neither the
+ * **served-act count** nor the **served-route count** was listed, though both
+ * moved four times in eight increments and both have an authority in the code.
+ * The wide look of 2026-08-04 found six present-tense statements stale against
+ * them; four other statements of the same two numbers were correct, and the
+ * difference was **which sites recent increments had reason to open**.
+ *
+ * The authority is `STUDIO_ROUTES`, which is already pinned at nine by two
+ * assertions in `studio-server.test.ts`. The routes are its entries and the acts
+ * are its `POST` entries, so one list decides both and neither is restated here.
+ *
+ * **Anchored, for assertion 6's reason and a second one.** _"three of the guards
+ * do X"_ is not _"there are three guards"_, and here the same phrase carries a
+ * second ambiguity: `development-loop.md` and the spec's §6 narrative both say
+ * "three exact routes" about **increment 25**, correctly, because that is what
+ * increment 25 landed. A scan would have to call a true historical sentence
+ * false. So each claim is read at a named site by a distinctive phrase, and a
+ * missing anchor is a **failure** rather than a silent pass.
+ */
+export interface AnchoredCountClaim {
+  readonly file: string;
+  readonly what: string;
+  readonly pattern: RegExp;
+}
+
+export const SERVED_ROUTE_CLAIMS: readonly AnchoredCountClaim[] = [
+  {
+    file: 'docs/architecture/current-architecture.md',
+    what: '§1, what the product is today',
+    pattern: /a loopback server with ([A-Za-z0-9-]+) exact routes/,
+  },
+  {
+    file: 'docs/architecture/current-architecture.md',
+    what: '§6, the served surface',
+    pattern: /with ([A-Za-z0-9-]+) exact routes, a one-time in-memory bootstrap/,
+  },
+  {
+    file: 'docs/product/continuity-core-spec.md',
+    what: '§4.8, what `--serve` binds',
+    pattern: /serves ([A-Za-z0-9-]+) exact routes, reads no path from any request/,
+  },
+  {
+    file: 'docs/product/continuity-core-spec.md',
+    what: '§9, the evidence-path deferral re-read',
+    pattern: /reads no path from any request: it has ([A-Za-z0-9-]+) exact routes/,
+  },
+  {
+    file: 'docs/architecture/target-architecture.md',
+    what: 'the socket increment 25 opened',
+    pattern: /There are ([A-Za-z0-9-]+) exact routes with one client/,
+  },
+  {
+    file: 'apps/continuity/src/studio-server.ts',
+    what: 'the route list’s own comment',
+    pattern: /The ([A-Za-z0-9-]+) exact routes, and there are no others/,
+  },
+];
+
+export const SERVED_ACT_CLAIMS: readonly AnchoredCountClaim[] = [
+  {
+    file: 'docs/product/review-guide.md',
+    what: '§"What the page can do"',
+    pattern: /In served mode it performs ([A-Za-z0-9-]+) acts/,
+  },
+  {
+    file: 'docs/architecture/current-architecture.md',
+    what: '§6, the acts the served page performs',
+    pattern: /Served Studio performs ([A-Za-z0-9-]+) acts/,
+  },
+  {
+    file: 'docs/architecture/target-architecture.md',
+    what: 'what the socket increment 25 opened serves',
+    pattern: /serves the page and ([A-Za-z0-9-]+) acts/,
+  },
+  {
+    file: 'docs/engineering/deferral-and-build-order-status.md',
+    what: 'entry 12, what the fired trigger landed',
+    pattern: /the served page performs ([A-Za-z0-9-]+) acts/,
+  },
+  {
+    file: 'apps/continuity/src/studio-server.ts',
+    what: 'the module’s own header',
+    pattern: /page and the ([A-Za-z0-9-]+) acts the record may propose/,
+  },
+  {
+    file: 'apps/continuity/src/studio-server.ts',
+    what: 'the session’s capability comment',
+    pattern: /one composed read and the ([A-Za-z0-9-]+) acts the record may propose/,
+  },
+  {
+    file: 'apps/continuity/src/studio-server.ts',
+    what: 'the banner the server prints',
+    pattern: /the page itself, and the ([A-Za-z0-9-]+) acts it can perform/,
+  },
+  {
+    file: 'packages/core/src/capability-boundaries.test.ts',
+    what: 'the Case-acceptance surface',
+    pattern: /one of the served surface's ([A-Za-z0-9-]+)\s+acts/,
+  },
+  {
+    file: 'packages/core/src/capability-boundaries.test.ts',
+    what: 'guard 16’s clauses, judged by the compiler',
+    pattern: /one composed read and the ([A-Za-z0-9-]+) acts the record may/,
+  },
+];
+
+/** Each anchored claim, with what its site states — `null` when the anchor is gone. */
+export function anchoredCountClaims(
+  claims: readonly AnchoredCountClaim[],
+  read: (file: string) => string,
+): { site: string; stated: number | null }[] {
+  return claims.map((claim) => {
+    const match = claim.pattern.exec(plainText(read(claim.file)));
+    return {
+      site: `${claim.file} — ${claim.what}`,
+      stated: match ? statedNumber(match[1] ?? '') : null,
+    };
+  });
+}
+
+/**
+ * The served surface's own authority: the route list `studio-server.ts` exports.
+ *
+ * It is read out of the module's source rather than imported, exactly as the
+ * wording-rule population is read out of `studio-wording.ts` — this lane reads
+ * and never spawns, and a self-host claim does not pull an app's composition
+ * into its own process to count a list.
+ */
+export function servedSurfaceCounts(source: string): { routes: number; acts: number } {
+  const block = /export const STUDIO_ROUTES = \[([\s\S]*?)\] as const;/.exec(source)?.[1] ?? '';
+  const entries = [...block.matchAll(/'([^']+)'/g)].map((match) => match[1] ?? '');
+  return {
+    routes: entries.length,
+    acts: entries.filter((route) => route.startsWith('POST ')).length,
+  };
 }
 
 /** The contract-version table in `current-architecture.md` §9. */
@@ -698,6 +846,30 @@ describe('self-hosting: no maintained document makes a checkably false claim', (
       );
     expect(wrong).toEqual([]);
   });
+
+  it('every stated served-route count is the number STUDIO_ROUTES declares', () => {
+    const { routes } = servedSurfaceCounts(readRepositoryFile(SERVED_SURFACE_AUTHORITY));
+    const wrong = anchoredCountClaims(SERVED_ROUTE_CLAIMS, readRepositoryFile)
+      .filter((claim) => claim.stated !== routes)
+      .map((claim) =>
+        claim.stated === null
+          ? `${claim.site} no longer states its route count`
+          : `${claim.site} states ${claim.stated}`,
+      );
+    expect(wrong, `STUDIO_ROUTES declares ${routes} routes`).toEqual([]);
+  });
+
+  it('every stated served-act count is the number of acts STUDIO_ROUTES declares', () => {
+    const { acts } = servedSurfaceCounts(readRepositoryFile(SERVED_SURFACE_AUTHORITY));
+    const wrong = anchoredCountClaims(SERVED_ACT_CLAIMS, readRepositoryFile)
+      .filter((claim) => claim.stated !== acts)
+      .map((claim) =>
+        claim.stated === null
+          ? `${claim.site} no longer states its act count`
+          : `${claim.site} states ${claim.stated}`,
+      );
+    expect(wrong, `STUDIO_ROUTES declares ${acts} acts`).toEqual([]);
+  });
 });
 
 // ------------------------- each claim decision fails when its claim is false --
@@ -872,6 +1044,34 @@ describe('self-hosting: each claims decision fails when the document lies', () =
       ),
     ).toBe(2);
     expect(countDirectives('')).toBe(0);
+  });
+
+  it('counts the routes and the acts from the one list that declares them', () => {
+    const source = [
+      'export const STUDIO_ROUTES = [',
+      "  'GET /?k=<token>',",
+      "  'GET /',",
+      "  'POST /case/opening',",
+      "  'POST /run/start',",
+      '] as const;',
+      "export const ACCEPTANCE_ROUTE = '/decision/case-acceptance';",
+    ].join('\n');
+    expect(servedSurfaceCounts(source)).toEqual({ routes: 4, acts: 2 });
+    // A list nobody exports is no authority, and the count is not guessed at.
+    expect(servedSurfaceCounts('const other = [];')).toEqual({ routes: 0, acts: 0 });
+  });
+
+  it('reads an anchored count claim, and answers null when its anchor is edited away', () => {
+    const claims = [
+      { file: 'a.md', what: 'the anchor', pattern: /There are ([A-Za-z0-9-]+) exact routes/ },
+      { file: 'b.md', what: 'the missing one', pattern: /Served Studio performs ([A-Za-z0-9-]+)/ },
+    ];
+    const read = (file: string) =>
+      file === 'a.md' ? 'There are **nine** exact routes here.' : 'This sentence was rewritten.';
+    expect(anchoredCountClaims(claims, read)).toEqual([
+      { site: 'a.md — the anchor', stated: 9 },
+      { site: 'b.md — the missing one', stated: null },
+    ]);
   });
 
   it('the currency inventory is exempt, and nothing else maintained is', () => {

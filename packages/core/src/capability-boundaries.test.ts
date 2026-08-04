@@ -88,7 +88,14 @@ function pollReach(ports: PollSurface): string {
 
 // ------------------------------------------------------------- the Studio --
 
-/** The ports the served surface's one act is handed. */
+/**
+ * The ports the Case acceptance is handed — one of the served surface's seven
+ * acts, and the one this file's publish fixtures below are about.
+ *
+ * **Corrected in increment 40** (ADR-0063 D-8.4): this read "the served
+ * surface's one act", which was true when it was written and stopped being true
+ * at increment 32.
+ */
 type StudioActSurface = Parameters<typeof acceptCaseCommand>[0];
 /** The ports the Studio document is built from. */
 type StudioReadSurface = Parameters<typeof readStudioSnapshot>[0];
@@ -324,14 +331,19 @@ function pollCannotAcceptAProfile(ports: PollSurface): void {
 /**
  * **The served surface's allowlist, judged the same way** (ADR-0049 D-H).
  *
- * `StudioSurfacePorts` is one composed read and the six acts the record may
- * propose (ADR-0055 D-C, ADR-0056 D-B), so a Run, a poll and a publication
- * are refused by capability. What the type does **not** refuse is a command
- * that needs only the ports the surface legitimately holds — recording a
- * Signal needs a write session and nothing else, which is why its admission
- * in increment 33 changed no type — and that stays guard 16's allowlist's
- * own work: the allowlist is what admitted `submitSignal`, and it is what
- * refuses the next command of that shape.
+ * `StudioSurfacePorts` is one composed read and the seven acts the record may
+ * propose (ADR-0055 D-C, ADR-0056 D-B, ADR-0057 D-C), so a **publishing** Run,
+ * a poll and a publication are refused by capability. What the type does **not**
+ * refuse is a command that needs only the ports the surface legitimately holds —
+ * recording a Signal needs a write session and nothing else, which is why its
+ * admission in increment 33 changed no type — and that stays guard 16's
+ * allowlist's own work: the allowlist is what admitted `submitSignal`, and it is
+ * what refuses the next command of that shape.
+ *
+ * **Corrected in increment 40** (ADR-0063 D-8.4). This said "the six acts" and
+ * "a Run", and Run start landed as the seventh act in increment 34: the surface
+ * holds the run capability, and what the type refuses is the publication member
+ * a publishing Run needs.
  */
 type ServedSurface = StudioSurfacePorts;
 

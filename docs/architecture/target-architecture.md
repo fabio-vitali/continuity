@@ -412,11 +412,11 @@ its bundle.
 
 **Increment 25 opened a socket, so the parts of this section that were dormant are
 now partly live — and only partly.** `continuity studio --serve` binds **loopback
-on a random port** and serves the page and **one** act. Read the differences from
-the topology above as deliberate rather than pending:
+on a random port** and serves the page and **seven** acts. Read the differences
+from the topology above as deliberate rather than pending:
 
 - **there is no OpenAPI application API and no versioned query/command surface.**
-  There are **three exact routes** with one client shipping in the same binary,
+  There are **nine exact routes** with one client shipping in the same binary,
   and no version prefix on any of them. Their trigger for earning a schema and a
   version is the same one the snapshot DTO carries: a second client outside this
   repository;

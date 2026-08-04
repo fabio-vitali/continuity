@@ -167,8 +167,9 @@ export interface StudioServerSession {
    * field was `ApplicationPorts`, so the handler below could push a candidate
    * branch, start a Run or poll a tracker without importing anything — guard 16
    * held the import allowlist and nothing held the capability. What is here now
-   * is one composed read and the six acts the record may propose (ADR-0055
-   * D-C); the publication capability is still `resolveTarget` alone.
+   * is one composed read and the seven acts the record may propose (ADR-0055
+   * D-C, ADR-0056 D-B, ADR-0057 D-C); the publication capability is still
+   * `resolveTarget` alone.
    */
   readonly ports: StudioSurfacePorts;
   readonly envelope: CommandEnvelope;

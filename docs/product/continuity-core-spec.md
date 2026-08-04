@@ -838,7 +838,7 @@ _input surface_ — a socket a request arrives on — and an input surface is ex
 thing that could turn a path in a record into a path on a filesystem** (ADR-0033 D-N).
 
 - **`evidence.ts` and project paths.** **Stands, and the new surface does not touch it.**
-  The served module reads no path from any request: it has three exact routes, no static
+  The served module reads no path from any request: it has nine exact routes, no static
   file tree, no path routing, and no directory served, and **no request value is ever
   joined to a path**. That is asserted twice — a traversal is an address with nothing at
   it, and the module imports neither `node:fs` nor `node:path`, which is the stronger
