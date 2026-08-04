@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 import * as capability from '@continuity/contracts/studio-capability';
 import * as surfaceText from '@continuity/contracts/studio-surface-text';
+import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
 /**
@@ -289,6 +290,195 @@ function readBundleSources(): Readonly<Record<string, string>> {
     ]),
   );
 }
+
+/**
+ * **The ratchet: the number of hand-written prose units in each bundle source is
+ * pinned** (ADR-0064 D-6).
+ *
+ * A sentence entering a view, or leaving one, fails this until a person writes
+ * the new number down — which is the moment the judgment is cheapest and the
+ * only moment anything can ask for it.
+ *
+ * **It decides presence and count. It never decides the sort.** It cannot tell a
+ * claim from a caption and does not try: that is the judgment ADR-0063 D-10 says
+ * nothing mechanical can make, and it is still true. This is a **ratchet, not a
+ * judge**.
+ *
+ * **Its bounds, stated rather than discovered**, because an over-claim here
+ * would be this increment committing the defect it is about:
+ *
+ * - **swapping one sentence for another passes.** A file whose count does not
+ *   move is unchanged as far as this check is concerned;
+ * - **a one-word caption is below the unit rule and is not counted** — `yes`,
+ *   `no`, `' · sanitized'`. Two alphabetic words are what separates a sentence
+ *   from a class name, a route path and an ARIA role, and reading for fewer
+ *   would count all three;
+ * - **it reads code and not prose**, for the reason ADR-0063 D-15 recorded — a
+ *   comment that names a sentence is a copy of the sentence, not a rendering of
+ *   it. Here that is structural rather than approximate: it reads the syntax
+ *   tree, where a comment is trivia and never a node, so nothing is stripped and
+ *   nothing can be stripped wrongly.
+ *
+ * **This is the counting arm of a fuller instrument** the increment-41 handoff
+ * described — a per-sentence disposition list, with a `pending` entry carrying
+ * each routed site's destination and reason. That version was conditioned on a
+ * model tier this session did not run on, and the handoff named this arm as the
+ * substitute's scope. ADR-0064 D-6 records the cut and what it costs.
+ */
+
+/** Only real sources are parsed: a stylesheet has no prose unit and no syntax tree. */
+const PARSED_EXTENSIONS = /\.tsx?$/;
+
+/**
+ * Whether a run of text is prose: **at least two whitespace-separated,
+ * purely-alphabetic words of two or more letters**, once leading and trailing
+ * punctuation is off each token.
+ *
+ * That rule is what tells `Record this Decision` from `snapshot-note
+ * snapshot-note--authority`, `text/html; charset=utf-8` and
+ * `@continuity/contracts/runtime` — each of which has two space-separated
+ * tokens and not one alphabetic word among them.
+ */
+export function isProse(text: string): boolean {
+  const words = text
+    .split(/\s+/)
+    .map((token) => token.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, ''))
+    .filter((word) => word.length >= 2 && /^\p{L}+$/u.test(word));
+  return words.length >= 2;
+}
+
+/**
+ * Every hand-written prose unit in one source, in source order.
+ *
+ * A **unit** is a JSX text run, or a string-literal group — adjacent
+ * `+`-concatenated literals, and a template literal's own chunks, each counting
+ * **once**. Both joins are the point rather than tidiness: the formatter decides
+ * where a long sentence breaks, so a reading that counted literals would report
+ * a number that moved when nobody touched a word.
+ *
+ * The syntax tree is what makes the JSX half decidable at all. A lexical reading
+ * cannot tell a JSX text run from the code between two generic brackets —
+ * `useState<string | null>(null); const ref = useRef<` is text between a `>` and
+ * a `<`, and it reads as four prose words.
+ */
+export function proseUnits(source: string): string[] {
+  const file = ts.createSourceFile(
+    'unit.tsx',
+    source,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TSX,
+  );
+  const units: string[] = [];
+
+  const joined = (node: ts.Node): string | null => {
+    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;
+    if (ts.isTemplateExpression(node))
+      return [node.head.text, ...node.templateSpans.map((span) => span.literal.text)].join(' ');
+    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+      const left = joined(node.left);
+      const right = joined(node.right);
+      return left === null && right === null ? null : `${left ?? ''}${right ?? ''}`;
+    }
+    return null;
+  };
+
+  const visit = (node: ts.Node): void => {
+    const text = ts.isJsxText(node) ? node.text : joined(node);
+    if (text !== null) {
+      // A group is one unit, so its parts are not visited again.
+      if (isProse(text)) units.push(text.replace(/\s+/g, ' ').trim());
+      return;
+    }
+    ts.forEachChild(node, visit);
+  };
+
+  ts.forEachChild(file, visit);
+  return units;
+}
+
+/** The prose-unit count of every parsed bundle source, keyed by repository-relative path. */
+export function proseUnitCounts(sources: Readonly<Record<string, string>>): Record<string, number> {
+  return Object.fromEntries(
+    Object.entries(sources)
+      .filter(([path]) => PARSED_EXTENSIONS.test(path))
+      .map(([path, source]) => [path, proseUnits(source).length] as const)
+      .sort((a, b) => a[0].localeCompare(b[0])),
+  );
+}
+
+/**
+ * **The pinned counts**, read at the increment-41 head by the rule above.
+ *
+ * A file missing from this table fails, and so does a file here that no longer
+ * exists: the check compares the whole map, so a new view cannot arrive unpinned.
+ */
+const PROSE_UNITS_PER_FILE: Readonly<Record<string, number>> = {
+  'apps/studio/src/App.tsx': 12,
+  'apps/studio/src/components/CommandLine.tsx': 2,
+  'apps/studio/src/components/DecisionForm.tsx': 7,
+  'apps/studio/src/components/ProposalForms.tsx': 22,
+  'apps/studio/src/components/ui.tsx': 11,
+  'apps/studio/src/lib/format.ts': 0,
+  'apps/studio/src/main.tsx': 1,
+  'apps/studio/src/snapshot.ts': 2,
+  'apps/studio/src/surface.ts': 2,
+  'apps/studio/src/test-setup.ts': 0,
+  'apps/studio/src/views/CasesView.tsx': 31,
+  'apps/studio/src/views/ProjectView.tsx': 55,
+  'apps/studio/src/views/RunsView.tsx': 42,
+  'apps/studio/src/views/SignalsView.tsx': 15,
+};
+
+describe('every hand-written sentence under the bundle is counted, and the count is pinned', () => {
+  it('finds exactly the prose units this increment left in each source', () => {
+    expect(proseUnitCounts(readBundleSources())).toEqual(PROSE_UNITS_PER_FILE);
+  });
+});
+
+describe('the prose-unit reading fails when the count is false', () => {
+  it('counts a sentence added to a view', () => {
+    const before = proseUnits('const V = () => <p>a sentence this session wrote</p>;');
+    const after = proseUnits(
+      'const V = () => <p>a sentence this session wrote</p><p>and one more of them</p>;',
+    );
+    expect(before).toHaveLength(1);
+    expect(after).toHaveLength(2);
+  });
+
+  it('counts a wrapped literal once, however the formatter broke it', () => {
+    expect(proseUnits("const N = 'one sentence in ' + 'two pieces of source';")).toEqual([
+      'one sentence in two pieces of source',
+    ]);
+  });
+
+  it('counts the two branches of a ternary as two', () => {
+    expect(proseUnits("const N = flag ? 'the first branch' : 'the second branch';")).toHaveLength(
+      2,
+    );
+  });
+
+  it('reads no unit out of a class name, a route, or the code between two generics', () => {
+    const code = [
+      'const x = useState<string | null>(null);',
+      'const y = useRef<HTMLParagraphElement>(null);',
+      'const c = <p className="snapshot-note snapshot-note--authority" role="alert" />;',
+      'const a = <form action="/decision/case-acceptance" method="post" />;',
+    ].join('\n');
+    expect(proseUnits(code)).toEqual([]);
+  });
+
+  it('does not let a comment add a unit on a renderer’s behalf', () => {
+    expect(proseUnits('// a sentence nobody renders\nconst n = 1;')).toEqual([]);
+  });
+
+  it('is blind to a swap, and says so where the bound is stated', () => {
+    const before = proseUnits("const N = 'the sentence that was here';");
+    const after = proseUnits("const N = 'a different sentence entirely';");
+    expect(before).toHaveLength(after.length);
+    expect(before).not.toEqual(after);
+  });
+});
 
 describe('a sentence core holds is stated once, and never again by a renderer', () => {
   it('finds no bundle source restating a sentence the contract modules declare', () => {
