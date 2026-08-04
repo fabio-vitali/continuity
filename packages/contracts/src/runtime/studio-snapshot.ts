@@ -557,9 +557,11 @@ export interface StudioPublishFacts {
    * as a sentence (ADR-0063 D-2). Another **note beside the three rows and never
    * a fourth row** — rule 6 says three, and it stays three.
    *
-   * It is here because nothing else said it. This repository's record holds
-   * eight `external-publication` effects and every one carries
-   * `reversible: false`; the page rendered a published candidate's three facts
+   * It is here because nothing else said it. **Every `external-publication`
+   * effect this repository's record holds carries `reversible: false`** — the
+   * claim is the biconditional rather than a count, because a count in a comment
+   * is the copy this increment exists to stop carrying. The page rendered a
+   * published candidate's three facts
    * and never said the effect could not be undone, and neither did the CLI,
    * which reaches `effects` at all.
    *

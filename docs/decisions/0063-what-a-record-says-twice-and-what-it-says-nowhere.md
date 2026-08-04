@@ -77,9 +77,11 @@ copy and leaves. Where the answer is nothing, the field reaches a rendering.
 
 Four, each with the answer that decided it.
 
-**`effects[].reversible` — the centerpiece.** This repository's record holds
-**eight** `external-publication` effects, one per real push and pull request, and
-**every one carries `reversible: false`**. The page renders a published
+**`effects[].reversible` — the centerpiece.** At `247965c` this repository's
+record held **eight** `external-publication` effects, one per real push and pull
+request, and **every one carried `reversible: false`** — the claim that matters
+is the biconditional and not the count, which this increment's own delegated Run
+has since moved to nine. The page renders a published
 candidate's three facts — intent, act, observed — and has never said that the
 effect cannot be undone. **Neither does the CLI**: `effects`, `reversible`,
 `retryable` and `category` reach no surface at all. So this is not increment 38's
@@ -331,9 +333,13 @@ notes and are never rewritten.**
     replaces, and ADR-0062 D-11, both said _"#1 through #5"_ while ADR-0062
     **D-12 in the same file** records opening **#6**. Both were written in the
     increment's first commit, before the acts they describe. **The count is
-    stated the way the record states it**: six pull requests **opened** — eight
-    `external-publication` effects, six naming a pull request — and whether any is
-    still open is a provider fact **nothing in Continuity observes**. That is
+    stated the way the record states it**: at `247965c`, six pull requests
+    **opened** — eight `external-publication` effects, six naming a pull request —
+    and whether any is still open is a provider fact **nothing in Continuity
+    observes**. **This increment's own acts moved it to seven and nine, and the
+    phase section was corrected at close** — which is F8's mechanical half
+    happening once more inside the increment that answers it, and it is recorded
+    rather than smoothed. That is
     invariant 7's whole content.
 
 ## D-9. Contract moves: zero
@@ -581,8 +587,9 @@ request #6 renders its three rows, kept as three, and then — beside the
 confirmation note and the base note, before the merge note — _"The record marks
 this effect irreversible. A ref the provider reported back is a fact on somebody
 else's server: Continuity does not delete a branch it published, there is no code
-in it that could, and undoing it is the owner's."_ It reaches **all eight**
-`external-publication` effects the record holds and no other step.
+in it that could, and undoing it is the owner's."_ It reached **all eight**
+`external-publication` effects the record held at that moment, and no other step;
+this increment's own delegated Run has since made it nine.
 
 The diagnostics line reads the three planes in the contract's own order:
 _"Required truth: 29 records. Optional telemetry retained: 0 records. Redactions
@@ -608,8 +615,22 @@ tool timeout killed the process after both Checks had passed and before the
 publish step. `run-b4f74e3afd92`, attempt 2, continued it — restoring the
 candidate from the durable artifact its record names, re-running every command,
 re-evaluating every Check, and **inheriting the candidate ref of the Run it
-continues**. That is ADR-0048's rule for resuming a **publishing** Run, exercised
-for real rather than described, and it is why the worker was paid once.
+continues**. That is ADR-0048's rule for resuming a **publishing** Run, and it is
+why the worker was paid once.
+
+**It is not a new form of invariant 5, and the first draft of this section said
+it was.** The commit that recorded the Run calls it the rule "exercised here for
+real rather than described"; the record does not support that. This repository's
+ledger holds **three** continuations of a publishing Run — `run-993689d8a218`,
+`run-d3704c201acc` and this one — and consumer scenario `o` runs the whole of it
+against a real git server and a real HTTP endpoint on every lane-4 pass. The
+mechanism was proved and had been used here twice. What was new is only that this
+use was **unplanned**: it recovered a Run this session's own tool timeout killed.
+The over-claim was caught by this session's adversarial pass over its own
+changes, which makes it the **third** time this increment's law bit this
+increment's own report — after the exception list's reason and the phase
+section's effect count — and the commit message stays as written, because history
+is not edited to match what a later reading found.
 
 Exit 0. One file, `+2 −0`. Both declared Checks passed: the source-level reading
 that was red when the Case opened, and the scope Check, which read one changed
@@ -624,7 +645,7 @@ smooths. Nothing was merged.
 
 They prove the sweep on this repository's own records and the sentence on its own
 page. They prove nothing about invariant 7: **seven pull requests have now been
-opened here**, the merge of each is the owner's, and whether any is open is a
+opened here** — nine `external-publication` effects, seven naming one — the merge of each is the owner's, and whether any is open is a
 provider fact nothing in Continuity observes.
 
 ## The correction slot (2026-08-04)
@@ -705,3 +726,13 @@ change.
 14. **The ledger-shape claims were pre-stated three times, not twice**, because
     the first page-started attempt failed and its successor read a different
     shape.
+15. **Three claims this session wrote were themselves copies, and its own
+    adversarial pass caught all three.** The exception list's reason (deviation
+    2); the phase section's effect and pull-request counts, which this
+    increment's own delegated Run moved while the section sat written
+    (D-8.12 — F8's mechanical half, repeating inside the increment that answers
+    it); and a sentence calling a continuation "exercised for real rather than
+    described" when the ledger already held two (D-15). None was visible to any
+    instrument. That is the wide look's own §7 finding — the instruments see
+    additions and deletions, never re-interpretations — arriving from the other
+    side.

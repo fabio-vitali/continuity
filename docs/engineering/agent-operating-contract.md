@@ -488,10 +488,11 @@ no Profile moves, and `rescan-proposes-no-change` stays green.
 
 **Invariant 7 is not exercised and has never been demonstrated; no report may
 present it as exercised.** Nothing in the product observes a merge, and §7 entry
-19's trigger is unfired and not owner-fireable. **Six pull requests have been
-opened on this repository** — eight `external-publication` effects, six of them
-naming a pull request — the merge of each is the owner's, and **whether any is
-still open is a provider fact nothing in Continuity observes.**
+19's trigger is unfired and not owner-fireable. **Seven pull requests have been
+opened on this repository** — nine `external-publication` effects, seven of them
+naming a pull request, the newest of each pair made by this increment's own
+delegated Run — the merge of each is the owner's, and **whether any is still open
+is a provider fact nothing in Continuity observes.**
 
 ### Recommended next operation
 

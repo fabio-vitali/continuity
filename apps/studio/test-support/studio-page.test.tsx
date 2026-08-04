@@ -215,8 +215,10 @@ describe('rule 17 — a published candidate says how much of it was verified', (
  * **Rule 7, amended — a published branch is a permanent fact on somebody else's
  * server, and the page says so** (ADR-0063 D-2, D-11).
  *
- * This repository's record holds eight `external-publication` effects, one per
- * real push and pull request, and **every one carries `reversible: false`**.
+ * **Every `external-publication` effect this repository's record holds carries
+ * `reversible: false`** — one per real push and pull request. The claim is the
+ * biconditional and not a count: a count in a comment is the copy this increment
+ * exists to stop carrying, and this increment's own delegated Run moved it.
  * Until this increment the page rendered a published candidate's three facts and
  * never said the effect could not be undone; neither did the CLI, which reaches
  * `effects` at all. It is the third shape after increment 38's dropped fact and
