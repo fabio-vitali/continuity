@@ -218,8 +218,9 @@ Answer by number; a short **yes/no + correction** is enough.
    any of them missing an input it needs?
 5. In served mode, is it clear at every point what the page can record — the
    Decision that accepts a Case, a Procedure, a Brief or a Profile you have
-   read, and the opening of a Case from a committed proposal — and that
-   everything else is still a line you type at a terminal?
+   read, the opening of a Case from a committed proposal, the recording of a
+   committed Signal envelope, and the start of a Run the record proposes whole —
+   and that everything else is still a line you type at a terminal?
 6. Is anything on the page a fact the product does not actually hold?
 7. Which view would you want first if you could only have one, and what would you
    cut from the other three?
@@ -231,12 +232,30 @@ Choose one outcome:
 - **Revise the surface**: a wording rule is wrong, or a view answers the wrong
   question.
 - **Approve it as it is**, and decide separately whether any further act should
-  ever reach this surface. Each one still cut has its own trigger on the
-  record: starting a Run waits for a resident process to exist; granting a
-  publish waits for an authentication story with a factor the operating-system
-  user boundary does not already provide; recording a Signal is cut
-  structurally, because the page would be constructing a domain payload. (The
-  artefact acceptances waited for the first operator who must do it without a
-  terminal; the owner's selection of 2026-08-01 fired that trigger, and they
-  landed on this surface in increment 32 — beside Case opening, which was never
-  cut with one, ADR-0055.)
+  ever reach this surface. **What is still cut is cut in two different ways, and
+  the difference is the point.** One waits on a trigger: **granting a publish**,
+  until an authentication story gains a factor the operating-system user boundary
+  does not already provide. Three are **deliberate bounds with no trigger at
+  all**: a Run whose plan would **publish** (ADR-0057 D-C), **selecting a
+  binding** (ADR-0061 D-5), and a page that **updates parts of itself**
+  (ADR-0062 D-2). One more sits between them — an automatic whole-page refresh,
+  cut with a trigger written for the first time in ADR-0062 and **not fired**:
+  _the first operator who starts a Run from the page and has no terminal to watch
+  it on_.
+
+  Everything else that was on this list has landed. The artefact acceptances
+  waited for the first operator who must do it without a terminal; the owner's
+  selection of 2026-08-01 fired that trigger and they landed in increment 32,
+  beside Case opening, which was never cut with one (ADR-0055). **Recording a
+  Signal** was cut _structurally_ — never on a trigger — and increment 33
+  satisfied the cut rather than excepting it, by putting the ask in a committed
+  envelope file so the page constructs nothing (ADR-0056 D-B). **Starting a Run**
+  fired in increment 34 and is the seventh act (ADR-0057 D-B, D-C).
+
+  (Corrected 2026-08-04, ADR-0063 D-8.2. This paragraph said starting a Run and
+  recording a Signal were still cut, while this same file said otherwise two
+  sections above it; it framed the list as _"Each one still cut has its own
+  trigger"_ and then named one member as cut structurally; and it omitted binding
+  selection, the newest of them, which it describes at length elsewhere. The
+  trigger that opens this file names the file, and a session satisfies it by
+  editing the paragraph it came for.)

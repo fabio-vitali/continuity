@@ -9,6 +9,26 @@
  * that is the moment it earns a schema and a version. Until then a schema would
  * be a contract with itself.
  *
+ * **Re-decided on 2026-08-04 rather than repeated, and it stays unfired**
+ * (ADR-0063 D-8.10, from the first scheduled wide look's F11). The reason above
+ * still holds: the local server is not a second consumer, it is the same
+ * consumer over a different transport. And there is a **second reason, stronger
+ * than the consumer count and carried in no record until now**: most of what
+ * this payload holds is not data but **sentences composed in core** (ADR-0031
+ * D-G) — `pending_note`, `none_pending`, `isolation_note`, `no_grant_note`,
+ * `actor_note`, `presentation_note`, `reversibility_note`. The wording rules
+ * that govern those sentences are **amended in place**, by design and by
+ * repeated precedent: rule 7 in increment 40, rule 10 in 39, rules 13 and 14 in
+ * 32, 33, 34, 37 and 38. **Versioning a payload whose fields are sentences would
+ * put the wording rules under a compatibility contract**, which is the opposite
+ * of how they are maintained and would make each amendment a breaking change.
+ *
+ * The **cost** is recorded honestly beside the reason rather than assumed away:
+ * this file has essentially only grown, and increment 40 is the cheaper answer
+ * to that growth — eleven fields and one type left it, because a field that
+ * reaches no rendering is not a fact the page carries, and a proof in lane 5
+ * now says so field by field.
+ *
  * The shape is `snake_case` because it is exchanged JSON: `continuity studio
  * --format json` prints exactly this document, and `continuity studio` inlines
  * exactly this document into the page it writes.

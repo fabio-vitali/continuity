@@ -562,7 +562,7 @@ decoration:
   or names a model the catalog does not list, is inventing a ladder rather than
   reading one;
 - **it reaches the closing message too, and not only the header.** §"Closing a
-  session" item 4 carries it as a second bare line, because that message is
+  session" item 5 carries it as a second bare line, because that message is
   where Fabio chooses and the header is read afterwards, by the session he has
   already started. The header keeps the loss clause; the closing line is bare;
 - **effort is not held constant across the step.** A tier down usually means an
@@ -576,7 +576,7 @@ session declining to decide and handing the decision back. A fallback is
 **decided**: the pair is named, and the substitute is conditioned on a fact
 only Fabio can observe — his own remaining budget, which no session can read,
 at a moment that arrives after the handoff was written. §"Closing a session"
-item 4 is unchanged and stays exactly one model and one effort, on its own
+item 5 is unchanged and stays exactly one model and one effort, on its own
 line, with no ladder and no contingency; the ladder lives in the handoff header
 and nowhere else.
 
@@ -589,7 +589,7 @@ sessions run on something — but its reason must stand without that fact.
 
 ## Closing a session
 
-Every session closes with, in order. **All four items are required; none of them
+Every session closes with, in order. **All five items are required; none of them
 is optional, and none may be folded into another.**
 
 1. **A plain-language summary.** Short sentences, everyday words. What was
@@ -600,7 +600,26 @@ is optional, and none may be folded into another.**
    at most two. If there is none, item 2 is the sentence "No questions", and
    the session is complete. Never ask for permission to spend, for a trigger
    already fired, or for a sequencing choice the session should have made.
-3. **What the next session will do, then the one line to paste.** First, **one
+3. **Where this leaves the product.** One line naming the increment's **primary
+   category** (§"The six categories" below), then the three tracks as
+   `reached of total` with the percentage after each. **Every number is a count
+   against the enumerated denominators** in
+   [`deferral-and-build-order-status.md` §5](deferral-and-build-order-status.md),
+   never an estimate; a track that did not move says so; a track that went down
+   says why. **Design sessions do not report it** — it describes work performed.
+
+   > **Added 2026-08-04 at Fabio's request, and the disposition was his
+   > delegation:** _"riguardo le categorie e le percentuali lascio a te la
+   > scelta. procedi pure"_. He asked for two things at the end of every
+   > implementation session — the category of the intervention, and three rough
+   > completion percentages against the final vision. **The percentages are
+   > counted, never felt**, and that is the whole of the design: a number nobody
+   > derives and nobody can falsify is the exact class of claim
+   > `doc-currency-inventory.md` §4's rule already refuses, and the increment
+   > that carried this change spent its whole length removing that class. The
+   > rules the counts obey, and the reasons, are ADR-0063 D-14.
+
+4. **What the next session will do, then the one line to paste.** First, **one
    or two short sentences** saying plainly what the next session is for — the
    work it will do, in everyday words, not a title and not a file name. Then,
    on its own line, exactly `Run ~/continuity-handoffs/<next-file>.md`, with a
@@ -608,7 +627,7 @@ is optional, and none may be folded into another.**
    (Added 2026-07-29 at Fabio's request: he decides whether to start the next
    session from that sentence, and a bare path does not tell him what he is
    agreeing to.)
-4. **A bare model/effort line for the next session:** on a line of its own, with
+5. **A bare model/effort line for the next session:** on a line of its own, with
    no explanation and no surrounding prose — **exactly one named model and
    exactly one named effort**. Where §"Choosing the model and effort" calls for
    a named fallback, it goes **on a second bare line directly under it**, in the
@@ -617,7 +636,7 @@ is optional, and none may be folded into another.**
 
    > **Corrected 2026-08-03, the day the fallback rule was added, by the owner
    > reading his own closing message.** The rule as first written put the
-   > fallback in the handoff header **only**, and item 4 stayed one bare line.
+   > fallback in the handoff header **only**, and this item stayed one bare line.
    > He asked whether he should not expect it here, and he was right: he chooses
    > the model from this message and pastes the `Run …` line afterwards, so a
    > fallback living only inside the file he is about to open is one he cannot
@@ -632,7 +651,7 @@ is optional, and none may be folded into another.**
    nothing scarce to warn about writes one line, and that stays the ordinary
    case.
 
-Item 4 exists because of point 2 of "Why this loop exists": Fabio switches
+Item 5 exists because of point 2 of "Why this loop exists": Fabio switches
 models between sessions, and the recommendation is what he acts on when he
 starts the next one. It must be the last thing he reads, not a clause inside a
 paragraph. **It is the item sessions drop most often**, and a closing message
@@ -651,6 +670,26 @@ The same single call goes in the next handoff's own "Recommended model"
 header, so the two never disagree.
 
 A dense or jargon-heavy closing is a defect even when the work is correct.
+
+## The six categories
+
+An implementation session names **one primary** category and may name one
+secondary, in §"Closing a session" item 3. These six are exhaustive over
+increments 1–40, which is the test they were chosen by (ADR-0063 D-14).
+
+| Category                    | What belongs to it                                         | Past increments                                     |
+| --------------------------- | ---------------------------------------------------------- | --------------------------------------------------- |
+| **Studio**                  | The surface a person uses instead of a terminal            | 23, 25, 32, 33, 34, 37, 38, 39, 40                  |
+| **Self-hosting**            | Continuity carrying its own development through itself     | 2, 6, 31                                            |
+| **Product runtime**         | Runtime capability, whoever drives it                      | 1, 3–5, 8, 9, 17, 19–22, 24, 26, 27, 35, 36         |
+| **Consumer adoption**       | Continuity working inside somebody else's repository       | 7, 10–13, 30                                        |
+| **Record & contracts**      | The ledger, the envelope, the schemas, what a record holds | 14, 16, 28, 29                                      |
+| **Apparatus & consistency** | Guards, wording rules, lanes, checks, reviews, instruments | 15, `C01`–`C14`, and increment 40's instrument half |
+
+**The sixth exists so it cannot hide.** Without its own name, guard, rule, lane
+and instrument work is filed as "Product runtime", and the apparatus growth
+`C14` measured at ~1,500 lines a day becomes invisible again — which is what the
+drift controls were adopted to stop.
 
 ## Fabio's role
 
