@@ -15,6 +15,10 @@
     "./studio-capability": {
       "types": "./src/studio-capability.ts",
       "default": "./dist/studio-capability.js"
+    },
+    "./studio-surface-text": {
+      "types": "./src/studio-surface-text.ts",
+      "default": "./dist/studio-surface-text.js"
     }
   },
   "files": [

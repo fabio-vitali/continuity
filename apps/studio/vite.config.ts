@@ -62,11 +62,18 @@ export default defineConfig({
   plugins: [react(), realRecordsInDevelopment()],
   resolve: {
     alias: {
-      // The one **value** the bundle imports from a package: the sentence the
-      // page and the CLI banner both state (ADR-0041 D-G). Its own subpath,
-      // so nothing else in `@continuity/contracts` is pulled in with it.
+      // The **values** the bundle imports from a package, each at its own
+      // subpath so that nothing else in `@continuity/contracts` is pulled in
+      // with it: the capability sentence the page and the CLI banner both
+      // state (ADR-0041 D-G), and the page's own sentences (ADR-0064 D-4).
+      // Neither module imports anything, so the bundle gains strings and not a
+      // module graph — and neither is `@continuity/contracts/runtime`, whose
+      // forbidden-claim vocabulary a page that shipped it would match.
       '@continuity/contracts/studio-capability': source(
         '../../packages/contracts/src/studio-capability.ts',
+      ),
+      '@continuity/contracts/studio-surface-text': source(
+        '../../packages/contracts/src/studio-surface-text.ts',
       ),
       '@continuity/contracts/runtime': source('../../packages/contracts/src/runtime/index.ts'),
       '@continuity/contracts': source('../../packages/contracts/src/index.ts'),

@@ -13,10 +13,13 @@ const source = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 // esbuild straight from TypeScript, so there is no intermediate `dist` that
 // tests could go stale against. Studio keeps its own config.
 const alias = {
-  // Its own subpath, aliased before the bare one so that a prefix match
-  // cannot swallow it (ADR-0041 D-G).
+  // Each on its own subpath, aliased before the bare one so that a prefix
+  // match cannot swallow it (ADR-0041 D-G, ADR-0064 D-4).
   '@continuity/contracts/studio-capability': source(
     './packages/contracts/src/studio-capability.ts',
+  ),
+  '@continuity/contracts/studio-surface-text': source(
+    './packages/contracts/src/studio-surface-text.ts',
   ),
   '@continuity/contracts/runtime': source('./packages/contracts/src/runtime/index.ts'),
   '@continuity/contracts': source('./packages/contracts/src/index.ts'),

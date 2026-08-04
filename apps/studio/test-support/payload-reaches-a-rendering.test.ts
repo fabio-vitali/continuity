@@ -2,6 +2,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import * as capability from '@continuity/contracts/studio-capability';
+import * as surfaceText from '@continuity/contracts/studio-surface-text';
 import { describe, expect, it } from 'vitest';
 
 /**
@@ -200,6 +202,137 @@ describe('every fact the Studio payload carries reaches a rendering, or is excus
     expect(
       redundant,
       'a field that reaches a rendering needs no excuse; the entry says the opposite of what is true',
+    ).toEqual([]);
+  });
+});
+
+/**
+ * **A sentence this repository holds as a constant is never written out again in
+ * a renderer** (ADR-0064 D-1, D-5).
+ *
+ * The payload proof above is the same law in the other direction: it asks
+ * whether every fact the payload carries reaches a rendering. This asks whether
+ * any sentence whose authority is core is *also* stated by the page's own
+ * source — which is the copy ADR-0064 exists to close, and the failure
+ * `studio-capability.ts` was written for in the first place: one sentence in two
+ * files, drifted by one word, with each variant pinned by its own test.
+ *
+ * **It reads the two modules' own export lists, not a copy of them.** A constant
+ * added to either is covered without this file being touched, which is the whole
+ * difference between an instrument and a second statement.
+ *
+ * **What it can decide, and what it cannot.** It decides that the *exact* text
+ * is not restated in the bundle's source. It cannot see a paraphrase, and it
+ * cannot see a sentence nobody has made a constant yet — the population ADR-0064
+ * D-9 routes onward. Paired with an assertion over rendered output that the page
+ * shows the constant's text, though, it proves the relation by elimination: the
+ * words reach the reader, and the renderer does not contain them, so the
+ * renderer is reading the constant.
+ */
+
+/** `apps/studio/src` — the browser bundle, and the only scope of the two checks below. */
+const BUNDLE_ROOT = 'apps/studio/src';
+
+/**
+ * A source with its comments gone, its adjacent string literals joined, and its
+ * whitespace collapsed — so that a sentence is found however the formatter broke
+ * it.
+ *
+ * Both normalizations are load-bearing rather than tidy. Prettier wraps a long
+ * literal into `'…' + '…'` and a long JSX text run across lines, so a copy is
+ * almost never a contiguous byte match of the constant: a reading that skipped
+ * either would report "no copy" over a file holding one, which is the unsafe
+ * direction. The comment strip is the payload proof's own, reused rather than
+ * rewritten, for the reason ADR-0063 D-15 recorded: **a comment that names a
+ * sentence is a copy of the sentence, not a rendering of it.**
+ */
+export function statedText(source: string): string {
+  return withoutComments(source)
+    .replace(/(['"`])\s*\+\s*(['"`])/g, '')
+    .replace(/\s+/g, ' ');
+}
+
+/** Every place a bundle source states one of the given sentences, as `path states NAME`. */
+export function copiedSentences(
+  sentences: Readonly<Record<string, string>>,
+  sources: Readonly<Record<string, string>>,
+): string[] {
+  const stated = Object.entries(sources).map(
+    ([path, source]) => [path, statedText(source)] as const,
+  );
+  return Object.entries(sentences)
+    .flatMap(([name, sentence]) => {
+      const needle = sentence.replace(/\s+/g, ' ');
+      return stated
+        .filter(([, source]) => source.includes(needle))
+        .map(([path]) => `${path} states ${name}`);
+    })
+    .sort();
+}
+
+/** The sentences both bundle-safe contract modules declare, by their own export names. */
+function declaredSentences(): Readonly<Record<string, string>> {
+  return Object.fromEntries(
+    Object.entries({ ...surfaceText, ...capability }).filter(
+      ([, value]) => typeof value === 'string',
+    ),
+  );
+}
+
+/** Every bundle source, keyed by its repository-relative path. */
+function readBundleSources(): Readonly<Record<string, string>> {
+  const root = join(repositoryRoot, BUNDLE_ROOT);
+  return Object.fromEntries(
+    renderingSources(root, '').map((file) => [
+      relative(repositoryRoot, file),
+      readFileSync(file, 'utf8'),
+    ]),
+  );
+}
+
+describe('a sentence core holds is stated once, and never again by a renderer', () => {
+  it('finds no bundle source restating a sentence the contract modules declare', () => {
+    const sentences = declaredSentences();
+    expect(
+      Object.keys(sentences).length,
+      'the contract modules declare no sentence',
+    ).toBeGreaterThan(0);
+
+    const copies = copiedSentences(sentences, readBundleSources());
+
+    expect(
+      copies,
+      `${copies.length} sentence(s) whose authority is a constant in @continuity/contracts are ` +
+        `written out again under ${BUNDLE_ROOT}/. A renderer reads the constant, or the words ` +
+        'are stated twice with nothing relating them.',
+    ).toEqual([]);
+  });
+});
+
+describe('the copy decision fails when the relation is false', () => {
+  it('finds a sentence the formatter broke across two literals', () => {
+    const wrapped = "const note = 'a sentence this session ' + 'wrote in two pieces';";
+    expect(
+      copiedSentences({ NOTE: 'a sentence this session wrote in two pieces' }, { f: wrapped }),
+    ).toEqual(['f states NOTE']);
+  });
+
+  it('finds a sentence the formatter wrapped across two lines of markup', () => {
+    const markup = ['<p>', '  a sentence this session', '  wrote across two lines', '</p>'].join(
+      '\n',
+    );
+    expect(
+      copiedSentences({ NOTE: 'a sentence this session wrote across two lines' }, { f: markup }),
+    ).toEqual(['f states NOTE']);
+  });
+
+  it('says nothing about a renderer that names the constant instead of its words', () => {
+    expect(copiedSentences({ NOTE: 'the words themselves' }, { f: '<p>{NOTE}</p>' })).toEqual([]);
+  });
+
+  it('does not let a comment state a sentence on a renderer’s behalf', () => {
+    expect(
+      copiedSentences({ NOTE: 'the words themselves' }, { f: '// the words themselves' }),
     ).toEqual([]);
   });
 });

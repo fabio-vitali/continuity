@@ -3,6 +3,7 @@ import {
   findForbiddenClaims,
   OPENING_CONTROL_LABEL,
   RECORDING_CONTROL_LABEL,
+  RUN_START_CONTROL_LABEL,
   SIGNAL_CONTROL_LABEL,
   STUDIO_WORDING_RULES,
   type StudioSurface,
@@ -13,7 +14,11 @@ import { describe, expect, it } from 'vitest';
 
 import App from '../src/App';
 import { when } from '../src/lib/format';
-import { SERVED_SURFACE_CAN, SERVED_SURFACE_CANNOT } from '@continuity/contracts/studio-capability';
+import {
+  FILE_SURFACE_STATEMENT,
+  SERVED_SURFACE_CAN,
+  SERVED_SURFACE_CANNOT,
+} from '@continuity/contracts/studio-capability';
 import {
   acceptedBriefSnapshot,
   awaitingAcceptanceSnapshot,
@@ -528,7 +533,15 @@ describe('rule 14 — an act this surface cannot perform is printed, not offered
       // reason code, no field that could grant or spend anything.
       const names = [...form.querySelectorAll('input')].map((input) => input.getAttribute('name'));
       expect(names.toSorted()).toEqual(['case_id', 'csrf_token', 'procedure_ref', 'resume_run_id']);
-      expect(form.querySelector('button')?.textContent).toBe('Start this Run');
+      // The fourth label gains the assertion the other three have had since
+      // their own increments (ADR-0064 D-5.1). Until then it was a constant
+      // with **no reader anywhere in this repository** sitting beside a
+      // hand-written copy of its value.
+      const control = form.querySelector('button');
+      expect(control?.textContent).toBe(RUN_START_CONTROL_LABEL);
+      for (const forbidden of FORBIDDEN_CONTROL_LABELS) {
+        expect(control?.textContent?.toLowerCase()).not.toBe(forbidden);
+      }
     }
     expect(text()).toContain('nothing here grants anything');
   });
@@ -585,7 +598,7 @@ describe('rule 13, amended — a Case’s intended Procedure is shown whole wher
       input.getAttribute('name'),
     );
     expect(names.toSorted()).toEqual(['case_id', 'csrf_token', 'procedure_ref', 'resume_run_id']);
-    expect(forms[0]?.querySelector('button')?.textContent).toBe('Start this Run');
+    expect(forms[0]?.querySelector('button')?.textContent).toBe(RUN_START_CONTROL_LABEL);
   });
 
   it('says accepting grants no publish where the intended Procedure publishes, and offers nothing', async () => {
@@ -613,7 +626,10 @@ describe('rule 10, amended — the page says which mode it is', () => {
     const { text } = renderPage(await delegatedRunSnapshot(), FILE);
     expect(text()).toContain('Nothing is listening');
     expect(text()).toContain('continuity studio');
-    expect(text()).toContain('records no Decision, starts no Run');
+    // A relation, not a copy: this was the one branch of the pair asserted
+    // against a literal of this test's own, ten lines above the two that read
+    // the constant (ADR-0064 D-5.4).
+    expect(text()).toContain(FILE_SURFACE_STATEMENT);
   });
 
   // The three refusals are one constant now (ADR-0041 D-G), asserted against it

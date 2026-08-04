@@ -3,6 +3,7 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { FILE_SURFACE_STATEMENT } from '@continuity/contracts/studio-capability';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 /**
@@ -97,7 +98,7 @@ test('the record has a second reader: four views over this repository’s own le
 
   // Rule 10: it says what it is, and never reads as live.
   await expect(page.getByText('not a live view')).toBeVisible();
-  await expect(page.getByText('records no Decision, starts no Run')).toBeVisible();
+  await expect(page.getByText(FILE_SURFACE_STATEMENT)).toBeVisible();
 
   // The four views, each a labelled region.
   for (const name of ['Cases', 'Runs', 'Signals', 'Project']) {

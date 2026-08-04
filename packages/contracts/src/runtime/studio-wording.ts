@@ -8,12 +8,19 @@
  *
  * Two things about how this module is used:
  *
- * - **it is not in the browser bundle.** `apps/studio/src` imports only *types*
- *   from `@continuity/contracts`, which erase, so the page carries none of this
- *   text. That matters: the list below is the vocabulary an assertion looks
- *   for, and a page that shipped the list would match it. The component tests
- *   live outside `src/` and do import the values, which is what lets them
- *   assert the rules over rendered output;
+ * - **it is not in the browser bundle.** That matters: the list below is the
+ *   vocabulary an assertion looks for, and a page that shipped the list would
+ *   match it. The component tests live outside `src/` and do import the values,
+ *   which is what lets them assert the rules over rendered output. What holds
+ *   the boundary is that `apps/studio/src` never imports
+ *   `@continuity/contracts/runtime` as a **value** — from this barrel it takes
+ *   only *types*, which erase. The values it does import come from two subpaths
+ *   that import nothing: `studio-capability.ts` (ADR-0041 D-G) and
+ *   `studio-surface-text.ts` (ADR-0064 D-4). (Until ADR-0064 this bullet said
+ *   the page imported *only* types from `@continuity/contracts`, which had been
+ *   false since increment 32, when the first of those subpaths was written — the
+ *   bound narrowed and its statement did not, which is the defect ADR-0064 is
+ *   about, in this module's own comment);
  * - **the rules constrain the page's own words, never a record it shows.**
  *   `Decision.status` is the recorded value `approved`; a page that hid it
  *   would be lying about the ledger. Every phrase in {@link FORBIDDEN_CLAIMS}
@@ -21,6 +28,13 @@
  *   that constant: choosing them that way does not stop a person typing one
  *   into a record, and one of them did.
  */
+
+export {
+  OPENING_CONTROL_LABEL,
+  RECORDING_CONTROL_LABEL,
+  RUN_START_CONTROL_LABEL,
+  SIGNAL_CONTROL_LABEL,
+} from '../studio-surface-text.js';
 
 export interface StudioWordingRule {
   readonly id: number;
@@ -422,41 +436,24 @@ export const FORBIDDEN_CLAIMS: readonly ForbiddenClaim[] = [
  *
  * A control is a claim compressed harder than a badge: it is the last thing a
  * person reads before they act, and every word below names a **feeling** rather
- * than a **write**. The one control this product has reads {@link RECORDING_CONTROL_LABEL},
- * and a component test asserts both halves — that the label is exactly that,
- * and that none of these appears on any control the page renders.
+ * than a **write**. The one control this product has reads
+ * {@link RECORDING_CONTROL_LABEL}, and a component test asserts both halves —
+ * that the label is exactly that, and that none of these appears on any control
+ * the page renders.
  *
  * "Accept" is on the list even though `case accept` is the command's own name,
  * because a button reading "Accept" is a verdict and the command is an act. The
  * page names the Case's acceptance freely in prose; what it may not do is put
  * the word on the thing a person presses.
+ *
+ * **The four labels themselves live in `studio-surface-text.ts`** since
+ * ADR-0064, and are re-exported below so this module's door stays open. They
+ * moved because the page must be able to import them **as values** and may not
+ * import this module: the list above is what an assertion looks for over
+ * rendered output, and a page that shipped it would match it. Rule 13's own
+ * quotation of all four is unmoved — the rule is the authority, and the constant
+ * is derived from it.
  */
-export const RECORDING_CONTROL_LABEL = 'Record this Decision';
-
-/**
- * The first control that records no Decision (ADR-0055 D-D): opening a Case is
- * authorship, not acceptance, so a control reading "Record this Decision"
- * would claim a write that does not happen. It names the act it performs — a
- * write, not a feeling — and the opened Case awaits its own acceptance.
- */
-export const OPENING_CONTROL_LABEL = 'Open this Case';
-
-/**
- * The second control that records no Decision (ADR-0056 D-B): recording a
- * committed Signal envelope is capture, not judgment. The label names the
- * write it performs, and the Signal enters validated, deduplicated, and with
- * no authority.
- */
-export const SIGNAL_CONTROL_LABEL = 'Record this Signal';
-
-/**
- * The third control that records no Decision (ADR-0057 D-C): starting a Run
- * records `run.started`, which is work under a Decision already recorded —
- * the page grants nothing, and the Run it starts is one whose complete line
- * the record itself proposed and whose plan performs no provider write.
- */
-export const RUN_START_CONTROL_LABEL = 'Start this Run';
-
 export const FORBIDDEN_CONTROL_LABELS: readonly string[] = [
   'approve',
   'accept',

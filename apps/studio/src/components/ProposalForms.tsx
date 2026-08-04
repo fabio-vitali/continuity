@@ -5,6 +5,17 @@ import type {
   StudioSurfaceRefusal,
 } from '@continuity/contracts/runtime';
 
+import {
+  CASE_SIGNAL_LEGEND,
+  CASE_SIGNAL_PENDING_NOTE,
+  DECISION_REASON_LEGEND,
+  DECISION_REASON_PENDING_NOTE,
+  OPENING_CONTROL_LABEL,
+  RECORDING_CONTROL_LABEL,
+  RUN_START_CONTROL_LABEL,
+  SIGNAL_CONTROL_LABEL,
+} from '@continuity/contracts/studio-surface-text';
+
 /**
  * The controls increment 32 admits (ADR-0055 D-C, D-D, rule 13).
  *
@@ -88,7 +99,7 @@ export function ArtifactDecisionForm({
         aria-describedby={describedByReasons}
         {...(refusal?.field === 'reason_code' ? { 'aria-invalid': true } : {})}
       >
-        <legend>Why are you recording it? Choose one; there is no default.</legend>
+        <legend>{DECISION_REASON_LEGEND}</legend>
         {reasons.map((reason) => (
           <label key={reason.code} className="decide__reason">
             <input
@@ -114,13 +125,10 @@ export function ArtifactDecisionForm({
       </p>
 
       {chosen === null ? (
-        <p className="decide__pending">
-          Choose a reason above. Until you do there is no control here, because recording a Decision
-          without naming why is not something this product does.
-        </p>
+        <p className="decide__pending">{DECISION_REASON_PENDING_NOTE}</p>
       ) : (
         <button type="submit" className="decide__submit">
-          Record this Decision
+          {RECORDING_CONTROL_LABEL}
         </button>
       )}
     </form>
@@ -181,7 +189,7 @@ export function SignalRecordingForm({
       </p>
 
       <button type="submit" className="decide__submit">
-        Record this Signal
+        {SIGNAL_CONTROL_LABEL}
       </button>
     </form>
   );
@@ -241,7 +249,7 @@ export function CaseOpeningForm({
         aria-describedby={describedBySignals}
         {...(refusal?.field === 'signal_id' ? { 'aria-invalid': true } : {})}
       >
-        <legend>Which Signal does this Case answer? Choose one; there is no default.</legend>
+        <legend>{CASE_SIGNAL_LEGEND}</legend>
         {openSignals.map((signal) => (
           <label key={signal.signal_id} className="decide__reason">
             <input
@@ -268,13 +276,10 @@ export function CaseOpeningForm({
       </p>
 
       {chosen === null ? (
-        <p className="decide__pending">
-          Choose the Signal above. Until you do there is no control here, because a Case answers an
-          ask, and opening one without naming which is not something this product does.
-        </p>
+        <p className="decide__pending">{CASE_SIGNAL_PENDING_NOTE}</p>
       ) : (
         <button type="submit" className="decide__submit">
-          Open this Case
+          {OPENING_CONTROL_LABEL}
         </button>
       )}
     </form>
@@ -368,7 +373,7 @@ export function RunStartForm({
       </p>
 
       <button type="submit" className="decide__submit">
-        Start this Run
+        {RUN_START_CONTROL_LABEL}
       </button>
     </form>
   );

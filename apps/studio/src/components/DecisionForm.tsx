@@ -5,6 +5,12 @@ import type {
   StudioSurfaceRefusal,
 } from '@continuity/contracts/runtime';
 
+import {
+  DECISION_REASON_LEGEND,
+  DECISION_REASON_PENDING_NOTE,
+  RECORDING_CONTROL_LABEL,
+} from '@continuity/contracts/studio-surface-text';
+
 /**
  * The one control this product has (ADR-0033 D-E, D-F, rule 13).
  *
@@ -83,7 +89,7 @@ export function DecisionForm({
         aria-describedby={describedByReasons}
         {...(refusal?.field === 'reason_code' ? { 'aria-invalid': true } : {})}
       >
-        <legend>Why are you recording it? Choose one; there is no default.</legend>
+        <legend>{DECISION_REASON_LEGEND}</legend>
         {reasons.map((reason) => (
           <label key={reason.code} className="decide__reason">
             <input
@@ -114,13 +120,10 @@ export function DecisionForm({
       </p>
 
       {chosen === null ? (
-        <p className="decide__pending">
-          Choose a reason above. Until you do there is no control here, because recording a Decision
-          without naming why is not something this product does.
-        </p>
+        <p className="decide__pending">{DECISION_REASON_PENDING_NOTE}</p>
       ) : (
         <button type="submit" className="decide__submit">
-          Record this Decision
+          {RECORDING_CONTROL_LABEL}
         </button>
       )}
     </form>

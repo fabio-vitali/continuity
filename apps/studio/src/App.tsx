@@ -1,6 +1,10 @@
 import type { StudioSnapshot, StudioSurface } from '@continuity/contracts/runtime';
 
-import { SERVED_SURFACE_CAN, SERVED_SURFACE_CANNOT } from '@continuity/contracts/studio-capability';
+import {
+  FILE_SURFACE_STATEMENT,
+  SERVED_SURFACE_CAN,
+  SERVED_SURFACE_CANNOT,
+} from '@continuity/contracts/studio-capability';
 
 import { CasesView } from './views/CasesView';
 import { ProjectView } from './views/ProjectView';
@@ -88,9 +92,7 @@ export default function App({
           ? `This page can record: ${SERVED_SURFACE_CAN}. It ${SERVED_SURFACE_CANNOT}. ` +
             'Where the record shows one of those awaiting you, the line you would type is ' +
             'printed for you to type at a terminal.'
-          : 'This page reads the record and changes nothing: it records no Decision, starts no ' +
-            'Run, and has no control that could. Where the record shows something awaiting a ' +
-            'person, the line that would record it is printed for that person to type.'}
+          : FILE_SURFACE_STATEMENT}
       </p>
 
       <nav className="viewnav" aria-label="Views">

@@ -6,6 +6,11 @@ import type {
   StudioSurface,
 } from '@continuity/contracts/runtime';
 
+import {
+  NO_REASONING_CHANNEL_NOTE,
+  REPLAYED_EXECUTION_NOTE,
+} from '@continuity/contracts/studio-surface-text';
+
 import { CommandLine } from '../components/CommandLine';
 import { RunStartForm } from '../components/ProposalForms';
 import {
@@ -465,14 +470,7 @@ function StepPanel({ step }: { step: StudioStep }) {
             <KeyValue label="Selected by">{step.execution.selected_by}</KeyValue>
             <KeyValue label="Objective">{step.execution.objective}</KeyValue>
           </KeyValues>
-          <Note>
-            {step.replayed_from
-              ? 'This is the execution the Run named above recorded, carried verbatim, because it ' +
-                'is what actually happened. No model was invoked here.'
-              : 'No reasoning channel is recorded or shown: the port has no concept of one, so ' +
-                'there is nothing to strip. Trust in the answer comes from the grounding Check, ' +
-                'not from the model that gave it.'}
-          </Note>
+          <Note>{step.replayed_from ? REPLAYED_EXECUTION_NOTE : NO_REASONING_CHANNEL_NOTE}</Note>
         </Panel>
       ) : null}
 

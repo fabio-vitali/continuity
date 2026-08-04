@@ -59,3 +59,28 @@ export const SERVED_SURFACE_CAN =
   'fresh attempt of an accepted open Case, a continuation, or a Case’s first Run where its own ' +
   'committed proposal named the Procedure — where its plan performs no ' +
   'provider write';
+
+/**
+ * The **same subject, stated of the other surface** (ADR-0064 D-5.4): what the
+ * page a person opens from a file can do, which is nothing.
+ *
+ * It belongs here rather than in `studio-surface-text.ts` for the reason that
+ * module gives for excluding everything else: this **is** the capability
+ * sentence, and the two above are its served half. Until ADR-0064 one ternary in
+ * `App.tsx` interpolated {@link SERVED_SURFACE_CAN} and
+ * {@link SERVED_SURFACE_CANNOT} in the served branch and **hand-wrote the same
+ * claim about the other surface** in the file branch — the asymmetry reproduced
+ * in the component test ten lines apart, a literal needle for one branch and a
+ * constant reference for the other, with the end-to-end suite carrying the
+ * needle a third time. It is a clause, not a sentence with its own opening,
+ * exactly as its two neighbours are.
+ *
+ * The file surface's honest limit is stated by six sites the currency register
+ * lists together (row 23), and the served page's **footer** is the one of them
+ * that lives here. This is not that paragraph: it is the authority note above
+ * the views, and row 23's list is untouched by it.
+ */
+export const FILE_SURFACE_STATEMENT =
+  'This page reads the record and changes nothing: it records no Decision, starts no Run, and ' +
+  'has no control that could. Where the record shows something awaiting a person, the line that ' +
+  'would record it is printed for that person to type.';
