@@ -1,0 +1,18 @@
+{
+  "specversion": "1.0",
+  "id": "SIG-INCREMENT-40",
+  "source": "/continuity/owner",
+  "type": "increment.requested",
+  "time": "2026-08-04T12:00:00.000Z",
+  "subject": "runtime increment 40",
+  "datacontenttype": "application/json",
+  "correlationid": "corr-increment-40",
+  "causationid": "corr-increment-40",
+  "traceparent": "00-5d6e7f8091a2b3c4d5e6f708192a3b4c-e4f5a60718293041-01",
+  "data": {
+    "summary": "the same fact is written down in several places and nothing keeps the copies true. find where, and stop carrying what nothing reads.",
+    "fingerprint": "continuity:increment:40",
+    "mutation_authority": false,
+    "evidence_refs": []
+  }
+}
