@@ -18,6 +18,10 @@ export {
 } from './run-explanation.js';
 export { sanitizeText, type SanitizedText, type SanitizeOptions } from './sanitize.js';
 export type * from './studio-snapshot.js';
+// The one value that module exports: the acts a surface with controls may
+// perform, from which `StudioActKind` is derived (ADR-0065 D-5). A type cannot
+// be counted, and lane 5 counts this against the server's own route table.
+export { STUDIO_ACT_KINDS } from './studio-snapshot.js';
 export {
   FORBIDDEN_CLAIMS,
   FORBIDDEN_CONTROL_LABELS,

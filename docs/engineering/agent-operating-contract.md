@@ -327,13 +327,16 @@ terminal**, which is what made the two existing constants work on both.
 of every site, per fact, in the closing report: a weaker proof honestly labelled,
 never a stronger one asserted.
 
-**The acts are stated once** (D-5). The seven acts are enumerated in
-`studio-capability.ts` beside the sentence they decompose, and one assertion in
-**lane 5** relates the seven `POST` entries of `STUDIO_ROUTES` to the seven
-enumerated acts, one to one, by a declared key. **`STUDIO_ROUTES` stays a literal
-array**: `tools/self-host/doc-claims.test.ts` reads it **lexically**, and deriving
-it would hand that instrument zero routes and zero acts and turn every stated
-count in every document wrong.
+**The acts are stated once** (D-5). The enumeration **already existed** — as
+`StudioActKind` in `studio-snapshot.ts`, the payload's own act vocabulary — and a
+type cannot be counted, so nothing related it to anything. It is now derived from
+a **value**, and one assertion in **lane 5** relates the seven `POST` entries of
+`STUDIO_ROUTES` to the seven enumerated acts, one to one, by that key. **A second
+enumeration was not written**: writing one beside the sentence would have been
+this increment committing the defect it is about. **`STUDIO_ROUTES` stays a
+literal array**: `tools/self-host/doc-claims.test.ts` reads it **lexically**, and
+deriving it would hand that instrument zero routes and zero acts and turn every
+stated count in every document wrong.
 
 **The bound, and it is derivable rather than a quota** (D-6):
 

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { STUDIO_ACT_KINDS, type StudioActKind } from '@continuity/contracts/runtime';
 import { SERVED_SURFACE_WRITES_NO_FILE } from '@continuity/contracts/studio-capability';
 import { FixedClock, newIdempotencyKey } from '@continuity/storage';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -454,6 +455,63 @@ describe('the served surface: what it serves', () => {
       404,
     );
     expect((await handler.handle(acceptance({ url: '/case/run' }))).status).toBe(404);
+  });
+
+  /**
+   * **The acts and the routes, related one to one** (ADR-0065 D-5).
+   *
+   * Three lists enumerated the served acts and nothing related any two of them:
+   * `STUDIO_ACT_KINDS`, the `POST` half of {@link STUDIO_ROUTES}, and the prose
+   * of `SERVED_SURFACE_CAN`. **An eighth act would have left every one of them
+   * green while a shipped sentence went silently short** — which is not
+   * hypothetical, because it is what happened to `args.ts` between increments 25
+   * and 34, in user-facing output, with no test naming the string.
+   *
+   * **This is an assertion and not a derivation, and the reason is named.**
+   * `tools/self-host/doc-claims.test.ts` reads `STUDIO_ROUTES` **lexically**,
+   * with a regex requiring a literal array of quoted entries, and it is the
+   * authority for both served counts in every maintained document (ADR-0063
+   * D-7). Deriving the route table from the acts would hand that instrument zero
+   * routes and zero acts and turn every one of those counts wrong. So both lists
+   * stay literal and the relation between them is stated here, once, where a
+   * relation belongs.
+   *
+   * The table below **reads the route constants rather than copying their
+   * paths**, so it names a route by the value the server exports and not by a
+   * string of its own. Adding a route without an act, or an act without a route,
+   * goes red — and the `Record` type takes the second half down at compile time
+   * before this ever runs.
+   *
+   * **What it does not decide**: whether `SERVED_SURFACE_CAN`'s prose describes
+   * these seven. That relation is a person's reading, because the sentence is
+   * not composed from the list — the recorded cut in ADR-0065 D-5.
+   */
+  const ROUTE_PER_ACT: Readonly<Record<StudioActKind, string>> = {
+    'case-acceptance': `POST ${ACCEPTANCE_ROUTE}`,
+    'procedure-acceptance': `POST ${PROCEDURE_ACCEPTANCE_ROUTE}`,
+    'brief-acceptance': `POST ${BRIEF_ACCEPTANCE_ROUTE}`,
+    'profile-acceptance': `POST ${PROFILE_ACCEPTANCE_ROUTE}`,
+    'case-opening': `POST ${CASE_OPENING_ROUTE}`,
+    'signal-recording': `POST ${SIGNAL_RECORDING_ROUTE}`,
+    'run-start': `POST ${RUN_START_ROUTE}`,
+  };
+
+  it('has one route per served act, and one served act per POST route', () => {
+    const postRoutes = STUDIO_ROUTES.filter((route) => route.startsWith('POST '));
+
+    expect(
+      Object.keys(ROUTE_PER_ACT).sort(),
+      'an act the enumeration declares performs no route, or a route performs an act nothing declares',
+    ).toEqual([...STUDIO_ACT_KINDS].sort());
+
+    expect(
+      Object.values(ROUTE_PER_ACT).sort(),
+      'a POST route performs no enumerated act, or an enumerated act names a route the server does not serve',
+    ).toEqual([...postRoutes].sort());
+
+    // Stated so the failure above reads as a count as well as a set: an eighth
+    // act arrives here before it arrives anywhere a person reads.
+    expect(STUDIO_ACT_KINDS).toHaveLength(postRoutes.length);
   });
 
   it('joins no request value to a path: a traversal is an address, and there is nothing there', async () => {

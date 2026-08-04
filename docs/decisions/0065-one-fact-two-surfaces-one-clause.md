@@ -204,11 +204,26 @@ sentence both surfaces read silently short while every instrument stayed green �
 which is precisely what happened to `args.ts` when the count went from one to
 seven.
 
-**What is built:** the seven acts are enumerated in `studio-capability.ts` beside
-the sentence they decompose, each with a declared key, and one assertion in
-**lane 5** relates the seven `POST` entries of `STUDIO_ROUTES` to the seven
-enumerated acts, one to one, by that key. Adding either without the other goes
-red.
+**The enumeration already existed, and no second one was written.** The handoff
+placed a new list of the seven acts in `studio-capability.ts`, beside the
+sentence it is the decomposition of. `StudioActKind` in
+`packages/contracts/src/runtime/studio-snapshot.ts` **already enumerated those
+seven acts, by exactly those keys** — it is the payload's own act vocabulary,
+what `next_command.act` carries and what every surface reads. **Writing a second
+list beside the sentence would have been this increment committing the defect it
+is about**, and the argument for that placement had in any case been weakened by
+the cut below: with the prose left uncomposed, an enumeration carrying each act's
+words would have restated `SERVED_SURFACE_CAN` inside the same module.
+
+**So the union is derived from a value instead of declared beside one.**
+`STUDIO_ACT_KINDS` is the list, `StudioActKind` is `(typeof
+STUDIO_ACT_KINDS)[number]`, and one assertion in **lane 5** — beside the two that
+already pin the route table at nine — relates the seven `POST` entries of
+`STUDIO_ROUTES` to those seven keys, one to one. The table reads the route
+constants the server exports rather than copying their paths. Adding either
+without the other goes red, and the `Record<StudioActKind, string>` type takes
+one half down at compile time before the assertion runs. **This is a mechanical
+deviation from the handoff with the increment's own law as its reason.**
 
 **`STUDIO_ROUTES` stays a literal array, and the reason is an instrument rather
 than a preference.** `tools/self-host/doc-claims.test.ts` reads it **lexically**,
@@ -223,9 +238,15 @@ recorded cut rather than an omission.** The increment-42 handoff conditioned the
 composition on the strongest tier and named the assertion half as the
 substitute's scope; **the substitute was taken, so the assertion half is what was
 built.** What is lost is that the prose and the enumeration are related by a
-person's reading rather than by construction; what is kept is the property the
+person's reading rather than by construction. What is kept is the property the
 increment is about — **an act cannot enter the route table without entering the
-enumeration, and cannot enter the enumeration without a clause of its own.**
+enumeration, and cannot enter the enumeration without a route.**
+
+**The cut costs more than polish, and saying so is the point.** With the sentence
+uncomposed, the enumeration cannot also carry each act's own words: a clause per
+act sitting beside an uncomposed `SERVED_SURFACE_CAN` would be the same fact
+stated twice in one module. So the list is keys, the prose stays whole, and the
+one relation nothing can check is the one between them.
 
 **No guard, and no twentieth of anything.** Same argument as ADR-0063 D-6,
 ADR-0064 D-6 and their four predecessors: the instrument that can decide the fact

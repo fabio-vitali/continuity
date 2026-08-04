@@ -411,14 +411,38 @@ export interface StudioNextCommand {
  *   the first time and **not fired**; a page that updates parts of itself and a
  *   served-mode-only fact about the serving process are refused with none.
  */
-export type StudioActKind =
-  | 'case-acceptance'
-  | 'procedure-acceptance'
-  | 'brief-acceptance'
-  | 'profile-acceptance'
-  | 'case-opening'
-  | 'signal-recording'
-  | 'run-start';
+export const STUDIO_ACT_KINDS = [
+  'case-acceptance',
+  'procedure-acceptance',
+  'brief-acceptance',
+  'profile-acceptance',
+  'case-opening',
+  'signal-recording',
+  'run-start',
+] as const;
+
+/**
+ * **The list above was a type, and a type cannot be counted** (ADR-0065 D-5).
+ *
+ * The acts were enumerated here and enumerated again, as prose, inside
+ * `SERVED_SURFACE_CAN` — and a third time, as the `POST` half of
+ * `STUDIO_ROUTES`, which ADR-0063 D-7 made the authority for both served counts
+ * in every maintained document. **Nothing related any two of the three.** An
+ * eighth act would have left the sentence both surfaces read silently short
+ * while every instrument stayed green, which is exactly what happened to
+ * `args.ts` when the count went from one to seven.
+ *
+ * So the union is **derived from a value** rather than declared beside one, and
+ * an assertion in lane 5 relates that value to `STUDIO_ROUTES`'s `POST` entries
+ * one to one. **`STUDIO_ROUTES` stays a literal array**: `doc-claims.test.ts`
+ * reads it lexically, and deriving it would hand that instrument zero routes and
+ * zero acts and turn every stated count in every document wrong.
+ *
+ * **The prose is not composed from this list, and that is a recorded cut**
+ * (ADR-0065 D-5). What is kept is that an act cannot enter the route table
+ * without entering this list, and cannot enter this list without a route.
+ */
+export type StudioActKind = (typeof STUDIO_ACT_KINDS)[number];
 
 /**
  * A recorded Decision, as the page shows it.
