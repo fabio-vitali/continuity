@@ -166,7 +166,7 @@ export function CasesView({
           </thead>
           <tbody>
             {entry.completion_conditions.map((condition) => (
-              <tr key={condition.id}>
+              <tr key={condition.id} id={`condition-${entry.case_id + '-' + condition.id}`}>
                 <td className="mono">{condition.id}</td>
                 <td>{condition.statement}</td>
                 <td className="mono">{condition.check_ids.join(', ')}</td>

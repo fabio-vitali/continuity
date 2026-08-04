@@ -231,7 +231,14 @@ export function RunsView({
                   <td>
                     <StateChip label="check" value={check.status} tone={checkTone(check.status)} />
                   </td>
-                  <td className="mono">{check.completion_condition_ids.join(', ')}</td>
+                  <td className="mono">
+                    {check.completion_condition_ids.map((conditionId, index) => (
+                      <span key={conditionId}>
+                        {index > 0 ? ', ' : ''}
+                        <a href={`#condition-${run.case_id}-${conditionId}`}>{conditionId}</a>
+                      </span>
+                    ))}
+                  </td>
                   <td>
                     {check.proof.length === 0
                       ? '—'
