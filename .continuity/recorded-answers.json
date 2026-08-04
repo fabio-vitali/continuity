@@ -209,6 +209,24 @@
           "submitted_at": "2026-08-04T00:27:52.647Z"
         }
       }
+    },
+    "case-d0ce0152c28f": {
+      "Name the assertions in the declared test report that stand behind this increment's closing claims.": {
+        "answer": {
+          "cited_assertions": [
+            "every stated served-route count is the number STUDIO_ROUTES declares",
+            "every stated served-act count is the number of acts STUDIO_ROUTES declares",
+            "every type-level-fixture count a maintained document states is the real one",
+            "every stated guard, wording-rule and deferral-entry population is the real one",
+            "the increment ADR is present and at the status this increment expects"
+          ]
+        },
+        "provenance": {
+          "submitted_by": "human:fabiovitali",
+          "reported_model_id": "claude-opus-5[1m]",
+          "submitted_at": "2026-08-04T11:18:00.824Z"
+        }
+      }
     }
   }
 }
