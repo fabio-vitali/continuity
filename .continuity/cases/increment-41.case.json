@@ -1,0 +1,158 @@
+{
+  "title": "Increment 41 is complete: where a sentence gets its authority",
+  "intended_outcome": "Every fact increment 41 can decide about itself holds, recorded with Proof in the immutable ledger. This Case answers the Signal recorded from the first scheduled wide look's own cut — envelope SIG-INCREMENT-41, fingerprint continuity:increment:41: the page writes sentences nothing keeps true. a claim in a renderer has no authority, and where the same words are already stated somewhere else the two are copies with nothing relating them. find where a sentence should have come from, and make it come from there.\n\nOne law, one direction further: a fact reaches exactly one statement, and a copy reaches none. Increment 40 applied it to the payload — every field the page's snapshot carries reaches a rendering, or it is not on the payload. This increment applies it to the sentence, and the finding that makes it an increment rather than a sweep is that this repository already had two channels that give a sentence authority, was already using both for a minority of its sentences, and had never written the rule down. The first is the payload, for a claim whose truth varies with the record. The second is a constant module the bundle may import as a value, for a claim true of the product rather than of a record — and that module exists because of exactly this failure, one sentence written twice in two files, drifted by one word, with each variant pinned by its own test.\n\nThe sort is three-way, and the previous increment's cut assumed it was two-way. It is decided per sentence by one question: what would have to change for this sentence to become false? A different record makes it a record-claim. A different product makes it a surface-claim. Nothing at all makes it a caption, and a caption stays where it is — because a rendering of a value cannot go out of sync with the value, it is computed from it, while a claim beside a value can. That boundary is what keeps the payload from growing to match the diff, and it is why the previous cut's reason — that moving these sentences into core would add a payload field for each of them — assumed one channel where there are two.\n\nFour instances close, at fourteen sites, and every disposition is a deletion or a reference. Four control labels are core constants that every renderer hand-wrote, and one of them was referenced nowhere in this repository but its own declaration — never re-exported from the barrel a test could reach it through, sitting beside a hand-written copy of its own value on a control. Two sentences were byte-identical across two component files, which is the founding failure of the constant module, still live one directory over. One is a promise the previous increment left hand-written when it took the boolean beside it off the payload: that increment moved one sentence out of a renderer and took its boolean with it, and took a different boolean out and left its sentence in — the same law, the same increment, opposite directions, and no instrument in this repository could see the second one, because the field that would have named it had left. And one ternary read core in one branch and invented the same claim about the other surface in the other, with the asymmetry reproduced in the test ten lines apart and carried a third time by the end-to-end suite.\n\nThe headline is the honest one: the payload does not grow by one field, and increment 41 writes no new sentence. Every one of the fourteen sites moves text that already exists, verbatim, from a renderer to a constant, or replaces a renderer's copy with a constant that already held it. Not one word a reader sees is chosen by this increment, and the proof of that is the page itself: rendered whole, in both modes, over every fixture the component suite holds, byte-identical before and after. A claim whose authority does not exist yet is routed rather than written, because closing one means deciding its words, which is a wording decision per sentence and a different kind of work.",
+  "intended_procedure": {
+    "procedure_id": "project.increment-is-complete",
+    "version": "1.1.0"
+  },
+  "completion_conditions": [
+    {
+      "condition_id": "records-validate",
+      "statement": "The committed self-hosting records validate against the published schemas, and every closing assertion this increment's Run cites appears verbatim in the declared command's own report.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the committed self-hosting records validate against the published schemas"
+          }
+        },
+        {
+          "check_id": "official.citations-are-grounded",
+          "version": "1.0.0",
+          "params": {}
+        }
+      ]
+    },
+    {
+      "condition_id": "procedures-match-acceptance",
+      "statement": "Every committed project Procedure is valid, still hashes to the digest its acceptance recorded, and declares mutating exactly when it declares a publish step.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "every committed project Procedure is valid, declares mutating exactly when it publishes, and still matches its acceptance"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "cases-match-ledger",
+      "statement": "Every committed Case proposal matches the Case the ledger opened from it — this increment's own included.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "every committed Case proposal matches the Case the ledger opened from it"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "adr-present",
+      "statement": "The increment ADR — ADR-0064, where a sentence gets its authority — is present and at the status this increment expects.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the increment ADR is present and at the status this increment expects"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "adr-phase-agree",
+      "statement": "The operating contract phase and the increment ADR name the same increment.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the operating contract phase and the increment ADR name the same increment"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "guards-pass",
+      "statement": "The boundary guards pass over the committed repository — nineteen of them, and guard 1 still at zero exceptions. This increment adds no twentieth, and it is worth saying why one would not have helped: what keeps the forbidden-claim vocabulary out of the browser bundle is the subpath a constant module is exported at, not any guard, because the package that holds that vocabulary is on no guard's forbidden list at any subpath. The instrument this increment does add is a count of the page's own hand-written sentences, so it lives in the lane that owns the page.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the boundary guards pass over the committed repository"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "nothing-uncommitted-outside-continuity",
+      "statement": "Nothing outside .continuity is uncommitted in the working tree.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "nothing outside .continuity is uncommitted in the working tree"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "branch-not-published",
+      "statement": "The increment branch has no upstream and no tag at its head. That is why a delegated publishing Run here is started from main after a local fast-forward: the base a candidate is opened against is the branch HEAD is on, and the provider holds no other. The two provider writes this increment authorizes — one candidate branch under continuity/ and one pull request — are the product's own, made under a per-Case Decision recorded before the Run, and the merge is the owner's. Whether any pull request opened here is still open is a provider fact nothing in Continuity observes.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the increment branch has no upstream and no tag at its head"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "profile-matches-acceptance",
+      "statement": "The committed Project Profile still matches its acceptance. No Profile moves in this increment, so invariant 8 is not exercised at all and this condition says so by holding still.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the committed Project Profile still matches its acceptance"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "rescan-proposes-no-change",
+      "statement": "A fresh deterministic scan proposes no change to the accepted Project Profile, re-applying the accepted selections and the accepted bounds.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "a fresh deterministic scan proposes no change to the accepted Project Profile"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "ledger-history-append-only",
+      "statement": "Every committed ledger revision is a byte-prefix of its successor within its format epoch, across exactly one digest-linked seam.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "every committed ledger revision is a byte-prefix of its successor within its format epoch, across exactly one digest-linked seam"
+          }
+        }
+      ]
+    }
+  ]
+}

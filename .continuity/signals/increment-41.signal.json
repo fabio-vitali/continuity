@@ -1,0 +1,18 @@
+{
+  "specversion": "1.0",
+  "id": "SIG-INCREMENT-41",
+  "source": "/continuity/wide-look-40",
+  "type": "increment.requested",
+  "time": "2026-08-04T16:00:00.000Z",
+  "subject": "runtime increment 41",
+  "datacontenttype": "application/json",
+  "correlationid": "corr-increment-41",
+  "causationid": "corr-increment-41",
+  "traceparent": "00-6e7f8091a2b3c4d5e6f708192a3b4c5e-f5a6071829304153-01",
+  "data": {
+    "summary": "the page writes sentences nothing keeps true. a claim in a renderer has no authority, and where the same words are already stated somewhere else the two are copies with nothing relating them. find where a sentence should have come from, and make it come from there.",
+    "fingerprint": "continuity:increment:41",
+    "mutation_authority": false,
+    "evidence_refs": []
+  }
+}
