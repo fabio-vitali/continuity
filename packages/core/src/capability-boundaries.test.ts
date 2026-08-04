@@ -17,6 +17,7 @@ import {
 import {
   type readStudioCaseAct,
   type readStudioProposals,
+  type readStudioRunStart,
   type readStudioSnapshot,
 } from './application/studio.js';
 import { type pollTracker } from './application/tracker.js';
@@ -158,19 +159,35 @@ function studioReadLockReach(ports: StudioReadSurface): string {
 }
 
 /**
- * **And the two act preflights hold no lock port at all**, which is the other
- * half of the same claim (ADR-0062 D-6).
+ * **And the act preflights hold no lock port at all**, which is the other half
+ * of the same claim (ADR-0062 D-6).
  *
  * `readStudioCaseAct` and `readStudioRunStart` decide whether an act may
  * proceed. They take `QueryPorts`, which has no lock member, so the surfaces
  * that judge an act are structurally unable to observe process liveness — and
- * a session that widened one of them to reach the lock would take this fixture
+ * a session that widened one of them to reach the lock would take a fixture
  * down with it.
+ *
+ * **Corrected in increment 40** (ADR-0063 D-8.6). This comment said "the **two**
+ * act preflights" and compiled **one**: `readStudioRunStart` was covered only by
+ * the incidental fact that its parameter is spelled `QueryPorts` too, so
+ * widening that one alone took nothing down. ADR-0062 D-6's stronger sentence —
+ * _"**Every** surface that decides whether an act may proceed is structurally
+ * unable to observe process liveness"_ — was true and proved for two of three.
+ * Each preflight now has its own fixture, pointed at its own live signature, so
+ * the proof follows a declaration rather than a spelling.
  */
-function actPreflightHoldsNoLock(ports: Parameters<typeof readStudioCaseAct>[0]): string {
+function caseActPreflightHoldsNoLock(ports: Parameters<typeof readStudioCaseAct>[0]): string {
   // @ts-expect-error - increment 39: an act preflight carries no lock port
   void ports.runLock;
   // The positive control: the replayed record every preflight answers from.
+  return typeof ports.ledger.replay;
+}
+
+/** The third preflight, compiled in increment 40 rather than assumed (ADR-0063 D-8.6). */
+function runStartPreflightHoldsNoLock(ports: Parameters<typeof readStudioRunStart>[0]): string {
+  // @ts-expect-error - increment 40: the Run-start preflight carries no lock port
+  void ports.runLock;
   return typeof ports.ledger.replay;
 }
 
@@ -347,8 +364,38 @@ function pollCannotAcceptAProfile(ports: PollSurface): void {
  */
 type ServedSurface = StudioSurfacePorts;
 
-function servedCannotStartARun(ports: ServedSurface): void {
-  // @ts-expect-error - C10: a page holds none of what a Run executes with
+/**
+ * **Renamed and re-reasoned in increment 40, and the old reason had been false
+ * since increment 34** (ADR-0063 D-8.5, from the wide look's F4).
+ *
+ * It was called `servedCannotStartARun`, and its reason read _"a page holds none
+ * of what a Run executes with"_. `StudioSurfacePorts` has included
+ * `ServedRunPorts = Omit<RunStartPorts, 'publication'>` since increment 34, so
+ * the page holds **every member a Run executes with**. The reason was false by
+ * type algebra, not by interpretation.
+ *
+ * **What it actually proves is worth proving**, and it is ADR-0057 D-C's real
+ * bound: the page's `publication` is `Pick<PublicationPort, 'resolveTarget'>` —
+ * one read — while `RunStartPorts` wants the whole port, so what does not
+ * compile is starting a Run **that would publish**. The compiler says exactly
+ * that when the directive is removed: _`Pick<PublicationPort, "resolveTarget">`
+ * is missing the following properties from type `PublicationPort`:
+ * `assertPublishCredential`, `remoteRefSha`, …_
+ *
+ * **It bites on the same member as `servedCannotPublish` below**, and the record
+ * says so rather than letting two fixtures read as independent boundaries where
+ * there is one mechanism. `servedCannotPoll`, by contrast, is genuinely its own:
+ * `tracker` is **absent**, not narrowed.
+ *
+ * The general lesson is F4's and it is not about this fixture: **a
+ * `@ts-expect-error` whose error changes cause is invisible to every instrument
+ * this repository has.** The typecheck stayed green, the fixture count never
+ * moved, no guard reads comments, and increment 34 revisited this very file —
+ * correctly converting the two directives that **stopped** erroring, and unable
+ * to see the one that **kept erroring for a new reason**.
+ */
+function servedCannotStartAPublishingRun(ports: ServedSurface): void {
+  // @ts-expect-error - increment 40: a page holds one publication read, and a Run's own is the whole port
   const asRunStart: Parameters<typeof startRunCommand>[0] = ports;
   void asRunStart;
 }
@@ -444,9 +491,10 @@ describe('C10: capability claims match type-level reachability', () => {
     expect(studioReadReach(ports)).toBe('function');
   });
 
-  it('lets a document build inspect the run lock, and an act preflight replay', () => {
+  it('lets a document build inspect the run lock, and all three preflights replay', () => {
     expect(studioReadLockReach(ports)).toBe('function');
-    expect(actPreflightHoldsNoLock(ports)).toBe('function');
+    expect(caseActPreflightHoldsNoLock(ports)).toBe('function');
+    expect(runStartPreflightHoldsNoLock(ports)).toBe('function');
     expect(proposalPreflightHoldsNoLock(ports)).toBe('function');
   });
 
@@ -477,7 +525,7 @@ describe('C10: capability claims match type-level reachability', () => {
       pollCannotStartARun,
       pollCannotAcceptAProcedure,
       pollCannotAcceptAProfile,
-      servedCannotStartARun,
+      servedCannotStartAPublishingRun,
       servedCannotPoll,
       servedCannotPublish,
       servedCouldOpenACase,

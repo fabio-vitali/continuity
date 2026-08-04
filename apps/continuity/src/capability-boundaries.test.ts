@@ -7,11 +7,18 @@ import type { StudioServerSession } from './studio-server.js';
 /**
  * **The served surface's own half of `C10`** (ADR-0049).
  *
- * Guard 16 says this module "reaches nothing that runs, publishes, or accepts
- * an artefact", and holds it with an import allowlist. What the allowlist could
- * never say is what the surface may *do* with the ports it is handed:
- * `StudioServerSession.ports` was `ApplicationPorts`, so the request handler
- * could push a candidate branch without importing anything at all.
+ * Guard 16 says this module "reaches nothing that publishes", and holds it with
+ * an import allowlist. What the allowlist could never say is what the surface
+ * may *do* with the ports it is handed: `StudioServerSession.ports` was
+ * `ApplicationPorts`, so the request handler could push a candidate branch
+ * without importing anything at all.
+ *
+ * **Corrected in increment 40** (ADR-0063 D-8.7). This quoted the guard's
+ * increment-25 wording — _"reaches nothing that runs, publishes, or accepts an
+ * artefact"_ — **two narrowings out of date**, in the present tense: the
+ * artefact acceptances entered in increment 32 and Run start in increment 34,
+ * each narrowing the guard's own claim as the admission. A quotation of a live
+ * claim is a copy like any other, and nothing related this one to its source.
  *
  * It lives here rather than in `packages/core` because the claim is about this
  * app's own session object, and `tsc -p apps/continuity/tsconfig.json` is what

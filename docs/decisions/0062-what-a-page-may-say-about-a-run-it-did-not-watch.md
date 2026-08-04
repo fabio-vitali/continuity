@@ -751,3 +751,33 @@ change.
     exit 2 by the argument parser before anything was spent. The grant is
     recorded on `case accept` and re-derived by the Run; the flag on `run start`
     would be a second authority, which is why it does not exist.
+
+---
+
+## Dated note, 2026-08-04 (increment 40, ADR-0063 D-8.8)
+
+Two statements in this record are wrong. **Nothing above is rewritten**: an ADR
+is appended to, and the live documents carry the corrections.
+
+**Deviation 9's count.** It says the type-level-fixture count moved **34 → 37**,
+and it moved **34 → 38**. D-6 above says four directives were added, and
+34 + 4 = 38; both maintained documents said "thirty-eight", the two capability
+files carried 38 directives, and `doc-claims.test.ts` verified them — which is
+why the lane was green while the record of the correction was itself wrong. The
+count is **39** from increment 40, which compiled the third preflight D-6 claims
+and no fixture had (ADR-0063 D-8.6).
+
+**D-3's restatement of ADR-0033's list.** It calls it _"four cut acts with their
+triggers"_ while relying on it, and one of the four — **recording a Signal** —
+was cut **structurally**, in ADR-0033's own parenthesis, and was ruled on as
+structural and satisfied by ADR-0056 D-B. The phrase _"ADR-0033's four cut acts"_
+had become this repository's own test for whether a cut has a trigger, and the
+instrument was wrong about a quarter of its own contents. The spec's §7 entry-11
+status sentence carried the same error about the same act and is corrected in
+place (ADR-0063 D-8.1); ADR-0061 D-5 relies on the same list and is not rewritten
+either.
+
+Both were found by the first scheduled wide look
+([`../review/2026-08-04-wide-look-40.md`](../review/2026-08-04-wide-look-40.md),
+F6 and F1), reading for **shape** rather than for a list — which is what a wide
+look is for, and neither was visible to any instrument this repository has.
