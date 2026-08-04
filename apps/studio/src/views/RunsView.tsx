@@ -210,6 +210,7 @@ export function RunsView({
                 <th scope="col">Conditions</th>
                 <th scope="col">Proof</th>
                 <th scope="col">Reason</th>
+                <th scope="col">Took</th>
               </tr>
             </thead>
             <tbody>
@@ -241,6 +242,7 @@ export function RunsView({
                         ))}
                   </td>
                   <td className="mono">{check.reason_code}</td>
+                  <td className="mono">{duration(check.duration_ms)}</td>
                 </tr>
               ))}
             </tbody>
