@@ -29,13 +29,6 @@
  *   into a record, and one of them did.
  */
 
-export {
-  OPENING_CONTROL_LABEL,
-  RECORDING_CONTROL_LABEL,
-  RUN_START_CONTROL_LABEL,
-  SIGNAL_CONTROL_LABEL,
-} from '../studio-surface-text.js';
-
 export interface StudioWordingRule {
   readonly id: number;
   readonly title: string;
@@ -447,12 +440,20 @@ export const FORBIDDEN_CLAIMS: readonly ForbiddenClaim[] = [
  * the word on the thing a person presses.
  *
  * **The four labels themselves live in `studio-surface-text.ts`** since
- * ADR-0064, and are re-exported below so this module's door stays open. They
- * moved because the page must be able to import them **as values** and may not
- * import this module: the list above is what an assertion looks for over
- * rendered output, and a page that shipped it would match it. Rule 13's own
- * quotation of all four is unmoved — the rule is the authority, and the constant
- * is derived from it.
+ * ADR-0064, and `index.ts` re-exports them beside this module's own exports, so
+ * `@continuity/contracts/runtime` keeps every name it had. They moved because
+ * the page must be able to import them **as values** and may not import this
+ * module: the list above is what an assertion looks for over rendered output,
+ * and a page that shipped it would match it. Rule 13's own quotation of all four
+ * is unmoved — the rule is the authority, and the constant is derived from it.
+ *
+ * **The re-export is at the barrel and not here, and that is not a detail.**
+ * This module is loaded **directly, as a source file, by two tools that run
+ * under plain Node** — the consumer ladder and the demo, both of which read
+ * {@link FORBIDDEN_CLAIMS} from it. Node's type stripping does not rewrite a
+ * `.js` specifier onto a `.ts` file, so a relative import added here fails at
+ * run time in a lane no bundler covers. **This module imports nothing, and that
+ * is a property rather than an accident.**
  */
 export const FORBIDDEN_CONTROL_LABELS: readonly string[] = [
   'approve',

@@ -22,15 +22,22 @@ export {
   FORBIDDEN_CLAIMS,
   FORBIDDEN_CONTROL_LABELS,
   findForbiddenClaims,
-  OPENING_CONTROL_LABEL,
-  RECORDING_CONTROL_LABEL,
-  RUN_START_CONTROL_LABEL,
-  SIGNAL_CONTROL_LABEL,
   STUDIO_REGISTERS,
   STUDIO_WORDING_RULES,
   type ForbiddenClaim,
   type StudioWordingRule,
 } from './studio-wording.js';
+// The four control labels the page must import **as values**, and so may not
+// take from this barrel (ADR-0064 D-4). They are re-exported here so that every
+// reader of `@continuity/contracts/runtime` keeps the names it had, and from
+// their own module rather than through `studio-wording.ts`, which plain Node
+// loads as a source file and which therefore imports nothing.
+export {
+  OPENING_CONTROL_LABEL,
+  RECORDING_CONTROL_LABEL,
+  RUN_START_CONTROL_LABEL,
+  SIGNAL_CONTROL_LABEL,
+} from '../studio-surface-text.js';
 export {
   attributeDefinition,
   boundedReasonCode,
