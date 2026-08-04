@@ -310,6 +310,27 @@ deferral ledger**: the one trigger this increment writes is a cut inside an ADR,
 exactly as ADR-0033's four and ADR-0061 D-2(b) are. Guards stay **nineteen**,
 wording rules **nineteen**, deferral entries **twenty-one**.
 
+**Increment 40 added no rule either, and the instrument it did add is not a
+guard** (ADR-0063 D-6, D-11, 2026-08-04). Its subject is the relation between the
+Studio payload and its renderings — every field the payload declares is read by a
+rendering, or is named on an exception list with a reason — and that is a
+measurement over two source trees rather than a string that must not appear, so
+it lives in **lane 5**, which owns Studio, beside the wording rules it protects.
+Same argument as ADR-0041 D-A made for the claims check and as ADR-0058 D-H,
+ADR-0059 D-F, ADR-0061 D-9 and ADR-0062 D-7 each made for their own
+no-twentieth. **No twentieth wording rule**: rule **7** is amended **in place**,
+with the amendment's reason inside the rule, and the two neighbours were argued
+out **by name** — rule 6's subject is that the three rows stay three, so hanging a
+fourth claim on it would license what it exists to refuse, and rule 17's is what
+a candidate carries and what a provider will show, which irreversibility is not.
+**Nothing entered or left the deferral ledger**: the 77 renderer sentences and
+F5's member-set assertion are cut inside the ADR with their measurements, exactly
+as ADR-0033's four and ADR-0061 D-2(b) are. The claims check gained **two**
+assertions — the served-act and served-route counts, derived from `STUDIO_ROUTES`
+— and the type-level fixtures moved **38 → 39**, the one that was claimed in
+ADR-0062 D-6 and compiled by nothing. Guards stay **nineteen**, wording rules
+stay **nineteen**, deferral entries stay **twenty-one**.
+
 **One property retired with the sentence it defended, and it is recorded here
 because that is where the retirement path says it goes** (5.3). The self-hosting
 fact over committed project Procedures asserted that none of them publishes,

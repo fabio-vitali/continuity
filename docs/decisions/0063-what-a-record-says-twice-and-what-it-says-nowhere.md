@@ -516,3 +516,192 @@ invisible in the first place.
 
 **It is not part of this increment's subject.** It is carried here because
 increment 40's own closing report is its first instance.
+
+## D-15. What the acts did (implementation session, 2026-08-04)
+
+### The sweep, and what it measured
+
+The payload proof was **red naming fifteen** on the untouched tree, **twelve**
+once the exception list carried its three reasoned entries, and **none** after
+the sweep. `studio-snapshot.ts` went from **204 distinct field names to 197**
+while gaining two — a sentence about reversibility and a sentence about
+presentation — and lost the `StudioEffect` type with the array it identified.
+
+**The instrument caught its own weakness on the day it was written**, and it is
+recorded here rather than smoothed. The comments explaining the proof named
+`effects` and `reversible`, and the check read the explanation as the thing being
+explained: two of the fifteen went quiet. It reads **code and not prose** now,
+which is this increment's own law applied to its own instrument — a comment that
+names a field is a copy of the field, not a reading of it. What it still cannot
+see is a field name that is also an ordinary word: `reversible` appears inside an
+assertion's own sentence, and `summary` and `type` are field names on three
+different types. D-6's bound is not decoration.
+
+### The centerpiece, proved four ways
+
+Four assertions over rendered output, in **both modes**, red first. The fourth is
+the one that makes the sentence necessary rather than convenient: a fixture where
+the push landed, the pull request was refused, and the Case was accepted again
+without the grant. `confirmed` goes false and the payload carries **no grant at
+all**; the step's own recorded effect does not move, because the branch has not
+moved. Two questions, and that is where they come apart.
+
+The **reversible** sentence says less than the handoff's own paragraph did, and
+the correction makes it stronger. That paragraph read _"a push that exited 0
+without a read-back is `confirmed: false` and still irreversible"_. In the record
+it is the opposite: no read-back means `reversible: true`, because `published` is
+`observed.remoteRefSha != null`. What is true is that the **world** may disagree
+with the record there — that is the unsettled state a Run fails closed on — so
+the sentence is a statement about **this record** and refuses to become one about
+a provider, in its own words.
+
+### The paperwork, through the product
+
+The committed envelope recorded as Signal `sig-1319af4d8e47` **from the served
+page**; the Brief accepted from it under `dec-d3f985896a2e`; Case
+`case-d0ce0152c28f` opened from that Signal and accepted under `dec-b54d6c84d87a`,
+both **from the page**; and the first Run started from the page, because the
+Case's committed proposal named `project.increment-is-complete@1.1.0`.
+
+**The first attempt failed honestly and it is worth the line.**
+`run-a0dd75bdd815`, attempt 1: the declared command ran, **eleven declared facts
+passed their Checks**, and the inference step refused with `agent-unavailable`
+because its answer is consumer input a person submits at a terminal and none had
+been. The product refused rather than inventing, and the failed Run is in the
+ledger exactly as it happened. `run-0df180775200`, attempt 2, started the same
+way: **execution succeeded, verification passed** — twelve Check results, eleven
+declared facts and the grounding Check over five cited assertions, two of which
+are this increment's own new claims-check arms. The Case completed.
+
+### The demonstration, in a real browser
+
+The served page was loaded in Chrome against this repository's own record, and
+the increment's sentence is on it: the increment-39 publish step that opened pull
+request #6 renders its three rows, kept as three, and then — beside the
+confirmation note and the base note, before the merge note — _"The record marks
+this effect irreversible. A ref the provider reported back is a fact on somebody
+else's server: Continuity does not delete a branch it published, there is no code
+in it that could, and undoing it is the owner's."_ It reaches **all eight**
+`external-publication` effects the record holds and no other step.
+
+The diagnostics line reads the three planes in the contract's own order:
+_"Required truth: 29 records. Optional telemetry retained: 0 records. Redactions
+applied while rendering: 0. Records shown truncated: 0."_ — and then the
+payload's own sentence about presentation, which the renderer no longer writes.
+
+### The delegated, publishing Run
+
+From `main`, after a local fast-forward to the increment head. **The slice the
+handoff named — render `proof[].sanitized` — was already built by checkpoint 5**,
+so it was not missing and could not honestly be asked for. The handoff told this
+session to verify that before declaring it, and the check earned its place. What
+was asked instead was verified missing at that head: **a Check result says how
+long it took**, where every step beside it already does.
+
+It is the first worked instance of D-6's bound. The payload proof passes on
+`duration_ms` — not because a Check's duration is rendered, but because a
+**step's** is and the two share a name. Closing one instance is how a stated
+bound stops being a paragraph.
+
+`run-a433e41ef5b4`, attempt 1, was **interrupted by this session**: a ten-minute
+tool timeout killed the process after both Checks had passed and before the
+publish step. `run-b4f74e3afd92`, attempt 2, continued it — restoring the
+candidate from the durable artifact its record names, re-running every command,
+re-evaluating every Check, and **inheriting the candidate ref of the Run it
+continues**. That is ADR-0048's rule for resuming a **publishing** Run, exercised
+for real rather than described, and it is why the worker was paid once.
+
+Exit 0. One file, `+2 −0`. Both declared Checks passed: the source-level reading
+that was red when the Case opened, and the scope Check, which read one changed
+path and judged where the change landed. Candidate
+`continuity/candidate/run-a433e41ef5b4` pushed from the commit made when the diff
+was observed, the provider reported that same revision back, and **pull request
+#7** is open against `main`. **80 commits already in this repository travel with
+the candidate and no Check judged any of them**, which the record says rather than
+smooths. Nothing was merged.
+
+### What the acts prove, and what they do not
+
+They prove the sweep on this repository's own records and the sentence on its own
+page. They prove nothing about invariant 7: **seven pull requests have now been
+opened here**, the merge of each is the owner's, and whether any is open is a
+provider fact nothing in Continuity observes.
+
+## The correction slot (2026-08-04)
+
+> Its own heading, beside the deviation list rather than inside it — which is
+> D-8.11, and the first thing this increment did about F9. A deviation is where a
+> session departed from its instructions; a correction is where it closed a
+> finding it was not sent to close. Filing the second among the first is what
+> made increment 39's use of the slot hard to find afterwards.
+
+**The slot was not used.** Every finding this session met was already routed to
+this increment by the wide look, so there was nothing to close early. The heading
+stands anyway, empty and dated, because a heading that appears only when it is
+used is a heading nobody looks for.
+
+## Mechanical deviations from the handoff (implementation session, 2026-08-04)
+
+Recorded per the operating contract. Each is mechanical; none is a design-level
+change.
+
+1. **Checkpoints 2, 4, 5 and 6 landed in one commit, and checkpoint 3 in its
+   own.** The payload proof is **red until the sweep it measures is complete**,
+   and the loop forbids leaving the branch red between commits. The fail-first
+   evidence was captured at each stage — fifteen, then twelve, then none — and is
+   in D-15. The centerpiece kept its own commit because it is the headline.
+2. **The exception list's reason is not the handoff's, because the handoff's was
+   false.** §2.4 built it on _"46 executions, all naming
+   `recorded.no-model-invoked`"_. The record holds **twelve**, and **eleven name
+   `external.agent-supplied`** — a real external agent answering through the CLI.
+   §10 told this session to read the record before trusting the paragraph; it was
+   right, and D-5 carries the reason that actually stands.
+3. **The reversible sentence contradicts the handoff's near-miss paragraph**, and
+   D-15 says why the contradiction makes it stronger.
+4. **A third publish fixture was added** — `supersededGrantPublishSnapshot` —
+   because "not derivable from the payload" was an argument and is now a
+   demonstration. The first shape tried, accepting the Case again after a
+   **successful** publishing Run, is refused by the engine: a completed Case has
+   nothing left to authorise. The half-failure ADR-0048 D-E names is the state
+   that reaches it.
+5. **The payload proof strips comments.** It absorbed two of its own fifteen
+   fields through the comments explaining it, on the day it was written.
+6. **`walkedProject` gained a Procedure parameter.** The assertion replacing
+   `contains_model_reasoning` needs a step with execution facts, and the
+   declared-test Procedure has none.
+7. **The claims-check arms are anchored at eight sites for acts and six for
+   routes**, not at the six stale ones. Two of the correct sites are
+   **historical** — `development-loop.md` and the spec's §6 narrative say "three
+   exact routes" and "one act" about **increment 25**, correctly — so a scan would
+   have to call a true sentence false. That is assertion 6's difficulty with a
+   second edge, and it is recorded in D-7 and in the currency register.
+8. **One type-level directive was added, not zero**: the third preflight
+   `readStudioRunStart`, which ADR-0062 D-6 claimed and no fixture compiled.
+   Type-level fixtures **38 → 39**, in both documents that state the number.
+   `actPreflightHoldsNoLock` became `caseActPreflightHoldsNoLock`.
+9. **No engine scenario was earned, and the reasoning is recorded rather than
+   the absence.** The candidate was a publish step's irreversibility on the
+   packed artifact. It adds no ending: the consumer ladder's scenario `o` already
+   proves on the packed artifact that the effect is `external-publication` and
+   `reversible: false`, and what would be new is that a **sentence** made from
+   that fact appears — which lane 5 asserts four times over rendered output, in
+   both modes. The engine's closed step set has **no publish step at all**, so a
+   scenario would mean a new step kind and a provider stub to prove something
+   already proved. Endings stay where they are.
+10. **The delegated slice is not the one the handoff named**, because that one was
+    already built by checkpoint 5. See D-15.
+11. **The delegated Run needed a new Procedure version**,
+    `project.delegate-verify-scope-publish@1.6.0` — the same definition as 1.5.0
+    with the Brief its delegation step loads. A `brief_ref` names a Brief by id
+    and version, so a new slice is a new version.
+12. **The publish credential is its own variable.** `CONTINUITY_GITHUB_TOKEN` is
+    the tracker's; the publication port refuses it by name and demands
+    `CONTINUITY_GITHUB_PUBLISH_TOKEN`. One invocation was refused before anything
+    was spent, and nothing was published by it.
+13. **This session interrupted its own delegated Run**, with a ten-minute tool
+    timeout, after both Checks had passed and before the publish step. The
+    continuation is what recovered it, and the recovery is the increment's one
+    unplanned demonstration of ADR-0048.
+14. **The ledger-shape claims were pre-stated three times, not twice**, because
+    the first page-started attempt failed and its successor read a different
+    shape.
