@@ -658,3 +658,62 @@ test('a source-level reading: the completion condition a Check decided is a link
       'condition asks.',
   );
 });
+
+/**
+ * **A Decision id is a link exactly where the record can show the Decision.**
+ *
+ * A Case's Decisions disclosure prints its `decision_ids` as one joined string,
+ * and the note beside them already says the honest thing: a Decision is shown in
+ * full below **when a Run of this Case cited it**. So some of those ids have a
+ * destination on this page and some do not, and today they all read the same.
+ *
+ * **The judgment is the point, and it is why this is not increment 41's slice
+ * repeated.** That one turned a plain column into links because every id had a
+ * row waiting for it. Here the answer is *some of them*: a link on exactly the
+ * ids the record can show, plain text on the rest. A page that linked all of
+ * them would send a reader to nothing and call it navigation.
+ *
+ * Read as four assertions over one file, because a link is three things — one to
+ * land on, one that points at it, and the decision of which ids get one. **The
+ * anchor carries the Case id as well as the Decision id**: it names *where the
+ * Decision is shown*, not the Decision, and the same Decision may be shown under
+ * more than one Case's disclosure when another Case's Run cited it. A reader
+ * should land on the copy in the Case they are reading.
+ *
+ * A link is navigation and never a claim. The Decisions disclosure keeps exactly
+ * the ids it renders today, in the same order, reading the same words. Only what
+ * a reader can do with them moves.
+ */
+test('a source-level reading: a Decision id is a link exactly where the record can show the Decision', () => {
+  const cases = read('apps/studio/src/views/CasesView.tsx');
+
+  assert.doesNotMatch(
+    cases,
+    /\{entry\.decision_ids\.join\(/,
+    'apps/studio/src/views/CasesView.tsx still joins a Case’s `decision_ids` into one string, so ' +
+      'no id can be followed to the Decision shown below it.',
+  );
+
+  assert.match(
+    cases,
+    /entry\.decision_ids\.map\(/,
+    'apps/studio/src/views/CasesView.tsx never maps over a Case’s `decision_ids`, so no individual ' +
+      'id can be rendered as its own link.',
+  );
+
+  assert.match(
+    cases,
+    /id=\{`decision-\$\{entry\.case_id\}/,
+    'apps/studio/src/views/CasesView.tsx gives no rendered Decision panel an id built from the ' +
+      'Case it is shown under, so a link from the id list has nothing to land on — and an anchor ' +
+      'keyed on the Decision alone would name the Decision rather than where it is shown.',
+  );
+
+  assert.match(
+    cases,
+    /entry\.decisions\.some\(/,
+    'apps/studio/src/views/CasesView.tsx decides nothing per id: without asking whether this ' +
+      'Case’s own rendered Decisions carry that id, every id would become a link and the ones the ' +
+      'record cannot show would land nowhere.',
+  );
+});

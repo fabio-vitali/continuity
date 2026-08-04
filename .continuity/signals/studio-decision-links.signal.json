@@ -1,0 +1,18 @@
+{
+  "specversion": "1.0",
+  "id": "SIG-STUDIO-DECISION-LINKS",
+  "source": "/continuity/studio-review",
+  "type": "studio.usability.observed",
+  "time": "2026-08-04T18:30:00.000Z",
+  "subject": "the Studio page",
+  "datacontenttype": "application/json",
+  "correlationid": "corr-studio-decision-links",
+  "causationid": "corr-studio-decision-links",
+  "traceparent": "00-8a9bacbdcedfe0f102132435465768a9-b7182930415263a7-01",
+  "data": {
+    "summary": "a Case lists its Decision ids as one run of plain text, and the note right beside them says a Decision is shown in full below only when a Run of this Case cited it. so some of those ids have somewhere to go on this page and some do not, and they all read the same. link the ones that have somewhere to go.",
+    "fingerprint": "continuity:studio:decision-links",
+    "mutation_authority": false,
+    "evidence_refs": []
+  }
+}
