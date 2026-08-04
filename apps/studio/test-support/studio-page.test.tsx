@@ -32,6 +32,7 @@ import {
   resumedRunSnapshot,
   signalEnvelopeAwaitingSnapshot,
   snapshotWithLedgerCounts,
+  supersededGrantPublishSnapshot,
   twoLifecyclesSnapshot,
   unconfirmedPublishSnapshot,
 } from './runtime-snapshots';
@@ -169,6 +170,81 @@ describe('rule 17 — a published candidate says how much of it was verified', (
     expect(text()).toContain('already contains it');
     expect(text()).toContain('exactly one commit');
     expect(text()).not.toMatch(/\d+ commits already in this repository/);
+  });
+});
+
+/**
+ * **Rule 7, amended — a published branch is a permanent fact on somebody else's
+ * server, and the page says so** (ADR-0063 D-2, D-11).
+ *
+ * This repository's record holds eight `external-publication` effects, one per
+ * real push and pull request, and **every one carries `reversible: false`**.
+ * Until this increment the page rendered a published candidate's three facts and
+ * never said the effect could not be undone; neither did the CLI, which reaches
+ * `effects` at all. It is the third shape after increment 38's dropped fact and
+ * increment 39's invented claim: **the record holds it, both contracts carry it,
+ * and nothing says it.**
+ *
+ * It crosses as a **sentence composed in core** and never as a boolean, and it
+ * is a **note beside the three rows** — rule 6 says three, and it stays three,
+ * which is the discipline `base_note` already follows for rule 17.
+ */
+describe('rule 7, amended — a published candidate says the effect cannot be undone', () => {
+  it('says the record marks it irreversible, in both modes, and keeps three rows', async () => {
+    const snapshot = await confirmedPublishSnapshot();
+    for (const surface of [FILE, SERVED]) {
+      const { view, text } = renderPage(snapshot, surface);
+      expect(view.container.querySelectorAll('.three-rows > div').length).toBe(3);
+      expect(text()).toContain('The record marks this effect irreversible');
+      expect(text()).toContain('Continuity does not delete a branch it published');
+      expect(text()).toContain('undoing it is the owner’s');
+      view.unmount();
+    }
+  });
+
+  it('says the record marks it reversible where the step published nothing', async () => {
+    const snapshot = await unconfirmedPublishSnapshot();
+    for (const surface of [FILE, SERVED]) {
+      const { view, text } = renderPage(snapshot, surface);
+      expect(text()).toContain('The record marks this effect reversible');
+      expect(text()).not.toContain('The record marks this effect irreversible');
+      view.unmount();
+    }
+  });
+
+  /**
+   * And it says nothing about what the provider holds, in either direction.
+   * A push that exited 0 and was never read back leaves the branch's existence
+   * genuinely unknown — that is the unsettled state a Run fails closed on — so
+   * the reversible sentence is a statement about **this record** and refuses to
+   * become one about a server.
+   */
+  it('never turns the record’s own flag into a claim about the provider', async () => {
+    const { text } = renderPage(await unconfirmedPublishSnapshot());
+    expect(text()).toContain('a statement about this record and not about the provider');
+    expect(text()).not.toMatch(/nothing (is|was) on the provider|no branch exists|was not pushed/i);
+  });
+
+  /**
+   * **The property that makes the sentence necessary rather than convenient**
+   * (ADR-0063 D-2): it is not derivable from anything else the payload carries.
+   * `confirmed` answers a question about the **Case's latest grant**; this
+   * answers a question about **this step's own recorded effect**. Accept the
+   * Case again after the publishing Run and the first goes false while the
+   * second does not move — the branch is exactly where it was.
+   */
+  it('holds when `confirmed` has gone false and the branch has not moved', async () => {
+    const snapshot = await supersededGrantPublishSnapshot();
+    const publishStep = snapshot.runs[0]?.steps.find((step) => step.publish !== null);
+    // The grant resolves against the Case's latest Decision, and that one
+    // granted nothing — so the payload carries no grant at all, and the Run's
+    // publish facts read unconfirmed.
+    expect(snapshot.cases[0]?.publish_grant).toBeNull();
+    expect(publishStep?.publish?.confirmed).toBe(false);
+
+    const { text } = renderPage(snapshot);
+    expect(text()).toContain('The provider did not confirm it');
+    expect(text()).toContain('The record marks this effect irreversible');
   });
 });
 

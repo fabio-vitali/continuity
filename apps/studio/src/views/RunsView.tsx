@@ -483,6 +483,13 @@ function StepPanel({ step }: { step: StudioStep }) {
           ) : null}
           <Note>{step.publish.confirmation_note}</Note>
           {step.publish.base_note ? <Note tight>{step.publish.base_note}</Note> : null}
+          {/* Rule 7, amended (ADR-0063): what the record says about undoing the
+              effect, beside the three rows and never as a fourth row. It sits
+              with the merge sentence because both say what Continuity will not
+              do about a fact it put on somebody else's server. */}
+          {step.publish.reversibility_note ? (
+            <Note tight>{step.publish.reversibility_note}</Note>
+          ) : null}
           <Note tight>{step.publish.merge_note}</Note>
           <Note tight>{step.publish.review_note}</Note>
         </Panel>

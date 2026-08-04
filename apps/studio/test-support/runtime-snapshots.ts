@@ -150,7 +150,10 @@ async function acceptedCase(ports: ApplicationPorts, mayPublish = false) {
   return opened.case;
 }
 
-async function publishedRun(publication: StubPublication): Promise<StudioSnapshot> {
+async function publishedRun(
+  publication: StubPublication,
+  afterTheRun?: (ports: ApplicationPorts, caseId: string) => Promise<void>,
+): Promise<StudioSnapshot> {
   const ports = await acceptedProject({
     definitions: new StubDefinitions(PUBLISH_PROCEDURE),
     scanner: new StubScanner(WORKER_PROFILE),
@@ -163,6 +166,7 @@ async function publishedRun(publication: StubPublication): Promise<StudioSnapsho
     procedureId: PUBLISH_PROCEDURE.procedureId,
     procedureVersion: PUBLISH_PROCEDURE.version,
   });
+  await afterTheRun?.(ports, opened.caseId);
   return withReadSession(ports, (session) => buildStudioSnapshot(session, SNAPSHOT_OPTIONS, ports));
 }
 
@@ -178,6 +182,30 @@ export function unconfirmedPublishSnapshot(): Promise<StudioSnapshot> {
 /** A publish step the provider confirmed, so the grant is spent by that Run. */
 export function confirmedPublishSnapshot(): Promise<StudioSnapshot> {
   return publishedRun(new StubPublication());
+}
+
+/**
+ * **The same published candidate, under a grant the record no longer resolves**
+ * (ADR-0063 D-2), and it is what makes "the reversibility sentence is not
+ * derivable from the payload" a demonstrated property rather than an argument.
+ *
+ * The push succeeds and the **pull request is refused**, which is the half
+ * failure ADR-0048 D-E names: the branch is on the provider and the Run fails,
+ * so the Case stays open and can be accepted again. Accepting it again without
+ * `--may-publish` is how a grant is withdrawn.
+ *
+ * `confirmed` is then derived from the Case's **latest** Decision — a grant is
+ * spent by an observation, and this one resolves against a Decision no
+ * publication was made under — so it reads `false` and the grant reads standing.
+ * The **step's own recorded effect has not moved**: the ref was read back, the
+ * effect is `reversible: false`, and the branch is exactly where it was. Two
+ * questions, one about the Case's current grant and one about this step's own
+ * record, and this is where they come apart.
+ */
+export function supersededGrantPublishSnapshot(): Promise<StudioSnapshot> {
+  return publishedRun(new StubPublication({ pullRequestStatus: 422 }), async (ports, caseId) => {
+    await acceptCaseCommand(ports, TEST_ENVELOPE, { caseId, reasonCode: 'scope-confirmed' });
+  });
 }
 
 /**

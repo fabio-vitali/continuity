@@ -524,6 +524,31 @@ export interface StudioPublishFacts {
    * **version**, never about a parse that failed — nothing parses.
    */
   readonly predates_typed_facts: string | null;
+  /**
+   * Rule 7, amended: **whether the record marks this step's effect reversible**,
+   * as a sentence (ADR-0063 D-2). Another **note beside the three rows and never
+   * a fourth row** — rule 6 says three, and it stays three.
+   *
+   * It is here because nothing else said it. This repository's record holds
+   * eight `external-publication` effects and every one carries
+   * `reversible: false`; the page rendered a published candidate's three facts
+   * and never said the effect could not be undone, and neither did the CLI,
+   * which reaches `effects` at all.
+   *
+   * **It is not `confirmed` in different words**, and the difference is why this
+   * is a sentence rather than a boolean somewhere else. `confirmed` answers a
+   * question about the **Case's latest grant** — a grant is spent by an
+   * observation, and the grant is re-derived from the Decision that authorises
+   * the Case now. This answers a question about **this step's own recorded
+   * effect**. Accept the Case again after a publishing Run and the first goes
+   * false while the second does not move, because the branch has not moved.
+   *
+   * `null` when the step's record names no effect, which is a fact about the
+   * record and never a claim that there was nothing to undo — the same shape
+   * {@link base_note} uses for a publication recorded before its observation
+   * existed.
+   */
+  readonly reversibility_note: string | null;
 }
 
 /**

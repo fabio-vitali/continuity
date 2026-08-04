@@ -180,6 +180,40 @@ const PUBLISH_UNCONFIRMED_NOTE =
   'behind it.';
 
 /**
+ * **Rule 7, amended: what the record says about undoing this effect**
+ * (ADR-0063 D-2).
+ *
+ * The event schema already says it in its own words — _"It is never reversible:
+ * Continuity does not delete a branch it published, and cleanup is the human's"_
+ * — and `runs.ts` says it again beside the flag it sets. Neither reached a
+ * person. This is that fact, composed where every other sentence the payload
+ * carries is composed, so a renderer cannot drop it by forgetting.
+ *
+ * It is a **note beside the three rows and never a fourth row**, exactly as
+ * `base_note` is for rule 17.
+ */
+const PUBLISH_IRREVERSIBLE_NOTE =
+  'The record marks this effect irreversible. A ref the provider reported back is a fact on ' +
+  'somebody else’s server: Continuity does not delete a branch it published, there is no code in ' +
+  'it that could, and undoing it is the owner’s.';
+
+/**
+ * The other value, and it says less than it is tempting to say.
+ *
+ * `reversible` is `true` exactly when no ref was read back, and **that is a
+ * statement about this record rather than about the provider**: a push that
+ * exited 0 and was never read back leaves the branch's existence genuinely
+ * unknown, which is the unsettled state a Run fails closed on and a continuation
+ * settles. Rule 17's discipline applies unchanged — no surface here says what a
+ * provider holds.
+ */
+const PUBLISH_REVERSIBLE_NOTE =
+  'The record marks this effect reversible: no ref was read back, so this record holds no ' +
+  'published branch. That is a statement about this record and not about the provider — a push ' +
+  'that exited 0 and was never read back is the unsettled state a Run fails closed on, and ' +
+  'nothing here says what a provider holds.';
+
+/**
  * Why a publication is shown as one block rather than as three rows: the record
  * was written before a publish step carried its facts as facts (ADR-0050 D-G).
  * It is a fact about the record, and it is never a parse that failed.
@@ -1482,8 +1516,13 @@ function composeRun(
     : null;
 
   const confirmed = publishConfirmedRunIds.has(listed.runId);
+  // The explanation carries effects in one flat array and each step names its
+  // own by id, so the association is resolved here rather than travelling to a
+  // renderer. It is the whole of what `StudioRun.effects` was ever used for, and
+  // what it buys is one sentence rather than four unread fields (ADR-0063 D-3).
+  const effectsById = new Map(explanation.effects.map((effect) => [effect.effectId, effect]));
   const steps = explanation.steps.map((step) =>
-    composeStep(step, confirmed, explanation.schemaVersion),
+    composeStep(step, confirmed, explanation.schemaVersion, effectsById),
   );
 
   return {
@@ -1630,10 +1669,13 @@ function runNextCommand(
  * `executor === 'delegation'`, which is behaviour inferred from a name the
  * contract has never constrained.
  */
+type RecordedEffects = ReadonlyMap<string, DecodedRunExplanation['effects'][number]>;
+
 function composeStep(
   step: DecodedRunExplanation['steps'][number],
   publishConfirmed: boolean,
   version: DecodedRunExplanation['schemaVersion'],
+  effectsById: RecordedEffects,
 ): StudioStep {
   const executionRecord = step.execution;
   const details = step.details;
@@ -1670,7 +1712,7 @@ function composeStep(
           note: REPLAYED_STEP_NOTE,
         }
       : null,
-    publish: publishFacts(step, publishConfirmed, version),
+    publish: publishFacts(step, publishConfirmed, version, effectsById),
     delegation:
       details?.kind === 'delegation'
         ? { observations: [...renderDelegationDetails(details)], isolation_note: ISOLATION_NOTE }
@@ -1705,6 +1747,7 @@ function publishFacts(
   step: DecodedRunExplanation['steps'][number],
   confirmed: boolean,
   version: DecodedRunExplanation['schemaVersion'],
+  effectsById: RecordedEffects,
 ): StudioPublishFacts | null {
   const details = step.details;
   if (details !== undefined && details.kind !== 'publish') return null;
@@ -1731,7 +1774,31 @@ function publishFacts(
     base_note: step.publicationNote ?? null,
     // Why the rows are what they are, when the record predates typed facts.
     predates_typed_facts: details === undefined ? PUBLISH_PREDATES_TYPED_FACTS(version) : null,
+    reversibility_note: reversibilityNote(step, effectsById),
   };
+}
+
+/**
+ * What the record says about undoing this step's effect, in words.
+ *
+ * A publish step records exactly one effect, and `some` rather than `every` is
+ * the safe reading of a record that held more than one: an irreversible effect
+ * among reversible ones is still an irreversible step. `null` when the step
+ * names no effect at all — a fact about the record, and never a claim that
+ * there was nothing to undo.
+ */
+function reversibilityNote(
+  step: DecodedRunExplanation['steps'][number],
+  effectsById: RecordedEffects,
+): string | null {
+  const recorded = step.effectIds.flatMap((effectId) => {
+    const effect = effectsById.get(effectId);
+    return effect ? [effect] : [];
+  });
+  if (recorded.length === 0) return null;
+  return recorded.some((effect) => !effect.reversible)
+    ? PUBLISH_IRREVERSIBLE_NOTE
+    : PUBLISH_REVERSIBLE_NOTE;
 }
 
 function composeCheck(check: DecodedRunExplanation['checks'][number]): StudioCheck {

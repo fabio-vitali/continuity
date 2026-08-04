@@ -103,7 +103,22 @@ export const STUDIO_WORDING_RULES: readonly StudioWordingRule[] = [
       'absent from the product rather than merely unoffered. **A candidate whose Case declared a ' +
       'scope condition is not thereby a reviewed change** (added in increment 27, with rule 16): ' +
       'the Checks that passed are named, and a scope condition among them is rendered for what it ' +
-      'is — a statement about which paths changed — never as a statement about the change itself.',
+      'is — a statement about which paths changed — never as a statement about the change itself. ' +
+      '**And the surface says what the record holds about undoing the effect** (amended in ' +
+      'increment 40): a publish step’s recorded effect carries a reversibility flag, and the ' +
+      'surface states it in words, as a note beside the three rows and never as a fourth row. ' +
+      'Where the record marks it irreversible it says so and says why — Continuity does not ' +
+      'delete a branch it published, there is no code in it that could, and undoing it is the ' +
+      'owner’s. Where the record marks it reversible the sentence stays a statement about **the ' +
+      'record**: no ref was read back, which is not the same as nothing being on the provider, ' +
+      'and no surface may turn the flag into a claim about what a provider holds. The ' +
+      'amendment’s reason is that this rule’s subject was always what Continuity cannot do about ' +
+      'an external fact it created, and irreversibility is that fact’s own half: the record held ' +
+      'it, both contracts carried it, and no surface said it. **No twentieth rule was added for ' +
+      'it**, and the two neighbours were argued out by name — rule 6’s subject is that the three ' +
+      'rows stay three, so hanging a fourth claim on it would license what it exists to refuse, ' +
+      'and rule 17’s is what a candidate carries and what a provider will show, which this is ' +
+      'not.',
   },
   {
     id: 8,
