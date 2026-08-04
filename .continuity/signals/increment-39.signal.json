@@ -1,0 +1,18 @@
+{
+  "specversion": "1.0",
+  "id": "SIG-INCREMENT-39",
+  "source": "/continuity/owner",
+  "type": "increment.requested",
+  "time": "2026-08-04T09:00:00.000Z",
+  "subject": "runtime increment 39",
+  "datacontenttype": "application/json",
+  "correlationid": "corr-increment-39",
+  "causationid": "corr-increment-39",
+  "traceparent": "00-4c5d6e7f8091a2b3c4d5e6f708192a3b-d3e4f5a607182930-01",
+  "data": {
+    "summary": "the page told me a Run was active right now. it cannot know that, and it should not say it.",
+    "fingerprint": "continuity:increment:39",
+    "mutation_authority": false,
+    "evidence_refs": []
+  }
+}
