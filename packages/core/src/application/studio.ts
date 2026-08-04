@@ -1777,7 +1777,9 @@ function publishFacts(
 
   return {
     ...rows,
-    confirmed,
+    // The boolean itself does not cross: it varies with the record and no
+    // rendering read it, while the sentence composed from it is what a person
+    // sees (ADR-0065 D-9). Same shape as `reversibility_note` beside it.
     confirmation_note: confirmed ? PUBLISH_CONFIRMED_NOTE : PUBLISH_UNCONFIRMED_NOTE,
     merge_note: PUBLISH_MERGE_NOTE,
     review_note: PUBLISH_REVIEW_NOTE,

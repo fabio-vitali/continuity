@@ -286,7 +286,10 @@ describe('C11 proof 1: a publish step’s facts survive a relabelled rendering',
     expect(after.intent).toBe(before.intent);
     expect(after.act).toBe(before.act);
     expect(after.observed).toBe(before.observed);
-    expect(after.confirmed).toBe(before.confirmed);
+    // Was `confirmed`, the boolean; it left the payload in ADR-0065 D-9 because
+    // nothing rendered it. This reads the sentence a person actually sees, which
+    // is the stronger assertion for the same fact.
+    expect(after.confirmation_note).toBe(before.confirmation_note);
 
     // And the facts are actually there — a proof that passed because both sides
     // were empty would be no proof at all.

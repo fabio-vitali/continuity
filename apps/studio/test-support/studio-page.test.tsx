@@ -273,22 +273,30 @@ describe('rule 7, amended — a published candidate says the effect cannot be un
   /**
    * **The property that makes the sentence necessary rather than convenient**
    * (ADR-0063 D-2): it is not derivable from anything else the payload carries.
-   * `confirmed` answers a question about the **Case's latest grant**; this
-   * answers a question about **this step's own recorded effect**. Accept the
-   * Case again after the publishing Run and the first goes false while the
-   * second does not move — the branch is exactly where it was.
+   * The confirmation sentence answers a question about the **Case's latest
+   * grant**; the reversibility sentence answers one about **this step's own
+   * recorded effect**. Accept the Case again after the publishing Run and the
+   * first goes unconfirmed while the second does not move — the branch is
+   * exactly where it was.
+   *
+   * **This read the boolean beside the sentence until ADR-0065 D-9**, and that
+   * boolean was the only reason the payload proof passed over a field no
+   * rendering read. It reads the sentence now, and asserts that the sentence the
+   * payload composed is the sentence the reader sees — a **relation**, where the
+   * boolean was a fact nothing rendered.
    */
-  it('holds when `confirmed` has gone false and the branch has not moved', async () => {
+  it('reads unconfirmed when the grant has gone, and the branch has not moved', async () => {
     const snapshot = await supersededGrantPublishSnapshot();
     const publishStep = snapshot.runs[0]?.steps.find((step) => step.publish !== null);
     // The grant resolves against the Case's latest Decision, and that one
     // granted nothing — so the payload carries no grant at all, and the Run's
     // publish facts read unconfirmed.
     expect(snapshot.cases[0]?.publish_grant).toBeNull();
-    expect(publishStep?.publish?.confirmed).toBe(false);
+    const note = publishStep?.publish?.confirmation_note ?? '';
+    expect(note).toContain('The provider did not confirm it');
 
     const { text } = renderPage(snapshot);
-    expect(text()).toContain('The provider did not confirm it');
+    expect(text()).toContain(note);
     expect(text()).toContain('The record marks this effect irreversible');
   });
 });

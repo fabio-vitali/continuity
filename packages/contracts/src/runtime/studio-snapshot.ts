@@ -549,15 +549,27 @@ export interface StudioSourceRevision {
 
 /**
  * A publish step's three facts, rendered as three (rule 6). The lines are the
- * runtime's own; `confirmed` is **derived from the Case's grant**, not parsed —
- * a grant is spent by an observation, so a Run that spent it is a Run whose
- * push the provider confirmed.
+ * runtime's own.
+ *
+ * **The boolean this used to carry crossed as a sentence instead** (ADR-0065
+ * D-9). `confirmed` was **derived from the Case's grant**, not parsed — a grant
+ * is spent by an observation, so a Run that spent it is a Run whose push the
+ * provider confirmed — and it was a real varying fact that **no rendering read**.
+ * What is rendered is {@link confirmation_note}, the sentence composed from it,
+ * which is the shape ADR-0063 D-2 decided for `reversible` on this same
+ * interface. It passed the payload proof only because a test named it, which is
+ * that proof's own stated bound working as designed: **the proof reports, and a
+ * person decides.**
  */
 export interface StudioPublishFacts {
   readonly intent: string;
   readonly act: string;
   readonly observed: string;
-  readonly confirmed: boolean;
+  /**
+   * Whether the provider confirmed this push, **as a sentence** — the one
+   * statement of a fact that used to be stated twice, once as a boolean nothing
+   * read and once here.
+   */
   readonly confirmation_note: string;
   readonly merge_note: string;
   readonly review_note: string;

@@ -194,7 +194,7 @@ export function confirmedPublishSnapshot(): Promise<StudioSnapshot> {
  * so the Case stays open and can be accepted again. Accepting it again without
  * `--may-publish` is how a grant is withdrawn.
  *
- * `confirmed` is then derived from the Case's **latest** Decision — a grant is
+ * Confirmation is then derived from the Case's **latest** Decision — a grant is
  * spent by an observation, and this one resolves against a Decision no
  * publication was made under — so it reads `false` and the grant reads standing.
  * The **step's own recorded effect has not moved**: the ref was read back, the
