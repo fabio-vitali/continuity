@@ -13,19 +13,24 @@ import { when } from './lib/format';
  * controls for exactly the acts the record proposes.
  *
  * **What this surface can do, and what it may never do** (ADR-0033 D-F,
- * ADR-0055 D-C, ADR-0056 D-B). It can record the Decision that accepts a
- * Case, a Procedure, a Brief or a Profile the record already shows as
- * awaiting one; it can open a Case from a committed proposal; and it can
- * record a committed Signal envelope the ledger has not captured. It may
- * never start a Run or grant a permission to publish; where the record shows
- * one of those awaiting a person, the page prints the line and says why it is
- * a line rather than a control (rule 14). Invariant 2's line is held
- * **structurally**: the surface cannot invent an act, because the only thing
- * it can send is one a query derived, and a boundary guard keeps it that way.
+ * ADR-0055 D-C, ADR-0056 D-B, ADR-0057 D-C). It can record the Decision that
+ * accepts a Case, a Procedure, a Brief or a Profile the record already shows
+ * as awaiting one; it can open a Case from a committed proposal; it can record
+ * a committed Signal envelope the ledger has not captured; and — since
+ * increment 34, on that cut's fired trigger — it can **start a Run**, but only
+ * one whose complete line the record itself proposes and whose plan performs no
+ * provider write. It may never **grant a permission to publish**, and it may
+ * never start or continue a Run that would publish; where the record shows one
+ * of those awaiting a person, the page prints the line and says why it is a
+ * line rather than a control (rule 14). Invariant 2's line is held
+ * **structurally**: the surface cannot invent an act, because the only thing it
+ * can send is one a query derived, and a boundary guard keeps it that way.
  *
  * Rule 10, amended, lives in the masthead: the page says what it is — a
  * snapshot, generated at a moment, from a number of events — **and which mode**
- * it is. Nothing reads as live in either.
+ * it is. Nothing reads as live in either. Its 2026-08-04 amendment lives in the
+ * Runs view, where the one fact this page reads from outside the record is
+ * stated with the moment it was read (ADR-0062).
  *
  * Rule 14's other half is the derived count beside it: a surface that can act
  * must not hide what it can act on. That is one number, from the derivation the

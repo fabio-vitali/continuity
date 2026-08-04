@@ -45,6 +45,22 @@ operator actually asks:
 3. **Signals** — what was observed, and what is an ask rather than a permission?
 4. **Project** — what is accepted, and what is it pinned to?
 
+**One thing on the page is not read from the record, and the Runs view is where
+it is** (ADR-0062, increment 39): whether a process held this project's run lock
+when the document was produced — and, where the lock file named a holder, that
+holder's process id, the operation it recorded, and when it took the lock. It is
+an **observation**, it is stated with the moment it was read, and it is about
+the **project** and never about a Run: a lock names a process, and pairing it
+with a particular Run would be a guess.
+
+That is also where the view stopped guessing. A Run the record shows no ending
+for used to be called "active right now" — a claim about **now**, in a document
+about **then**, over a record that cannot tell a running process from a dead
+one. The page now says what the record holds and what it does not decide, and
+where the lock names a process that is gone it says the honest half too: this
+surface can see the state and cannot cure it. The next command that opens a
+write session records the Run interrupted; reading a page is not one.
+
 ## What the page can do, and what it will never do
 
 In **file mode** it records nothing: there is no button, no form, and no control

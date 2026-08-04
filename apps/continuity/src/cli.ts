@@ -237,7 +237,11 @@ const HELP = `continuity ${CONTINUITY_VERSION} — observe mode
                                                    only refresh there is. It records nothing — no
                                                    button, no form, no control — and where the
                                                    record shows something awaiting you, it prints
-                                                   the line you would type. Default output:
+                                                   the line you would type. One fact on it is not
+                                                   from the record: whether a process held this
+                                                   project's run lock when the page was produced,
+                                                   read once, stated with that moment, and never
+                                                   attributed to a Run. Default output:
                                                    .continuity/diagnostics/studio.html, which the
                                                    ignore file already covers; --out names any
                                                    other path. With --format json it prints the

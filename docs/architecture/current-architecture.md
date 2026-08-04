@@ -338,6 +338,23 @@ the screen when the choice is made — and, since 2026-08-03, a Case's **intende
 Procedure** carried whole for the same reason: its id, version, resolution,
 acceptance, `mutating` and its own steps (ADR-0060 D-F).
 
+**One fact in that document is not read from the record at all**, and since
+2026-08-04 it is the only one (ADR-0062 D-5, D-6): whether a process held this
+project's run lock at the moment the document was produced, with the holder's
+pid, host, recorded operation and moment where the lock file named one. It is
+**one** `inspect()` inside the one document build — no timer, no watcher, no
+second reading — it carries its own `observed_at` rather than borrowing the
+document's, and it is stated at **project** level and never attributed to a Run,
+because a lock names a process and pairing the two would be inference. Three
+states, because the port has three answers: nothing held it, a live holder held
+it, or a lock file names a holder whose process is gone — which is what a
+crashed Run leaves behind, and is the state the page reported as "active right
+now" until this increment. The capability is the bound: `buildStudioSnapshot`
+takes `runLock: Pick<LockPort, 'inspect'>`, so a document build can neither
+acquire the lock nor reclaim a dead one, and the two act preflights take
+`QueryPorts`, which carries no lock member at all. A read still appends nothing,
+writes no file, sweeps nothing, and still succeeds while a Run executes.
+
 Served Studio performs **seven acts** (ADR-0055 D-C, D-D; ADR-0056 D-B;
 ADR-0057 D-C): the Decision that accepts a Case, a Procedure, a Brief, or a
 Profile, the opening of a Case from a committed proposal, the recording of a

@@ -423,7 +423,21 @@ the topology above as deliberate rather than pending:
 - **there are no SSE updates and no live updates of any kind.** The write path is
   a native HTML form post answered with a redirect, so the browser bundle gains no
   `fetch`, no `XMLHttpRequest`, no `EventSource` and no socket. The only thing
-  that produces a newer page is a navigation a person caused;
+  that produces a newer page is a navigation a person caused. **This is a
+  refusal in three parts and only one of them carries a trigger** (ADR-0062 D-2,
+  2026-08-04): a page that updates parts of itself is refused permanently and
+  with none, because ADR-0043's one document from one reading is the thing every
+  wording rule is asserted **about** and because guards 15 and 9 hold it
+  structurally; an automatic whole-page refresh is refused by neither of those
+  arguments and is cut with a trigger written in ADR-0062 for the first time and
+  **not fired** — _the first operator who starts a Run from the page and has no
+  terminal to watch it on_; a served-mode-only fact about the serving process is
+  refused a third time, because it is the process talking about itself rather
+  than the document reporting what it read, and would end the property that both
+  modes carry the same document. **What the page does carry from outside the
+  record is one reading, with its moment**: whether a process held this
+  project's run lock when the document was produced, at project level, never
+  attributed to a Run;
 - **no prebuilt assets are served.** The page is assembled in memory from a
   template and a freshly built snapshot; there is no static file tree and **no
   request value is ever joined to a path**;

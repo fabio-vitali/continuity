@@ -292,14 +292,6 @@ const RUN_LOCK_STALE_NOTE =
   'number of page loads.';
 
 /**
- * Rule 14 (ADR-0033 D-K, D-F): why a line is printed rather than offered.
- *
- * A Run is work, not a judgment. Starting one is synchronous, takes minutes, and
- * would mean a request that holds long work; a surface that records a judgment
- * performs none of it. The line stays printed, verbatim and complete, exactly as
- * it was before this surface had a control at all.
- */
-/**
  * Rule 15: a replayed step is rendered as replayed, and a carried answer is
  * never rendered as re-verified.
  */
@@ -314,6 +306,16 @@ const REPLAYED_STEP_NOTE =
  * (ADR-0057 D-B, D-C): until then this note ended "A Run is begun at a
  * terminal", full stop, and that stopped being true. It now travels only on
  * the run-start lines the page still may not offer, and says which those are.
+ *
+ * **A rule-14 doc comment attached to nothing stood above `REPLAYED_STEP_NOTE`
+ * until 2026-08-04, and it is deleted rather than repaired** (ADR-0062). It
+ * said a Run start is printed because "starting one is synchronous, takes
+ * minutes, and would mean a request that holds long work" — both clauses false
+ * since increment 34, where the 303 lands as soon as `run.started` is durable
+ * and the Run proceeds in the serving process. It documented no declaration, so
+ * there was nothing to keep current: what is true about a printed run-start
+ * line is here and in {@link RUN_START_PUBLISHES_NOTE}, beside the lines that
+ * carry it.
  */
 const RUN_START_PRINTED_ONLY_NOTE =
   'This line is printed, never offered as a control. A Run is started from this page only ' +
@@ -446,6 +448,13 @@ const BRIEF_PROPOSAL_NOTE =
   'Checks decide what a delegated Run proves. The reason code is yours to choose from the four ' +
   'the CLI lists.';
 
+/**
+ * Its second sentence gained a citation on 2026-08-04 and not a correction: it
+ * was true when it was written and it is decided now. "Stay work at a terminal"
+ * is ADR-0061 D-2's ruling — the typed values refused permanently with no
+ * trigger, the closed-set selections cut with one that has not fired — rather
+ * than a fact about what this surface happens not to offer.
+ */
 const PROFILE_PROPOSAL_NOTE =
   'Accepting records a new Profile version whose event supersedes the accepted one by id — ' +
   'never a rewrite, and the earlier acceptance stays in the ledger. This surface accepts the ' +
