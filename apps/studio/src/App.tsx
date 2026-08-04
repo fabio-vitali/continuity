@@ -4,6 +4,11 @@ import {
   FILE_SURFACE_STATEMENT,
   SERVED_SURFACE_CAN,
   SERVED_SURFACE_CANNOT,
+  SERVED_SURFACE_IS_FOREGROUND,
+  SERVED_SURFACE_LISTENS,
+  SERVED_SURFACE_ORIGIN_CHECK,
+  SERVED_SURFACE_PRINTS_INSTEAD,
+  SERVED_SURFACE_WRITES_NO_FILE,
 } from '@continuity/contracts/studio-capability';
 
 import { CasesView } from './views/CasesView';
@@ -90,8 +95,7 @@ export default function App({
       <p className="snapshot-note snapshot-note--authority">
         {served
           ? `This page can record: ${SERVED_SURFACE_CAN}. It ${SERVED_SURFACE_CANNOT}. ` +
-            'Where the record shows one of those awaiting you, the line you would type is ' +
-            'printed for you to type at a terminal.'
+            `Where the record shows one of those awaiting you, ${SERVED_SURFACE_PRINTS_INSTEAD}.`
           : FILE_SURFACE_STATEMENT}
       </p>
 
@@ -144,15 +148,13 @@ export default function App({
         {served ? (
           <>
             <p>
-              Continuity is serving this page from a command running in a terminal you can see. It
-              listens on the loopback interface, on a port the operating system chose, and it writes
-              no file at all. It ends when that command ends, and the session ends with it.
+              Continuity is serving this page from a command running in a terminal you can see. It{' '}
+              {SERVED_SURFACE_LISTENS}, and it {SERVED_SURFACE_WRITES_NO_FILE}. It{' '}
+              {SERVED_SURFACE_IS_FOREGROUND}, and the session ends with it.
             </p>
             <p>
               The machinery that let your browser reach it does not identify a person, and nothing
-              here claims it does. It stops a web page you happened to visit from sending this
-              server a request; the operating system user boundary is still the security model, and
-              anything already running as you can still read the record this page was built from.
+              here claims it does. It {SERVED_SURFACE_ORIGIN_CHECK}.
             </p>
           </>
         ) : (
@@ -162,12 +164,8 @@ export default function App({
           </p>
         )}
         <p>
-          A person who will not use a command line can record a committed ask as a Signal, accept
-          every artefact, open and accept every Case, and start and continue the work from here —
-          including a Case’s first Run, when the Case’s own committed proposal named the Procedure,
-          that Procedure is accepted here, and its plan performs no provider write. They still
-          cannot grant a publish, start or continue a Run that would publish, or name a Procedure no
-          committed proposal named: every permission to reach outside this machine is begun at a
+          A person who will not use a command line can record: {SERVED_SURFACE_CAN}. They{' '}
+          {SERVED_SURFACE_CANNOT}: every permission to reach outside this machine is begun at a
           terminal. They cannot select a binding either, and that one is not about reaching outside
           anything — this page can only choose within an act the record proposed, and nothing in a
           record proposes a rebinding. Both are honest limits rather than oversights.

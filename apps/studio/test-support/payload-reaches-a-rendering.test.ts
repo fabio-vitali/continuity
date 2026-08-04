@@ -222,17 +222,34 @@ describe('every fact the Studio payload carries reaches a rendering, or is excus
  * added to either is covered without this file being touched, which is the whole
  * difference between an instrument and a second statement.
  *
+ * **It reads both surfaces, because `studio-capability.ts`'s stated subject is
+ * two** (ADR-0065 D-7). Until increment 42 it read `apps/studio/src` alone,
+ * which is the one place the founding failure was *not*: that module exists
+ * because a sentence in the page and a sentence in the CLI had drifted, and the
+ * CLI half was outside the glob. Seven neighbouring facts were still written
+ * twice there when the directory was added, one of them **false in shipped
+ * output**.
+ *
  * **What it can decide, and what it cannot.** It decides that the *exact* text
- * is not restated in the bundle's source. It cannot see a paraphrase, and it
- * cannot see a sentence nobody has made a constant yet — the population ADR-0064
- * D-9 routes onward. Paired with an assertion over rendered output that the page
- * shows the constant's text, though, it proves the relation by elimination: the
- * words reach the reader, and the renderer does not contain them, so the
- * renderer is reading the constant.
+ * is not restated in either surface's source. It **cannot see a paraphrase**,
+ * and every copy ADR-0065 closed was one, so this proof was green through all of
+ * them and would have stayed green: a person reading two files found them. It is
+ * a **vaccine, not a diagnosis** — what it buys is that the next copy of a clause
+ * cannot be written silently. It also cannot see a sentence nobody has made a
+ * constant yet, which is the population ADR-0064 D-9 routes onward. Paired with
+ * an assertion over rendered output that the page shows the constant's text,
+ * though, it proves the relation by elimination: the words reach the reader, and
+ * the renderer does not contain them, so the renderer is reading the constant.
  */
 
-/** `apps/studio/src` — the browser bundle, and the only scope of the two checks below. */
+/** `apps/studio/src` — the browser bundle, and the only scope of the ratchet below. */
 const BUNDLE_ROOT = 'apps/studio/src';
+
+/**
+ * The two surfaces `studio-capability.ts` is about: the page a browser renders
+ * and the CLI that serves it. A clause copied into either is a copy.
+ */
+const SURFACE_ROOTS: readonly string[] = ['apps/studio/src', 'apps/continuity/src'];
 
 /**
  * A source with its comments gone, its adjacent string literals joined, and its
@@ -280,14 +297,14 @@ function declaredSentences(): Readonly<Record<string, string>> {
   );
 }
 
-/** Every bundle source, keyed by its repository-relative path. */
-function readBundleSources(): Readonly<Record<string, string>> {
-  const root = join(repositoryRoot, BUNDLE_ROOT);
+/** Every source under the given repository-relative roots, keyed by its own path. */
+function readSources(roots: readonly string[]): Readonly<Record<string, string>> {
   return Object.fromEntries(
-    renderingSources(root, '').map((file) => [
-      relative(repositoryRoot, file),
-      readFileSync(file, 'utf8'),
-    ]),
+    roots.flatMap((root) =>
+      renderingSources(join(repositoryRoot, root), '').map(
+        (file) => [relative(repositoryRoot, file), readFileSync(file, 'utf8')] as const,
+      ),
+    ),
   );
 }
 
@@ -408,13 +425,36 @@ export function proseUnitCounts(sources: Readonly<Record<string, string>>): Reco
 }
 
 /**
- * **The pinned counts**, read at the increment-41 head by the rule above.
+ * The two bundle-safe contract modules, pinned beside the renderers that read
+ * them (ADR-0065 D-7.2).
+ *
+ * **This is a correction to increment 41's accounting rather than this
+ * increment's instrument.** A sentence leaving a renderer for one of these
+ * modules **leaves the counted region entirely**, so the number can improve
+ * while the product hand-writes exactly as many sentences as before — which is
+ * what increment 41 did, and the whole-surface reading was never stated. Its
+ * `apps/studio/src` fall of 216 → 202 is a whole-surface fall of 308 → 301: it
+ * removed seven statements and relocated seven, exactly as its own law predicts.
+ *
+ * **`studio-wording.ts` is deliberately not here.** The wording rules are prose
+ * by nature, exactly as the CLI's help text is, and a pin over either would move
+ * constantly for reasons no increment is about. The split gives each instrument
+ * what it can decide: the ratchet counts the words the page can show, and the
+ * copy proof relates both surfaces to the constants.
+ */
+const RATCHET_MODULES: readonly string[] = [
+  'packages/contracts/src/studio-capability.ts',
+  'packages/contracts/src/studio-surface-text.ts',
+];
+
+/**
+ * **The pinned counts**, read at this increment's head by the rule above.
  *
  * A file missing from this table fails, and so does a file here that no longer
  * exists: the check compares the whole map, so a new view cannot arrive unpinned.
  */
 const PROSE_UNITS_PER_FILE: Readonly<Record<string, number>> = {
-  'apps/studio/src/App.tsx': 12,
+  'apps/studio/src/App.tsx': 15,
   'apps/studio/src/components/CommandLine.tsx': 2,
   'apps/studio/src/components/DecisionForm.tsx': 7,
   'apps/studio/src/components/ProposalForms.tsx': 22,
@@ -428,11 +468,23 @@ const PROSE_UNITS_PER_FILE: Readonly<Record<string, number>> = {
   'apps/studio/src/views/ProjectView.tsx': 55,
   'apps/studio/src/views/RunsView.tsx': 42,
   'apps/studio/src/views/SignalsView.tsx': 15,
+  'packages/contracts/src/studio-capability.ts': 9,
+  'packages/contracts/src/studio-surface-text.ts': 10,
 };
 
-describe('every hand-written sentence under the bundle is counted, and the count is pinned', () => {
+/** Every module the ratchet pins, keyed by its repository-relative path. */
+function readRatchetSources(): Readonly<Record<string, string>> {
+  return {
+    ...readSources([BUNDLE_ROOT]),
+    ...Object.fromEntries(
+      RATCHET_MODULES.map((path) => [path, readFileSync(join(repositoryRoot, path), 'utf8')]),
+    ),
+  };
+}
+
+describe('every hand-written sentence the page can show is counted, and the count is pinned', () => {
   it('finds exactly the prose units this increment left in each source', () => {
-    expect(proseUnitCounts(readBundleSources())).toEqual(PROSE_UNITS_PER_FILE);
+    expect(proseUnitCounts(readRatchetSources())).toEqual(PROSE_UNITS_PER_FILE);
   });
 });
 
@@ -480,21 +532,21 @@ describe('the prose-unit reading fails when the count is false', () => {
   });
 });
 
-describe('a sentence core holds is stated once, and never again by a renderer', () => {
-  it('finds no bundle source restating a sentence the contract modules declare', () => {
+describe('a sentence core holds is stated once, and never again by a surface', () => {
+  it('finds no surface source restating a sentence the contract modules declare', () => {
     const sentences = declaredSentences();
     expect(
       Object.keys(sentences).length,
       'the contract modules declare no sentence',
     ).toBeGreaterThan(0);
 
-    const copies = copiedSentences(sentences, readBundleSources());
+    const copies = copiedSentences(sentences, readSources(SURFACE_ROOTS));
 
     expect(
       copies,
       `${copies.length} sentence(s) whose authority is a constant in @continuity/contracts are ` +
-        `written out again under ${BUNDLE_ROOT}/. A renderer reads the constant, or the words ` +
-        'are stated twice with nothing relating them.',
+        `written out again under ${SURFACE_ROOTS.join('/, ')}/. A surface reads the constant, or ` +
+        'the words are stated twice with nothing relating them.',
     ).toEqual([]);
   });
 });

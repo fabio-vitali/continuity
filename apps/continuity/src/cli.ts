@@ -46,10 +46,19 @@ import {
   projectProcedureFile,
 } from '@continuity/storage';
 
-// The one sentence about what the served page may do lives in the bundle that
-// renders it, and the banner quotes it (ADR-0041 D-G). It is a dependency-free
-// leaf: the CLI gains a string, not a module graph.
-import { SERVED_SURFACE_CAN, SERVED_SURFACE_CANNOT } from '@continuity/contracts/studio-capability';
+// The facts the page and this CLI both state live in one dependency-free leaf,
+// and each surface writes its own opening and closing around the clause
+// (ADR-0041 D-G, ADR-0065 D-1). The CLI gains strings, not a module graph.
+import {
+  SERVED_SURFACE_CAN,
+  SERVED_SURFACE_CANNOT,
+  SERVED_SURFACE_IS_FOREGROUND,
+  SERVED_SURFACE_LISTENS,
+  SERVED_SURFACE_ONE_TIME_KEY,
+  SERVED_SURFACE_ORIGIN_CHECK,
+  SERVED_SURFACE_PRINTS_INSTEAD,
+  SERVED_SURFACE_WRITES_NO_FILE,
+} from '@continuity/contracts/studio-capability';
 
 import { parseArguments, type Command, type GlobalOptions } from './args.js';
 import { compose, type Composition } from './composition.js';
@@ -74,6 +83,54 @@ import {
 } from './render.js';
 
 export const CONTINUITY_VERSION = '0.1.0';
+
+/** The column the banner's hand-written lines are already broken at. */
+const BANNER_WIDTH = 95;
+
+/**
+ * Break a composed sentence at a stated column.
+ *
+ * The facts both surfaces state are assembled from shared clauses (ADR-0041 D-G,
+ * ADR-0065 D-1), so their line breaks are computed rather than typed. Everything
+ * else in the banner and in the help text stays hand-wrapped exactly as it was.
+ */
+function wrapped(sentence: string, width = BANNER_WIDTH): string {
+  const lines: string[] = [];
+  let line = '';
+  for (const word of sentence.split(' ')) {
+    if (line.length === 0) line = word;
+    else if (`${line} ${word}`.length <= width) line = `${line} ${word}`;
+    else {
+      lines.push(line);
+      line = word;
+    }
+  }
+  if (line.length > 0) lines.push(line);
+  return lines.join('\n');
+}
+
+/** The column every help description begins at, and the width it wraps to. */
+const HELP_INDENT = ' '.repeat(51);
+const HELP_WIDTH = 48;
+
+/**
+ * One paragraph of a help description, wrapped and indented into that column.
+ *
+ * `studio --serve` is the one entry whose description states facts the served
+ * page and the served banner state too, so its clauses are interpolated rather
+ * than typed — and a hand-column-aligned literal cannot hold an interpolation
+ * without its breaks being computed. **The printed help therefore changes shape,
+ * and that was decided rather than discovered** (ADR-0065 D-3): the entry had
+ * been correct and complete through three widenings by luck, and `args.ts` is
+ * what happened where nobody looked. The first line is unindented because it
+ * follows the term on the same source line.
+ */
+function helpText(sentence: string): string {
+  return wrapped(sentence, HELP_WIDTH)
+    .split('\n')
+    .map((line, index) => (index === 0 ? line : `${HELP_INDENT}${line}`))
+    .join('\n');
+}
 
 const HELP = `continuity ${CONTINUITY_VERSION} — observe mode
 
@@ -246,37 +303,21 @@ const HELP = `continuity ${CONTINUITY_VERSION} — observe mode
                                                    ignore file already covers; --out names any
                                                    other path. With --format json it prints the
                                                    same snapshot and writes no file
-  continuity studio --serve                        serve the same page, and its acts, on 127.0.0.1
-                                                   at a port the operating system chooses. It
-                                                   writes no file at all. It is a FOREGROUND
-                                                   process: it prints a one-time link, serves the
-                                                   browser that opens it, prints a line for every
-                                                   act and every refusal, and ends when you stop
-                                                   it. Nothing detaches, no timer is installed,
-                                                   and nothing survives it.
-                                                   The page can record the Decision that accepts a
-                                                   Case, a Procedure, a Brief or a Profile the
-                                                   record proposes, the opening of a Case from a
-                                                   committed proposal, and a committed Signal
-                                                   envelope under .continuity/signals/ whose
-                                                   fingerprint the ledger has not captured — each
-                                                   the same command this CLI runs, under whatever
-                                                   --actor you started this command with, and
-                                                   never with a publish grant. It can also start
-                                                   a Run the record proposes whole — a fresh
-                                                   attempt, a continuation, or a Case's FIRST
-                                                   Run where that Case's own committed proposal
-                                                   named the Procedure in intended_procedure —
-                                                   and never one whose plan would publish; where
-                                                   it may not, the page prints the line and says
-                                                   why it is a line rather than a control.
-                                                   The link carries a one-time key, the session
-                                                   lives in memory and dies with this process, and
-                                                   nothing here is a boundary against anything
-                                                   already running as you — the operating-system
-                                                   user is still the security model. It is not
-                                                   combined with --format json or --out: those are
-                                                   different acts
+  continuity studio --serve                        ${helpText(
+    'serve the same page, and its acts, from a command you leave running: it prints a one-time ' +
+      'link, serves the browser that opens it, and prints a line for every act and every ' +
+      `refusal. It ${SERVED_SURFACE_LISTENS}, and it ${SERVED_SURFACE_WRITES_NO_FILE}. It ` +
+      `${SERVED_SURFACE_IS_FOREGROUND}.`,
+  )}
+${HELP_INDENT}${helpText(
+  `The page can record: ${SERVED_SURFACE_CAN}. Each is the same command this CLI runs, under ` +
+    'whatever --actor you started this command with, and never with a publish grant. It ' +
+    `${SERVED_SURFACE_CANNOT}. Where it may not, ${SERVED_SURFACE_PRINTS_INSTEAD}.`,
+)}
+${HELP_INDENT}${helpText(
+  `The link ${SERVED_SURFACE_ONE_TIME_KEY}. The origin check ${SERVED_SURFACE_ORIGIN_CHECK}. ` +
+    'It is not combined with --format json or --out: those are different acts',
+)}
   continuity --version | --help
 
 Procedures — product-shipped (provenance: product)
@@ -432,48 +473,32 @@ function defaultDependencies(): CliDependencies {
   };
 }
 
-/** The column the banner's hand-written lines are already broken at. */
-const BANNER_WIDTH = 95;
-
-/**
- * Break a composed sentence at the banner's own column.
- *
- * The capability sentence is assembled from a shared constant (ADR-0041 D-G), so
- * its line breaks are computed rather than typed. Everything else in the banner
- * stays hand-wrapped exactly as it was.
- */
-function wrapped(sentence: string, width = BANNER_WIDTH): string {
-  const lines: string[] = [];
-  let line = '';
-  for (const word of sentence.split(' ')) {
-    if (line.length === 0) line = word;
-    else if (`${line} ${word}`.length <= width) line = `${line} ${word}`;
-    else {
-      lines.push(line);
-      line = word;
-    }
-  }
-  if (line.length > 0) lines.push(line);
-  return lines.join('\n');
-}
-
 /**
  * What the operator's own console says while the page is being served. It names
  * what the page can record and the things it cannot, because a surface that
  * acts is exactly where a reader might otherwise assume it acts on more.
+ *
+ * **Every fact here is also stated by the page or by `--help`, so none of them
+ * is written here** (ADR-0065 D-1). What this banner owns is its opening and its
+ * closing: the link it just printed, the actor the operator started the command
+ * with, `Ctrl-C` — which is how *this* terminal stops it and therefore belongs
+ * to no other surface — and the count of what awaits a person.
  */
 function servedBanner(url: string, actor: string, awaiting: number): string {
   return (
     `\nContinuity Studio is serving this project at\n\n  ${url}\n\n` +
-    'Open that link once, in one browser. It carries a one-time key: opening it exchanges the\n' +
-    'key for a session held in memory, and the link is then spent. A second browser needs a\n' +
-    'restart of this command.\n\n' +
-    'This is a foreground process. It writes no file, it listens on the loopback interface\n' +
-    'only, and it ends when you stop it with Ctrl-C.\n\n' +
+    `${wrapped(
+      `Open that link once, in one browser. It ${SERVED_SURFACE_ONE_TIME_KEY}. A second browser ` +
+        'needs a restart of this command.',
+    )}\n\n` +
+    `${wrapped(
+      `It ${SERVED_SURFACE_WRITES_NO_FILE}, it ${SERVED_SURFACE_LISTENS}, and it ` +
+        `${SERVED_SURFACE_IS_FOREGROUND}. Stop it with Ctrl-C.`,
+    )}\n\n` +
     `${wrapped(
       `The page can record: ${SERVED_SURFACE_CAN}, as ${actor} — a display ` +
-        `claim, not an identity. It ${SERVED_SURFACE_CANNOT}. Those stay lines you type here, ` +
-        'and the page prints them for you to type.',
+        `claim, not an identity. It ${SERVED_SURFACE_CANNOT}. Those stay lines you type here: ` +
+        `${SERVED_SURFACE_PRINTS_INSTEAD}.`,
     )}\n\n` +
     `${awaiting} ${awaiting === 1 ? 'thing awaits' : 'things await'} a person in this record.\n`
   );

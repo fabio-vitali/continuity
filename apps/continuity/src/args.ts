@@ -1,4 +1,8 @@
 import type { CapturePolicy, PresentationVerbosity } from '@continuity/contracts/runtime';
+// The one fact this parser states about served mode is stated by the page, the
+// banner and `--help` too, so it is read rather than written (ADR-0065 D-1).
+// A usage refusal keeps its own opening and its own closing around the clause.
+import { SERVED_SURFACE_WRITES_NO_FILE } from '@continuity/contracts/studio-capability';
 import { UsageError, type ReviewedCommandBounds } from '@continuity/core';
 
 /**
@@ -580,17 +584,24 @@ export function parseArguments(
       // different acts rather than three encodings of one (ADR-0033 D-C).
       const serve = bag.has('serve');
       if (serve && bag.optional('format') === 'json') {
+        // **This message stated a number, and the number had been false since
+        // increment 32** (ADR-0065 D-1). It said the served page performs "one
+        // act", which was true when increment 25 wrote it and stopped being
+        // true three widenings later; no test named the string, and no
+        // instrument reads a count out of source. It states no number now, and
+        // that is the fix rather than a pin: the acts have exactly one
+        // statement, `STUDIO_ROUTES`, and a count in prose beside it is a copy.
         throw new UsageError(
           '`--serve` and `--format json` are two different acts, so they are not combined. ' +
-            '`--format json` prints the snapshot and exits; `--serve` serves the page and one ' +
-            'act until you stop it, and prints nothing to pipe.',
+            '`--format json` prints the snapshot and exits; `--serve` serves the page and the ' +
+            'acts the record proposes until you stop it, and prints nothing to pipe.',
         );
       }
       if (serve && out !== null) {
         throw new UsageError(
-          '`--serve` writes no file at all, so there is nothing for `--out` to name. Run ' +
-            '`continuity studio --out <path>` to write the page, or `continuity studio --serve` ' +
-            'to serve it.',
+          `\`--serve\` ${SERVED_SURFACE_WRITES_NO_FILE}, so there is nothing for \`--out\` to ` +
+            'name. Run `continuity studio --out <path>` to write the page, or `continuity studio ' +
+            '--serve` to serve it.',
         );
       }
       return { options: globals(), command: { kind: 'studio', out, serve } };

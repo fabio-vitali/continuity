@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { SERVED_SURFACE_WRITES_NO_FILE } from '@continuity/contracts/studio-capability';
 import { FixedClock, newIdempotencyKey } from '@continuity/storage';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -258,12 +259,12 @@ describe('three modes, and they are three acts rather than three encodings', () 
     expect(errors.join('')).toContain('two different acts');
   });
 
-  it('refuses `--serve` with `--out`, because served mode writes no file at all', async () => {
+  it(`refuses \`--serve\` with \`--out\`, because served mode ${SERVED_SURFACE_WRITES_NO_FILE}`, async () => {
     errors = [];
     const code = await runCli(['studio', '--serve', '--out', join(root, 'page.html')], deps());
 
     expect(code).toBe(2);
-    expect(errors.join('')).toContain('writes no file at all');
+    expect(errors.join('')).toContain(SERVED_SURFACE_WRITES_NO_FILE);
   });
 
   it('adds no CLI verb: `--serve` is a flag on the verb increment 23 added', async () => {
@@ -583,7 +584,7 @@ describe('the real socket: loopback, a random port, and a foreground process', (
     }
   });
 
-  it('writes no file at all: the project is byte-identical after it has been serving', async () => {
+  it(`${SERVED_SURFACE_WRITES_NO_FILE}: the project is byte-identical after it has been serving`, async () => {
     printed = [];
     const before = await ledger();
     const listedBefore = await readdir(join(root, '.continuity'));

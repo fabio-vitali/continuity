@@ -161,6 +161,7 @@ import {
 import {
   SERVED_SURFACE_CAN,
   SERVED_SURFACE_CANNOT,
+  SERVED_SURFACE_WRITES_NO_FILE,
 } from '../../packages/contracts/src/studio-capability.ts';
 
 const KEEP = process.env['CONTINUITY_KEEP_FIXTURE'] === '1';
@@ -4466,9 +4467,14 @@ async function runSecondReaderScenario(tarball) {
  * Scenario r — **the second writer**.
  *
  * `continuity studio --serve` binds a loopback socket on a random port, serves
- * the page and **one** act, and writes no file at all. A person records the
- * Decision that accepts a Case from a browser; the floor does not move, and
- * everything the browser may not do is refused by name.
+ * the page and the acts the record proposes, and writes no file at all. This
+ * scenario exercises one of them: a person records the Decision that accepts a
+ * Case from a browser; the floor does not move, and everything the browser may
+ * not do is refused by name.
+ *
+ * The sentence above said **one** act until ADR-0065 — true when increment 25
+ * wrote it, false from increment 32, and read by nothing. `STUDIO_ROUTES` is
+ * the one statement of that count, and prose beside it is a copy.
  *
  * Every refusal below is the accepted request **minus exactly one thing**, and
  * every one of them asserts the same fact twice: the response refused, and the
@@ -4509,8 +4515,8 @@ async function runSecondWriterScenario(tarball) {
     );
     const servedOut = cli(['studio', '--serve', '--out', 'page.html']);
     check(
-      '`--serve` with `--out` is a usage error: served mode writes no file at all',
-      servedOut.status === 2 && /writes no file at all/.test(servedOut.stderr),
+      `\`--serve\` with \`--out\` is a usage error: served mode ${SERVED_SURFACE_WRITES_NO_FILE}`,
+      servedOut.status === 2 && servedOut.stderr.includes(SERVED_SURFACE_WRITES_NO_FILE),
       `exit ${servedOut.status}: ${servedOut.stderr}`,
     );
     check(

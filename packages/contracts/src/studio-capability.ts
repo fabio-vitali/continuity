@@ -1,11 +1,34 @@
 /**
  * What the served page **may not do**, in one sentence, in one place (ADR-0041
- * D-G).
+ * D-G) — and, since ADR-0065, every other fact the page and the CLI both state.
  *
  * It was written twice — once in `App.tsx` for the page and once in `cli.ts` for
  * the banner the server prints — and the two had drifted by one word, with each
  * variant pinned by its own test. The ladders were defending the drift instead
  * of catching it.
+ *
+ * **The rule that failure teaches, written down at last** (ADR-0065 D-1):
+ *
+ * > Where two surfaces state one fact, neither of them writes the sentence.
+ * > Each writes its own opening and its own closing around one clause.
+ *
+ * That is the pattern {@link SERVED_SURFACE_CANNOT}'s own note has described
+ * since `C02` wrote it, and for three increments it was a description of two
+ * constants rather than a rule about a boundary. It is a rule now, and the
+ * clauses below are what it produced: seven facts that the page, the served
+ * banner, `--help` and one usage refusal each stated in their own words, one of
+ * which had been **false in shipped output since increment 25**.
+ *
+ * **How the words were chosen, so that no session invented one** (ADR-0065 D-2):
+ * *the more qualified wording wins, reduced to a clause; each surface keeps its
+ * own opening and its own closing.* Every clause here is assembled out of words
+ * that were already written by somebody looking at one of those surfaces, and
+ * where two variants each carried a qualification the other dropped, the clause
+ * keeps both.
+ *
+ * **A clause supplies no subject.** The surface does — "It …", "The link …",
+ * "They …" — because one is read in a browser and the other in a terminal, and
+ * a shared sentence would make both read like neither.
  *
  * **This module imports nothing, and that is the whole reason it can be here.**
  * The page and the CLI live in two apps, and an app may not import an app. The
@@ -16,6 +39,13 @@
  * sentence lives at its own subpath, `@continuity/contracts/studio-capability`,
  * which pulls in nothing else at all: the bundle gains one string, not a module
  * graph.
+ *
+ * **Importing nothing is a constraint here, not an accident.** Two tools load
+ * this file directly, as a source file, under plain Node — the packed-consumer
+ * ladder reads {@link SERVED_SURFACE_CAN} and {@link SERVED_SURFACE_CANNOT} out
+ * of it — and Node's type stripping does not rewrite a `.js` specifier onto a
+ * `.ts` file. A relative import added here fails lane 4, which is the one lane
+ * no bundler covers (ADR-0064 deviation 4).
  */
 
 /**
@@ -84,3 +114,107 @@ export const FILE_SURFACE_STATEMENT =
   'This page reads the record and changes nothing: it records no Decision, starts no Run, and ' +
   'has no control that could. Where the record shows something awaiting a person, the line that ' +
   'would record it is printed for that person to type.';
+
+// ------------------------------- the facts both surfaces state (ADR-0065) --
+
+/**
+ * **Wording rule 14's consequence**: an act this surface cannot perform is
+ * printed, not offered.
+ *
+ * Three variants stood here, and the two that read as friendliest were the two
+ * that dropped the qualification: the page said *"the line you would type is
+ * printed for you to type at a terminal"* and the banner said *"the page prints
+ * them for you to type"*, while `--help` alone said **why**. Rule 14's own
+ * subject is that the page *"says why each is a line and not a control"*, so a
+ * variant that omits it states something weaker than the rule it is the
+ * consequence of. The most qualified wording wins.
+ *
+ * The rule stays the authority and this constant stays derived from it, and
+ * that direction is structural rather than a matter of taste: the module the
+ * rules live in declares `FORBIDDEN_CLAIMS` and may never enter the browser
+ * bundle, so a renderer can never read a rule (ADR-0064 D-4). This citation is
+ * a pointer for a person and not an instrument, and it claims nothing more.
+ */
+export const SERVED_SURFACE_PRINTS_INSTEAD =
+  'the page prints the line and says why it is a line rather than a control';
+
+/**
+ * **What served mode does to the filesystem: nothing.**
+ *
+ * Four sites stated it and one was two words short — the banner said *"It
+ * writes no file"* where the page, `--help` and the `--out` refusal all said
+ * *"writes no file at all"*. That is ADR-0041 D-G's own description of why this
+ * module exists, reproduced exactly, one fact over: the same sentence in two
+ * files, drifted, with a test pinning each variant.
+ *
+ * The fourth site is a **usage refusal** rather than a description — `--serve`
+ * with `--out` is refused because there is nothing for `--out` to name — so it
+ * keeps its own opening and its own closing around this clause, exactly like
+ * the other three.
+ */
+export const SERVED_SURFACE_WRITES_NO_FILE = 'writes no file at all';
+
+/**
+ * **What it binds, and how far that reaches.**
+ *
+ * No single variant carried every qualification: the page named the port the
+ * operating system chose and not the exclusivity, the banner named the
+ * exclusivity and not the port, and `--help` named the literal address. This
+ * clause keeps all three, and every word in it was written by somebody looking
+ * at one of those surfaces. `127.0.0.1` and "the loopback interface" are two
+ * names for one thing rather than two facts, so they are stated together, once.
+ */
+export const SERVED_SURFACE_LISTENS =
+  'listens on 127.0.0.1, the loopback interface only, at a port the operating system chooses';
+
+/**
+ * **What kind of process it is, and what it leaves behind: nothing.**
+ *
+ * The most complete statement was the one no reader of the page ever saw.
+ * `--help` said *"Nothing detaches, no timer is installed, and nothing survives
+ * it"*; the page said only that it ends when the command ends; the banner said
+ * only that it is a foreground process. The three qualifications answer three
+ * different wrong beliefs a reader can hold — that a server was installed, that
+ * a schedule was left behind, that anything outlives the terminal — and the
+ * surface that had all three was the one a person reads once, before they start.
+ *
+ * How each surface is stopped is **not** part of this clause: `Ctrl-C` is what
+ * the operator at that terminal presses, so it stays in the banner's own
+ * closing.
+ */
+export const SERVED_SURFACE_IS_FOREGROUND =
+  'is a foreground process that ends when the command ends: nothing detaches, no timer is ' +
+  'installed, and nothing survives it';
+
+/**
+ * **The link, the key, and the session it is exchanged for.**
+ *
+ * The banner said the link is *spent* once it is opened; `--help` said the
+ * session *dies with this process*. Each carried what the other dropped, and
+ * both halves are what a person needs before they open the link in the wrong
+ * browser. The page states this fact nowhere and does not gain it here — a
+ * surface that never stated a fact is not made to start, which is the bound
+ * ADR-0065 D-6 keeps.
+ */
+export const SERVED_SURFACE_ONE_TIME_KEY =
+  'carries a one-time key: opening it exchanges the key for a session held in memory, the link ' +
+  'is then spent, and the session dies with this process';
+
+/**
+ * **What the origin check is, and — the load-bearing half — what it is not.**
+ *
+ * The page was the more complete of the two: it said what the check *does* stop
+ * as well as what it is no defence against, where `--help` gave only the second
+ * half. Both name the operating-system user as the security model, which is the
+ * operating contract's own boundary and the reason nothing here is dressed up
+ * as authentication.
+ *
+ * The page's own opening — that the machinery does not identify a person, and
+ * nothing here claims it does — is stated on **one** surface and is therefore
+ * not a copy. It stays in the renderer, counted, exactly as ADR-0065 D-6 says
+ * every other unmoved original does.
+ */
+export const SERVED_SURFACE_ORIGIN_CHECK =
+  'stops a web page you happened to visit from sending this server a request, and is no ' +
+  'boundary against anything already running as you, which can still read the record this page ' +
+  'was built from: the operating-system user is still the security model';
