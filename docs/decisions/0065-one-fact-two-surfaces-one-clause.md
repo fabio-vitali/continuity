@@ -10,8 +10,9 @@
   page and once for the CLI, and **the same failure was still live in the same
   two files for seven neighbouring facts** — one of which had been **false in
   shipped product output since increment 25**. Seven facts, six new clauses,
-  eleven wired sites, **one payload field removed and none added**. No new act,
-  command, route, verb, noun, event kind or reason code. **Zero contract moves.**
+  **twenty-one hand-written statements closed across four files**, **one payload
+  field removed and none added**. No new act, command, route, verb, noun, event
+  kind or reason code. **Zero contract moves.**
 - Stands on **ADR-0041 D-G** (the founding case and the founding failure: one
   capability sentence, two surfaces, drifted by one word, each variant pinned by
   its own test), **ADR-0064 D-1** (the law this carries one step further),
@@ -313,12 +314,20 @@ apps/continuity/src/studio-server.test.ts states SERVED_SURFACE_WRITES_NO_FILE
 apps/studio/src/App.tsx states SERVED_SURFACE_WRITES_NO_FILE
 ```
 
-**Eleven sites were wired and the proof could see five**, and the gap is
+**Twenty-one statements were wired and the proof could see five**, and the gap is
 structural rather than unlucky: every copy D-3 closes is a **paraphrase**, and
 four of the six clauses were **fused from two variants each**, so they are
 verbatim identical to no site that existed. **A clause the rule had to fuse can
 never be found by this proof**, by construction. It was green through all of it
 and would have stayed green.
+
+**The method behind twenty-one**, so the number does not travel without one: one
+count per (surface, fact) pair that hand-wrote a statement before this increment
+— seven in `App.tsx` (the authority paragraph's tail, three in the first served
+footer paragraph, one in the second, and two in the honest-limit paragraph), five
+in the served banner, eight in the `studio --serve` help entry, and one in
+`args.ts`'s `--out` refusal. **Facts 1 and 2 contribute four of them** and needed
+no new constant: the constants existed and two sites ignored them.
 
 **What it buys is that the next copy of a clause this increment created cannot be
 written silently.** A closing report that credits it with finding anything in D-1
@@ -466,3 +475,88 @@ which words**, which is apparatus.
 - **invariant 7 is not exercised and has never been demonstrated; no report may
   present it as exercised.** Nothing in Continuity observes a merge, and §7 entry
   19's trigger is unfired and not owner-fireable.
+
+## The correction slot (2026-08-04)
+
+> Its own heading, beside the deviation list rather than inside it (ADR-0063
+> D-8.11). A deviation is where a session departed from its instructions; a
+> correction is where it closed a finding it was not sent to close.
+
+**The slot was used once, and the correction is a subtraction rather than a
+fix.** Currency register row 23 **stated its own site count twice and the two
+disagreed**: _"stated in **six** places"_ in its subject column, and _"it fires
+on all **four** sites at once"_ in its disposition. That is this increment's own
+subject appearing inside the register that records this class of defect.
+
+**Three of the four bounds hold and the fourth cannot be met by a correction, so
+the number was removed instead.** The finding is about this increment's own
+subject; it moves no contract version; and it is reported here. What it cannot
+have is a **fail-first proof**, and the reason is structural rather than
+laziness: `doc-currency-inventory.md` is the one maintained document the claims
+check **exempts by name**, because it quotes the claims it inventories and a
+check that read its own register's quotations would refuse the register for
+recording the defect. **A corrected number would have gone to the queue. A
+removed one needs no proof** — the list is now the only statement of its own
+size, so nothing beside it can go stale.
+
+**The row was short a site for the third time.** `cli.ts`'s `--help` stated the
+same honest limit in its own words and had never been on the list, exactly as the
+spec's §9 paragraph had not been when increment 38 corrected the row. It is moot
+now — that entry reads the constants — and the site that replaces all of them on
+the list is `studio-capability.ts`, where the sentence itself lives.
+
+## Mechanical deviations from the handoff (implementation session, 2026-08-04)
+
+Recorded per the operating contract. Each is mechanical; none is a design-level
+change.
+
+1. **The named substitute was taken.** The handoff recommended Fable 5 at xhigh
+   effort and named Opus 5 at max effort as the substitute if that tier was
+   scarce. The session ran on Opus 5, so §5's composition half was cut exactly as
+   the header instructed — see D-5, which records what the cut costs.
+2. **The act enumeration already existed, so no second one was written.** The
+   handoff placed a new list of the seven acts in `studio-capability.ts`;
+   `StudioActKind` already held those seven keys in `studio-snapshot.ts`. D-5
+   records the reason: writing a second list would have been this increment
+   committing the defect it is about. The union is now derived from
+   `STUDIO_ACT_KINDS`, and `@continuity/contracts/runtime` gains **one value
+   export** — which is worth saying plainly so that "no new noun" is not read as
+   "nothing was added".
+3. **Checkpoints 2 and 3 landed in one commit.** The copy proof is red until the
+   wiring it measures is complete, and the loop forbids leaving the branch red
+   between commits. The fail-first reading was captured first and is in D-7.1.
+4. **`wrapped()` and `BANNER_WIDTH` moved above the help string.** `HELP` is a
+   module-scope template literal that now interpolates clauses, so it evaluates
+   the wrapping helper during module initialisation. A hoisted function
+   declaration would have worked; a `const` read through a default parameter
+   would not, and relying on which is which is not worth a reader's time.
+5. **The help entry lost its capitalised `FOREGROUND`.** That emphasis was
+   `--help`'s own and no other surface had it; the clause is lowercase, because a
+   page shouting it would be worse than a terminal not. The three qualifications
+   the emphasis was standing in for — nothing detaches, no timer is installed,
+   nothing survives it — now reach all three surfaces instead of one.
+6. **Three literals in `apps/continuity/src/studio-server.test.ts` converted**,
+   not one: the needle **and two test titles**. The copy proof reads whole files,
+   and a title restating a constant's sentence goes stale exactly as a needle
+   does. This is D-8's "each conversion takes its own needle with it" applied
+   literally rather than a sweep.
+7. **`tools/consumer-test/run-consumer-test.mjs` was edited**, which is outside
+   the handoff's named sites. It held the **second instance of the false act
+   count** (D-1) and one needle for a sentence that gained a constant in this
+   increment. Both are the increment's own subject; neither is a new population.
+8. **The page's own openings were adjusted twice for readability**, and both were
+   found by reading the rendered text rather than by any instrument. Wiring
+   `SERVED_SURFACE_IS_FOREGROUND` into the footer left a colon-list followed by
+   two more `and` clauses, and wiring `SERVED_SURFACE_CANNOT` into the
+   honest-limit paragraph put _"outside this machine"_ twice in adjacent clauses.
+   The first became its own sentence; the second became _"each of those is begun
+   at a terminal instead"_, which is the original's own claim minus the repeated
+   phrase and is true of all three of that constant's clauses.
+9. **The scope line said "eleven wired sites" until the adversarial pass counted
+   them.** It is **twenty-one**, and D-7.1 now carries the method. The number was
+   written before the wiring and never re-derived — the exact class of claim
+   ADR-0063 D-8's rule and `doc-currency-inventory.md` §4 refuse, in the record of
+   the increment that is about it. **This is the fourth increment in a row whose
+   closing pass caught a claim the session itself had written** (ADR-0064
+   deviation 13, ADR-0063 deviation 15), and it is now frequent enough that the
+   pass is load-bearing rather than a formality.

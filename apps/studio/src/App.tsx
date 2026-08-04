@@ -150,7 +150,7 @@ export default function App({
             <p>
               Continuity is serving this page from a command running in a terminal you can see. It{' '}
               {SERVED_SURFACE_LISTENS}, and it {SERVED_SURFACE_WRITES_NO_FILE}. It{' '}
-              {SERVED_SURFACE_IS_FOREGROUND}, and the session ends with it.
+              {SERVED_SURFACE_IS_FOREGROUND}. The session ends with it.
             </p>
             <p>
               The machinery that let your browser reach it does not identify a person, and nothing
@@ -165,10 +165,10 @@ export default function App({
         )}
         <p>
           A person who will not use a command line can record: {SERVED_SURFACE_CAN}. They{' '}
-          {SERVED_SURFACE_CANNOT}: every permission to reach outside this machine is begun at a
-          terminal. They cannot select a binding either, and that one is not about reaching outside
-          anything — this page can only choose within an act the record proposed, and nothing in a
-          record proposes a rebinding. Both are honest limits rather than oversights.
+          {SERVED_SURFACE_CANNOT} — each of those is begun at a terminal instead. They cannot select
+          a binding either, and that one is not about reaching outside anything — this page can only
+          choose within an act the record proposed, and nothing in a record proposes a rebinding.
+          Both are honest limits rather than oversights.
         </p>
       </footer>
     </div>
