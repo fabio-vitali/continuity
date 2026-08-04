@@ -546,3 +546,56 @@ test('a source-level reading: a Run names the ask it answers as a link a reader 
       'so a link from a Run has nothing to land on.',
   );
 });
+
+/**
+ * **A step says how long it took, and the Check that judged it says nothing.**
+ *
+ * `StudioCheck.duration_ms` has been on the payload since the snapshot existed
+ * and the explanation records it for every Check a Run evaluated. No rendering
+ * has ever read it, while `step.duration_ms` is rendered on every step panel as
+ * "Took".
+ *
+ * The two answer different questions, which is why the second one is worth a
+ * column: a publish step taking seconds beside a Check taking no measurable time
+ * is the ordinary shape — the work was done, and the judging read what the work
+ * left. A Check whose duration is unlike its neighbours is the one worth looking
+ * at, and the page gives a reader no way to notice.
+ *
+ * **It is also the first worked instance of a bound this repository wrote down**
+ * (ADR-0063 D-6). The payload proof says _every field the payload declares is
+ * read by a rendering_, and it passes on `duration_ms` — not because a Check's
+ * duration is rendered, but because a **step's** is and the two share a name.
+ * That proof's own record says it catches a field no rendering names, that it
+ * cannot prove a field is rendered meaningfully, and that a colliding name
+ * passes. Closing one instance is how a stated bound stops being a paragraph.
+ *
+ * Read as three assertions over one file, because a column is three things: the
+ * field is read, the header exists, and the value goes through the formatter the
+ * neighbouring duration already uses rather than being printed raw.
+ */
+test('a source-level reading: the Checks table says how long each Check took', () => {
+  const runs = read('apps/studio/src/views/RunsView.tsx');
+
+  const reads = [...runs.matchAll(/\bcheck\.duration_ms\b/g)];
+  assert.ok(
+    reads.length >= 1,
+    'apps/studio/src/views/RunsView.tsx never reads `check.duration_ms`, so a Check result says ' +
+      'nothing about how long it took even though the payload carries it on every Check and the ' +
+      'step beside it says exactly that.',
+  );
+
+  const headers = [...runs.matchAll(/<th scope="col">([^<]*)<\/th>/g)].map((match) => match[1]);
+  assert.ok(
+    headers.some((header) => /took|duration|how long/i.test(header)),
+    'apps/studio/src/views/RunsView.tsx renders no column header for a Check’s duration, so the ' +
+      `value would arrive in a cell nobody can name. Its headers are: ${headers.join(' | ')}.`,
+  );
+
+  assert.match(
+    runs,
+    /duration\(\s*check\.duration_ms\s*\)/,
+    'apps/studio/src/views/RunsView.tsx prints a Check’s duration without the `duration()` helper ' +
+      'the step panel already uses for `step.duration_ms`, so the same fact would be formatted two ' +
+      'ways on one page.',
+  );
+});

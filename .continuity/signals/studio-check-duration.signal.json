@@ -1,0 +1,18 @@
+{
+  "specversion": "1.0",
+  "id": "SIG-STUDIO-CHECK-DURATION",
+  "source": "/continuity/owner",
+  "type": "studio.usability.observed",
+  "time": "2026-08-04T13:00:00.000Z",
+  "subject": "the Studio page",
+  "datacontenttype": "application/json",
+  "correlationid": "corr-studio-check-duration",
+  "causationid": "corr-studio-check-duration",
+  "traceparent": "00-6e7f8091a2b3c4d5e6f708192a3b4c5d-f5a6071829304152-01",
+  "data": {
+    "summary": "each step tells me how long it took and no Check does. i want to see that a Check ran, not just that it answered.",
+    "fingerprint": "continuity:studio:check-duration",
+    "mutation_authority": false,
+    "evidence_refs": []
+  }
+}
