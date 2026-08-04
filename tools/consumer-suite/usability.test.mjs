@@ -619,7 +619,7 @@ test('a source-level reading: the Checks table says how long each Check took', (
  * Read as two assertions over two files, because a link is two things: something
  * to land on, and something that points at it. The anchor must carry **both** the
  * Case id and the condition id — a condition id is unique only inside its Case,
- * and this record already holds two Cases declaring `adr-present`, so an anchor
+ * and this record already holds thirty-eight Cases declaring `adr-present`, so an anchor
  * keyed on the condition alone would send a reader to whichever rendered first.
  */
 test('a source-level reading: the completion condition a Check decided is a link a reader can follow', () => {
@@ -630,8 +630,8 @@ test('a source-level reading: the completion condition a Check decided is a link
     /id=\{[^}]*case_id[^}]*condition\.id[^}]*\}/,
     'apps/studio/src/views/CasesView.tsx gives no completion-condition row an id built from both ' +
       'the Case id and the condition id, so a link from a Check has nothing to land on — and an ' +
-      'anchor keyed on the condition alone would collide, because this record already holds two ' +
-      'Cases declaring `adr-present`.',
+      'anchor keyed on the condition alone would collide, because this record already holds ' +
+      'thirty-eight Cases declaring `adr-present`.',
   );
 
   const runs = read('apps/studio/src/views/RunsView.tsx');

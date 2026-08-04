@@ -18,7 +18,7 @@
  *   that import nothing: `studio-capability.ts` (ADR-0041 D-G) and
  *   `studio-surface-text.ts` (ADR-0064 D-4). (Until ADR-0064 this bullet said
  *   the page imported *only* types from `@continuity/contracts`, which had been
- *   false since increment 32, when the first of those subpaths was written — the
+ *   false since consolidation session `C02` wrote the first of those subpaths — the
  *   bound narrowed and its statement did not, which is the defect ADR-0064 is
  *   about, in this module's own comment);
  * - **the rules constrain the page's own words, never a record it shows.**

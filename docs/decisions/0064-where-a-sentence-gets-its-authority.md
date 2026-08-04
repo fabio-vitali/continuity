@@ -341,3 +341,209 @@ the product's own words are kept, which is apparatus.
 - **invariant 7 is not exercised and has never been demonstrated; no report may
   present it as exercised.** Nothing in Continuity observes a merge, and §7 entry
   19's trigger is unfired and not owner-fireable.
+
+## D-11. What the acts did (implementation session, 2026-08-04)
+
+### The sweep, and what two instruments measured independently
+
+**The copy proof was red naming fourteen** on the untouched tree — the twelve
+dispositions of D-5 expanded to their physical locations, because two of them are
+one sentence at two files each — and **named none** after the wiring. It reads
+the two contract modules' **own export lists**, so a constant added to either is
+covered without the check being edited.
+
+**The ratchet counted 216 prose units under `apps/studio/src` before and 202
+after** — a fall of **exactly fourteen**. The two instruments were built for
+different properties, derive their numbers by different methods, and agree to the
+unit. That agreement is the closest this increment comes to a proof that its own
+count is right.
+
+**The page is byte-identical.** Every fixture the component suite holds, rendered
+whole in **both modes** — 38 renders, 445,601 bytes — hashes to
+`876f2949dc46f57a7c4982df4f585f27` before and after. **Not one word a reader sees
+was chosen by this increment**, which is the claim D-9 makes and the only way to
+prove it.
+
+### The instance that had no reader and no door
+
+`RUN_START_CONTROL_LABEL` was worse than D-5.1 knew. It had no reader **and no
+door**: `runtime/index.ts` re-exported the other three control labels and not it,
+so a test could not have read it without a change. It now has both, and the
+assertion the other three have had since their own increments.
+
+### The paperwork, through the product
+
+The committed envelope recorded as Signal `sig-5c23ad5e5ac7` **from the served
+page**; the Brief accepted from it under `dec-e2b12a5ed976`; Case
+`case-be5d438d96e9` opened from that Signal and accepted under
+`dec-4920ebbc2caf`, both **from the page**; and the Case's **first Run started
+from the page**, because its committed proposal named
+`project.increment-is-complete@1.1.0`.
+
+`run-bbecdcb5d416`, **attempt 1: execution succeeded, verification passed** —
+twelve Check results, eleven declared facts and the grounding Check over five
+cited assertions. **No attempt failed**, and the reason is worth one line rather
+than silence: increment 40's first page-started attempt refused with
+`agent-unavailable` because the inference step's answer is consumer input nobody
+had submitted, and this session submitted it at a terminal **before** starting
+anything. The product refused nothing because there was nothing left to refuse.
+
+The ledger-shape claims were **pre-stated once, not twice**, for the same reason.
+The projection was exact: 54 Runs is what the pre-state named and what the Run
+made true, so only the transition and event counts needed restoring at the end.
+
+### The delegated, publishing Run
+
+From `main`, after a local fast-forward to the increment head. The slice was
+**verified missing at that head** before it was asked for: the Checks table
+rendered a Check's `completion_condition_ids` as joined plain text, and the
+Case's own completion-condition rows carried no id for a link to land on. It is
+the **last unlinked pairing** on the page — a Run names its Case, a Case its
+Runs, a Case the Signals it answers, a Signal the Case that answers it, and a Run
+the ask it answers, five links each earned by its own Case.
+
+`run-50c339a14f72`, **attempt 1, exit 0.** Two files, `+9 −2`, both under
+`apps/studio/src/`. Both declared Checks passed: the source-level reading that
+was red when the Case opened — `pnpm consumer-suite:tap` reported **13 passing
+and 1 failing** at that head — and the scope Check, which read two changed paths
+and judged where the change landed. Candidate
+`continuity/candidate/run-50c339a14f72` pushed from the commit made when the diff
+was observed, the provider reported that same revision back, and **pull request
+#8** is open against `main`. **95 commits already in this repository travel with
+the candidate and no Check judged any of them**, which the record says rather
+than smooths. Nothing was merged.
+
+**The adopted change adds no prose unit**, and the ratchet's counts did not move.
+That is the right answer rather than a lucky one: a link is navigation, and
+navigation states nothing.
+
+### What the acts prove, and what they do not
+
+They prove the sort on this repository's own page and the two instruments on its
+own source. They prove **nothing** about invariant 7: **eight pull requests have
+now been opened here** — ten `external-publication` effects, eight naming one —
+the merge of each is the owner's, and whether any is open is a provider fact
+nothing in Continuity observes.
+
+## The correction slot (2026-08-04)
+
+> Its own heading, beside the deviation list rather than inside it (ADR-0063
+> D-8.11). A deviation is where a session departed from its instructions; a
+> correction is where it closed a finding it was not sent to close.
+
+**The slot was used once.** `studio-wording.ts`'s own module comment claimed that
+`apps/studio/src` imports **only types** from `@continuity/contracts`. That
+stopped being true on 2026-07-30, when consolidation session `C02` created
+`studio-capability.ts` precisely so the page could import a sentence **as a
+value** — and this increment made it more false by adding a second such module.
+
+All four bounds hold. The finding is about this increment's own subject: it is a
+statement of where the page's words come from, in the module the words moved out
+of. It moves no contract version. It opened with its own proof — the copy proof
+reads values the bundle imports, which the comment says the bundle does not
+import. And it is reported here.
+
+**It is the same defect one level in.** The bound narrowed, its statement did
+not, and the statement lived in the very module that explains why the boundary
+exists. Nothing could see it: no guard reads a comment, and the claims check
+reads maintained documents rather than source prose.
+
+## Mechanical deviations from the handoff (implementation session, 2026-08-04)
+
+Recorded per the operating contract. Each is mechanical; none is a design-level
+change.
+
+1. **Checkpoints 2 and 3 landed in one commit.** The copy proof is red until the
+   wiring it measures is complete, and the loop forbids leaving the branch red
+   between commits. The fail-first readings were captured at each stage —
+   fourteen, then none — and are in D-11.
+2. **The fail-first is not the substitution proof the handoff specified.**
+   Checkpoint 2 proposed changing a constant's value in the test's own fixture
+   and asserting the page follows, as ADR-0063 D-4 did for `presentation_note`.
+   That works for a **payload field**, which a test can alter, and not for a
+   **module constant**: nothing in this repository mocks a module, and adding
+   module mocking would be new apparatus in a session whose subject is apparatus
+   growth. What was built instead is stronger for the property: **no source under
+   `apps/studio/src` states any sentence the two bundle-safe modules declare**,
+   paired with the assertions that the page renders those exact words. Together
+   they prove the relation **by elimination** — the words reach the reader and
+   the renderer does not contain them — and the second half generalises to every
+   renderer rather than to one render path.
+3. **Ten constants in the new module and one in `studio-capability.ts`**, not
+   eleven in one. Checkpoint 2 says "eleven constants"; D-4 and the disposition
+   list place the file-mode statement beside `SERVED_SURFACE_CAN` and
+   `SERVED_SURFACE_CANNOT`, and that is what was done. Eleven constants over
+   fourteen sites.
+4. **The re-export is at `runtime/index.ts`, not in `studio-wording.ts`**, and
+   the handoff's §4 said the latter. It cannot be: **two tools load
+   `studio-wording.ts` directly, as a source file, under plain Node** — the
+   consumer ladder and the demo, both for `FORBIDDEN_CLAIMS` — and Node's type
+   stripping does not rewrite a `.js` specifier onto a `.ts` file. **Lane 4
+   caught it**, which is the one lane no bundler covers. The property D-4 asked
+   for is unchanged, and the module's comment now records that importing nothing
+   is a constraint rather than an accident.
+5. **`RUN_START_CONTROL_LABEL` had no door either**, which §3.1 did not know. See
+   D-11.
+6. **The ratchet reads the TypeScript syntax tree.** A lexical reading cannot
+   tell a JSX text run from the code between two generic brackets —
+   `useState<string | null>(null); const ref = useRef<` is text between a `>` and
+   a `<` and reads as four prose words. `typescript` is already a pinned root
+   devDependency, so this adds no dependency.
+7. **The ratchet is the counting arm** (§6.5). The handoff conditioned the fuller
+   instrument — a per-sentence disposition list with a `pending` entry per routed
+   site — on a model tier this session did not run on, and named this arm as the
+   substitute's scope. D-6 records it and D-9 records what it costs: §2's
+   remainder travels to increment 42 in a handoff rather than in the repository.
+8. **Fourteen sites, not twelve.** The handoff's disposition table has twelve
+   rows and two of them are one sentence at two files each. Both numbers are
+   true of different things, and D-8 says which.
+9. **The increment-41 Signal is sourced `/continuity/wide-look-40`**, not
+   `/continuity/owner`. The convention for an increment Signal has been the
+   owner's source with an ask in his first-person voice; this ask came from the
+   wide look's own cut, and writing it as his words would be the defect this
+   increment is about. `/continuity/increment-35` is the precedent for a
+   non-owner source.
+10. **The delegated Signal is sourced `/continuity/studio-review`**, for the same
+    reason. The standing direction to review the Studio surface is genuinely
+    his; the sentence is not his words.
+11. **The delegated Run needed a new Procedure version**,
+    `project.delegate-verify-scope-publish@1.7.0` — the same definition as 1.6.0
+    with the Brief its delegation step loads. A `brief_ref` names a Brief by id
+    and version, so a new slice is a new version.
+12. **The phase section's pull-request count was written at checkpoint 1 and
+    corrected at close**, from seven to **eight** and from nine effects to
+    **ten**, because this increment's own delegated Run moved both while the
+    section sat written. That is the wide look's F8 mechanical half happening
+    again, inside the second increment in a row that answers it, and the handoff
+    predicted it by name.
+13. **Two claims this session wrote were themselves copies, and its own
+    adversarial pass caught both.** Neither was visible to any instrument.
+
+    **The first is a wrong attribution.** The correction slot above, and the
+    comment it corrects, both said `studio-capability.ts` was written in
+    **increment 32**. It was written by consolidation session **`C02`** on
+    2026-07-30 (ADR-0041 is `C02`'s record, not an increment's). The correction
+    stands and its date moves; the defect it names is unchanged.
+
+    **The second is a wrong count, and it is pinned.** The delegated Brief and
+    the delegated Case both say _"this record already holds **two** Cases
+    declaring `adr-present`"_, as the argument for keeping the Case id in the
+    anchor. **The record holds thirty-eight.** The argument is not weakened by
+    the correction — it is the same argument, nineteen times stronger — but the
+    number was written from memory and never derived, which is the exact class
+    of claim ADR-0063 D-8's rule and `doc-currency-inventory.md` §4 refuse.
+
+    **The Brief and the Case are not edited.** A Brief's acceptance pins its
+    digest and a delegation step loads it only while the bytes still match; a
+    Case proposal must keep matching the Case the ledger opened from it. Both
+    were already consumed by `run-50c339a14f72`. So the correction lands where
+    the live text is — the declared assertion's own message, which now says
+    thirty-eight — and the pinned bytes keep what they said, exactly as an ADR
+    keeps its own. **A record is corrected where it is maintained and never
+    where it is sealed.**
+
+    This is the **third increment in a row** whose closing pass caught a claim
+    the session itself had written (ADR-0063 deviation 15). That is the wide
+    look's own §7 finding arriving from the other side — the instruments see
+    additions and deletions, never re-interpretations — and it is now frequent
+    enough to be a property of the process rather than an anecdote.
