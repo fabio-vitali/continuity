@@ -503,3 +503,46 @@ test('a source-level reading: an answered Signal names the Case that answers it 
       'link from a Signal has nothing to land on.',
   );
 });
+
+/**
+ * **The fourth leg, and the triangle becomes a square.**
+ *
+ * Three of the four relationships the record holds are already links a reader
+ * can follow: a Run names its Case, a Case names each of its Runs, a Case names
+ * each Signal it answers, and an answered Signal names the Case that answers it.
+ * The one that is not is the shortest question a person asks of a Run — **which
+ * ask is this Run answering?**
+ *
+ * The field is already there. `StudioRun.signal_id` is on the payload, always
+ * populated because a Run's plan requires its Case's origin Signal, and rendered
+ * nowhere: a reader who wants the ask behind a Run follows the Case link, finds
+ * the Signal list, and follows that. The Signal panels already carry the anchor
+ * such a link needs, so this is one rendering and no derivation.
+ *
+ * Read as one assertion rather than two, because both ends already exist: the
+ * anchor is here, and the target was built in increment 38.
+ */
+test('a source-level reading: a Run names the ask it answers as a link a reader can follow', () => {
+  const runs = read('apps/studio/src/views/RunsView.tsx');
+  const signals = read('apps/studio/src/views/SignalsView.tsx');
+
+  assert.match(
+    runs,
+    /signal_id/,
+    'apps/studio/src/views/RunsView.tsx never reads `signal_id`, so a Run says nothing about the ' +
+      'ask it answers even though the payload carries it on every Run.',
+  );
+  const links = anchorTags(runs).filter((tag) => /signal_id/.test(tag));
+  assert.ok(
+    links.length >= 1,
+    'apps/studio/src/views/RunsView.tsx renders no <a> whose target is derived from `signal_id`, ' +
+      'so a reader looking at a Run has to go through its Case to reach the ask it answers. Its ' +
+      `anchors are: ${anchorTags(runs).join(' | ') || '(none)'}.`,
+  );
+  assert.match(
+    signals,
+    /id=\{[^}]*signal_id[^}]*\}/,
+    'apps/studio/src/views/SignalsView.tsx gives no Signal panel an id derived from `signal_id`, ' +
+      'so a link from a Run has nothing to land on.',
+  );
+});

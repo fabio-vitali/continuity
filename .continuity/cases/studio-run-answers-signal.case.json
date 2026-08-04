@@ -1,0 +1,37 @@
+{
+  "title": "The Studio page links a Run to the ask it answers",
+  "intended_outcome": "A Run's panel names the Signal it answers as a link a reader can follow, beside the Case link already there. The Signal panels already carry the anchor such a link needs, so this is one rendering and no derivation at all.\n\nThis is the fourth leg of a shape whose other three were built earlier: a Run links to its Case, a Case links to each of its Runs, a Case links to each Signal it answers, and an answered Signal links to the Case that answers it. The one relationship left as nothing is the shortest question a person asks of a Run — which ask is this Run answering? Today they follow the Case link, find the Signal list, and follow that.\n\nThe field is already on the payload. StudioRun.signal_id is populated on every Run, because a Run's plan requires its Case's origin Signal, and it is rendered nowhere. Turning it into a fragment is a rendering; anything more would be domain logic in a bundle a guard keeps free of it.\n\nA link is navigation and never a claim. It says the record holds this thing and it is over there. No status, no verdict, and nothing implying that a Signal authorised the Run or that the Run answered the ask — a Signal carries no mutation authority, and every sentence saying so stays exactly as it is.\n\nThe change is delegated to this repository's own declared worker, which runs on the model tier its binding declares. What the record will say about that is what was requested, and nothing anywhere will say what the agent ran on.",
+  "intended_procedure": {
+    "procedure_id": "project.delegate-verify-scope-publish",
+    "version": "1.5.0"
+  },
+  "completion_conditions": [
+    {
+      "condition_id": "run-links-to-its-signal",
+      "statement": "The declared assertion \"a source-level reading: a Run names the ask it answers as a link a reader can follow\" passes. It reads that apps/studio/src/views/RunsView.tsx reads signal_id at all, that it renders an anchor whose target is derived from it, and that apps/studio/src/views/SignalsView.tsx still gives each Signal panel an id derived from signal_id — both ends of one link. It is red at the revision this Case opened against.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "a source-level reading: a Run names the ask it answers as a link a reader can follow"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "declared-scope",
+      "statement": "The delegated change landed under apps/studio/src/ and nowhere else — in particular not in the declared suite that judges it, which the worker may read and may not change. The Check reads where the change landed and never whether the ask was answered.",
+      "checks": [
+        {
+          "check_id": "official.change-matches-declared-scope",
+          "version": "1.0.0",
+          "params": {
+            "must_change": ["apps/studio/src/"],
+            "may_change": []
+          }
+        }
+      ]
+    }
+  ]
+}

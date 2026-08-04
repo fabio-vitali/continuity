@@ -1,0 +1,18 @@
+{
+  "specversion": "1.0",
+  "id": "SIG-STUDIO-RUN-ANSWERS-SIGNAL",
+  "source": "/continuity/owner",
+  "type": "studio.usability.observed",
+  "time": "2026-08-04T10:00:00.000Z",
+  "subject": "the Studio page",
+  "datacontenttype": "application/json",
+  "correlationid": "corr-studio-run-answers-signal",
+  "causationid": "corr-studio-run-answers-signal",
+  "traceparent": "00-5d6e7f8091a2b3c4d5e6f708192a3b4c-e4f5a60718293041-01",
+  "data": {
+    "summary": "looking at a Run, i want to get back to the ask it answers without going the long way round through its Case.",
+    "fingerprint": "continuity:studio:run-answers-signal",
+    "mutation_authority": false,
+    "evidence_refs": []
+  }
+}
