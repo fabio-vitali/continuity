@@ -508,3 +508,234 @@ exercised — no Profile moves, and `rescan-proposes-no-change` stays green.
 present it as exercised.** §7 entry 19's trigger is unfired and not
 owner-fireable, and nothing in the product observes a merge. Pull requests **#1
 through #5** are open on this repository and the merge of each is the owner's.
+
+## D-12. What the acts did (implementation session, 2026-08-04)
+
+**The branch is `runtime/increment-39-what-a-page-may-say-about-a-run-it-did-not-watch`,
+from `54249e2`.** Nothing was pushed except the two provider writes this phase
+authorized, and neither of them is this branch.
+
+### The refusal, which is the increment's first half
+
+**Nothing was built for it, and that is the result.** The served surface has
+exactly the seven acts it had at `54249e2`; guard 16's allowlist did not grow;
+guard 9's `apps/studio/` network allowlist is still **zero**; the browser bundle
+still calls nothing. The whole of D-1 through D-3 is prose in this record and
+corrections in five maintained sentences, and the correctness of the refusal is
+that a session which built the observation without ruling on the refusal would
+have built exactly the thing the ADR refuses.
+
+### The defect, and its fail-first proofs
+
+Three assertions over **rendered output**, in **both modes**, over a
+runtime-produced snapshot holding a Run left `pending` by a process that is gone.
+All three were red on the untouched tree:
+
+- `still active` and `active right now` on the page holding a `pending` Run;
+- `active right now` on a page whose every Run has a recorded ending;
+- `right now` anywhere on the page, which is the correction slot's own proof.
+
+The port-surface proof was red for its own reason — `PORT_READS` did not declare
+`runLock.inspect`, so the assertion reported _"a snapshot read reached
+runLock.inspect, which no read path declares"_ — and the type-level fixture was
+red in the direction that matters: the **positive control** failed to compile,
+because `runLock` was not on the read surface at all. The negative controls
+(`acquire`, `reclaimIfStale`) were satisfied throughout.
+
+### The first Run, started from the page
+
+The increment-39 Case's paperwork travelled through the product: the committed
+envelope recorded as Signal `sig-93a551d413d3` **from the served page**; the
+Brief accepted from it under `dec-910269bc7f6c`; Case `case-dd3c3187b475` opened
+from that Signal and accepted under `dec-9fc6e5bf36f4`, both **from the page**;
+and the first Run started from the page, because the Case's committed proposal
+named `project.increment-is-complete@1.1.0` and the record therefore proposed the
+act whole.
+
+`run-bea44fb56bba`, attempt 1, **execution succeeded, verification passed** —
+twelve Checks at `check-passed`: eleven declared facts and the grounding Check
+over five citations.
+
+### The demonstration, in a real browser, while that Run executed
+
+The 303 lands when `run.started` is durable and the Run proceeds in the serving
+process, so the browser's next page load happened mid-Run. **Verbatim, from the
+Runs view:**
+
+> **this project's run lock** · _observed_
+>
+> A process held this project's run lock when this reading was taken.
+>
+> | Read at       | 2026-08-04 00:29:48Z            |
+> | ------------- | ------------------------------- |
+> | Process       | pid 78096 on MacBookPro.station |
+> | Took the lock | 2026-08-04 00:29:48Z            |
+> | Named         | continuity.run.start            |
+>
+> One reading, at the moment named, and nothing here watches it. The run lock
+> names a process, a moment, a host and an operation — never a Run — so nothing
+> on this page pairs it with one, and a live process is not proof that a Run's
+> own process survived: a pid can be reused after a crash. Reading this page
+> records nothing and reclaims nothing.
+>
+> **Runs the record shows no ending for**
+>
+> A Run is here while the record holds its start and nothing that ended it — the
+> execution its chip names pending. That record is the same whether the Run's
+> process is executing, was killed, or died: the ledger does not tell those
+> apart, and nothing here guesses which. What is executing at this moment is not
+> a question a record answers.
+>
+> Increment 39 is complete: what a page may say about a Run it did not watch ·
+> attempt 1 — execution: **pending**, verification: **pending**, _recorded_
+
+**And the same panel after the Run ended**, at 00:31:28Z: _"No process held this
+project's run lock when this reading was taken."_, with no holder rows at all.
+
+**The second state — a process that is gone — was not manufactured on this
+repository's own record**, and the report says so rather than implying otherwise.
+Breaking a Run to look at a page is what increment 38 declined for the drift
+panel and the same answer holds here. It is proved by engine scenario `ab`, which
+kills a real process group at the packed artifact, and by the component tests.
+
+### The measurement nobody had taken
+
+**A page load mid-Run is not measurably slower than one at rest**, and the
+numbers are given rather than the conclusion. Server time, from the browser's own
+Navigation Timing (`responseStart − requestStart`), on this repository:
+
+| When                                | Server time             | Corpus      |
+| ----------------------------------- | ----------------------- | ----------- |
+| mid-Run, the load after the 303     | **463 ms** (one sample) | 1239 events |
+| at rest, three loads after it ended | **398, 417, 423 ms**    | 1267 events |
+
+The mid-Run sample is **n = 1** — the window is the length of the Run, and this
+Run's declared command is a two-second test slice — and the at-rest loads are
+over a corpus **2% larger**. The honest reading is that the difference is one
+sample wide and confounded, so this record does not call it a slowdown; what it
+does say is that one event loop serving a page while it runs a Run stayed inside
+half a second, and that nobody had measured that before.
+
+### Entry 18, retaken
+
+| What                                 | Increment 23 (549) | Increment 24 (579) | Increment 25 (609) | **Increment 39 (1232)** |
+| ------------------------------------ | ------------------ | ------------------ | ------------------ | ----------------------- |
+| `continuity list runs --format json` | 0.21 s             | 0.21 s             | 0.24 s             | **0.24 s**              |
+| `continuity studio --format json`    | 2.24 s             | 2.47 s             | 2.72 s             | **0.66 s**              |
+| a served `GET /`                     | —                  | —                  | 2.39 s             | **0.35 s**              |
+
+Three runs each, warm, at the packed binary. **The interesting number is that two
+of the three fell while the corpus doubled**, and the reason is on the record
+rather than a mystery: increment 25's snapshot replayed the ledger once per
+record, and `C03` made a command replay it **once** (194 replays → 1, ADR-0042,
+ADR-0043). The slope ADR-0033 D-R extrapolated to five seconds "somewhere around
+fifty Runs" was a slope of the old shape; at 49 Runs the served page is 0.35 s.
+**Entry 18's trigger has not fired**, and the number to watch is still the served
+one.
+
+### The delegated, publishing Run
+
+Started from `main` after a local fast-forward, per the loop's own ritual.
+`run-3c18f5cdce41`, attempt 1, **exit 0**. The worker changed **one file, +3 −0**
+— `apps/studio/src/views/RunsView.tsx` — and Continuity observed that itself
+rather than asking. Both declared Checks passed: the source-level reading that
+was red when the Case opened, and the scope Check, which read one changed path
+and judged **where** the change landed rather than whether the ask was answered.
+
+The candidate branch was pushed from the commit made when the diff was observed,
+the provider reported that same revision back at the ref, and **pull request #6**
+is open against `main`. **63 commits already in this repository travel with the
+candidate and no Check judged any of them** — the record says so rather than
+smoothing it. Nothing was merged; Continuity cannot merge.
+
+The ask was **verified missing at this head before it was declared**:
+`StudioRun.signal_id` was on the payload, populated on every Run, and read
+nowhere under `apps/studio/src/`. The record says a tier and an effort were
+**requested** and names what the runner put in the worker's environment. It does
+not say the worker ran on them. Nothing anywhere says what ran.
+
+### What the acts prove, and what they do not
+
+They prove that the observation is legible to a person in a browser, at the one
+moment it is worth reading, and that the page says the honest thing in the state
+where the truth is uncomfortable. They prove nothing about invariant 7: no merge
+was observed, because nothing in the product observes one.
+
+## Mechanical deviations from the handoff (implementation session, 2026-08-04)
+
+Recorded per the operating contract. Each is mechanical; none is a design-level
+change.
+
+1. **The trigger correction covers five statements in three files, not four
+   sites.** The design brief named the spec's entry-11 row, `studio-snapshot.ts`,
+   ADR-0055 and ADR-0056. Reading for the shape rather than for the brief's count
+   turned up two more maintained statements — the spec's §6 narrative of
+   increment 25, and `development-loop.md`'s own build order — and one more ADR
+   repeating it, ADR-0060 cut 6. The dated note on ADR-0055 names both other ADRs
+   (D-3).
+2. **The observation carries three states, not two.** D-5 as briefed asked for
+   whether a process held the lock and, where one did, its pid and moment.
+   `LockPort.inspect` has **three** answers, and the third — a lock file naming a
+   process that is gone — is exactly what a crashed Run leaves behind; reporting
+   it as "nothing held it" would throw away the state this increment exists for.
+   The payload carries `state: 'none' | 'held' | 'stale'`, and the `stale` state
+   earns one extra sentence.
+3. **The observation's sentences carry no timestamp; the moment is its own
+   field.** Interpolating the instant into the prose made the served and file
+   documents differ in their **words**, which is the property `C04` proves they
+   do not — the two-mode comparison went red on it within minutes. `observed_at`
+   is a field, the Runs view renders it in a labelled row that is always present,
+   and a component assertion checks the rendered moment. The rule is satisfied
+   more strictly this way: a rendering cannot show the fact without it.
+4. **The coherence helper was widened in two files, not one.** The handoff named
+   `studio-snapshot.test.ts`'s `withoutGeneratedAt`, now
+   `withoutObservedMoments`. `studio-server.test.ts`'s served-versus-file
+   comparison has its own local copy of the same helper and needed the same
+   widening.
+5. **The grouping's words are four payload fields in one object, and only one of
+   them is a claim.** `StudioRunGrouping` carries `pending_label`,
+   `pending_note`, `finished_label` and `none_pending`. The labels lost their
+   claims entirely rather than being reworded — a label with a claim inside it is
+   the shape the defect had — and one CSS class, `.group-heading`, was added for
+   the heading over the group.
+6. **The correction slot was used, and the handoff said it would not be.** The
+   Cases and Signals views said _"right now"_ in their own empty states. That is
+   rule 10's live-**reading** ban over facts the record genuinely decides, not an
+   invented claim, and the report distinguishes the two rather than folding them
+   together. All four bounds hold: the increment's own subject, no contract move,
+   its own fail-first proof, and its own heading in the closing report.
+7. **Three type-level directives in two fixtures, and the second was not asked
+   for.** `studioReadLockReach` compiles the document build's half;
+   `actPreflightHoldsNoLock` compiles D-6's other half — that an act preflight
+   holds no lock port at all — which was a claim in prose with nothing behind it.
+8. **Two port-surface proofs moved, at two granularities.** `PORT_READS` declares
+   `runLock: ['inspect']` (the handoff named this), and `studio.test.ts`'s
+   coarser **port**-level assertion gained `runLock` and lost it from its
+   forbidden list. Its comment now says what it cannot say and which proof says
+   it instead.
+9. **Two maintained documents state a type-level-fixture count**, and both moved
+   34 → 37: `docs/decisions/README.md` and `docs/engineering/consolidation-program.md`.
+   Only the first was on anyone's list; the claims check found the second.
+10. **One new engine step kind: `start-run-and-kill`.** It repoints the project's
+    own declared `test` script at a rendezvous suite before starting the Run,
+    which is the only way to make the kill deterministic without a sleep.
+    Continuity resolves a bound command **by name** at the moment a Run starts and
+    never reads what the script became, so no binding moves; the script, the
+    manifest entry, the rendezvous and the orphaned suite are all put back or
+    reaped before the step returns. The scenario is `ab`; the alphabet is still
+    two letters wide.
+11. **The orphaned rule-14 comment was deleted rather than replaced.** Checkpoint
+    9 said the three stale comments are each replaced with what is true instead,
+    never deleted. That rule is for a comment that documents something; this one
+    was attached to **no declaration** and both its clauses were false, so there
+    was nothing to keep current. The deletion and its reason are recorded in the
+    note that now stands nearest to it.
+12. **The delegated Run needed a new Procedure version**,
+    `project.delegate-verify-scope-publish@1.5.0` — the same definition as 1.4.0
+    with the Brief its delegation step loads. A `brief_ref` names a Brief by id
+    and version, so a new slice is a new version; increment 38 did the same at
+    1.4.0 and the handoff mentioned it neither time.
+13. **`--may-publish` is not a `run start` flag.** One invocation was refused at
+    exit 2 by the argument parser before anything was spent. The grant is
+    recorded on `case accept` and re-derived by the Run; the flag on `run start`
+    would be a second authority, which is why it does not exist.
