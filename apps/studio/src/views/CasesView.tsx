@@ -191,15 +191,32 @@ export function CasesView({
 
       <Disclosure summary={`Decisions (${entry.decision_ids.length})`}>
         <p className="note note--tight">
-          Recorded Decision ids: <span className="mono">{entry.decision_ids.join(', ')}</span>. A
-          Decision is shown in full below when a Run of this Case cited it — the run explanation is
-          what carries it.
+          Recorded Decision ids:{' '}
+          <span className="mono">
+            {entry.decision_ids.map((decisionId, index) => (
+              <span key={decisionId}>
+                {index > 0 ? ', ' : ''}
+                {entry.decisions.some((decision) => decision.decision_id === decisionId) ? (
+                  <a href={`#decision-${entry.case_id}-${decisionId}`}>{decisionId}</a>
+                ) : (
+                  decisionId
+                )}
+              </span>
+            ))}
+          </span>
+          . A Decision is shown in full below when a Run of this Case cited it — the run explanation
+          is what carries it.
         </p>
         {entry.decisions.length === 0 ? (
           <Empty>No Run of this Case has cited a Decision yet.</Empty>
         ) : (
           entry.decisions.map((decision) => (
-            <Panel key={decision.decision_id} nested as="div">
+            <Panel
+              key={decision.decision_id}
+              nested
+              as="div"
+              id={`decision-${entry.case_id}-${decision.decision_id}`}
+            >
               <KeyValues>
                 <KeyValue label="Decision" mono>
                   {decision.decision_id}

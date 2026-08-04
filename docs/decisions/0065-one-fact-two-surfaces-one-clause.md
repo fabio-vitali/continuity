@@ -476,6 +476,109 @@ which words**, which is apparatus.
   present it as exercised.** Nothing in Continuity observes a merge, and §7 entry
   19's trigger is unfired and not owner-fireable.
 
+## D-12. What the acts did (implementation session, 2026-08-04)
+
+### The wiring, and the proof that replaces the one that is not available
+
+**Twenty-one hand-written statements closed across four files**, by D-3's list and
+D-7.1's method. **The page does not read identically**, and here is what changed
+at every site — the before text, and the after:
+
+| Fact | Before, per surface                                                                                                                                                                                                                                                        | After                                                                                                                                                                                                                                                                                                                                          |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 3    | page: _"the line you would type is printed for you to type at a terminal"_; banner: _"Those stay lines you type here, and the page prints them for you to type"_; `--help`: _"where it may not, the page prints the line and says why it is a line rather than a control"_ | **`--help`'s wording won**, whole: _"the page prints the line and says why it is a line rather than a control"_. The page and the banner **gained the "why"**; each kept its own opening                                                                                                                                                       |
+| 4    | page, `--help`, `args.ts`: _"writes no file at all"_; banner: _"It writes no file"_                                                                                                                                                                                        | _"writes no file at all"_. **The banner gained "at all"** — the two words ADR-0041 D-G's founding drift was exactly one word wide                                                                                                                                                                                                              |
+| 5    | page: _"listens on the loopback interface, on a port the operating system chose"_; banner: _"listens on the loopback interface only"_; `--help`: _"on 127.0.0.1 at a port the operating system chooses"_                                                                   | _"listens on 127.0.0.1, the loopback interface only, at a port the operating system chooses"_. **No variant had all three**; the clause keeps every word any of them wrote. **The page gained `127.0.0.1`** and the banner gained the port                                                                                                     |
+| 6    | page: _"It ends when that command ends"_; banner: _"This is a foreground process… ends when you stop it with Ctrl-C"_; `--help`: _"It is a FOREGROUND process… Nothing detaches, no timer is installed, and nothing survives it"_                                          | _"is a foreground process that ends when the command ends: nothing detaches, no timer is installed, and nothing survives it"_. **The page and the banner gained the three qualifications**; `--help` **lost its capitalised `FOREGROUND`**, which was its own emphasis and no other surface's, and `Ctrl-C` stayed in the banner's own closing |
+| 7a   | banner: _"opening it exchanges the key for a session held in memory, and the link is then spent"_; `--help`: _"the session lives in memory and dies with this process"_                                                                                                    | _"carries a one-time key: opening it exchanges the key for a session held in memory, the link is then spent, and the session dies with this process"_. Each surface **gained what the other had**                                                                                                                                              |
+| 7b   | page: _"It stops a web page you happened to visit… the operating system user boundary is still the security model, and anything already running as you can still read the record"_; `--help`: _"nothing here is a boundary against anything already running as you"_       | the page's wording, whole. **`--help` gained what the check actually stops.** The page's own opening — that the machinery does not identify a person — is stated on one surface, so it is not a copy and it stayed                                                                                                                             |
+| 1, 2 | page footer and `--help` each restated `SERVED_SURFACE_CAN` and `SERVED_SURFACE_CANNOT` in their own words                                                                                                                                                                 | both read the constants. **Each site kept what only it said**: the footer keeps the binding refusal and its reason, `--help` keeps `--actor` and the publish grant                                                                                                                                                                             |
+
+**One more site changed, and it is the headline.** `args.ts`'s `--serve` /
+`--format json` refusal now reads _"serves the page and **the acts the record
+proposes** until you stop it"_. **The count is not corrected; it is gone** — the
+acts have exactly one statement, `STUDIO_ROUTES`, and a count in prose beside it
+is a copy. The same false count in `run-consumer-test.mjs`'s scenario comment went
+the same way.
+
+**Two openings were adjusted for readability, both found by reading the rendered
+page rather than by any instrument**, and both are in the deviation list.
+
+### What the two instruments measured
+
+**The copy proof, fail-first, named five sites over two constants** while
+twenty-one were wired, and named **none** after the wiring. D-7.1 states why the
+gap is structural, and the closing report repeats it: **it is a vaccine, not a
+diagnosis, and it found nothing in D-1.**
+
+**The ratchet moved as predicted, and the prediction was that it would get
+worse.** The whole-surface reading:
+
+| Region (prose units, by the ratchet's own rule)    | `8c338ae` | this head |
+| -------------------------------------------------- | --------- | --------- |
+| `apps/studio/src`                                  | 202       | 205       |
+| `packages/contracts/src/studio-capability.ts`      | 3         | 9         |
+| `packages/contracts/src/studio-surface-text.ts`    | 10        | 10        |
+| **pinned total**                                   | **215**   | **224**   |
+| `packages/contracts/src/runtime/studio-wording.ts` | 86        | 86        |
+| **whole-surface total**                            | **301**   | **310**   |
+
+**Plus nine, against a prediction of "roughly eight".** Six new clauses entered
+`studio-capability.ts`; the page's three went **up** rather than down, and that is
+a bound of the instrument this increment discovered rather than a defect in the
+work: **interpolating a clause splits one JSX text run into several**, and the
+ratchet counts runs. The page hand-writes fewer words and counts three more units.
+
+**The act enumeration added no prose unit at all**, because `STUDIO_ACT_KINDS`
+holds keys rather than words — which is D-5's cut visible as a number.
+
+### The paperwork, through the product
+
+The committed envelope recorded as Signal `sig-43c1ca905a39` **from the served
+page**; Brief `project.increment-42@1.0.0` accepted from it under
+`dec-539b6c3db939`; Case `case-70fd0a3a24bc` opened from that Signal and accepted
+under `dec-9317102a3848`, both **from the page**; and the Case's **first Run
+started from the page**, because its committed proposal named
+`project.increment-is-complete@1.1.0`.
+
+`run-4956907a0c00`, **attempt 1: execution succeeded, verification passed** —
+twelve Check results, eleven declared facts and the grounding Check over five
+cited assertions. **No attempt failed**, for the reason increment 41 recorded and
+this session repeated: the inference step's answer is consumer input, and it was
+submitted at a terminal **before** anything started.
+
+The ledger-shape claims were pre-stated **once**, and the projection was exact:
+50 Signals, 52 Cases and 56 Runs is what the pre-state named and what the Run made
+true, so only the transition and event counts needed restoring at the end.
+
+### The delegated, publishing Run
+
+From `main`, after a local fast-forward to the increment head. **The slice was
+verified missing at that head before it was asked for**: `pnpm consumer-suite:tap`
+reported **15 assertions, 14 passing and 1 failing** with the declared assertion
+red.
+
+`run-681686dc89f3`, **attempt 1, exit 0.** One file, `+21 −4`, under
+`apps/studio/src/`. Both declared Checks passed: the source-level reading, and the
+scope Check, which read one changed path and judged where the change landed.
+Candidate `continuity/candidate/run-681686dc89f3` pushed from the commit made when
+the diff was observed, the provider reported that same revision back, and **pull
+request #9** is open against `main`. **106 commits already in this repository
+travel with the candidate and no Check judged any of them**, which the record says
+rather than smooths. Nothing was merged.
+
+**The adopted change adds no prose unit**, and `CasesView.tsx` stays at 31. That
+is the right answer rather than a lucky one, and it is the second increment in a
+row to get it: a link is navigation, and navigation states nothing.
+
+### What the acts prove, and what they do not
+
+They prove the rule on this repository's own two surfaces and the instruments on
+its own source. They prove **nothing** about invariant 7: **nine pull requests
+have now been opened here** — eleven `external-publication` effects, nine naming
+one — the merge of each is the owner's, and whether any is open is a provider fact
+nothing in Continuity observes.
+
 ## The correction slot (2026-08-04)
 
 > Its own heading, beside the deviation list rather than inside it (ADR-0063

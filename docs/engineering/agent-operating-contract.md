@@ -514,9 +514,10 @@ Run mechanism and no Check moves.
 
 **Invariant 7 is not exercised and has never been demonstrated; no report may
 present it as exercised.** Nothing in the product observes a merge, and §7 entry
-19's trigger is unfired and not owner-fireable. **Eight pull requests have been
-opened on this repository** — ten `external-publication` effects, eight of them
-naming a pull request — the merge of each is the owner's, and **whether any is
+19's trigger is unfired and not owner-fireable. **Nine pull requests have been
+opened on this repository** — eleven `external-publication` effects, nine of them
+naming a pull request, the newest of each pair made by this increment's own
+delegated Run — the merge of each is the owner's, and **whether any is
 still open is a provider fact nothing in Continuity observes.** **Re-read that
 count at close**: this increment's own delegated Run moves it while this section
 sits written, and the wide look's F8 caught increments 39, 40 and 41 on exactly
