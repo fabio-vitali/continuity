@@ -75,6 +75,44 @@ function renderPage(
   return { view, text: () => view.container.textContent ?? '' };
 }
 
+type Snapshot = Awaited<ReturnType<typeof delegatedRunSnapshot>>;
+
+/**
+ * The same runtime-produced document with some diagnostics members replaced.
+ *
+ * This is not a hand-authored input and the distinction matters (ADR-0031 D-M):
+ * every record here is still the runtime's, and what is changed is one value, so
+ * that an assertion can tell **"the page prints this number"** from **"the page
+ * prints a number"**. A rendering that ignored the payload passes the first and
+ * fails this.
+ */
+function withDiagnostics(
+  snapshot: Snapshot,
+  diagnostics: Partial<Snapshot['runs'][number]['diagnostics']>,
+): Snapshot {
+  return {
+    ...snapshot,
+    runs: snapshot.runs.map((run) => ({
+      ...run,
+      diagnostics: { ...run.diagnostics, ...diagnostics },
+    })),
+  };
+}
+
+/** The same document with every Proof reference's recorded `sanitized` replaced. */
+function withSanitizedProof(snapshot: Snapshot, sanitized: boolean): Snapshot {
+  return {
+    ...snapshot,
+    runs: snapshot.runs.map((run) => ({
+      ...run,
+      checks: run.checks.map((check) => ({
+        ...check,
+        proof: check.proof.map((entry) => ({ ...entry, sanitized })),
+      })),
+    })),
+  };
+}
+
 describe('rule 1 — two fields stay two', () => {
   it('renders execution and verification as two named states, never as one word', async () => {
     const { text } = renderPage(await failedVerificationSnapshot());
@@ -245,6 +283,73 @@ describe('rule 7, amended — a published candidate says the effect cannot be un
     const { text } = renderPage(snapshot);
     expect(text()).toContain('The provider did not confirm it');
     expect(text()).toContain('The record marks this effect irreversible');
+  });
+});
+
+/**
+ * **The observability contract's three planes, visible on a surface for the
+ * first time** (ADR-0063 D-2).
+ *
+ * The contract has kept required product truth, operational telemetry, and
+ * explanation/diagnostics distinct since Stage 0, and no increment had made the
+ * distinction readable. Two of the five diagnostics counts were rendered; the
+ * telemetry plane's own number and the rendering's own truncation were carried
+ * and never read. A Proof reference said whether it was truncated and not
+ * whether it was sanitized, three characters away on the same line.
+ *
+ * Each assertion below renders the real value **and** an altered one, because
+ * "the number appears" is satisfied by a constant and "the number follows the
+ * field" is not. The altered snapshot is a runtime-produced document with one
+ * member replaced — the inputs are still the runtime's.
+ */
+describe('increment 40 — the three planes, and what a Proof reference says about itself', () => {
+  it('names the telemetry plane’s own count and the rendering’s own truncation', async () => {
+    const snapshot = await delegatedRunSnapshot();
+    const { text } = renderPage(snapshot);
+    expect(text()).toContain('Required truth:');
+    expect(text()).toContain('Optional telemetry retained:');
+    expect(text()).toContain('Records shown truncated:');
+
+    const altered = withDiagnostics(snapshot, {
+      optional_telemetry_record_count: 7,
+      truncated_record_count: 3,
+    });
+    const second = renderPage(altered);
+    expect(second.text()).toContain('Optional telemetry retained: 7');
+    expect(second.text()).toContain('Records shown truncated: 3');
+  });
+
+  it('says of each Proof whether it was sanitized, and follows the record either way', async () => {
+    const snapshot = await delegatedRunSnapshot();
+    const proof = snapshot.runs.flatMap((run) => run.checks.flatMap((check) => check.proof));
+    expect(proof.length, 'this walk records no Proof reference').toBeGreaterThan(0);
+    expect(proof.every((entry) => entry.sanitized === false)).toBe(true);
+
+    expect(renderPage(snapshot).text()).toContain('not sanitized');
+    expect(renderPage(withSanitizedProof(snapshot, true)).text()).toMatch(
+      /· sanitized|·\s*sanitized/,
+    );
+    expect(renderPage(withSanitizedProof(snapshot, true)).text()).not.toContain('not sanitized');
+  });
+
+  /**
+   * **Rule 10's own subject, one field over** (ADR-0063 D-4). The sentence about
+   * presentation was hand-written in the Runs view while the fact travelled
+   * beside it unread. Replacing the payload's sentence changes the page, which
+   * is the whole property: the prose is made of the fact.
+   */
+  it('renders the presentation sentence the payload carries, and composes none of its own', async () => {
+    const snapshot = await delegatedRunSnapshot();
+    const carried = snapshot.runs[0]?.diagnostics.presentation_note ?? '';
+    expect(carried).toContain('Presentation never changes what was recorded');
+    expect(renderPage(snapshot).text()).toContain(carried);
+
+    const altered = withDiagnostics(snapshot, {
+      presentation_note: 'A sentence only this assertion wrote.',
+    });
+    const second = renderPage(altered);
+    expect(second.text()).toContain('A sentence only this assertion wrote.');
+    expect(second.text()).not.toContain('Presentation never changes what was recorded');
   });
 });
 

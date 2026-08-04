@@ -16,7 +16,6 @@ import type {
   StudioCommand,
   StudioCompletionCondition,
   StudioDecision,
-  StudioEffect,
   StudioExternalRef,
   StudioFact,
   StudioFailure,
@@ -223,6 +222,24 @@ const PUBLISH_PREDATES_TYPED_FACTS = (version: string): string =>
   'facts. What that version recorded is shown whole, exactly as it was recorded: the three ' +
   'rows are not reconstructed from it, because reading them back out of a sentence is what ' +
   'this contract stopped doing.';
+
+/**
+ * **The claim that used to be hand-written in a renderer** (ADR-0063 D-4).
+ *
+ * `RunsView.tsx` said _"Presentation never changes what was recorded."_ in its
+ * own words, while `verbosity_changes_truth: false` sat on the payload unread —
+ * the fact travelling, and the prose not made of it. It is composed here now,
+ * with every other sentence the payload carries, for the reason ADR-0031 D-G
+ * gives: a renderer cannot drop a qualification by forgetting it, and cannot
+ * reintroduce a different one either.
+ *
+ * Its content is the operating contract's own: presentation verbosity and
+ * capture policy are independent bounds, and neither changes required truth.
+ */
+const PRESENTATION_NOTE =
+  'Presentation never changes what was recorded. Verbosity and capture policy are independent ' +
+  'bounds: the level a reading is produced at changes what is shown, and never what the ledger ' +
+  'holds.';
 
 const PRODUCT_PROCEDURE_NOTE = 'Product-shipped: it came with this version of Continuity.';
 
@@ -1544,8 +1561,6 @@ function composeRun(
       kind: decision.kind,
       status: decision.status,
       scope: [...decision.scope],
-      requested_by: decision.requestedBy,
-      requested_at: decision.requestedAt,
       actor: decision.actor ?? '',
       decided_at: decision.decidedAt ?? '',
       summary: decision.summary,
@@ -1560,7 +1575,6 @@ function composeRun(
     })),
     steps,
     checks: explanation.checks.map(composeCheck),
-    effects: explanation.effects.map(composeEffect),
     failures: explanation.failures.map(composeFailure),
     timeline: explanation.timeline.map(composeTimelineEntry),
     diagnostics: {
@@ -1568,7 +1582,7 @@ function composeRun(
       optional_telemetry_record_count: explanation.diagnostics.optionalTelemetryRecordCount,
       redaction_count: explanation.diagnostics.redactionCount,
       truncated_record_count: explanation.diagnostics.truncatedRecordCount,
-      verbosity_changes_truth: false,
+      presentation_note: PRESENTATION_NOTE,
     },
     next_command: runNextCommand(listed, explanation.procedure, resumable, procedureDefinitions),
   };
@@ -1691,7 +1705,6 @@ function composeStep(
         objective: executionRecord.composedContext?.objective ?? '',
         rationale: executionRecord.composedContext?.rationale ?? '',
         est_tokens: executionRecord.composedContext?.estTokens ?? 0,
-        contains_model_reasoning: false,
       }
     : null;
 
@@ -1821,21 +1834,10 @@ function composeCheck(check: DecodedRunExplanation['checks'][number]): StudioChe
   };
 }
 
-function composeEffect(effect: DecodedRunExplanation['effects'][number]): StudioEffect {
-  return {
-    effect_id: effect.effectId,
-    type: effect.type,
-    summary: effect.summary,
-    reversible: effect.reversible,
-  };
-}
-
 function composeFailure(failure: DecodedRunExplanation['failures'][number]): StudioFailure {
   return {
     code: failure.code,
-    category: failure.category,
     message: failure.message,
-    retryable: failure.retryable,
     step_id: failure.stepId,
   };
 }

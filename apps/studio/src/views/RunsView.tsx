@@ -232,6 +232,10 @@ export function RunsView({
                       : check.proof.map((proof) => (
                           <div key={proof.id} className="mono">
                             {shortDigest(proof.digest)} · {proof.availability}
+                            {/* Whether the stored payload was passed through the
+                                sanitizer, in both states: an absent word is not
+                                a fact a reader can read. */}
+                            {proof.sanitized ? ' · sanitized' : ' · not sanitized'}
                             {proof.truncated ? ' · truncated' : ''}
                           </div>
                         ))}
@@ -285,10 +289,15 @@ export function RunsView({
         </table>
       </Disclosure>
 
+      {/* The three planes the operating contract keeps distinct, in the order it
+          states them: required product truth, operational telemetry, and what
+          this rendering itself did. The sentence after them is the payload's,
+          not this component's (ADR-0063 D-4). */}
       <Note>
-        Required truth: {run.diagnostics.required_truth_record_count} records. Redactions applied
-        while rendering: {run.diagnostics.redaction_count}. Presentation never changes what was
-        recorded.
+        Required truth: {run.diagnostics.required_truth_record_count} records. Optional telemetry
+        retained: {run.diagnostics.optional_telemetry_record_count} records. Redactions applied
+        while rendering: {run.diagnostics.redaction_count}. Records shown truncated:{' '}
+        {run.diagnostics.truncated_record_count}. {run.diagnostics.presentation_note}
       </Note>
 
       {surface.mode === 'served' &&

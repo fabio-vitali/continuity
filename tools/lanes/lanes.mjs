@@ -150,7 +150,10 @@ export const LANES = [
     external: [
       {
         command: 'vitest run --config apps/studio/vite.config.ts',
-        files: ['apps/studio/test-support/studio-page.test.tsx'],
+        files: [
+          'apps/studio/test-support/payload-reaches-a-rendering.test.ts',
+          'apps/studio/test-support/studio-page.test.tsx',
+        ],
       },
       {
         command: 'pnpm test:e2e',

@@ -40,14 +40,17 @@ import type {
   CommittedSignalEnvelopeArtifact,
 } from './ports.js';
 import {
+  AGENT_PROCEDURE,
   createTestPorts,
   DroppedScriptScanner,
+  GROUNDING_CHECK,
   PROPOSAL,
   SIGNAL_ENVELOPE,
   StubArtifacts,
   StubCheckEvaluator,
   StubCommandRunner,
   StubDefinitions,
+  StubModelInvocation,
   StubScanner,
   TEST_ENVELOPE,
   type TestPortsOverrides,
@@ -79,8 +82,32 @@ async function acceptedProject(overrides: TestPortsOverrides = {}): Promise<Appl
   return ports;
 }
 
+/**
+ * What a walk binds its Run to, and what its Case declares as the condition.
+ * The default is the declared-test Procedure every walk below uses; the
+ * grounding one is named by the walk that needs a step with execution facts.
+ */
+interface WalkedProcedure {
+  readonly procedureId: string;
+  readonly version: string;
+  readonly conditionStatement: string;
+  readonly checkId: string;
+  readonly params: Record<string, string>;
+}
+
+const DECLARED_TEST_WALK: WalkedProcedure = {
+  procedureId: 'official.verify-declared-test',
+  version: '1.0.0',
+  conditionStatement: `The declared test "${TEST_NAME}" passes.`,
+  checkId: CHECK_ID,
+  params: { test_name: TEST_NAME },
+};
+
 /** Walk the real path: a Signal, a Case, its acceptance, and a Run of it. */
-async function walkedProject(overrides: TestPortsOverrides = {}) {
+async function walkedProject(
+  overrides: TestPortsOverrides = {},
+  procedure: WalkedProcedure = DECLARED_TEST_WALK,
+) {
   const ports = await acceptedProject(overrides);
   const submitted = await submitSignal(ports, TEST_ENVELOPE, { envelope: SIGNAL_ENVELOPE });
   if (submitted.outcome !== 'accepted') throw new Error('expected an accepted Signal');
@@ -88,10 +115,10 @@ async function walkedProject(overrides: TestPortsOverrides = {}) {
     fromSignalId: submitted.signal.signalId,
     title: 'Verify the declared outbox test',
     intendedOutcome: 'The declared outbox test passes with Proof.',
-    conditionStatement: `The declared test "${TEST_NAME}" passes.`,
-    checkId: CHECK_ID,
+    conditionStatement: procedure.conditionStatement,
+    checkId: procedure.checkId,
     checkVersion: '1.0.0',
-    params: { test_name: TEST_NAME },
+    params: procedure.params,
   });
   await acceptCaseCommand(ports, TEST_ENVELOPE, {
     caseId: opened.case.caseId,
@@ -99,8 +126,8 @@ async function walkedProject(overrides: TestPortsOverrides = {}) {
   });
   const run = await startRunCommand(ports, TEST_ENVELOPE, {
     caseId: opened.case.caseId,
-    procedureId: 'official.verify-declared-test',
-    procedureVersion: '1.0.0',
+    procedureId: procedure.procedureId,
+    procedureVersion: procedure.version,
   });
   return { ports, caseId: opened.case.caseId, signalId: submitted.signal.signalId, run };
 }
@@ -433,17 +460,63 @@ describe('the snapshot inherits its sanitization rather than re-implementing it'
     expect(serialized).toContain('<project>');
   });
 
-  it('carries no model reasoning channel, by construction', async () => {
-    const { ports } = await walkedProject();
+  /**
+   * **Replaced in increment 40, and the replacement is what the old assertion
+   * was pretending to be** (ADR-0063 D-3, D-12).
+   *
+   * It used to read `execution.contains_model_reasoning` and assert it `false`.
+   * The field was typed `false`, so it could hold nothing else: the assertion
+   * read a promise back out of the payload that put it there. What is asserted
+   * now is the shape — the composed execution facts have **exactly** the members
+   * the payload declares, and none of the explanation's reasoning-bearing
+   * structures crosses at all. A composer widened to copy one takes this down.
+   */
+  it('carries no reasoning channel, and its execution facts are exactly what it declares', async () => {
+    const { ports } = await walkedProject(
+      {
+        definitions: new StubDefinitions(AGENT_PROCEDURE, GROUNDING_CHECK),
+        models: new StubModelInvocation({ citedAssertions: [TEST_NAME] }),
+      },
+      {
+        procedureId: AGENT_PROCEDURE.procedureId,
+        version: AGENT_PROCEDURE.version,
+        conditionStatement: 'Every assertion the agent step cited appears verbatim in the report.',
+        checkId: GROUNDING_CHECK.checkId,
+        params: {},
+      },
+    );
     const snapshot = await withReadSession(ports, (session) =>
       buildStudioSnapshot(session, OPTIONS, ports),
     );
-    for (const run of snapshot.runs) {
-      for (const step of run.steps) {
-        if (step.execution) expect(step.execution.contains_model_reasoning).toBe(false);
-      }
-      expect(run.diagnostics.verbosity_changes_truth).toBe(false);
+
+    const executions = snapshot.runs.flatMap((run) =>
+      run.steps.flatMap((step) => (step.execution ? [step.execution] : [])),
+    );
+    expect(executions.length, 'this walk records no step with execution facts').toBeGreaterThan(0);
+    for (const execution of executions) {
+      expect(Object.keys(execution).sort()).toEqual([
+        'catalog_version',
+        'effort',
+        'est_tokens',
+        'justification',
+        'model_id',
+        'model_label',
+        'objective',
+        'rationale',
+        'selected_by',
+      ]);
     }
+
+    // The explanation's own redaction object, its composed context and the
+    // slices inside it are where a reasoning channel would have to arrive from.
+    // None of them is a member of anything the page is handed.
+    const serialized = JSON.stringify(snapshot);
+    for (const key of ['redaction', 'authored_text', 'composed_context', 'packs', 'excluded']) {
+      expect(serialized, `the payload carries a "${key}" member`).not.toContain(`"${key}":`);
+    }
+    // And the word itself reaches no field name and no composed sentence: the
+    // page's own paragraph about it is the renderer's, over a step that has one.
+    expect(serialized).not.toContain('reasoning');
   });
 });
 

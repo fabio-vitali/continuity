@@ -400,13 +400,21 @@ export type StudioActKind =
   | 'signal-recording'
   | 'run-start';
 
+/**
+ * A recorded Decision, as the page shows it.
+ *
+ * Until increment 40 it carried the request beside the decision — `requested_by`
+ * and `requested_at` — and in all 73 Decisions this repository holds, each was
+ * **byte-identical** to the field below it (ADR-0063 D-3). The one that is
+ * rendered is rendered **with** the does-not-authenticate sentence rule 12
+ * requires, and a second, unqualified actor claim beside a qualified one is
+ * exactly what that rule exists to prevent.
+ */
 export interface StudioDecision {
   readonly decision_id: string;
   readonly kind: string;
   readonly status: string;
   readonly scope: readonly string[];
-  readonly requested_by: string;
-  readonly requested_at: string;
   /** A display claim. See {@link StudioSnapshotHeader.actor_note}. */
   readonly actor: string;
   readonly decided_at: string;
@@ -566,6 +574,17 @@ export interface StudioDelegationFacts {
   readonly isolation_note: string;
 }
 
+/**
+ * What answered a step, as the record holds it.
+ *
+ * Until increment 40 this carried a tenth member typed `false`, asserting that
+ * no reasoning channel is in the payload. It was a **promise encoded as data no
+ * rendering reads**, which means no wording rule could be asserted over it —
+ * wording rules are asserted over rendered output (ADR-0031 D-G) — and the
+ * boundary it named lives where it is a contract: the run explanation's own
+ * `redaction`, whose schema pins it `const: false`. What holds it here is that
+ * this shape has no member a reasoning channel could arrive on (ADR-0063 D-3).
+ */
 export interface StudioStepExecution {
   readonly model_id: string;
   readonly model_label: string;
@@ -576,7 +595,6 @@ export interface StudioStepExecution {
   readonly objective: string;
   readonly rationale: string;
   readonly est_tokens: number;
-  readonly contains_model_reasoning: false;
 }
 
 export interface StudioStep {
@@ -633,18 +651,20 @@ export interface StudioCheck {
   readonly reason_code: string;
 }
 
-export interface StudioEffect {
-  readonly effect_id: string;
-  readonly type: string;
-  readonly summary: string;
-  readonly reversible: boolean;
-}
-
+/**
+ * A typed failure, as the two things a person can act on: what went wrong, and
+ * the step it went wrong in.
+ *
+ * Until increment 40 this carried two more members and neither was a fact
+ * (ADR-0063 D-3). `category` was the literal `'executor'` in **both** branches
+ * that construct a failure, and a constant is not a fact. `retryable` was
+ * derived from one reason code, beside a {@link StudioNextCommand} that is the
+ * authority on what a person may do next (rule 15) — a second opinion that can
+ * disagree with the first, and two answers is worse than one.
+ */
 export interface StudioFailure {
   readonly code: string;
-  readonly category: string;
   readonly message: string;
-  readonly retryable: boolean;
   readonly step_id: string;
 }
 
@@ -658,12 +678,35 @@ export interface StudioTimelineEntry {
   readonly reason_code: string | null;
 }
 
+/**
+ * The three planes the operating contract keeps distinct, counted — and the one
+ * sentence that says what none of the counts can (ADR-0063 D-2, D-4).
+ *
+ * **Required product truth** is `required_truth_record_count`. **Operational
+ * telemetry** is `optional_telemetry_record_count`, whose failure to be retained
+ * never changes a Run outcome. **Explanation and diagnostics** is what the other
+ * two count: how much this rendering redacted, and how much of it a person is
+ * seeing cut short.
+ */
 export interface StudioRunDiagnostics {
   readonly required_truth_record_count: number;
   readonly optional_telemetry_record_count: number;
   readonly redaction_count: number;
+  /** A fact about the **rendering's own fidelity**, which is what a reader is owed. */
   readonly truncated_record_count: number;
-  readonly verbosity_changes_truth: false;
+  /**
+   * That presentation changes nothing about what was recorded, **as a sentence**
+   * (ADR-0063 D-4).
+   *
+   * Until increment 40 this was `verbosity_changes_truth: false` — a fact that
+   * travelled while a **hand-written** sentence in the Runs view said the same
+   * thing in its own words, with nothing relating the two. It is the exact
+   * inverse of ADR-0050's rule, _a fact now travels as a fact, and prose is what
+   * a renderer makes of it_: if the field had ever become `true`, the renderer's
+   * sentence would still have read "never". The sentence is composed in core
+   * now, so a renderer cannot reintroduce a different one by forgetting.
+   */
+  readonly presentation_note: string;
 }
 
 export interface StudioRun {
@@ -690,7 +733,18 @@ export interface StudioRun {
   readonly completion_conditions: readonly StudioCompletionCondition[];
   readonly steps: readonly StudioStep[];
   readonly checks: readonly StudioCheck[];
-  readonly effects: readonly StudioEffect[];
+  /**
+   * The recorded effects left this payload in increment 40, and the one fact
+   * worth keeping arrived as a **sentence** instead — see
+   * {@link StudioPublishFacts.reversibility_note} (ADR-0063 D-3).
+   *
+   * Each of the four members had something already saying it: the summary
+   * restated the three publish rows a rule says are three; the type is the same
+   * bit as the reversibility the sentence now carries, and `'none'` on 481 of
+   * this ledger's 489 entries, where the step's own `executor` says more; the id
+   * identified an array nothing read. **No boolean crossed**: what the page was
+   * missing was never a datum, it was a statement.
+   */
   readonly failures: readonly StudioFailure[];
   readonly timeline: readonly StudioTimelineEntry[];
   readonly diagnostics: StudioRunDiagnostics;
