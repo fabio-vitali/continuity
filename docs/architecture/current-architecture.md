@@ -89,8 +89,8 @@ state. Nothing is written anywhere else.
 events that transition appended, behind a header line that carries the digest of
 the format-1 file it was converted from. The reader schema-validates before
 writing, enforces `seq` contiguity, truncates only a torn tail, and refuses
-interior corruption. On this repository: 910 transition lines, 1317 events, `seq`
-1..1317 contiguous, one digest-linked conversion seam — **a pair that is checked,
+interior corruption. On this repository: 925 transition lines, 1345 events, `seq`
+1..1345 contiguous, one digest-linked conversion seam — **a pair that is checked,
 not stated**: `tools/self-host/doc-claims.test.ts` replays the ledger and
 compares it against this sentence.
 
