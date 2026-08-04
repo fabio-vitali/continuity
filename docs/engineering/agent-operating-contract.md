@@ -265,11 +265,11 @@ recommended next operation.
 
 ---
 
-## Current phase: Runtime increment 39 — what a page may say about a Run it did not watch
+## Current phase: Runtime increment 40 — what a record says twice, and what it says nowhere
 
 **Replaced wholesale when a human opens the next phase.**
 
-**Phase decision record: ADR-0062.** That line is machine-read: the self-hosting
+**Phase decision record: ADR-0063.** That line is machine-read: the self-hosting
 facts resolve the ADR that records this phase from it, and require that ADR to be
 present, at status `Proposed`, to name the increment this heading names, to be the
 **newest** ADR in `docs/decisions/`, and to have a row in the active index. It
@@ -278,106 +278,99 @@ opens the next phase moves this line with the heading, or the lane goes red.
 
 ### What this increment is
 
-**Two halves, and the first is a refusal** (ADR-0062) — the same shape as
-increment 38, for a different reason.
+**One law, applied in two directions** (ADR-0063 D-1):
 
-1. **A live page is refused**, in three parts with three answers; and the premise
-   that this cut "has its own trigger" is **corrected on the record**, because no
-   such trigger has ever been written and five maintained sites said there was
-   one.
-2. **The state that refusal makes visible gets built.** The page said `"No Run is
-active right now"` and held Runs back as `"still active"` — a claim about
-   **now**, in a document about **then**, in **both modes**, over a record that
-   cannot tell a running process from a dead one. That is the increment's code.
+> **A fact reaches exactly one statement, and a copy reaches none.**
 
-The two halves are one subject: **what a page may say about a process it did not
-watch.** Increment 38's page could not cure a binding and said so exactly. This
-page cannot watch a Run and says so exactly too — and then says the one honest
-thing it can observe.
+The first scheduled wide look (`development-loop.md` §"Standing decisions" 5.1,
+adopted 2026-08-01 in ADR-0053) asked one question of the whole repository —
+_where does this repository state a fact whose authority lives somewhere else,
+with nothing relating the copy to the original?_ — and found twelve instances in
+two families. Its findings list is
+[`../review/2026-08-04-wide-look-40.md`](../review/2026-08-04-wide-look-40.md),
+and it is not edited: findings are closed by the increments they are routed to.
 
-**The rule, in one sentence** (D-1): _a snapshot may report what it observed at
-the moment it was produced, and may never report a state that persists._ The
-observation carries its moment or it is a live claim wearing a fact's clothes.
+1. **A claim that is a copy.** A cut's kind restated where the authority says
+   otherwise; two counts restated in six present-tense statements where the
+   authority is a pinned constant; a reason written on a compiled proof that the
+   types stopped supporting; a wrong count inside the newest ADR. These are
+   corrections plus two claims-check assertions.
+2. **A fact that reaches no statement, and this is the code.** Fifteen fields the
+   Studio payload carries that no rendering reads — and **most of them are not
+   dropped facts.** Some are constants wearing a fact's clothes, two are
+   byte-identical copies of the field beside them across the whole record, and one
+   is a boolean pinned to `false` sitting next to a hand-written sentence
+   asserting the same thing with nothing relating the two.
 
-**The three parts, and their three answers** (D-2). **A page that updates parts
-of itself** — SSE, a websocket, a `fetch` poll, an `EventSource`, a watcher, a
-partial re-render — is refused **permanently, with no trigger**, on two
-independent grounds: ADR-0043's one document from one reading, over which every
-wording rule is asserted, and guards 15 and 9, which hold it structurally. **An
-automatic whole-page refresh** is refused by neither of those and gets its own
-answer: it makes rule 10's own sentence false and takes the reading out of the
-person's hands. It is cut with a trigger, written for the first time and **not
-fired**: _the first operator who starts a Run from the page and has no terminal
-to watch it on._ **A served-mode-only fact about the serving process** is refused
-a third time: it is the process talking about itself rather than the document
-reporting what it read, and it would make the two modes different documents.
+**The headline, and it is the honest one: the payload gets smaller and the page
+says more.** Eleven fields and one type leave, four facts reach a rendering, and
+one hand-written claim moves out of a renderer into core.
 
-**The trigger ruling** (D-3): there has never been a live-updates trigger.
-ADR-0031 D-A cut it **with a reason**, and it is not among ADR-0033's four cut
-acts. Five maintained sites said otherwise and are corrected in place; two ADRs
-that repeat the shape are named in one dated note on ADR-0055. **Nothing enters
-or leaves the deferral ledger; entries stay twenty-one.**
+**The centerpiece** (ADR-0063 D-2). This repository's record holds eight
+`external-publication` effects — one per real push and pull request — and every
+one carries `reversible: false`. The page renders a published candidate's three
+facts and never says the effect cannot be undone; **neither does the CLI**. It is
+not increment 38's shape, where one surface dropped what the other printed, and
+not increment 39's, where a surface invented a claim neither could support. It is
+the third shape: **the record holds it, both contracts carry it, and nothing says
+it.** It crosses as a **sentence composed in core**, rendered as a note beside the
+three rows and never a fourth row, and no boolean crosses with it.
 
-**The defect** (D-4). `pending` means `run.started` with no terminal event. It is
-the same record whether the process is executing, was killed, or died — which is
-why `recordInterruptedRuns` decides that question from the **run lock** and never
-from the record. The page called it "active right now" in both modes, and, unlike
-increment 38, **no surface carried the fact the page dropped**: the page invented
-a claim neither surface could support.
-
-**What the page may honestly say** (D-5, D-6): one `observed` fact — whether a
-process held this project's run lock at the moment the document was produced, and
-where one did, the holder's pid and when it took the lock. It is one `inspect()`
-inside the one document build, stated at **project** level, **never attributed to
-a Run**, never a conclusion that a Run is running, and it records and sweeps
-nothing. The bound is held by a type: the observation reaches
-`buildStudioSnapshot` as `Pick<LockPort, 'inspect'>`, and the two act preflights
-take `QueryPorts`, which has no lock port at all.
+**The instrument** (D-6): one proof, in **lane 5** rather than as a twentieth
+guard — every field the payload declares is read by a rendering, or is named on
+the exception list with a reason. Its claim is bounded and the record says so: it
+catches a field no rendering **names**, it cannot prove one is rendered
+meaningfully, and a field whose name collides with an unrelated identifier passes.
 
 **The increment's own paperwork travels through Continuity**, as every arc
 increment's does: one Signal from a committed envelope, fingerprint
-`continuity:increment:39`, carrying `traceparent`, recorded from the served page;
+`continuity:increment:40`, carrying `traceparent`, recorded from the served page;
 the Brief accepted; the Case opened and accepted **from the served page**, its
 proposal naming the Procedure its first Run is meant to use; the ledger-shape
 claims pre-stated before each Run and restored after each.
 
-**The real acts, in order.** The increment-39 Case's **first Run, started from
-the served page**, with the page loaded in a real browser **while that Run
-executes**; then a local fast-forward of `main`, then one delegated, publishing
-Run carrying a minimal Studio slice from the owner's own standing direction.
+**The real acts, in order.** The increment-40 Case's **first Run, started from the
+served page**; then a local fast-forward of `main`, then one delegated, publishing
+Run carrying a minimal Studio slice.
 
 ### What does not move — and any contract move stops the session
 
-- **contract moves: zero** (D-8). The Studio snapshot has **no schema**, and its
-  trigger — a second consumer outside this repository — stands unfired, so the
-  new header field is an internal typed DTO field (ADR-0033 D-O). `pnpm
-contracts:check` reports **no move at all**, and the contract-version table in
-  `docs/architecture/current-architecture.md` §9 moves **no row**. **Any move of
-  any kind is a design-level conflict and the session stops**;
+- **contract moves: zero** (D-9). Only the Studio snapshot is swept, and it has
+  **no schema**, so its fields are internal typed DTO fields (ADR-0033 D-O). **The
+  run-explanation schema and the event envelope keep every field this increment
+  removes from the Studio payload**, at exactly their versions: the ledger's facts
+  are not the page's vocabulary. `pnpm contracts:check` reports **no move at all**,
+  and the contract-version table in
+  [`../architecture/current-architecture.md`](../architecture/current-architecture.md)
+  §9 moves **no row**. **Any move of any kind is a design-level conflict and the
+  session stops**;
 - **no new public noun, CLI verb, event kind, Decision kind, reason code, exit
-  code, application command, application query, route, or served act.** The
-  served surface has exactly the seven acts it had at `54249e2`;
-- **guards stay nineteen.** No new act, no new endpoint, no new field on any
-  endpoint's allowlist, and no new import in the served module — the port
-  narrowing happens in core and the composition root already hands the aggregate.
-  Guard 16's claim sentence does not move and its allowlist does not grow; guard
-  9 is untouched; **guard 15's claim is strengthened** by D-2(a) and moves not at
-  all;
-- **wording rules stay nineteen.** Rule **10** is amended **in place**, with the
-  amendment's reason inside the rule: an observation of something outside the
-  record that can change without the record changing is stated **with the moment
-  it was observed**, never as a state that persists;
-- **nothing enters or leaves the deferral ledger, and no existing trigger's
-  wording is rewritten** (D-3). One trigger's words are **written for the first
-  time**, inside ADR-0062, which is where an ADR-level cut's words live.
+  code, application command, application query, route, or served act.** The served
+  surface has exactly the **seven** acts and **nine** routes it had at `247965c`;
+- **guards stay nineteen.** No twentieth: the payload proof lives in lane 5.
+  Guard 16's claim sentence does not move and its allowlist does not grow; guards
+  9 and 15 are untouched;
+- **wording rules stay nineteen.** Rule **7** is amended **in place**, with the
+  amendment's reason inside the rule: its subject is already what Continuity
+  cannot do about an external fact it created, which is what irreversibility is.
+  **Rule 6 stays three rows and rule 17 stays verbatim**, and both were argued out
+  by name as the alternative sites (D-11);
+- **nothing enters or leaves the deferral ledger**, and no existing trigger's
+  wording is rewritten. Entries stay **twenty-one**. The renderer-sentence sweep
+  is an ADR-level cut with no trigger (D-10);
+- **no assertion deleted and no proof weakened.** Assertion counts are
+  non-decreasing; a new scenario enters through the declarative engine (guard 19).
+  Deleting a payload field takes assertions with it — **replace, never remove**.
 
 ### Authorized in this phase
 
-- **the increment-39 implementation session**, under the two-session loop, per
-  `~/continuity-handoffs/inc39-implement.md`: ADR-0062; the trigger ruling and
-  its sites; the grouping and the observation with fail-first proofs; the
-  capability narrowing; rule 10's amendment; the engine scenario; the
-  documentation currency; the paperwork and the real acts;
+- **the increment-40 implementation session**, under the two-session loop, per
+  `~/continuity-handoffs/inc40-implement.md`: ADR-0063; the wide look's findings
+  list, committed; the payload proof and the exception list; the reversibility
+  sentence and rule 7's amendment; the subtractions; the three renderings; the
+  claim moved out of the renderer; the two claims-check assertions and the six
+  corrections; the proofs and their reasons; the record's own currency; the
+  owner's closing-protocol change; the paperwork and the real acts;
 - **two provider writes, and only these**: one candidate branch under
   `continuity/` and one pull request, on this repository;
 - **a local fast-forward of `main`** to the increment head before the delegated
@@ -385,20 +378,24 @@ contracts:check` reports **no move at all**, and the contract-version table in
 - **reading, reviewing and reporting**: reproducing any measurement, re-running
   any lane;
 - **local commits** on
-  `runtime/increment-39-what-a-page-may-say-about-a-run-it-did-not-watch`.
+  `runtime/increment-40-what-a-record-says-twice-and-what-it-says-nowhere`.
 
 ### Not authorized in this phase
 
 - **no live update of any kind on any browser surface** — no SSE, no websocket,
   no `fetch`, no `EventSource`, no watcher, no auto-refresh, no partial
-  re-render. That is the increment's own decision, and building it would
-  contradict its own ADR;
+  re-render. ADR-0062 D-2 and D-10 stand verbatim;
 - **no binding selection on any browser surface**, in any form (ADR-0061 D-12);
-- **no publish from the page, ever.** ADR-0057 D-C's refusal stands verbatim: a
-  Run whose resolved plan publishes is refused from the served surface by name,
-  before any lock, whatever the grant's standing;
-- **no inference of any kind**, and nothing on any surface that concludes a Run
-  is running from a lock a process holds;
+- **no publish from the page, ever.** ADR-0057 D-C's refusal stands verbatim;
+- **no inference of any kind**, and nothing that concludes a Run is running from
+  a lock a process holds (ADR-0062 D-10 items 4 and 5);
+- **no sweep verb, flag, control or printed line** (ADR-0062 D-10 item 6);
+- **the Attention listing is not a destination** (ADR-0031 D-J, ADR-0033 D-L);
+- **no base-branch work** (ADR-0059 cut 1, ADR-0036 D-A cut 1);
+- **no rendering of the three exception-list fields** (D-5). Rendering one is the
+  increment doing the thing it decided against;
+- **the 77 renderer sentences are not swept** (D-10), beyond the single instance
+  at D-4;
 - **no contract move.** Any move stops the session;
 - **no provider write beyond the two named above.** Pushing the increment branch
   or `main`, tagging, merging, commenting, labelling, deleting a branch, and any
@@ -406,15 +403,11 @@ contracts:check` reports **no move at all**, and the contract-version table in
   merge of any pull request is his;
 - **the increment branch and `main` are never pushed.** The branch keeps no
   upstream and no tag at its head, and a self-hosting fact checks it;
-- **no base-branch work.** ADR-0059 cut 1 and ADR-0036 D-A cut 1 both stay cut,
-  with no trigger;
 - **Nestfolio is not touched.** This increment names no modification scope there,
   so the repository is read-only evidence;
 - **no unattended schedule**, and no timer installed anywhere;
 - **no ADR rewritten.** ADRs are appended to with dated notes; status lives in
   [`../decisions/README.md`](../decisions/README.md);
-- **no assertion deleted and no proof weakened.** Assertion counts are
-  non-decreasing; a new scenario enters through the declarative engine (guard 19);
 - **no report presenting an invariant as exercised** because the code looks close
   to it.
 
@@ -430,7 +423,9 @@ runs exactly the test files that manifest gives it (ADR-0052).
 2. `pnpm format:check`
 3. `pnpm lint`
 4. `pnpm typecheck` — it executes the type-level fixtures too: a
-   `@ts-expect-error` that stops erroring fails here
+   `@ts-expect-error` that stops erroring fails here. **It does not notice one
+   that starts erroring for a new reason**, which is the defect ADR-0063 D-8.5
+   corrects
 5. `pnpm build`
 6. `pnpm lane:1-product` — product correctness
 7. `pnpm lane:2-contracts` — public contract compatibility and historical
@@ -442,12 +437,11 @@ runs exactly the test files that manifest gives it (ADR-0052).
    reported, with any move from seven said and explained
 10. `pnpm lane:5-studio` — Studio and browser; the file-mode Playwright config
     still has **no `webServer`**, and the file-mode page still has **no form for
-    any act the served mode offers**
+    any act the served mode offers**. The payload proof lives here
 11. `pnpm lane:6-self-host` — self-host record integrity; the facts count is the
-    number of completion conditions the increment-39 Case declares, and if a
-    session declares a different number from increment 38's eleven the lane's
-    count is the number it declared. **Commit before running it**: one fact is
-    "nothing outside `.continuity` is uncommitted in the working tree"
+    number of completion conditions the increment-40 Case declares. **Commit
+    before running it**: one fact is "nothing outside `.continuity` is
+    uncommitted in the working tree"
 12. `pnpm lane:7-compliance` — process and branch compliance; `pnpm guards` —
     **nineteen** guards, guard 1 at **zero** exceptions
 13. `pnpm lane:8-demo` — demo narration; endings move only if a scenario earns
@@ -474,24 +468,30 @@ outside `.continuity/` is uncommitted when the lane runs.
 
 State this plainly in every report.
 
-**Invariant 2 is the one this increment exercises**, in its read half and in a
-form it has not been exercised in: _observation is not authority_. The page now
-observes something outside the record and **records nothing from it, infers
-nothing from it, and offers nothing because of it** — and the boundary is held by
-a type rather than by a promise (D-6).
+**No invariant is exercised in a new form.** What this increment exercises is the
+**observability contract's three planes** — required product truth, operational
+telemetry, and explanation/diagnostics — which this document states as a durable
+rule and which no increment has made visible on a surface before. The page now
+distinguishes them: required-truth counts, the telemetry count beside them, the
+rendering's own truncation, and a Proof reference that says whether it was
+sanitized.
 
 **Invariant 4 is unmoved**, and it is the one to be careful about. Nothing new is
 granted, offered or spent from a browser; the served surface has exactly the seven
-acts it had before. **Invariant 5** is touched only in what a surface _says_ about
-an attempt: `run.interrupted` stays terminal, stays written by a write session,
-and stays never inferred. **Invariants 1 and 3** through the paperwork.
-**Invariant 6** is unchanged: the declared Checks decide. **Invariant 8** is not
-exercised — no Profile moves, and `rescan-proposes-no-change` stays green.
+acts it had before, and the increment adds no control anywhere. **Invariant 2 is
+unmoved**: nothing observes anything new, and nothing records from a reading.
+**Invariant 5** is touched only in what a surface _says_ about an attempt —
+`next_command` stays the authority on what a person may do next, which is why
+`retryable` leaves. **Invariant 6** is unchanged: the declared Checks decide.
+**Invariants 1 and 3** through the paperwork. **Invariant 8** is not exercised —
+no Profile moves, and `rescan-proposes-no-change` stays green.
 
 **Invariant 7 is not exercised and has never been demonstrated; no report may
 present it as exercised.** Nothing in the product observes a merge, and §7 entry
-19's trigger is unfired and not owner-fireable. Pull requests **#1 through #5**
-are open on this repository and the merge of each is the owner's.
+19's trigger is unfired and not owner-fireable. **Six pull requests have been
+opened on this repository** — eight `external-publication` effects, six of them
+naming a pull request — the merge of each is the owner's, and **whether any is
+still open is a provider fact nothing in Continuity observes.**
 
 ### Recommended next operation
 
@@ -499,7 +499,7 @@ The design is recorded and this session owns every repository mutation of the
 increment, per the handoff:
 
 ```text
-Run ~/continuity-handoffs/inc39-implement.md
+Run ~/continuity-handoffs/inc40-implement.md
 ```
 
 The same line is safe to paste again if a session dies; the handoff carries the
