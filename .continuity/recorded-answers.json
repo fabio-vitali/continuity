@@ -245,6 +245,24 @@
           "submitted_at": "2026-08-04T13:40:51.928Z"
         }
       }
+    },
+    "case-70fd0a3a24bc": {
+      "Name the assertions in the declared test report that stand behind this increment's closing claims.": {
+        "answer": {
+          "cited_assertions": [
+            "every stated served-act count is the number of acts STUDIO_ROUTES declares",
+            "every stated served-route count is the number STUDIO_ROUTES declares",
+            "every stated guard, wording-rule and deferral-entry population is the real one",
+            "every committed Case proposal matches the Case the ledger opened from it",
+            "the boundary guards pass over the committed repository"
+          ]
+        },
+        "provenance": {
+          "submitted_by": "human:fabiovitali",
+          "reported_model_id": "claude-opus-5",
+          "submitted_at": "2026-08-04T17:02:24.930Z"
+        }
+      }
     }
   }
 }

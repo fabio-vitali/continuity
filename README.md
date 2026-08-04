@@ -580,7 +580,7 @@ requests it can open per approval is one.
 This repository is a consumer of itself, in Observe mode. `.continuity/profile.json` binds the
 reviewed test command to the `test:tap` script — a bounded vitest slice in TAP form, selected by a
 human with `continuity init --test-script test:tap` from the scripts `package.json` already declares
-— and `.continuity/ledger/events.jsonl` records 49 Signals, 51 human-authored Cases, and 55
+— and `.continuity/ledger/events.jsonl` records 50 Signals, 52 human-authored Cases, and 56
 authorized Runs.
 
 Those counts are **derived and checked**, not maintained by hand:
