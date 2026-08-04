@@ -731,3 +731,119 @@ export function assertProfileDriftScenario(scenario, observation, check) {
     touched.join(', '),
   );
 }
+
+/**
+ * **A Run whose process is gone, at the packed artifact** (ADR-0062 D-4, D-5).
+ *
+ * The one state a component test cannot reach honestly: a real process group,
+ * killed while its declared command held the Run open, leaving `run.started`
+ * with no terminal event and a run lock naming a process that no longer exists.
+ *
+ * What is judged here is what the **page's own document** says about it, read
+ * from the packed binary as a consumer sees it — and, just as much, what it does
+ * **not** say. The middle reading is the load-bearing one: a read never sweeps,
+ * so the state is exactly what it was, and it is what a person would meet on
+ * every page load until some command opens a write session.
+ */
+export function assertKilledRunScenario(scenario, observation, check) {
+  const expected = scenario.expected;
+  const header = (step) => observation.steps[step].json.snapshot;
+  const runsOf = (step) => observation.steps[step].json.runs;
+
+  check(
+    'before the Run, nothing held the run lock, and the page says so with its moment',
+    header('beforeTheRun').run_lock.state === expected.states.before &&
+      header('beforeTheRun').run_lock.holder === null &&
+      typeof header('beforeTheRun').run_lock.observed_at === 'string',
+    JSON.stringify(header('beforeTheRun').run_lock),
+  );
+
+  const killed = observation.steps.killed;
+  check(
+    'the killed Run left its run lock behind, naming the process that is gone',
+    killed.lockPresent && killed.lockStillPresent && Number.isInteger(killed.holder?.pid),
+    JSON.stringify(killed),
+  );
+
+  const afterKill = header('afterTheKill').run_lock;
+  check(
+    'the reading that follows finds a holder whose process is not running',
+    afterKill.state === expected.states.afterKill && afterKill.holder?.pid === killed.holder?.pid,
+    JSON.stringify(afterKill),
+  );
+  check(
+    'and it says what that is, and that reading cannot cure it',
+    expected.staleNeedles.every((needle) => `${afterKill.what} ${afterKill.note}`.includes(needle)),
+    `${afterKill.what} ${afterKill.note}`,
+  );
+  check(
+    'the observation names no Run, in any of its fields',
+    runsOf('afterTheKill').every((run) => !JSON.stringify(afterKill).includes(run.run_id)) &&
+      expected.noteNeedles.every((needle) => afterKill.note.includes(needle)),
+    JSON.stringify(afterKill),
+  );
+
+  const pending = runsOf('afterTheKill').filter((run) => run.execution === 'pending');
+  check(
+    'the Run is on the record with no ending, which is the state this proves',
+    pending.length === 1,
+    runsOf('afterTheKill')
+      .map((run) => `${run.run_id}:${run.execution}`)
+      .join(', '),
+  );
+  check(
+    'the grouping says what that state is and what it is not, and claims nothing about now',
+    expected.pendingNeedles.every((needle) =>
+      header('afterTheKill').run_grouping.pending_note.includes(needle),
+    ),
+    header('afterTheKill').run_grouping.pending_note,
+  );
+  check(
+    'no reading of this record says anything about what is happening now',
+    [
+      observation.steps.beforeTheRun,
+      observation.steps.afterTheKill,
+      observation.steps.afterTheSweep,
+    ]
+      .map((step) => JSON.stringify(step.json).toLowerCase())
+      .every((document) =>
+        expected.forbiddenNeedles.every((needle) => !document.includes(needle.toLowerCase())),
+      ),
+    expected.forbiddenNeedles.join(', '),
+  );
+
+  // The load-bearing middle reading: a read is not a write session.
+  const readAgain = header('readAgain').run_lock;
+  check(
+    'reading the page again changes nothing: the lock is still stale and the Run still has no ending',
+    readAgain.state === expected.states.afterKill &&
+      readAgain.holder?.pid === killed.holder?.pid &&
+      runsOf('readAgain').filter((run) => run.execution === 'pending').length === 1,
+    JSON.stringify({ lock: readAgain, pending: runsOf('readAgain').map((run) => run.execution) }),
+  );
+
+  // …and one write session cures both, in its prologue, without being asked to.
+  const afterSweep = header('afterTheSweep').run_lock;
+  check(
+    'one bystander write session records the Run interrupted and the dead lock goes with it',
+    afterSweep.state === expected.states.afterSweep &&
+      afterSweep.holder === null &&
+      runsOf('afterTheSweep').every((run) => run.execution !== 'pending'),
+    JSON.stringify({ lock: afterSweep, runs: runsOf('afterTheSweep').map((run) => run.execution) }),
+  );
+  check(
+    'the sweep is a recorded transition and never an inference: run.interrupted is in the ledger',
+    observation.steps.ledger.filter((event) => event.type === 'run.interrupted').length === 1,
+    observation.steps.ledger
+      .map((event) => event.type)
+      .filter((type) => type.startsWith('run.'))
+      .join(', '),
+  );
+
+  const touched = observation.steps.touched;
+  check(
+    'nothing outside .continuity/ was left behind, including what the kill borrowed',
+    touched.every((path) => path.startsWith('.continuity')),
+    touched.join(', '),
+  );
+}

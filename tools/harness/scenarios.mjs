@@ -466,6 +466,64 @@ export const ENGINE_SCENARIOS = [
       ],
     },
   },
+  {
+    id: 'ab',
+    consumerTitle: 'a Run whose process is gone, and what the page may say about it',
+    demoId: null,
+    demoHeadline: null,
+    setup: { fixture: 'tiny-orders', overlay: null, commitMessage: null },
+    drive: [
+      { kind: 'init', as: 'proposal', format: 'json' },
+      { kind: 'accept-profile', as: 'accepted', reason: 'reviewed-and-accepted' },
+      { kind: 'submit-signal', as: 'submitted', envelope: SIGNAL_ENVELOPE },
+      { kind: 'open-case', as: 'opened', signal: 'submitted', caseSpec: CASE },
+      { kind: 'accept-case', as: 'acceptedCase', case: 'opened', reason: 'outcome-agreed' },
+
+      // Before anything is broken: nothing holds the lock, and the page says so.
+      { kind: 'studio-snapshot', as: 'beforeTheRun' },
+
+      // A real process group, killed while its declared command holds the Run
+      // open. What is left is `run.started` with no terminal event and a run
+      // lock naming a process that no longer exists.
+      { kind: 'start-run-and-kill', as: 'killed', case: 'opened', procedure: CASE.procedure },
+
+      { kind: 'studio-snapshot', as: 'afterTheKill' },
+      // Read again, and nothing has changed: a read never sweeps, which is why
+      // this state outlives page loads (ADR-0062 D-5.4).
+      { kind: 'studio-snapshot', as: 'readAgain' },
+
+      // One bystander write session — capture, not judgment — and the sweep it
+      // is owed happens in its prologue.
+      {
+        kind: 'submit-signal',
+        as: 'bystander',
+        envelope: {
+          ...SIGNAL_ENVELOPE,
+          id: 'SIG-3900',
+          data: { ...SIGNAL_ENVELOPE.data, fingerprint: 'tiny-orders:test.regressed:bystander' },
+        },
+      },
+      { kind: 'studio-snapshot', as: 'afterTheSweep' },
+      { kind: 'read-ledger', as: 'ledger' },
+      { kind: 'porcelain', as: 'touched', expand: true },
+    ],
+    narration: { difference: null, tellTheSetup: false, tellTheCase: false },
+    expected: {
+      // The three answers `LockPort.inspect` gives, in the order this drive
+      // produces them.
+      states: { before: 'none', afterKill: 'stale', afterSweep: 'none' },
+      // What the observation says, and what it may never say.
+      staleNeedles: [
+        'that process was not running when this reading was taken',
+        'recorded interrupted by the next command that opens a write session',
+      ],
+      noteNeedles: ['never a Run', 'Reading this page records nothing and reclaims nothing'],
+      // What the grouping may say about a record with no ending, and what the
+      // three sentences increment 39 removed said instead.
+      pendingNeedles: ['the ledger does not tell those apart', 'nothing here guesses which'],
+      forbiddenNeedles: ['active right now', 'still active', 'under way', 'right now'],
+    },
+  },
 ];
 
 /** Look one up by the id the consumer ladder calls it. */

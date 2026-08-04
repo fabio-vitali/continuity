@@ -15,7 +15,16 @@
 // make the format a callback with extra syntax and the consolidation a rename;
 // a scenario the vocabulary cannot express is not ported, and the ratchet guard
 // in `tools/guards/check-boundaries.mjs` says which those are.
-import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
@@ -34,7 +43,9 @@ import {
   prepareConsumer,
   prepareTrackedBytesCopy,
   projectProcedurePath,
+  rendezvousSuiteScript,
   startAndDoNotWait,
+  waitForFile,
   writeCaseProposal,
   writeProjectProcedure,
 } from './consumer-harness.mjs';
@@ -85,6 +96,7 @@ export const SCENARIO_STEP_KINDS = [
   'copy-fixture-file',
   'drop-declared-script',
   'poll-resident',
+  'start-run-and-kill',
 ];
 
 /** What one CLI invocation is remembered as. Raw: no field here is a verdict. */
@@ -321,6 +333,85 @@ async function executeStep(step, observation) {
         stdout: ended.stdout,
         stderr: ended.stderr,
         firingsObserved: firingsPrinted(),
+      };
+    }
+
+    // A Run whose process is **gone**, left exactly as a crash leaves it
+    // (ADR-0062 D-4). It is the one state a component test cannot reach
+    // honestly, and the only way to reach it is to kill a real process group.
+    //
+    // **No sleep stands in for anything.** The declared suite announces itself
+    // by writing its pid to a rendezvous outside the consumer's own tree and
+    // then blocks; the wait is on that file, with a deadline, exactly as the
+    // bespoke resume scenario does it (ADR-0034 D-P). Continuity resolves a
+    // bound command **by name** at the moment the Run starts and never reads
+    // what the script became, so repointing the declared `test` script here is
+    // an ordinary thing for a project to do and moves no binding.
+    //
+    // What is left behind is what a crash leaves: `run.started` with no
+    // terminal event, and a run lock naming a process that no longer exists.
+    // Everything this step borrowed — the script, the manifest entry, the
+    // rendezvous — is put back before it returns, so the consumer's tree is
+    // what it was and the orphaned suite is reaped rather than leaked.
+    case 'start-run-and-kill': {
+      const bin = join(consumer, 'node_modules', '.bin', 'continuity');
+      const manifestPath = join(consumer, 'package.json');
+      const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+      const declaredTest = manifest.scripts.test;
+
+      const rendezvous = mkdtempSync(join(tmpdir(), 'continuity-engine-kill-'));
+      const running = join(rendezvous, 'running');
+      mkdirSync(join(consumer, 'tools'), { recursive: true });
+      const scriptPath = join(consumer, 'tools', 'rendezvous-suite.mjs');
+      writeFileSync(scriptPath, rendezvousSuiteScript(rendezvous), 'utf8');
+      manifest.scripts.test = 'node tools/rendezvous-suite.mjs';
+      writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+
+      let holder = null;
+      let lockPresent = false;
+      try {
+        const doomed = startAndDoNotWait(
+          bin,
+          [
+            'run',
+            'start',
+            '--case',
+            caseIdFrom(observation, step.case),
+            '--procedure',
+            step.procedure,
+          ],
+          { cwd: consumer },
+        );
+        await waitForFile(running, {
+          timeoutMs: step.timeoutMs ?? 60_000,
+          what: 'the declared suite to announce it had started',
+        });
+        const lockFile = join(continuityDir, 'lock', 'run');
+        lockPresent = existsSync(lockFile);
+        holder = lockPresent ? JSON.parse(readFileSync(lockFile, 'utf8')) : null;
+
+        doomed.kill('SIGKILL');
+        await doomed.settled;
+        // The declared command is spawned detached (C7), so killing the Run
+        // leaves it running exactly as a real crash would. A scenario that
+        // kills a Run leaves nothing behind.
+        try {
+          process.kill(Number(readFileSync(running, 'utf8')), 'SIGKILL');
+        } catch {
+          // Already gone: the outcome this wanted.
+        }
+      } finally {
+        manifest.scripts.test = declaredTest;
+        writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+        rmSync(scriptPath, { force: true });
+        rmSync(join(consumer, 'tools'), { recursive: true, force: true });
+        rmSync(rendezvous, { recursive: true, force: true });
+      }
+
+      return {
+        lockPresent,
+        holder,
+        lockStillPresent: existsSync(join(continuityDir, 'lock', 'run')),
       };
     }
 

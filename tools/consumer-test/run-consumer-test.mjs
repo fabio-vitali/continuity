@@ -140,6 +140,7 @@ import { engineScenario } from '../harness/scenarios.mjs';
 import {
   assertBaseBranchPreflightScenario,
   assertIntendedProcedureScenario,
+  assertKilledRunScenario,
   assertMultiConditionScenario,
   assertProfileDriftScenario,
   assertResidentPollScenario,
@@ -255,6 +256,20 @@ async function runProfileDriftViaEngine(tarball) {
   console.log(`\n── Scenario ${declared.id}: ${declared.consumerTitle}`);
   const observation = await driveScenario(declared, { tarball, mode: 'assert', keepFixture: KEEP });
   assertProfileDriftScenario(declared, observation, check);
+  if (KEEP) console.log(`  CONTINUITY_KEEP_FIXTURE=1 — preserved at ${observation.consumer}`);
+  else observation.dispose();
+}
+
+/**
+ * The engine driver for a Run whose process is gone (ADR-0062 D-4, D-5). It is
+ * the only scenario in this ladder that kills a real process group, because the
+ * state it proves cannot be reached any other way.
+ */
+async function runKilledRunViaEngine(tarball) {
+  const declared = engineScenario('ab');
+  console.log(`\n── Scenario ${declared.id}: ${declared.consumerTitle}`);
+  const observation = await driveScenario(declared, { tarball, mode: 'assert', keepFixture: KEEP });
+  assertKilledRunScenario(declared, observation, check);
   if (KEEP) console.log(`  CONTINUITY_KEEP_FIXTURE=1 — preserved at ${observation.consumer}`);
   else observation.dispose();
 }
@@ -6933,6 +6948,7 @@ async function main() {
     await runBaseBranchPreflightViaEngine(tarball);
     await runIntendedProcedureViaEngine(tarball);
     await runProfileDriftViaEngine(tarball);
+    await runKilledRunViaEngine(tarball);
   } finally {
     rmSync(packDir, { recursive: true, force: true });
   }
