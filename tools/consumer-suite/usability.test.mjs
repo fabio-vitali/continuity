@@ -599,3 +599,62 @@ test('a source-level reading: the Checks table says how long each Check took', (
       'ways on one page.',
   );
 });
+
+/**
+ * **The completion condition a Check decided is a link a reader can follow.**
+ *
+ * A Run's Checks table has a **Conditions** column, and it renders the condition
+ * ids a Check decided as plain text. The statement those ids stand for lives in
+ * the Case, in its own completion-conditions table, so a reader who wants to know
+ * what a Check actually decided has to leave the Run, find the Case, open its
+ * disclosure and read down a column.
+ *
+ * **It is the last unlinked pairing on this page**, and the reason is mechanical
+ * rather than considered: a Run names its Case, a Case names its Runs, a Case
+ * names the Signals it answers, a Signal names the Case that answers it, and a
+ * Run names the ask it answers — five links, each earned by its own Case above.
+ * The Conditions column stayed plain because nothing in the Case carried an id
+ * for a link to land on.
+ *
+ * Read as two assertions over two files, because a link is two things: something
+ * to land on, and something that points at it. The anchor must carry **both** the
+ * Case id and the condition id — a condition id is unique only inside its Case,
+ * and this record already holds two Cases declaring `adr-present`, so an anchor
+ * keyed on the condition alone would send a reader to whichever rendered first.
+ */
+test('a source-level reading: the completion condition a Check decided is a link a reader can follow', () => {
+  const cases = read('apps/studio/src/views/CasesView.tsx');
+
+  assert.match(
+    cases,
+    /id=\{[^}]*case_id[^}]*condition\.id[^}]*\}/,
+    'apps/studio/src/views/CasesView.tsx gives no completion-condition row an id built from both ' +
+      'the Case id and the condition id, so a link from a Check has nothing to land on — and an ' +
+      'anchor keyed on the condition alone would collide, because this record already holds two ' +
+      'Cases declaring `adr-present`.',
+  );
+
+  const runs = read('apps/studio/src/views/RunsView.tsx');
+
+  assert.doesNotMatch(
+    runs,
+    /\{check\.completion_condition_ids\.join\(/,
+    'apps/studio/src/views/RunsView.tsx still joins a Check’s `completion_condition_ids` into one ' +
+      'string, so each id renders as plain text a reader cannot follow.',
+  );
+
+  assert.match(
+    runs,
+    /check\.completion_condition_ids\.map\(/,
+    'apps/studio/src/views/RunsView.tsx never maps over a Check’s `completion_condition_ids`, so ' +
+      'no individual condition can be rendered as its own link.',
+  );
+
+  assert.match(
+    runs,
+    /<a href=\{`#condition-\$\{run\.case_id\}/,
+    'apps/studio/src/views/RunsView.tsx renders no anchor to a condition row keyed by the Run’s ' +
+      'own Case, so a Check still says which condition it decided without saying what that ' +
+      'condition asks.',
+  );
+});

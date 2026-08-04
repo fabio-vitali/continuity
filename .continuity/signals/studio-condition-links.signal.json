@@ -1,0 +1,18 @@
+{
+  "specversion": "1.0",
+  "id": "SIG-STUDIO-CONDITION-LINKS",
+  "source": "/continuity/studio-review",
+  "type": "studio.usability.observed",
+  "time": "2026-08-04T17:00:00.000Z",
+  "subject": "the Studio page",
+  "datacontenttype": "application/json",
+  "correlationid": "corr-studio-condition-links",
+  "causationid": "corr-studio-condition-links",
+  "traceparent": "00-7f8091a2b3c4d5e6f708192a3b4c5d6e-a6071829304152f6-01",
+  "data": {
+    "summary": "the Checks table names the completion condition each Check decided, and the name is all it gives: a reader who wants to know what records-validate means has to leave the Run and hunt for it in the Case. Every other pairing on this page is a link by now.",
+    "fingerprint": "continuity:studio:condition-links",
+    "mutation_authority": false,
+    "evidence_refs": []
+  }
+}

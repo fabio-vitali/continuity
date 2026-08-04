@@ -1,0 +1,37 @@
+{
+  "title": "The completion condition a Check decided is a link a reader can follow",
+  "intended_outcome": "A Run's Checks table renders each condition id in its Conditions column as a link to that condition's own row in the Case, and the Case's completion-condition rows gain the anchor for it to land on. Both facts are already on the payload: the Case carries its conditions with their statements, and every Check result carries the ids of the conditions it decided.\n\nIt closes the last unlinked pairing on this page. A Run names its Case, a Case names its Runs, a Case names the Signals it answers, a Signal names the Case that answers it, and a Run names the ask it answers — five links, each earned by its own Case. The Conditions column is the one that stayed plain text, and the reason is mechanical rather than considered: nothing in the Case had an id for a link to reach. A reader who wants to know what records-validate means today has to leave the Run, find the Case, open a disclosure and read down a column.\n\nThe anchor carries the Case id as well as the condition id, and that is not decoration: a condition id is unique only inside its Case, and this record already holds two Cases declaring adr-present. A link that landed on whichever came first would be worse than no link.\n\nA link is navigation and never a claim. It states nothing about the Check, the condition or the Case; it gets no colour, no icon and no count; and the Conditions column keeps exactly the ids it renders today, in the same order, reading the same words. Only what a reader can do with them moves.\n\nThe change is delegated to this repository's own declared worker, which runs on the model tier its binding declares. What the record will say about that is what was requested, and nothing anywhere will say what the agent ran on.",
+  "intended_procedure": {
+    "procedure_id": "project.delegate-verify-scope-publish",
+    "version": "1.7.0"
+  },
+  "completion_conditions": [
+    {
+      "condition_id": "condition-is-a-link",
+      "statement": "The declared assertion \"a source-level reading: the completion condition a Check decided is a link a reader can follow\" passes. It reads that apps/studio/src/views/CasesView.tsx gives each completion-condition row an id carrying both the Case id and the condition id, and that apps/studio/src/views/RunsView.tsx renders each of a Check's completion_condition_ids as an anchor to it rather than joining them into one string. It is red at the revision this Case opened against.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "a source-level reading: the completion condition a Check decided is a link a reader can follow"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "declared-scope",
+      "statement": "The delegated change landed under apps/studio/src/ and nowhere else — in particular not in the declared suite that judges it, which the worker may read and may not change. The Check reads where the change landed and never whether the ask was answered.",
+      "checks": [
+        {
+          "check_id": "official.change-matches-declared-scope",
+          "version": "1.0.0",
+          "params": {
+            "must_change": ["apps/studio/src/"],
+            "may_change": []
+          }
+        }
+      ]
+    }
+  ]
+}
