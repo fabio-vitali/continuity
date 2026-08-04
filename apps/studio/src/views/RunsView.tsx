@@ -133,6 +133,9 @@ export function RunsView({
         <KeyValue label="Case" mono>
           <a href={`#case-${run.case_id}`}>{run.case_id}</a>
         </KeyValue>
+        <KeyValue label="Signal this Run answers" mono>
+          <a href={`#signal-${run.signal_id}`}>{run.signal_id}</a>
+        </KeyValue>
         <KeyValue label="Procedure" mono>
           {run.procedure.id}@{run.procedure.version}
         </KeyValue>
