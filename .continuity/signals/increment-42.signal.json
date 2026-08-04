@@ -1,0 +1,18 @@
+{
+  "specversion": "1.0",
+  "id": "SIG-INCREMENT-42",
+  "source": "/continuity/increment-42-design",
+  "type": "increment.requested",
+  "time": "2026-08-04T18:00:00.000Z",
+  "subject": "runtime increment 42",
+  "datacontenttype": "application/json",
+  "correlationid": "corr-increment-42",
+  "causationid": "corr-increment-42",
+  "traceparent": "00-9b1c2d3e4f5061728394a5b6c7d8e9fa-0b1c2d3e4f506172-01",
+  "data": {
+    "summary": "the page and the command line say the same things in different words. where two surfaces state one fact, neither of them should be writing the sentence — each should write its own opening and its own closing around one clause. find the facts they both state, and give each one clause both can read.",
+    "fingerprint": "continuity:increment:42",
+    "mutation_authority": false,
+    "evidence_refs": []
+  }
+}
