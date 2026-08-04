@@ -14,7 +14,11 @@ import {
   type runInferenceStep,
   type runPublishStep,
 } from './application/runs.js';
-import { type readStudioCaseAct, type readStudioSnapshot } from './application/studio.js';
+import {
+  type readStudioCaseAct,
+  type readStudioProposals,
+  type readStudioSnapshot,
+} from './application/studio.js';
 import { type pollTracker } from './application/tracker.js';
 import type { StudioSurfacePorts } from './capabilities.js';
 import type { ApplicationPorts } from './ports.js';
@@ -161,6 +165,23 @@ function actPreflightHoldsNoLock(ports: Parameters<typeof readStudioCaseAct>[0])
   void ports.runLock;
   // The positive control: the replayed record every preflight answers from.
   return typeof ports.ledger.replay;
+}
+
+/**
+ * **And the third preflight, which is the one this nearly got wrong.**
+ *
+ * `readStudioProposals` is the served endpoints' proposal preflight, and it
+ * takes the artefact sources the document build also takes. Giving the run lock
+ * to that **shared** type would have handed it to this surface as a side effect
+ * of a decision about a different one — a widening nobody would have written
+ * down and no fixture would have caught. `StudioDocumentSources` exists so the
+ * document build can hold it and this cannot.
+ */
+function proposalPreflightHoldsNoLock(ports: Parameters<typeof readStudioProposals>[0]): string {
+  // @ts-expect-error - increment 39: the proposal preflight carries no lock port
+  void ports.runLock;
+  // The positive control: the committed artefacts the derivations read.
+  return typeof ports.artifacts.listCaseProposals;
 }
 
 // ---------------------------------------------------------- the executors --
@@ -414,6 +435,7 @@ describe('C10: capability claims match type-level reachability', () => {
   it('lets a document build inspect the run lock, and an act preflight replay', () => {
     expect(studioReadLockReach(ports)).toBe('function');
     expect(actPreflightHoldsNoLock(ports)).toBe('function');
+    expect(proposalPreflightHoldsNoLock(ports)).toBe('function');
   });
 
   it('gives each executor the port its own work needs', () => {

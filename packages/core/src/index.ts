@@ -110,6 +110,7 @@ export {
   type StudioRunStartAct,
   type StudioRunStartRequest,
   type StudioProposalInputs,
+  type StudioDocumentSources,
   type StudioProposalSources,
   type StudioRunLockReading,
   type StudioSnapshotInputs,

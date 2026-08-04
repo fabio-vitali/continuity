@@ -98,8 +98,10 @@ import {
  * reading, inside the one document build — and it still **takes no lock, sweeps
  * nothing and appends nothing**, which is why a short read command still
  * succeeds while a Run executes (C3). The narrowed port on
- * {@link StudioProposalSources} is what makes that a property rather than a
- * promise: `acquire` and `reclaimIfStale` are not on the type.
+ * {@link StudioDocumentSources} is what makes that a property rather than a
+ * promise: `acquire` and `reclaimIfStale` are not on the type, and
+ * {@link StudioProposalSources} — what the three act preflights take — has no
+ * lock member at all.
  *
  * `listAcceptedBriefs` is the one input this list gained after the first
  * increment (ADR-0032 D-I). ADR-0031 deviation 5 left the Project view listing
@@ -1808,21 +1810,36 @@ export interface StudioSnapshotOptions {
  * `C04`'s work; this session gives it one reading to be coherent about.
  */
 /**
- * What a whole document reads beyond the session: the committed artefacts
- * behind the artifacts port, the deterministic scanner the rescan preview runs
- * (ADR-0055 D-D clause 1), and — since increment 39 — **one reading of the run
- * lock** (ADR-0062 D-5, D-6). All three are readings; none is authority.
+ * What the proposal derivations read beyond the session (ADR-0055 D-D clause
+ * 1): the committed artefacts behind the artifacts port, and the deterministic
+ * scanner the rescan preview runs. Both are readings; neither is authority.
+ *
+ * **It gained no member in increment 39, and that is deliberate** (ADR-0062
+ * D-6). {@link readStudioProposals} is the served endpoints' proposal
+ * preflight — a third surface that decides whether an act may proceed — so it
+ * must be as unable to observe process liveness as the other two.
+ */
+export type StudioProposalSources = Pick<ApplicationPorts, 'artifacts' | 'scanner'>;
+
+/**
+ * What a **whole document** reads beyond the session: the proposal sources
+ * above, and — since increment 39 — **one reading of the run lock** (ADR-0062
+ * D-5, D-6). All three are readings; none is authority.
  *
  * **`runLock` is narrowed to `inspect`**, with `C10`'s own idiom — the one
  * `RecordWritePorts` already uses for `workspace`. What that buys is stated
  * rather than assumed: `acquire` would take the lock a Run holds, and
  * `reclaimIfStale` would remove a dead one, which is the step a bystander takes
  * **before** recording a Run interrupted. Neither is on this type, so a document
- * build cannot do either, and the two act preflights — `readStudioCaseAct` and
- * `readStudioRunStart` — take `QueryPorts` alone, which has no lock member at
- * all. `capability-boundaries.test.ts` compiles both halves.
+ * build cannot do either.
+ *
+ * **And it is a type of its own rather than a widening of
+ * {@link StudioProposalSources}**, because the three act preflights —
+ * `readStudioCaseAct`, `readStudioRunStart` and `readStudioProposals` — hold no
+ * lock port at all, and a widened shared type would have handed one to the
+ * third. `capability-boundaries.test.ts` compiles every half of that.
  */
-export type StudioProposalSources = Pick<ApplicationPorts, 'artifacts' | 'scanner'> & {
+export type StudioDocumentSources = StudioProposalSources & {
   readonly runLock: Pick<LockPort, 'inspect'>;
 };
 
@@ -1911,7 +1928,7 @@ function intendedProcedureRefs(
 export async function buildStudioSnapshot(
   session: ReadSession,
   options: StudioSnapshotOptions,
-  sources: StudioProposalSources,
+  sources: StudioDocumentSources,
 ): Promise<StudioSnapshot> {
   const ports = session.ports;
   const profile = session.profile;
@@ -2041,7 +2058,7 @@ export async function buildStudioSnapshot(
  * a test compares the two documents field for field.
  */
 export async function readStudioSnapshot(
-  ports: QueryPorts & StudioProposalSources,
+  ports: QueryPorts & StudioDocumentSources,
   options: StudioSnapshotOptions,
 ): Promise<StudioSnapshot> {
   return withReadSession(ports, (session) => buildStudioSnapshot(session, options, ports));

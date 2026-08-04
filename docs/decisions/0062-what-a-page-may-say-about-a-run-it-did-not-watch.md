@@ -372,15 +372,27 @@ is untouched because no form is added anywhere.
 runLock: Pick<LockPort, 'inspect'>;
 ```
 
-**What this buys, and it is the point rather than a detail.** `readStudioCaseAct`
-and `readStudioRunStart` — the two act preflights — take `QueryPorts` alone, and
-`QueryPorts` has no lock port at all. **The two surfaces that decide whether an
-act may proceed are structurally unable to observe process liveness**, and the
-one whole-document build that reports it can never take a lock or reclaim one,
-because `acquire` and `reclaimIfStale` are not on the narrowed type. Three
-type-level fixtures say so, each with a positive control: a document build may
-`inspect`, and may not `acquire` or `reclaimIfStale`; an act preflight holds no
-lock port at all.
+**What this buys, and it is the point rather than a detail.** The **three** act
+preflights — `readStudioCaseAct`, `readStudioRunStart` and
+`readStudioProposals` — hold no lock port at all. **Every surface that decides
+whether an act may proceed is structurally unable to observe process
+liveness**, and the one whole-document build that reports it can never take a
+lock or reclaim one, because `acquire` and `reclaimIfStale` are not on the
+narrowed type. Four type-level directives say so, each with a positive control:
+a document build may `inspect` and may not `acquire` or `reclaimIfStale`, and
+neither preflight surface has a lock member to reach.
+
+**There are three preflights and not two, and the session's own adversarial pass
+is what found the third.** `readStudioProposals` takes the same artefact sources
+the document build takes, so putting `runLock` on that **shared** type handed a
+lock port to a surface that must not have one — as a side effect of a decision
+about a different surface, in a diff nobody would have read as widening
+anything. `StudioDocumentSources` is now the document build's own type,
+`StudioProposalSources` gained no member, and the fourth directive compiles the
+difference so that re-merging them takes a proof down. **A widening nobody
+writes down is exactly the failure a capability type exists to make impossible,
+and it was one edit away from happening inside the increment whose subject is
+that boundary.**
 
 This is ADR-0049 D-H's boundary working in the case where a type genuinely can
 hold it — the surfaces' port needs **differ**, which is the exact condition
