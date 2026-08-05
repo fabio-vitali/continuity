@@ -3,6 +3,7 @@ import type {
   StudioDecisionReason,
   StudioProposals,
   StudioRun,
+  StudioSignal,
   StudioSurface,
 } from '@continuity/contracts/runtime';
 
@@ -44,6 +45,7 @@ import { lifecycleTone, plural, when } from '../lib/format';
 export function CasesView({
   cases,
   runs,
+  signals,
   proposals,
   actorNote,
   surface,
@@ -51,6 +53,7 @@ export function CasesView({
 }: {
   cases: readonly StudioCase[];
   runs: readonly StudioRun[];
+  signals: readonly StudioSignal[];
   proposals: StudioProposals;
   actorNote: string;
   surface: StudioSurface;
@@ -113,7 +116,11 @@ export function CasesView({
             : entry.signal_ids.map((signalId, index) => (
                 <span key={signalId}>
                   {index > 0 ? ', ' : ''}
-                  <a href={`#signal-${signalId}`}>{signalId}</a>
+                  {signals.some((signal) => signal.signal_id === signalId) ? (
+                    <a href={`#signal-${signalId}`}>{signalId}</a>
+                  ) : (
+                    signalId
+                  )}
                 </span>
               ))}
         </KeyValue>
@@ -123,7 +130,11 @@ export function CasesView({
             : entry.run_ids.map((runId, index) => (
                 <span key={runId}>
                   {index > 0 ? ', ' : ''}
-                  <a href={`#run-${runId}`}>{runId}</a>
+                  {runs.some((run) => run.run_id === runId) ? (
+                    <a href={`#run-${runId}`}>{runId}</a>
+                  ) : (
+                    runId
+                  )}
                 </span>
               ))}
         </KeyValue>

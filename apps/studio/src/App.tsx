@@ -116,6 +116,7 @@ export default function App({
         <CasesView
           cases={snapshot.cases}
           runs={snapshot.runs}
+          signals={snapshot.signals}
           proposals={snapshot.proposals}
           actorNote={snapshot.snapshot.actor_note}
           surface={surface}
