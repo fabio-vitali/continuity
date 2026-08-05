@@ -717,3 +717,49 @@ test('a source-level reading: a Decision id is a link exactly where the record c
       'record cannot show would land nowhere.',
   );
 });
+
+/**
+ * **Increment 43's slice: the two listings the previous slice did not reach.**
+ *
+ * A link is a claim that the record can show the thing. The Decision ids on
+ * this view already link exactly where the rendered record carries the
+ * Decision; the Signal ids and Run ids five lines up link unconditionally,
+ * while the payload drops a Signal with no inspection beside it and a Run with
+ * no explanation, on its own stated rule — so the page can render a link to an
+ * anchor that is not on it. Link where the listing carries the id; render
+ * plain text where it does not.
+ *
+ * Red at the revision this slice's Case opened against, which is the
+ * fail-first shape: the two membership questions below appear nowhere in the
+ * view, so every id is a link today.
+ */
+test('a source-level reading: a Signal id and a Run id are links exactly where the record can show them', () => {
+  const cases = read('apps/studio/src/views/CasesView.tsx');
+
+  assert.match(
+    cases,
+    /signal_ids\.map\(/,
+    'apps/studio/src/views/CasesView.tsx no longer maps over `signal_ids`, so it renders ' +
+      'nothing per Signal and cannot link to one.',
+  );
+  assert.match(
+    cases,
+    /run_ids\.map\(/,
+    'apps/studio/src/views/CasesView.tsx no longer maps over `run_ids`, so it renders nothing ' +
+      'per Run and cannot link to one.',
+  );
+  assert.match(
+    cases,
+    /signals\.some\(/,
+    'apps/studio/src/views/CasesView.tsx decides nothing per Signal id: without asking whether ' +
+      'the rendered Signal listing carries that id, every id becomes a link and the ones the ' +
+      'record cannot show land nowhere.',
+  );
+  assert.match(
+    cases,
+    /runs\.some\(/,
+    'apps/studio/src/views/CasesView.tsx decides nothing per Run id: without asking whether ' +
+      'the rendered Run listing carries that id, every id becomes a link and the ones the ' +
+      'record cannot show land nowhere.',
+  );
+});

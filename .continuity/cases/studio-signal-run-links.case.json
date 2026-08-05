@@ -1,0 +1,37 @@
+{
+  "title": "A Signal id and a Run id are links exactly where the record can show them",
+  "intended_outcome": "A Case's From Signals and Runs key-values render each id separately, and make an id a link exactly when the rendered listing carries it: a Signal id links to the Signal listing only when the payload's signals hold that id, and a Run id links to the Run listing only when the payload's runs hold it. Every other id stays plain text.\n\nToday both lists link every id unconditionally, while the Decision ids five lines further down already make the honest split — a link only where this Case's own rendered Decisions carry the id. The payload drops a Signal with no inspection beside it and a Run with no explanation, on its own stated rule, so the page can render a link to an anchor that is not on it. A link is a claim that the record can show the thing, and a page that linked all of them would send a reader to nothing and call it navigation.\n\nThe judgment is the Decision ids' own rule, applied at the two places the previous slice did not reach. The Cases view already receives the Run listing and simply never asked it; it does not receive the Signal listing today, and gains it wired from the same snapshot every other view reads — no payload field is added, because the listings are already on the payload.\n\nA link is navigation and never a claim. It states nothing about the Signal, the Run or the Case; it gets no colour, no icon and no count; and each list keeps exactly the ids it renders today, in the same order, reading the same words. Only what a reader can do with them moves.\n\nThe change is delegated to this repository's own declared worker, which runs on the model tier its binding declares. What the record will say about that is what was requested, and nothing anywhere will say what the agent ran on.",
+  "intended_procedure": {
+    "procedure_id": "project.delegate-verify-scope-publish",
+    "version": "1.9.0"
+  },
+  "completion_conditions": [
+    {
+      "condition_id": "id-is-a-link-where-shown",
+      "statement": "The declared assertion \"a source-level reading: a Signal id and a Run id are links exactly where the record can show them\" passes. It reads four things in apps/studio/src/views/CasesView.tsx: that signal_ids and run_ids are still mapped individually, and that the rendering asks the Signal listing and the Run listing whether they carry each id before making it a link. It is red at the revision this Case opened against.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "a source-level reading: a Signal id and a Run id are links exactly where the record can show them"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "declared-scope",
+      "statement": "The delegated change landed under apps/studio/src/ and nowhere else — in particular not in the declared suite that judges it, which the worker may read and may not change. The Check reads where the change landed and never whether the ask was answered.",
+      "checks": [
+        {
+          "check_id": "official.change-matches-declared-scope",
+          "version": "1.0.0",
+          "params": {
+            "must_change": ["apps/studio/src/"],
+            "may_change": []
+          }
+        }
+      ]
+    }
+  ]
+}

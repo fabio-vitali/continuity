@@ -1,0 +1,18 @@
+{
+  "specversion": "1.0",
+  "id": "SIG-STUDIO-SIGNAL-RUN-LINKS",
+  "source": "/continuity/studio-review",
+  "type": "studio.usability.observed",
+  "time": "2026-08-05T11:30:00.000Z",
+  "subject": "the Studio page",
+  "datacontenttype": "application/json",
+  "correlationid": "corr-studio-signal-run-links",
+  "causationid": "corr-studio-signal-run-links",
+  "traceparent": "00-bc2d3e4f50617283a4b5c6d7e8f90a1b-c8293a4b5c6d7e8f-01",
+  "data": {
+    "summary": "a Case links every Signal id and Run id it lists, unconditionally, while the Decision ids five lines down link only where the anchor exists. the payload drops a Signal with no inspection beside it and a Run with no explanation, on its own stated rule, so the page can render a link to an anchor that is not on it. a link is a claim that the record can show the thing: link where the listing carries the id, and render plain text where it does not.",
+    "fingerprint": "continuity:studio:signal-run-links",
+    "mutation_authority": false,
+    "evidence_refs": []
+  }
+}
