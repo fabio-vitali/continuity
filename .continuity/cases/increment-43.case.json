@@ -1,0 +1,158 @@
+{
+  "title": "Increment 43 is complete: a count in source reads the value or leaves",
+  "intended_outcome": "Every fact increment 43 can decide about itself holds, recorded with Proof in the immutable ledger. This Case answers the Signal recorded from the increment-43 design session's own survey — envelope SIG-INCREMENT-43, fingerprint continuity:increment:43: the survey found the numbers this repository states about itself in source — in messages, comments, test names — and most of them are read by nothing, some false right now. a document anchors a count because a document cannot read a value; source can. rule every unread site under one question: a count in source reads its authority or leaves.\n\nThe law is unchanged and is applied once more. A fact reaches exactly one statement, and a copy reaches none. Increment 42's headline was a false sentence in shipped product output: the refusal thrown when the page is asked to be served and printed at once said the served surface serves the page and one act, when three fired triggers had taken it to seven. The instrument for that class already existed and did not reach it, because the false sentence was in source and the instrument reads documents. What this increment adds to the law: a document anchors a count because a document cannot read a value. Source can. So a count in source either reads its authority or leaves — and an anchored row over a source file is a document mechanism pointed at code, which buys a second hand-maintained statement of where the claim lives.\n\nThe survey was performed twice on purpose: the design session derived it and the implementation session re-derived it at the same head, because a handoff is a copy like any other. Eleven populations, forty-seven sites: seven read by an instrument, nine pinned by an assertion in the same block, five beside such a pin, and twenty-six read by nothing — nine of those false. Four of the nine were found only by the re-derivation, and all four were the same number: one act, stale since increment 32, in a capability comment, a suite title, a ladder assertion title and the page's own component inventory. The blind spot was the sort, not the shape, and no report may call the survey complete.\n\nThe ruling is one question, asked at every unread site: delete the number and read the sentence again. If it still says what it was for, the number was a copy and it leaves. If it now says nothing, the number was the subject — and then it reads its authority where the site is code, and gets an anchored row only where the site is a comment. Four outcomes in cost order: subtract, derive at the site, re-tense, anchor. Twenty-six dispositions: twenty-two subtract, two derive — the two 404 bodies, the increment's only behaviour change, each now reading the route table for both of its counts — two re-tense, zero anchor. The nine false statements are removed rather than corrected, because a corrected number needs a fail-first proof and a removed one needs none.\n\nTwo refusals are measured rather than asserted, and the numbers are the evidence for building nothing. The claims check's free-text half is not pointed at source: applied verbatim to every source file it reports twenty findings of which zero are true — half subset claims, half the check's own negative fixtures, which a widened check would refuse for proving that it works. The copy proof's verbatim bound stands: the token-overlap candidate reports twenty-nine pairs against zero real copies, its loudest findings are correctly wired interpolations, and it would have caught none of the founding defects of increments 40 through 43, because every one was a count, and a count is not a paraphrase of a constant that does not exist.\n\nThe one composition the previous increment cut is closed with no new words: the served capability sentence is the join of its own four fragments — four rather than seven, because the four Decision acceptances share one verb — cut from the constant's own bytes and verified byte-identical before anything was built on it, with a lane-5 map naming which fragment states each act, so an eighth act fails to compile before it fails any assertion, and an orphan assertion keeping every fragment describing something.",
+  "intended_procedure": {
+    "procedure_id": "project.increment-is-complete",
+    "version": "1.1.0"
+  },
+  "completion_conditions": [
+    {
+      "condition_id": "records-validate",
+      "statement": "The committed self-hosting records validate against the published schemas, and every closing assertion this increment's Run cites appears verbatim in the declared command's own report.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the committed self-hosting records validate against the published schemas"
+          }
+        },
+        {
+          "check_id": "official.citations-are-grounded",
+          "version": "1.0.0",
+          "params": {}
+        }
+      ]
+    },
+    {
+      "condition_id": "procedures-match-acceptance",
+      "statement": "Every committed project Procedure is valid, still hashes to the digest its acceptance recorded, and declares mutating exactly when it declares a publish step.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "every committed project Procedure is valid, declares mutating exactly when it publishes, and still matches its acceptance"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "cases-match-ledger",
+      "statement": "Every committed Case proposal matches the Case the ledger opened from it — this increment's own included.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "every committed Case proposal matches the Case the ledger opened from it"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "adr-present",
+      "statement": "The increment ADR — ADR-0066, a count in source reads the value or leaves — is present and at the status this increment expects.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the increment ADR is present and at the status this increment expects"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "adr-phase-agree",
+      "statement": "The operating contract phase and the increment ADR name the same increment.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the operating contract phase and the increment ADR name the same increment"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "guards-pass",
+      "statement": "The boundary guards pass over the committed repository — nineteen of them, and guard 1 still at zero exceptions. This increment adds no twentieth, no twentieth wording rule, no new anchored row and no new claims-check decision function, and the reason is measured rather than felt: the free-text half of the claims check, applied verbatim to every source file, reported twenty findings of which zero were true, half of them the check's own negative fixtures — a check that scanned the tools would refuse the fixtures that prove it works. A count in source needs no check at all: it reads its authority or it leaves.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the boundary guards pass over the committed repository"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "nothing-uncommitted-outside-continuity",
+      "statement": "Nothing outside .continuity is uncommitted in the working tree.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "nothing outside .continuity is uncommitted in the working tree"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "branch-not-published",
+      "statement": "The increment branch has no upstream and no tag at its head. That is why a delegated publishing Run here is started from main after a local fast-forward: the base a candidate is opened against is the branch HEAD is on, and the provider holds no other. The two provider writes this increment authorizes — one candidate branch under continuity/ and one pull request — are the product's own, made under a per-Case Decision recorded before the Run, and the merge is the owner's. Whether any pull request opened here is still open is a provider fact nothing in Continuity observes.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the increment branch has no upstream and no tag at its head"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "profile-matches-acceptance",
+      "statement": "The committed Project Profile still matches its acceptance. No Profile moves in this increment, so invariant 8 is not exercised at all and this condition says so by holding still.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "the committed Project Profile still matches its acceptance"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "rescan-proposes-no-change",
+      "statement": "A fresh deterministic scan proposes no change to the accepted Project Profile, re-applying the accepted selections and the accepted bounds.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "a fresh deterministic scan proposes no change to the accepted Project Profile"
+          }
+        }
+      ]
+    },
+    {
+      "condition_id": "ledger-history-append-only",
+      "statement": "Every committed ledger revision is a byte-prefix of its successor within its format epoch, across exactly one digest-linked seam.",
+      "checks": [
+        {
+          "check_id": "official.declared-test-passes",
+          "version": "1.0.0",
+          "params": {
+            "test_name": "every committed ledger revision is a byte-prefix of its successor within its format epoch, across exactly one digest-linked seam"
+          }
+        }
+      ]
+    }
+  ]
+}

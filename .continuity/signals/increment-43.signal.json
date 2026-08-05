@@ -1,0 +1,18 @@
+{
+  "specversion": "1.0",
+  "id": "SIG-INCREMENT-43",
+  "source": "/continuity/increment-43-design",
+  "type": "increment.requested",
+  "time": "2026-08-05T09:00:00.000Z",
+  "subject": "runtime increment 43",
+  "datacontenttype": "application/json",
+  "correlationid": "corr-increment-43",
+  "causationid": "corr-increment-43",
+  "traceparent": "00-ab1c2d3e4f5061728394a5b6c7d8e9fb-1b2c3d4e5f607182-01",
+  "data": {
+    "summary": "the survey found the numbers this repository states about itself in source — in messages, comments, test names — and most of them are read by nothing, some false right now. a document anchors a count because a document cannot read a value; source can. rule every unread site under one question: a count in source reads its authority or leaves.",
+    "fingerprint": "continuity:increment:43",
+    "mutation_authority": false,
+    "evidence_refs": []
+  }
+}
