@@ -265,11 +265,11 @@ recommended next operation.
 
 ---
 
-## Current phase: Runtime increment 42 — one fact, two surfaces, one clause
+## Current phase: Runtime increment 43 — a count in source reads the value or leaves
 
 **Replaced wholesale when a human opens the next phase.**
 
-**Phase decision record: ADR-0065.** That line is machine-read: the self-hosting
+**Phase decision record: ADR-0066.** That line is machine-read: the self-hosting
 facts resolve the ADR that records this phase from it, and require that ADR to be
 present, at status `Proposed`, to name the increment this heading names, to be the
 **newest** ADR in `docs/decisions/`, and to have a row in the active index. A
@@ -278,134 +278,139 @@ goes red.
 
 ### What this increment is
 
-**One law, one step further** (ADR-0065 D-1). ADR-0063 applied it to the payload
-and ADR-0064 to the sentence:
+**The law is unchanged and is applied once more** (ADR-0066 D-1):
 
 > **A fact reaches exactly one statement, and a copy reaches none.**
 
-Increment 41 closed fourteen sites where one claim was written twice **inside the
-page**. What it did not look at is the boundary its own founding case is about:
+ADR-0063 applied it to the payload, ADR-0064 to the sentence inside one surface,
+ADR-0065 across the boundary between two surfaces. Increment 42's headline was a
+**false sentence in shipped product output** — `args.ts` said `--serve` serves
+_"the page and one act"_ when the surface had seven — and the instrument for that
+class, ADR-0063 D-7's anchored sites, already existed and did not reach it. This
+increment answers the question that leaves open:
 
-> **Where two surfaces state one fact, neither of them writes the sentence. Each
-> writes its own opening and its own closing around one clause.**
+> **Which numbers about this repository are stated in source — in a message, a
+> comment, a test name — and read by nothing?**
 
-That is not a new pattern. It is
-[`studio-capability.ts`](../../packages/contracts/src/studio-capability.ts)'s own
-pattern, stated in that module's own comment since consolidation session `C02`
-wrote it — _"It is a clause, not a sentence: each surface writes its own opening
-and its own closing, because one is read in a browser and the other in a
-terminal"_ — and never written down as a rule until now.
+**What this increment adds to the law** (ADR-0066 D-2):
 
-**The headline, and it is the honest one.** That module exists because one
-sentence was written twice — once in `App.tsx` for the page and once in `cli.ts`
-for the banner the server prints — and the two had drifted by one word, with each
-variant pinned by its own test (ADR-0041 D-G). **The same failure was still live,
-in the same two files, for seven neighbouring facts**, and one of its consequences
-was a **false sentence in shipped product output**: the refusal `args.ts` throws
-when `--serve` and `--format json` are combined said that `--serve` serves _"the
-page and one act"_. The served surface had one act when that sentence was written
-(ADR-0033 D-F, increment 25); increments 32, 33 and 34 took it to seven, each on
-its own fired trigger, and the message did not move. **No instrument could have
-caught it**, and each reason was checked rather than assumed: the claims check
-scans `.md` files, the payload proof reads payload fields, the copy proof read one
-directory, and the ratchet counts prose the page can show.
+> **A document anchors a count because a document cannot read a value. Source
+> can. So a count in source either reads its authority or leaves — and an
+> anchored row over a source file is a document mechanism pointed at code, which
+> buys a second hand-maintained statement of where the claim lives.**
 
-**The rule that chooses the words** (D-2):
+**The survey is the first half** (ADR-0066 D-3), performed twice on purpose: the
+design session derived it, and this session re-derived it before touching a
+site, because a handoff is a copy like any other. At `bb4d57a`: **eleven
+populations, forty-seven sites** — seven read by an instrument, nine pinned by
+an assertion in the same block, five beside such a pin, and **twenty-six read by
+nothing, nine of them false**. Four of the nine were found only by the
+re-derivation, and all four were stale statements of the same fact `args.ts` got
+wrong — which is the survey's own blind spot working as stated, and the reason
+no report may call the survey complete. **No instrument found any of the
+nine.** A person wrote a scan and read what it returned.
 
-> **The more qualified wording wins, reduced to a clause; each surface keeps its
-> own opening and its own closing.**
+**The ruling is the second half** (ADR-0066 D-4), one question asked at every
+unread site:
 
-Two properties make that a rule rather than a preference. **It never invents**:
-every fact already had two or three wordings written by somebody looking at that
-surface, so choosing is comparing and the qualification one variant dropped is
-visible. And **it keeps a browser reading like a browser and a terminal like a
-terminal**, which is what made the two existing constants work on both.
+> **Delete the number and read the sentence again. If it still says what it was
+> for, the number was a copy and it leaves. If it now says nothing, the number
+> was the subject — and then it reads its authority where the site is code, and
+> gets an anchored row only where the site is a comment.**
 
-**The page does not read identically, and no report may claim it does.** Increment
-41's byte-identity proof is not available here — this is the first increment since
-40 that changes words a reader sees. What replaces it is the before and after text
-of every site, per fact, in the closing report: a weaker proof honestly labelled,
-never a stronger one asserted.
+Four outcomes, in cost order — subtract, derive at the site, re-tense, anchor —
+and anchoring is last on a finding rather than a preference: ADR-0063 D-7's list
+anchors by a distinctive phrase, so it fails to reach a **word**, not a file.
+`studio-server.ts` held four statements of the act count, three anchored and one
+not, and the false one was the unanchored one, because it said _endpoints_ where
+the patterns say _acts_. **This increment adds no anchored row and removes
+exactly one** (ADR-0066 D-8): the banner's, whose site becomes a derivation, so
+there is no longer a literal to go stale.
 
-**The acts are stated once** (D-5). The enumeration **already existed** — as
-`StudioActKind` in `studio-snapshot.ts`, the payload's own act vocabulary — and a
-type cannot be counted, so nothing related it to anything. It is now derived from
-a **value**, and one assertion in **lane 5** relates the seven `POST` entries of
-`STUDIO_ROUTES` to the seven enumerated acts, one to one, by that key. **A second
-enumeration was not written**: writing one beside the sentence would have been
-this increment committing the defect it is about. **`STUDIO_ROUTES` stays a
-literal array**: `tools/self-host/doc-claims.test.ts` reads it **lexically**, and
-deriving it would hand that instrument zero routes and zero acts and turn every
-stated count in every document wrong.
+**Two refusals are measured rather than asserted** (ADR-0066 D-6). The claims
+check's free-text half is not pointed at source: its four decision functions,
+applied verbatim to every source file outside `docs/`, report twenty findings of
+which **zero are true** — half are subset claims, half are the check's own
+negative fixtures, which a widened check would refuse for proving that it works.
+The copy proof's verbatim bound stands: the token-overlap candidate reports
+twenty-nine (file, constant) pairs over the two surfaces against **zero** real
+copies, and it would have caught none of increments 40 through 43's founding
+defects, because every one was a count and a count is not a paraphrase of a
+constant that does not exist. **Nothing is built, and both measurements are in
+the phase record**, so a later session re-opening either refusal starts from
+evidence.
 
-**The bound, and it is derivable rather than a quota** (D-6):
-
-> **Increment 42 closes copies. It moves no original.**
-
-A copy has two candidate wordings and a rule for choosing between them, so closing
-it removes a statement and something is measurably better. An original has
-neither: moving it from a renderer to a module changes nothing a reader sees and
-nothing an instrument can check, and the ratchet already makes the moment a second
-statement would be born. **The roughly thirty remaining renderer paragraphs stay
-where they are, counted**, and nothing enters the deferral ledger.
+**One composition closes** (ADR-0066 D-7). `SERVED_SURFACE_CAN` becomes the join
+of its own four fragments — four rather than seven, because the four Decision
+acceptances share one verb — verified **byte-identical** to the sentence it
+replaces before anything was built on it. A lane-5 map in `ROUTE_PER_ACT`'s own
+idiom names which fragment states each act, so the compiler demands an answer
+for an eighth act before any assertion runs, and an orphan assertion keeps every
+fragment describing something. **It writes no new words.**
 
 **The increment's own paperwork travels through Continuity**, as every arc
 increment's does: one Signal from a committed envelope, fingerprint
-`continuity:increment:42`, carrying `traceparent`, recorded **from the served
-page**; the Brief accepted; the Case opened and accepted **from the served page**,
-its committed proposal naming the Procedure its first Run is meant to use; the
-ledger-shape claims pre-stated before each Run and restored after each.
+`continuity:increment:43`, carrying `traceparent`, recorded **from the served
+page**; the Brief accepted; the Case opened and accepted **from the served
+page**, its committed proposal naming the Procedure its first Run is meant to
+use; the ledger-shape claims pre-stated before each Run and restored after each.
 
-**The real acts, in order.** The increment-42 Case's **first Run, started from the
-served page**; then a local fast-forward of `main`, then one delegated, publishing
-Run carrying a minimal Studio slice.
+**The real acts, in order.** The increment-43 Case's **first Run, started from
+the served page**; then a local fast-forward of `main`, then one delegated,
+publishing Run carrying a minimal Studio slice — the two `CasesView.tsx`
+listings that link every Signal id and Run id unconditionally while the Decision
+ids five lines down link only where the anchor exists. A link is a claim that
+the record can show the thing, and it becomes plain text where it cannot.
 
 ### What does not move — and any contract move stops the session
 
-- **contract moves: zero** (D-10). `pnpm contracts:check` reads JSON Schema
-  versions and the contract-version table in
+- **contract moves: zero** (ADR-0066 D-9). `pnpm contracts:check` reads JSON
+  Schema versions and the contract-version table in
   [`../architecture/current-architecture.md`](../architecture/current-architecture.md)
-  §9. No JSON Schema moves; the Studio payload has no schema and no version
-  (ADR-0033 D-O); a TypeScript module export is neither. It reports **no move at
-  all**, and §9 moves **no row**. **Any move of any kind is a design-level
-  conflict and the session stops**;
-- **the Studio payload does not grow by one field.** It loses exactly one,
-  `confirmed`, which is a varying boolean no rendering reads while the sentence
-  composed from it is rendered beside it (D-9). If a disposition seems to need a
-  payload field, the sort was wrong — re-read ADR-0064 D-2;
+  §9. No JSON Schema moves; `studio-capability.ts`'s exports are neither. It
+  reports **no move at all**, and §9 moves **no row**. **Any move of any kind is
+  a design-level conflict and the session stops**;
+- **the Studio payload does not change by one field.** It lost `confirmed` in
+  increment 42 and gains and loses nothing here. If a disposition seems to need
+  a payload field, the sort was wrong;
 - **no new public noun, CLI verb, event kind, Decision kind, reason code, exit
-  code, application command, application query, route, or served act.** The served
-  surface keeps exactly the **seven** acts and **nine** routes it had at
-  `33f7e59` — and after this increment it says so from one place;
+  code, application command, application query, route, or served act.** The
+  served surface keeps exactly the **seven** acts and **nine** routes it has at
+  `bb4d57a` — and the two 404 bodies now say so by reading the route table
+  rather than restating it;
 - **guards stay nineteen, wording rules stay nineteen, deferral entries stay
-  twenty-one.** No rule's text is rewritten and no existing trigger's wording is
-  changed. **Rule 13's and rule 14's own text do not move**: a constant is derived
-  from a rule and never the reverse, and here the reason is structural — the
-  module the rules live in declares `FORBIDDEN_CLAIMS` and may not enter the
-  browser bundle at all, so a renderer can never read a rule;
+  twenty-one.** No rule's text is rewritten, no trigger's wording changes, and
+  **nothing enters the deferral ledger**. Rule 13's own text still states _"the
+  three controls that record no Decision"_ — the rule is the authority for its
+  own content, and it does not move;
 - **no assertion deleted and no proof weakened.** Assertion counts are
-  non-decreasing. A literal needle that becomes a constant reference is
-  **replaced**, not removed;
+  non-decreasing. A literal that becomes a constant reference is **replaced**;
+- **no new anchored row** in `SERVED_ACT_CLAIMS` or `SERVED_ROUTE_CLAIMS`, and
+  no new decision function in the claims check. **`SERVED_ACT_CLAIMS` ends at
+  eight rows and `SERVED_ROUTE_CLAIMS` at six**: exactly one row leaves, with
+  the literal it anchored, and ADR-0066 D-8 says which and why;
 - **no ADR rewritten.** ADRs gain dated notes; status lives in
-  [`../decisions/README.md`](../decisions/README.md);
-- **the page does not read identically**, and the closing report shows what
-  replaces that proof.
+  [`../decisions/README.md`](../decisions/README.md).
 
 ### Authorized in this phase
 
-- **the increment-42 implementation session**, under the two-session loop, per
-  `~/continuity-handoffs/inc42-implement.md`: ADR-0065; the clauses for the seven
-  facts and their wiring on both surfaces; the enumeration of the acts and the
-  correspondence assertion; the copy proof's extension to `apps/continuity/src`;
-  the ratchet's extension to the two bundle-safe modules; the `confirmed`
-  subtraction; the currency-register edit; the paperwork and the real acts;
+- **the increment-43 implementation session**, under the two-session loop, per
+  `~/continuity-handoffs/inc43-implement.md`: ADR-0066; the twenty-six
+  dispositions (nineteen enumerated by the handoff's table, seven added by this
+  session's re-derivation of the survey, each ruled under ADR-0066 D-4); the two
+  404 bodies deriving both counts from `STUDIO_ROUTES`; the removal of
+  `SERVED_ACT_CLAIMS`'s banner row and the register row that follows it; the
+  composition of `SERVED_SURFACE_CAN` from its own four fragments, the lane-5
+  fragment map and its orphan assertion; the ratchet re-pin of
+  `studio-capability.ts`; the correction slot under `development-loop.md` §5.2's
+  bounds, reported under its own heading; the paperwork and the real acts;
 - **two provider writes, and only these**: one candidate branch under
   `continuity/` and one pull request, on this repository;
 - **a local fast-forward of `main`** to the increment head before the delegated
   Run, so the pull request has a base the provider holds. It publishes nothing;
 - **reading, reviewing and reporting**: reproducing any measurement, re-running
   any lane;
-- **local commits** on `runtime/increment-42-one-fact-two-surfaces-one-clause`.
+- **local commits** on `runtime/increment-43-a-count-reads-the-value-or-leaves`.
 
 ### Not authorized in this phase
 
@@ -420,12 +425,15 @@ Run carrying a minimal Studio slice.
 - **the Attention listing is not a destination** (ADR-0031 D-J, ADR-0033 D-L);
 - **no base-branch work** (ADR-0059 cut 1, ADR-0036 D-A cut 1);
 - **no rendering of the three exception-list fields** (ADR-0063 D-5);
-- **not a sweep.** The remaining renderer paragraphs whose authority does not
-  exist yet stay where they are: a session that finds itself "also moving" a
-  paragraph because it is nearby has left the increment (D-6);
-- **no new instrument family.** One directory added to an existing glob, two rows
-  added to an existing pinned map, one assertion added beside two that already
-  exist. **No twentieth guard, no twentieth wording rule, no new deferral entry**;
+- **not a sweep.** ADR-0065 D-6's bound stands verbatim: copies close, originals
+  stay. The dispositions are the whole edit list outside the composition, and a
+  session that finds itself "also moving" a nearby sentence has left the
+  increment. The roughly thirty renderer paragraphs increment 42 counted stay
+  exactly where they are;
+- **no new instrument family.** No twentieth guard, no twentieth wording rule,
+  no new deferral entry, no new anchored row, no new claims-check decision
+  function. **Two of this increment's three findings are reasons to build
+  nothing**, and that is the result rather than a shortfall;
 - **no contract move.** Any move stops the session;
 - **no provider write beyond the two named above.** Pushing the increment branch
   or `main`, tagging, merging, commenting, labelling, deleting a branch, and any
@@ -433,8 +441,8 @@ Run carrying a minimal Studio slice.
   merge of any pull request is his;
 - **the increment branch and `main` are never pushed.** The branch keeps no
   upstream and no tag at its head, and a self-hosting fact checks it;
-- **Nestfolio is not touched.** This increment names no modification scope there,
-  so the repository is read-only evidence;
+- **Nestfolio is not touched.** This increment names no modification scope
+  there, so the repository is read-only evidence;
 - **no unattended schedule**, and no timer installed anywhere;
 - **no ADR rewritten**, and no report presenting an invariant as exercised
   because the code looks close to it.
@@ -462,18 +470,22 @@ runs exactly the test files that manifest gives it (ADR-0052).
 9. `pnpm lane:4-consumer` — packed-consumer behaviour; `pnpm test:consumer`
    assertion count **non-decreasing**, and `pnpm test:runner-arc`'s branch count
    reported, with any move from seven said and explained. **This is the one lane
-   no bundler covers** (ADR-0064 deviation 4): two tools load `studio-wording.ts`
-   directly as a source file under plain Node, so a module plain Node loads
-   cannot gain a relative import
+   no bundler covers**: two tools load `studio-capability.ts` and
+   `studio-wording.ts` directly as source files under plain Node, so neither may
+   gain a relative import. This increment's new exports land in one of them —
+   a module-local concatenation is not an import, and this lane is where it
+   would show if it were
 10. `pnpm lane:5-studio` — Studio and browser; the file-mode Playwright config
     still has **no `webServer`**, and the file-mode page still has **no form for
     any act the served mode offers**. The payload proof, the copy proof, the
-    ratchet and the seven-to-seven correspondence all live here
+    ratchet, the seven-to-seven correspondence and the seven-to-four fragment
+    map all live here
 11. `pnpm lane:6-self-host` — self-host record integrity; the facts count is the
-    number of completion conditions the increment-42 Case declares. **Commit
+    number of completion conditions the increment-43 Case declares. **Commit
     before running it**: one fact is "nothing outside `.continuity` is
     uncommitted in the working tree". **`doc-claims` reads `STUDIO_ROUTES`
-    lexically**, and this lane is where that bites
+    lexically**, and this lane is where the two derived 404 bodies and the
+    composition would bite if either were wrong
 12. `pnpm lane:7-compliance` — process and branch compliance; `pnpm guards` —
     **nineteen** guards, guard 1 at **zero** exceptions
 13. `pnpm lane:8-demo` — demo narration; endings move only if a scenario earns
@@ -500,28 +512,27 @@ outside `.continuity/` is uncommitted when the lane runs.
 
 State this plainly in every report.
 
-**No invariant is exercised, in any form** (ADR-0065 D-11). Nothing observes
+**No invariant is exercised, in any form** (ADR-0066 D-10). Nothing observes
 anything new; no Decision moves; no act, route or control is added; the payload
-loses one field and gains none. What this increment touches is **which surface
-writes which words**, which is apparatus and is filed as such.
+does not change. What moves is which sentence states a number, which is
+apparatus and is filed as such.
 
-**Invariant 4 is unmoved**, and it is the one to be careful about: nothing new is
-granted, offered or spent from a browser, and the increment adds no control
+**Invariant 4 is unmoved**, and it is the one to be careful about: nothing new
+is granted, offered or spent from a browser, and the increment adds no control
 anywhere. **Invariant 2 is unmoved**: nothing observes anything new, and nothing
-records from a reading. **Invariants 1 and 3** through the paperwork. **Invariant
-8 is not exercised** — no Profile moves. **Invariants 5 and 6** are untouched: no
-Run mechanism and no Check moves.
+records from a reading. **Invariants 1 and 3** through the paperwork.
+**Invariant 8 is not exercised** — no Profile moves. **Invariants 5 and 6** are
+untouched: no Run mechanism and no Check moves.
 
 **Invariant 7 is not exercised and has never been demonstrated; no report may
 present it as exercised.** Nothing in the product observes a merge, and §7 entry
-19's trigger is unfired and not owner-fireable. **Nine pull requests have been
-opened on this repository** — eleven `external-publication` effects, nine of them
-naming a pull request, the newest of each pair made by this increment's own
-delegated Run — the merge of each is the owner's, and **whether any is
-still open is a provider fact nothing in Continuity observes.** **Re-read that
-count at close**: this increment's own delegated Run moves it while this section
-sits written, and the wide look's F8 caught increments 39, 40 and 41 on exactly
-that.
+19's trigger is unfired and not owner-fireable. At `bb4d57a` **nine pull
+requests have been opened on this repository** — eleven `external-publication`
+effects, nine of them naming one — the merge of each is the owner's, and whether
+any is still open is a provider fact nothing in Continuity observes. **Re-read
+that count at close**: this increment's own delegated Run moves it while this
+section sits written, and the wide look's F8 caught increments 39, 40 and 41 on
+exactly that.
 
 ### Recommended next operation
 
@@ -529,7 +540,7 @@ The design is recorded and this session owns every repository mutation of the
 increment, per the handoff:
 
 ```text
-Run ~/continuity-handoffs/inc42-implement.md
+Run ~/continuity-handoffs/inc43-implement.md
 ```
 
 The same line is safe to paste again if a session dies; the handoff carries the
