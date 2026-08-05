@@ -755,8 +755,8 @@ export async function startRunCommand(
                     ? await runInferenceStep(ports, scope, frame, compiled)
                     : compiled.executor === 'check'
                       ? await runCheckStep(ports, scope, frame, compiled)
-                      : // **The last arm takes `never`** (ADR-0045 D-E). Five executor kinds
-                        // have narrowed `compiled` away by here, so a sixth would fail to
+                      : // **The last arm takes `never`** (ADR-0045 D-E). Every executor kind
+                        // has narrowed `compiled` away by here, so a new one would fail to
                         // compile on this line. Reaching it at runtime is impossible; it fails
                         // the Run closed all the same, because a started Run says how it ended.
                         await failClosed('other', unhandledExecutor(compiled), compiledStepId);
@@ -814,7 +814,7 @@ export async function startRunCommand(
   }
 }
 
-// -------------------------------------------------- the five executor arms --
+// ------------------------------------------------------- the executor arms --
 
 /**
  * **The `command` arm** — run one reviewed binding, store what it printed, and

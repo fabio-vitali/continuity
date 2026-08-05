@@ -2,7 +2,7 @@
  * Continuity's own declared suite, as a consumer of Continuity.
  *
  * **What this is, and what it is deliberately not.** This repository wears two
- * hats. As the producer it owns eight verification lanes, and every
+ * hats. As the producer it owns the verification lanes, and every
  * `.test.ts`/`.test.tsx` file belongs to exactly one of them. As a *consumer*
  * it declares one command that a Run may execute, and that command is this
  * file. The two are separate on purpose (ADR-0056 D-C):

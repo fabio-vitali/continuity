@@ -494,8 +494,8 @@ const CHANGE_SCOPE_FORBIDDEN_NEEDLES = [
  * carelessness but by construction: a scenario was written twice as a
  * hand-cloned function that built its own fixture before it said anything about
  * the product. `C01` replaced that with one declarative engine and ported five
- * scenarios; this guard is what stops the forty-one that remain from becoming
- * forty-two.
+ * scenarios; this guard is what stops the backlog that remains from ever
+ * growing by one.
  *
  * **A ratchet, not a prohibition.** The list below is the porting backlog, in
  * code, checked at every `pnpm verify`, and it is enforced in **both**
@@ -532,9 +532,9 @@ export const FIXTURE_BUILDERS = [
 ];
 
 /**
- * The forty-one bespoke scenario drivers `C01` did not port, and the whole of
- * the backlog. **This list may only shrink.** A session that ports one strikes
- * it off here in the same commit; a session that adds one has left the program.
+ * The bespoke scenario drivers `C01` did not port, and the whole of the
+ * backlog. **This list may only shrink.** A session that ports one strikes it
+ * off here in the same commit; a session that adds one has left the program.
  */
 export const BESPOKE_SCENARIO_DRIVERS = [
   'runProjectProcedureScenario',

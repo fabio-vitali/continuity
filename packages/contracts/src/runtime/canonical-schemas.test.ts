@@ -694,13 +694,13 @@ describe('additive versioning over immutable instances', () => {
   });
 
   /**
-   * The four contract versions, asserted together.
+   * The contract versions, asserted together.
    *
    * It was written in increment 22, where the claim was that C3 moved
    * **nothing** (ADR-0030 D-Q) — an increment that changes no contract should be
    * able to prove it, and asserting all four in one place beats inferring it
    * from four tests that each moved for a different reason. That shape has
-   * outlived its increment: it is now the single place the current four are
+   * outlived its increment: it is now the single place the current set is
    * stated, so moving one is a decision somebody makes here rather than a side
    * effect somebody notices later.
    *

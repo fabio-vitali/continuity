@@ -666,7 +666,7 @@ describe('rule 10, amended — the page says which mode it is', () => {
    * and labels it. Two counts are true of the same reading — accepted events and
    * the accepted transitions that appended them — and until 2026-07-30 the page
    * printed the first under the name of the second, on a repository whose
-   * ledger holds 790 and 595.
+   * ledger then held 790 and 595.
    */
   it('names the count in the masthead for what it is, against both counts', async () => {
     const { snapshot, eventCount, transitionCount } = await snapshotWithLedgerCounts();

@@ -43,7 +43,7 @@ import {
  * | One snapshot, served POST path             | "answers the served act's one question without reading a Run"    |
  * | A port write through any allowed port      | "reports a write through an allowed port as a violation"         |
  * | Served accept, state changes underneath    | `apps/continuity/src/studio-server.test.ts`, which owns the POST |
- * | Rendering, 595 transitions / 790 events    | `apps/studio/test-support/studio-page.test.tsx`, and `cli.test.ts` |
+ * | Rendering, both ledger counts labelled     | `apps/studio/test-support/studio-page.test.tsx`, and `cli.test.ts` |
  */
 
 const CHECK_ID = 'official.declared-test-passes';

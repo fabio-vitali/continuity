@@ -31,7 +31,7 @@ export {
   type ForbiddenClaim,
   type StudioWordingRule,
 } from './studio-wording.js';
-// The four control labels the page must import **as values**, and so may not
+// The control labels the page must import **as values**, and so may not
 // take from this barrel (ADR-0064 D-4). They are re-exported here so that every
 // reader of `@continuity/contracts/runtime` keeps the names it had, and from
 // their own module rather than through `studio-wording.ts`, which plain Node

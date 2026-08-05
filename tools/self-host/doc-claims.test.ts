@@ -505,11 +505,13 @@ export const SERVED_ACT_CLAIMS: readonly AnchoredCountClaim[] = [
     what: 'the session’s capability comment',
     pattern: /one composed read and the ([A-Za-z0-9-]+) acts the record may propose/,
   },
-  {
-    file: 'apps/continuity/src/studio-server.ts',
-    what: 'the banner the server prints',
-    pattern: /the page itself, and the ([A-Za-z0-9-]+) acts it can perform/,
-  },
+  // Until increment 43 a ninth row anchored "the page itself, and the <n> acts
+  // it can perform" in the same file — the one anchored source row whose site
+  // was a printed string rather than a doc comment. That sentence now derives
+  // both of its counts from STUDIO_ROUTES, so there is no literal left to
+  // anchor, and a pattern over an interpolation would report a missing anchor
+  // as a failure. The row went with the literal (ADR-0066 D-8); the five
+  // anchored source rows that remain are doc comments, which cannot derive.
   {
     file: 'packages/core/src/capability-boundaries.test.ts',
     what: 'the Case-acceptance surface',

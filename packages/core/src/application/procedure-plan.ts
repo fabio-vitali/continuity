@@ -94,7 +94,8 @@ export interface CompiledInferenceStep extends CompiledStepFacts {
   /**
    * The declared step, under whichever spelling it used. `agent` is the frozen
    * alias of `inference` (ADR-0041 D-H) and is resolved **here**, once, so the
-   * execution path has five executor kinds rather than four and a predicate.
+   * execution path switches on executor kinds and never on a predicate over
+   * the spelling.
    */
   readonly step: ProcedureAgentStep;
 }

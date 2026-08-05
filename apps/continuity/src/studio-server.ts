@@ -92,6 +92,16 @@ export const STUDIO_ROUTES = [
   'POST /run/start',
 ] as const;
 
+/**
+ * The act count, derived where the routes are declared: the `POST` half of the
+ * table above. The two 404 bodies read it and `STUDIO_ROUTES.length` instead of
+ * restating either number, because a printed sentence can do what a document
+ * cannot — read the value it is about (ADR-0066 D-2). Until increment 43 the
+ * second body hand-wrote both counts and was the one anchored source row whose
+ * site could have derived; the row went with the literal (ADR-0066 D-8).
+ */
+const SERVED_ACT_COUNT = STUDIO_ROUTES.filter((route) => route.startsWith('POST ')).length;
+
 export const ACCEPTANCE_ROUTE = '/decision/case-acceptance';
 export const PROCEDURE_ACCEPTANCE_ROUTE = '/decision/procedure-acceptance';
 export const BRIEF_ACCEPTANCE_ROUTE = '/decision/brief-acceptance';
@@ -403,8 +413,7 @@ export function createStudioHandler(options: StudioHandlerOptions): StudioHandle
    * The transport refusals every act inherits unchanged (ADR-0033 D-D,
    * ADR-0055 D-D): the session cookie, the exact `Origin`, `Sec-Fetch-Site`,
    * the single content type, the per-endpoint field allowlist, and the CSRF
-   * echo. One implementation, six endpoints, so a new act cannot arrive with
-   * a weaker door.
+   * echo. One implementation, so a new act cannot arrive with a weaker door.
    */
   const actPreflight = (
     request: StudioRequest,
@@ -1083,7 +1092,7 @@ export function createStudioHandler(options: StudioHandlerOptions): StudioHandle
       // is never joined to anything, never resolved, and never opened.
       if (!request.url.startsWith('/') || request.url.startsWith('//')) {
         return refuse(404, 'There is nothing at that address', [
-          'This server has nine addresses and no others.',
+          `This server has ${STUDIO_ROUTES.length} addresses and no others.`,
         ]);
       }
       const url = new URL(request.url, origin);
@@ -1142,8 +1151,8 @@ export function createStudioHandler(options: StudioHandlerOptions): StudioHandle
       }
 
       return refuse(404, 'There is nothing at that address', [
-        'This server has nine addresses and no others: the bootstrap link the command printed, ' +
-          'the page itself, and the seven acts it can perform.',
+        `This server has ${STUDIO_ROUTES.length} addresses and no others: the bootstrap link ` +
+          `the command printed, the page itself, and the ${SERVED_ACT_COUNT} acts it can perform.`,
         'It serves no files and no directories, and no part of a request is ever read as a path ' +
           'on this machine.',
       ]);

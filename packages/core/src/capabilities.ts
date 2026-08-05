@@ -118,7 +118,7 @@ export type BriefAcceptPorts = SignalIngressPorts;
 export type ProfileAcceptPorts = SignalIngressPorts & Pick<ApplicationPorts, 'definitions'>;
 
 /**
- * Accepting a Case — the one act the served surface may send (ADR-0033 D-J).
+ * Accepting a Case — the first act the served surface gained (ADR-0033 D-J).
  *
  * The publication port is here, and it is narrowed to **one read**. A grant
  * names where, and the where comes from the repository's own remote rather than
@@ -135,7 +135,7 @@ export type CaseAcceptPorts = CaseOpenPorts & {
  * Everything `startRunCommand` reaches, and the one member it may hold as an
  * absence (ADR-0057 D-C). Until increment 34 the command took the aggregate;
  * this is `C10`'s recipe applied to it — a Pick of what the plan resolution,
- * the write sessions and the five executor arms actually use — plus one
+ * the write sessions and the executor arms actually use — plus one
  * member that is a capability **or its stated absence**:
  *
  * `publication` is `PublicationPort | null`. The CLI passes the aggregate,

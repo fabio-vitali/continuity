@@ -26,7 +26,7 @@ import type { CaseState, ProjectionState, RunState } from '../projection.js';
  * > A step is resumable exactly when everything a later step needs from it is
  * > on the record.
  *
- * It sorts all five executors without a special case:
+ * It sorts every executor without a special case:
  *
  * | Executor    | What a later step needs   | On the record?                        | Verdict      |
  * | ----------- | ------------------------- | ------------------------------------- | ------------ |

@@ -439,7 +439,7 @@ export const FORBIDDEN_CLAIMS: readonly ForbiddenClaim[] = [
  * page names the Case's acceptance freely in prose; what it may not do is put
  * the word on the thing a person presses.
  *
- * **The four labels themselves live in `studio-surface-text.ts`** since
+ * **The labels themselves live in `studio-surface-text.ts`** since
  * ADR-0064, and `index.ts` re-exports them beside this module's own exports, so
  * `@continuity/contracts/runtime` keeps every name it had. They moved because
  * the page must be able to import them **as values** and may not import this

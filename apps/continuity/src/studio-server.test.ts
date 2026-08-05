@@ -707,7 +707,7 @@ describe('the bootstrap: one shot, and no second token', () => {
   });
 });
 
-describe('the one act: what it records', () => {
+describe('the Case acceptance: what it records', () => {
   it('records the Decision through the same application command the CLI calls, and redirects', async () => {
     const before = await ledger();
     const handler = handlerFor();

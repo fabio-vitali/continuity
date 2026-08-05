@@ -14,9 +14,9 @@ import type { ReactNode } from 'react';
  *
  * There is deliberately no `Button`, no `IconButton`, no `CheckMark`, and no
  * form control here. A checkmark is a verdict, which an observation never is —
- * and the one control this page has is not a primitive: it is `DecisionForm`,
- * which exists once, records one act, and would be a different thing entirely if
- * it were a shape other views could reach for (ADR-0033 D-E).
+ * and no control this page has is a primitive: each is a form recording an act
+ * the record itself proposed, and each would be a different thing entirely if
+ * it were a generic shape a view could point at anything (ADR-0033 D-E).
  */
 
 export type Tone = 'neutral' | 'accent' | 'positive' | 'warning' | 'critical' | 'violet';

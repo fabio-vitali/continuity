@@ -18,7 +18,7 @@ import { SignalsView } from './views/SignalsView';
 import { when } from './lib/format';
 
 /**
- * The whole page: one document, four views, and — in served mode — the
+ * The whole page: one document, its views, and — in served mode — the
  * controls for exactly the acts the record proposes.
  *
  * **What this surface can do, and what it may never do** (ADR-0033 D-F,

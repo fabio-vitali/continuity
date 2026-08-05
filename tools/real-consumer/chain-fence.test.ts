@@ -57,7 +57,7 @@ describe('the opt-in runner stays opt-in', () => {
   });
 
   /**
-   * Since `C13` the chain is eight lanes rather than a flat list, so the arc
+   * Since `C13` the chain is lanes rather than a flat list, so the arc
    * proof's place in it is a fact about lane 4 — packed-consumer behaviour —
    * and reachability is what says `verify` still runs it. The property is
    * unchanged and is asserted one level lower, where it is now true

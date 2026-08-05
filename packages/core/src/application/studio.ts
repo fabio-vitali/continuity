@@ -1426,7 +1426,7 @@ function caseNextCommand(
     // The bound ADR-0057 D-C set is **satisfied rather than excepted**: the
     // choice was originated in a file a person authored and a person accepted,
     // and this page still offers no choice at all — it echoes an identity the
-    // record already holds, exactly as it does for the other six acts.
+    // record already holds, exactly as it does for every other act.
     const intended = firstRun.intended;
     if (!intended) {
       return {

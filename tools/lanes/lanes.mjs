@@ -1,7 +1,7 @@
 /**
  * The verification lanes (ADR-0052, consolidation session `C13`).
  *
- * The consolidation program's §4.6 names eight lanes. This file is their one
+ * The consolidation program's §4.6 names the lanes. This file is their one
  * authority: each lane's number, its name in §4.6's own words, the sentence that
  * says what a failure in it means, the `package.json` script that runs it, and
  * **every test file it owns**.

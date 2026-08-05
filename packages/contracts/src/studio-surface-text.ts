@@ -32,11 +32,11 @@
  * capability sentence *both* the page and the CLI state. These are the page's
  * own sentences, and the CLI renders none of them.
  *
- * **The four control labels moved here from `studio-wording.ts`**, which imports
+ * **The control labels moved here from `studio-wording.ts`**, which imports
  * and re-exports them, so `@continuity/contracts/runtime` keeps every export it
  * had. The direction is the point: the module the page may reach imports
  * nothing, and the module the rule lives in imports from it. **Wording rule 13
- * quotes all four and its text is unmoved** — a rule quoting the label it
+ * quotes every one and its text is unmoved** — a rule quoting the label it
  * governs is the rule stating its own content, and the constant is derived from
  * the rule rather than the reverse.
  */

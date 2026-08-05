@@ -4579,7 +4579,7 @@ async function runSecondWriterScenario(tarball) {
     // is not.
     const bannerText = server.text().replace(/\s+/g, ' ');
     check(
-      'the banner names the one act it can record, and the acts it cannot',
+      'the banner names the acts it can record, and the acts it cannot',
       bannerText.includes(SERVED_SURFACE_CAN) &&
         bannerText.includes(SERVED_SURFACE_CANNOT) &&
         /human:the-operator/.test(server.text()),
