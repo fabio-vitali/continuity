@@ -72,6 +72,37 @@ export const SERVED_SURFACE_CANNOT =
   'any effect outside this machine';
 
 /**
+ * The four fragments {@link SERVED_SURFACE_CAN} is composed of — four rather
+ * than seven, because the four Decision acceptances share one verb, and a
+ * clause per act would state that verb four times (ADR-0066 D-7). Each is a
+ * fragment of the one sentence, never a sentence of its own: it supplies no
+ * opening and no closing, exactly as the composed clause supplies neither to
+ * the surfaces that render it.
+ *
+ * The lane-5 map beside `ROUTE_PER_ACT` names which fragment states each act,
+ * so an eighth act fails to compile before it fails any assertion, and an
+ * orphan assertion keeps every fragment describing something. The map cannot
+ * live here: `StudioActKind` is declared in a module this one may not import,
+ * because two tools load this file directly under plain Node (lane 4).
+ *
+ * **Declared above the composition on purpose**: module-scope constants are
+ * evaluated in order, and a composition reading a fragment declared below it
+ * is the trap increment 42 hit (ADR-0065 deviation 4).
+ */
+export const SERVED_SURFACE_CAN_ACCEPT =
+  'the Decision that accepts a Case, a Procedure, a Brief or a Profile you have read';
+
+export const SERVED_SURFACE_CAN_OPEN = 'the opening of a Case from a committed proposal';
+
+export const SERVED_SURFACE_CAN_RECORD_SIGNAL =
+  'the recording of a committed Signal envelope the ledger has not captured';
+
+export const SERVED_SURFACE_CAN_START_RUN =
+  'the start of a Run the record itself proposes whole — a fresh attempt of an accepted open ' +
+  'Case, a continuation, or a Case’s first Run where its own committed proposal named the ' +
+  'Procedure — where its plan performs no provider write';
+
+/**
  * What it **can** record. Held beside the refusals so that a surface cannot
  * state one half without the other. Opening a Case records no Decision —
  * opening is authorship, and the opened Case awaits its own acceptance —
@@ -81,14 +112,21 @@ export const SERVED_SURFACE_CANNOT =
  * nothing on the page grants anything, and only a Run whose complete line the
  * record proposes, and whose plan performs no provider write, can be started
  * from it (ADR-0057 D-C).
+ *
+ * **Composed from its own four fragments since increment 43** (ADR-0066 D-7),
+ * and verified byte-identical to the sentence it replaced at the moment of the
+ * change — the strongest proof available, and momentary by construction: once
+ * the composition is the authority, there is no second statement left to
+ * compare against.
  */
 export const SERVED_SURFACE_CAN =
-  'the Decision that accepts a Case, a Procedure, a Brief or a Profile you have read, the ' +
-  'opening of a Case from a committed proposal, the recording of a committed Signal envelope ' +
-  'the ledger has not captured, and the start of a Run the record itself proposes whole — a ' +
-  'fresh attempt of an accepted open Case, a continuation, or a Case’s first Run where its own ' +
-  'committed proposal named the Procedure — where its plan performs no ' +
-  'provider write';
+  SERVED_SURFACE_CAN_ACCEPT +
+  ', ' +
+  SERVED_SURFACE_CAN_OPEN +
+  ', ' +
+  SERVED_SURFACE_CAN_RECORD_SIGNAL +
+  ', and ' +
+  SERVED_SURFACE_CAN_START_RUN;
 
 /**
  * The **same subject, stated of the other surface** (ADR-0064 D-5.4): what the

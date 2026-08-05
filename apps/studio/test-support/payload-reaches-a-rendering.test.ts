@@ -468,7 +468,7 @@ const PROSE_UNITS_PER_FILE: Readonly<Record<string, number>> = {
   'apps/studio/src/views/ProjectView.tsx': 55,
   'apps/studio/src/views/RunsView.tsx': 42,
   'apps/studio/src/views/SignalsView.tsx': 15,
-  'packages/contracts/src/studio-capability.ts': 9,
+  'packages/contracts/src/studio-capability.ts': 12,
   'packages/contracts/src/studio-surface-text.ts': 10,
 };
 

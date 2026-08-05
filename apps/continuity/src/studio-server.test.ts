@@ -5,7 +5,14 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { STUDIO_ACT_KINDS, type StudioActKind } from '@continuity/contracts/runtime';
-import { SERVED_SURFACE_WRITES_NO_FILE } from '@continuity/contracts/studio-capability';
+import * as capability from '@continuity/contracts/studio-capability';
+import {
+  SERVED_SURFACE_CAN_ACCEPT,
+  SERVED_SURFACE_CAN_OPEN,
+  SERVED_SURFACE_CAN_RECORD_SIGNAL,
+  SERVED_SURFACE_CAN_START_RUN,
+  SERVED_SURFACE_WRITES_NO_FILE,
+} from '@continuity/contracts/studio-capability';
 import { FixedClock, newIdempotencyKey } from '@continuity/storage';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -482,9 +489,10 @@ describe('the served surface: what it serves', () => {
    * goes red — and the `Record` type takes the second half down at compile time
    * before this ever runs.
    *
-   * **What it does not decide**: whether `SERVED_SURFACE_CAN`'s prose describes
-   * these seven. That relation is a person's reading, because the sentence is
-   * not composed from the list — the recorded cut in ADR-0065 D-5.
+   * **What it now decides beside it**: which words state each act.
+   * `SERVED_SURFACE_CAN` is composed from its own four fragments since
+   * increment 43, and `FRAGMENT_PER_ACT` below relates the seven acts to the
+   * four — the cut ADR-0065 D-5 recorded, closed by ADR-0066 D-7.
    */
   const ROUTE_PER_ACT: Readonly<Record<StudioActKind, string>> = {
     'case-acceptance': `POST ${ACCEPTANCE_ROUTE}`,
@@ -512,6 +520,48 @@ describe('the served surface: what it serves', () => {
     // Stated so the failure above reads as a count as well as a set: an eighth
     // act arrives here before it arrives anywhere a person reads.
     expect(STUDIO_ACT_KINDS).toHaveLength(postRoutes.length);
+  });
+
+  /**
+   * **The acts and the words, related seven to four** (ADR-0066 D-7).
+   *
+   * `SERVED_SURFACE_CAN` is composed from its own four fragments — four rather
+   * than seven, because the four Decision acceptances share one verb — and this
+   * map names which fragment states each act, in `ROUTE_PER_ACT`'s own idiom:
+   * the `Record` demands an answer for an eighth act at compile time, before
+   * any assertion runs.
+   *
+   * What the map buys is the moment: an act cannot enter `STUDIO_ACT_KINDS`
+   * without somebody deciding which words state it. What it does not buy is
+   * that the words are right — a total map can send a new act to the wrong
+   * fragment and stay green, which is true of every total-map pin, and the
+   * value is the one ADR-0065 D-6 names.
+   */
+  const FRAGMENT_PER_ACT: Readonly<Record<StudioActKind, string>> = {
+    'case-acceptance': SERVED_SURFACE_CAN_ACCEPT,
+    'procedure-acceptance': SERVED_SURFACE_CAN_ACCEPT,
+    'brief-acceptance': SERVED_SURFACE_CAN_ACCEPT,
+    'profile-acceptance': SERVED_SURFACE_CAN_ACCEPT,
+    'case-opening': SERVED_SURFACE_CAN_OPEN,
+    'signal-recording': SERVED_SURFACE_CAN_RECORD_SIGNAL,
+    'run-start': SERVED_SURFACE_CAN_START_RUN,
+  };
+
+  it('maps every served act onto a fragment of the capability sentence, and orphans none', () => {
+    // The fragment population is read from the module's own export list, the
+    // way the copy proof reads its sentences, so a fifth fragment is covered
+    // without this file being touched.
+    const fragments = Object.entries(capability)
+      .filter(
+        ([name, value]) => name.startsWith('SERVED_SURFACE_CAN_') && typeof value === 'string',
+      )
+      .map(([, value]) => value);
+
+    expect(fragments.length, 'the module declares no fragment').toBeGreaterThan(0);
+
+    // No fragment is orphaned: a clause that quietly stopped describing any
+    // act would survive every other assertion, and this is the one to notice.
+    expect(new Set(Object.values(FRAGMENT_PER_ACT))).toEqual(new Set(fragments));
   });
 
   it('joins no request value to a path: a traversal is an address, and there is nothing there', async () => {
